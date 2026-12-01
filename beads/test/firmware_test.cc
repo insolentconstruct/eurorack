@@ -453,6 +453,52 @@ void TestRequestedSelfPlay() {
   CHECK(gain_control.time_ == gain_control.ignore_time_);
 }
 
+void TestManualSelfPlayIdleQuality() {
+  test_checker.Start("TestManualSelfPlayIdleQuality");
+  Rig r(true, true);
+  r.Settle();
+  CHECK(!synth_mode && normalization_detector.no_input());
+  CHECK(processor.media() == Processor::MEDIA_DIGITAL);
+
+  test_freeze_input = true;
+  r.Tick(1, true);
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(20, true);
+  test_down[SWITCH_MEDIA] = false;
+  r.Tick(20, true);
+  CHECK(settings.state().media == Processor::MEDIA_VINTAGE_DIGITAL);
+  CHECK(processor.media() == Processor::MEDIA_DIGITAL);
+
+  const uint32_t writes = test_writes;
+  test_freeze_input = false;
+  r.Settle();
+  r.Advance(11000);
+  CHECK(normalization_detector.no_input());
+  CHECK(!synth_mode);
+  CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
+  CHECK(test_writes == writes);
+
+  r.HoldMedia(true);
+  r.Settle();
+  CHECK(synth_mode && codec.sample_rate_ == 48000);
+  const int restarts = codec.restarts_;
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(20, true);
+  test_down[SWITCH_MEDIA] = false;
+  r.Tick(20, true);
+  r.Settle();
+  CHECK(settings.state().media == Processor::MEDIA_CLEAN_TAPE);
+  CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
+  CHECK(synth_mode && codec.sample_rate_ == 48000);
+  CHECK(codec.restarts_ == restarts);
+
+  r.HoldMedia(true);
+  r.Settle();
+  CHECK(!synth_mode && normalization_detector.no_input());
+  CHECK(processor.media() == Processor::MEDIA_CLEAN_TAPE);
+  CHECK(codec.sample_rate_ == int(processor.sample_rate()));
+}
+
 void TestSelfPlayRequestLifecycle() {
   test_checker.Start("TestSelfPlayRequestLifecycle");
   for (int blocker = 0; blocker < 5; ++blocker) {
@@ -4843,6 +4889,7 @@ int main() {
   TestSynthSwapResume();
   TestSynthEntryCancelsBackup();
   TestRequestedSelfPlay();
+  TestManualSelfPlayIdleQuality();
   TestSelfPlayRequestLifecycle();
   TestMonoStereo();
   TestFrozenQualityLock();

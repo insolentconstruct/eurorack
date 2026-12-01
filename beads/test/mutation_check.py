@@ -1092,7 +1092,8 @@ cases = [
     '    transition.Cancel();\n'
     '    return;'),
   ('TestMonoStereo', 'firmware', 'beads/beads.cc',
-    'bool mono = normalization_detector.mono();',
+    'bool mono = granular_no_input ? processor.mono()\n'
+    '        : normalization_detector.mono();',
     'bool mono = false;'),
   ('TestFrozenQualityLock', 'firmware', 'beads/beads.cc',
     'if (ui.should_ignore_state_change() || transition.blanking()) {',
@@ -1104,8 +1105,9 @@ cases = [
     'if (active_processor_mode == PROCESSOR_GRANULAR &&\n        background_buffer_backup.Load()) {',
     'if (false) {'),
   ('TestSpectralEngine', 'firmware', 'beads/beads.cc',
-    'if (normalization_detector.no_input() &&\n      active_processor_mode == PROCESSOR_GRANULAR) {',
-    'if (normalization_detector.no_input()) {'),
+    'const bool granular_no_input = normalization_detector.no_input() &&\n'
+    '      active_processor_mode == PROCESSOR_GRANULAR;',
+    'const bool granular_no_input = normalization_detector.no_input();'),
   ('TestCloudsReference', 'spectral', 'beads/dsp/pvoc/stft.cc',
     'fft_out_[i + fft_size_ / 2] = i ? -fft_in_[2 * i + 1] : fft_in_[1];',
     'fft_out_[i + fft_size_ / 2] = fft_in_[2 * i + 1];'),
