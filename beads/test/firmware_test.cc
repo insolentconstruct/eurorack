@@ -4873,6 +4873,72 @@ void TestPagePreviewSeedLatchAndTimeScan() {
   PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 0;
 }
 
+float AbyssMix(Ui::MixParameter parameter, float cv);
+
+void TestAbyssAssignFallback() {
+  test_checker.Start("TestAbyssAssignFallback");
+  for (int target = 1; target <= 2; ++target) {
+    Rig r(false, false);
+    r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
+    r.Settle();
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(20, true);
+    PotsAdc::values_[target == 1 ? POTS_ADC_CHANNEL_DRY_WET
+        : POTS_ADC_CHANNEL_REVERB] = 45000;
+    r.Tick(100, true);
+    test_down[SWITCH_MEDIA] = false;
+    r.Tick(20, true);
+    for (int i = 0; i < 3; ++i) {
+      TapAssign(&r);
+    }
+    CHECK(target == 1 ? settings.width_assigned()
+        : settings.diffusion_assigned());
+
+    for (int engine = 0; engine < 2; ++engine) {
+      const ProcessorMode wanted = engine == 0 ? PROCESSOR_ABYSS
+          : PROCESSOR_GRANULAR;
+      // The factory profile reopens options on the previous page.
+      OpenOptionsPage(&r, engine == 0 ? 2 : 0);
+      CHECK(ui.options_.page() == 2);
+      PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = engine == 0 ? 62000 : 0;
+      r.Tick(1500, true);
+      CHECK(settings.processor_mode() == wanted);
+      const uint32_t writes = test_writes;
+      const uint32_t erases = TestFlashErases();
+      test_down[SWITCH_MEDIA] = true;
+      r.Tick(20, true);
+      test_down[SWITCH_MEDIA] = false;
+      r.Tick(20, true);
+      r.Settle();
+      CHECK(ui.active_processor_ == wanted);
+      CHECK(target == 1 ? settings.width_assigned()
+          : settings.diffusion_assigned());
+      CHECK(test_writes == writes && TestFlashErases() == erases);
+
+      if (wanted == PROCESSOR_ABYSS) {
+        float gravity[2];
+        for (int step = 0; step < 2; ++step) {
+          r.cv[CV_ADC_CHANNEL_ASSIGN] = step ? 10000 : 32768;
+          r.Tick(100, true);
+          const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
+          CHECK(step == 0 || cv > 0.6f);
+          gravity[step] = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
+        }
+        CHECK(gravity[1] > gravity[0] + 0.6f);
+        CHECK(ui.leds_.intensity_[LED_ASSIGN_1] > 0);
+        CHECK(ui.leds_.intensity_[LED_ASSIGN_2] == 0);
+        CHECK(ui.leds_.intensity_[LED_ASSIGN_3] == 0);
+      }
+    }
+
+    r.Reboot(false);
+    r.Settle();
+    CHECK(ui.active_processor_ == PROCESSOR_GRANULAR);
+    CHECK(target == 1 ? settings.width_assigned()
+        : settings.diffusion_assigned());
+  }
+}
+
 int main() {
   setbuf(stdout, NULL);
   void* flash = mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
@@ -4959,5 +5025,6 @@ int main() {
   TestTransitionFadeLevels();
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
+  TestAbyssAssignFallback();
   return test_checker.failures() ? 1 : 0;
 }

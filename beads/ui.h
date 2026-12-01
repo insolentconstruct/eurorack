@@ -330,7 +330,7 @@ class Ui {
   volatile ProcessorMode processor_mode_;
 
   ProcessorMode return_processor_;
-  ProcessorMode active_processor_;
+  volatile ProcessorMode active_processor_;
   bool processor_busy_;
   bool processor_cue_pending_;
   volatile bool processor_warning_;

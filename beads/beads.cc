@@ -713,13 +713,11 @@ RandomizedParameter AbyssParameter(PotsAdcChannel knob,
 
 float AbyssMix(Ui::MixParameter parameter, float cv) {
   const State& state = settings.state();
-  float value = ui.mix_parameter(parameter) * 1.005f;
-  if (!settings.width_assigned() && !settings.diffusion_assigned()) {
-    const float amount = state.assignable_cv_destination == 3
-        ? float(state.assignable_cv_amount[parameter]) / 256.0f
-        : float(state.assignable_cv_destination == parameter);
-    value += cv * amount;
-  }
+  // WIDTH and diffusion keep FEEDBACK as their fallback mix destination.
+  const float amount = state.assignable_cv_destination == 3
+      ? float(state.assignable_cv_amount[parameter]) / 256.0f
+      : float(state.assignable_cv_destination == parameter);
+  float value = ui.mix_parameter(parameter) * 1.005f + cv * amount;
   CONSTRAIN(value, 0.0f, 1.0f);
   return value;
 }

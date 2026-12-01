@@ -1922,10 +1922,11 @@ cases = [
     '? 0.25f : 0.05f', '? 0.5f : 0.05f'),
 
   ('TestBetaOptionsLeds', 'options', 'beads/ui.cc',
-    'if (settings_->width_assigned()) {\n          for',
+    'if (extended_assign && settings_->width_assigned()) {\n          for',
     'if (false) {\n          for'),
   ('TestBetaOptionsLeds', 'options', 'beads/ui.cc',
-    '} else if (settings_->diffusion_assigned()) {\n          leds_',
+    '} else if (extended_assign && settings_->diffusion_assigned()) {\n'
+    '          leds_',
     '} else if (false) {\n          leds_'),
 
 
@@ -2727,8 +2728,8 @@ cases = [
     ''),
   ('TestResonatorDampingCv', 'firmware', 'beads/ui.cc',
     '          leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);\n'
-    '        } else if (settings_->width_assigned()) {',
-    '        } else if (settings_->width_assigned()) {'),
+    '        } else if (extended_assign && settings_->width_assigned()) {',
+    '        } else if (extended_assign && settings_->width_assigned()) {'),
   ('TestBetaProfileDefinitions', 'profile', 'beads/profile.cc',
     '{ 5, kNoField, true, false, false, false },  // Resonator.',
     '{ 6, 15, true, false, false, false },  // Resonator.'),

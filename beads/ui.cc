@@ -515,15 +515,16 @@ void Ui::UpdateLeds() {
               (seed_button_state_ || seed_led_state_) ? 255 : 0);
         }
         
-        if (resonator_assigned_) {
+        const bool extended_assign = active_processor_ != PROCESSOR_ABYSS;
+        if (extended_assign && resonator_assigned_) {
           // Page 5's LEDs, the resonator page.
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_FEEDBACK), triangle);
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);
-        } else if (settings_->width_assigned()) {
+        } else if (extended_assign && settings_->width_assigned()) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
             leds_.set(Led(LED_ASSIGN_1 + i), triangle);
           }
-        } else if (settings_->diffusion_assigned()) {
+        } else if (extended_assign && settings_->diffusion_assigned()) {
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);
         } else if (state.assignable_cv_destination == 3) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
