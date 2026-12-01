@@ -360,7 +360,7 @@ cases = [
     'stage_ == STAGE_EDITING && PageHasPitch()',
     'stage_ == STAGE_EDITING'),
   ('TestProfileActions', 'options', 'beads/gesture_controller.cc',
-    'DoAction(e.control_id == SWITCH_SEED ? ACTION_SEED : ACTION_FREEZE);',
+    'DoAction(slot);',
     'DoAction(1);'),
   ('TestProfileAmounts', 'options', 'beads/gesture_controller.cc',
     'settings_->profile().Amount(amount_slots[i]);',
@@ -1504,16 +1504,11 @@ cases = [
     '      mode_ = MODE_STORAGE_WARNING;',
     '      mode_ = MODE_NORMAL;'),
   ('TestStorageWarning', 'firmware', 'beads/ui.cc',
-    '      options_.stage() != Options::STAGE_DRAIN && !storage_status;\n'
-    '  for (int i = 0; i < SWITCH_LAST; ++i) {\n'
-    '    Switch s = Switch(i);\n\n'
-    '    if (switches_.just_pressed(s)) {\n'
-    '      ignore_release_[i] = !accept_switch_events || suppressed_press_[i];',
-    '      options_.stage() != Options::STAGE_DRAIN;\n'
-    '  for (int i = 0; i < SWITCH_LAST; ++i) {\n'
-    '    Switch s = Switch(i);\n\n'
-    '    if (switches_.just_pressed(s)) {\n'
-    '      ignore_release_[i] = !accept_switch_events;'),
+    '      if (!ignore_release_[i]) {\n'
+    '        queue_.AddEvent(CONTROL_SWITCH, i, 0);',
+    '      if (storage_status || !ignore_release_[i]) {\n'
+    '        ignore_release_[i] = false;\n'
+    '        queue_.AddEvent(CONTROL_SWITCH, i, 0);'),
   ('TestStorageWarning', 'firmware', 'beads/ui.cc',
     'const uint32_t kStorageStatusTime = 3000;',
     'const uint32_t kStorageStatusTime = 4000;'),
@@ -2932,10 +2927,8 @@ cases = [
     '        if (!assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].\n                editing_hidden_parameter() &&',
     '        if (!assignable_cv_pot_[MIX_PARAMETER_DRY_WET].\n                editing_hidden_parameter() &&'),
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
-    '    DoAction(e.control_id == SWITCH_SEED ? ACTION_SEED : '
-    'ACTION_FREEZE);',
-    '    DoAction(e.control_id == SWITCH_SEED ? ACTION_FREEZE : '
-    'ACTION_SEED);'),
+    '  DoAction(slot);',
+    '  DoAction(slot == ACTION_SEED ? ACTION_FREEZE : ACTION_SEED);'),
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
     '    } else if (ui_->playing_synth_ == SYNTH_PLAITS) {',
     '    } else if (ui_->playing_synth_ != SYNTH_RINGS) {'),
@@ -2975,11 +2968,10 @@ cases = [
     '        ui_->resonator_available();\n'),
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
-    '    if (pot_touched) {\n'
-    '      settings_->SaveState();\n'
-    '    }\n'
-    '    return true;',
-    '    return true;'),
+    '  if (pot_touched) {\n'
+    '    settings_->SaveState();\n'
+    '  }\n',
+    ''),
   ('TestStrumPrecedence', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '  s->internal_strum = !trigger && !seed_patched;',
     '  s->internal_strum = !seed_patched;'),

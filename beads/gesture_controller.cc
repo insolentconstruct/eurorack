@@ -62,26 +62,20 @@ void GestureController::LoadOptions() {
   }
 }
 
-bool GestureController::OnPressed(const Event& e, const Switches& switches) {
-  if (switches.pressed(SWITCH_MEDIA) &&
-      (e.control_id == SWITCH_SEED || e.control_id == SWITCH_FREEZE)) {
-    bool pot_touched = false;
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      pot_touched = pot_touched || \
-          ui_->assignable_cv_pot_[i].editing_hidden_parameter();
-    }
-    DoAction(e.control_id == SWITCH_SEED ? ACTION_SEED : ACTION_FREEZE);
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      ui_->assignable_cv_pot_[i].Unlock();
-    }
-    // The [A] release that saves the knob's edit is consumed here.
-    if (pot_touched) {
-      settings_->SaveState();
-    }
-    return true;
+void GestureController::OnChord(uint8_t slot) {
+  bool pot_touched = false;
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    pot_touched = pot_touched ||
+        ui_->assignable_cv_pot_[i].editing_hidden_parameter();
   }
-
-  return false;
+  DoAction(slot);
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    ui_->assignable_cv_pot_[i].Unlock();
+  }
+  // The [A] release that saves the knob's edit is consumed here.
+  if (pot_touched) {
+    settings_->SaveState();
+  }
 }
 
 bool GestureController::OnReleased(const Event& e) {

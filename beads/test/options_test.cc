@@ -310,6 +310,46 @@ void TestMonophonicGesture() {
   CHECK(!page.settings.state().monophonic_mode);
 }
 
+void TestSimultaneousMediaSeed() {
+  test_checker.Start("TestSimultaneousMediaSeed");
+  const int dispatch[] = { 7, 8, 18 };
+  for (size_t i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); ++i) {
+    for (int order = 0; order < 2; ++order) {
+      Rig r(false);
+      const uint8_t media = r.settings.state().media;
+      const uint32_t writes = test_writes;
+      const Switch first = order ? SWITCH_MEDIA : SWITCH_SEED;
+      const Switch second = order ? SWITCH_SEED : SWITCH_MEDIA;
+      test_down[SWITCH_MEDIA] = test_down[SWITCH_SEED] = true;
+      r.Tick(dispatch[i] < 10 ? dispatch[i] : 10, false);
+      if (dispatch[i] >= 10) {
+        test_down[first] = false;
+        r.Tick(dispatch[i] - 10, false);
+      }
+      r.ui.DoEvents();
+      r.Tick(2, true);
+      r.Up(first);
+      if (dispatch[i] != 8) {
+        r.Down(first);
+        r.Up(first);
+      }
+      r.Up(second);
+      CHECK(r.settings.state().media == media);
+      CHECK(r.settings.state().monophonic_mode);
+      CHECK(r.ui.seed_button_locked_);
+      CHECK(test_writes == writes + 1);
+      r.feedback = 0.9f;
+      r.Tick(25, true);
+      CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
+      CHECK(!r.ui.assignable_cv_pot_[0].editing_hidden_parameter());
+      r.Down(SWITCH_MEDIA);
+      r.Up(SWITCH_MEDIA);
+      CHECK(r.settings.state().media == (media + 3) % 4);
+      CHECK(test_writes == writes + 2);
+    }
+  }
+}
+
 static Rig* interrupted_rig;
 static bool interrupt_session;
 namespace beads {
@@ -4723,6 +4763,7 @@ int main() {
   TestSelfPlayHold();
   TestTrimGesture();
   TestMonophonicGesture();
+  TestSimultaneousMediaSeed();
   TestAmountSavedByAction();
   TestAudioPatchDetection();
   TestFrozenStateChangeGuard();

@@ -52,6 +52,7 @@ using namespace stmlib;
 const float kWidthMeterSpan = 0.749f;
 const uint32_t kStorageStatusTime = 3000;
 const uint32_t kGestureCueTime = 500;
+const uint16_t kMediaSeedChord = SWITCH_LAST;
 
 // Marbles' 4:1 slow/fast blink ratio.
 static bool PulseLit(PulsePattern pulses, uint32_t elapsed) {
@@ -109,6 +110,7 @@ void Ui::Init(
   fill(&press_time_[0], &press_time_[SWITCH_LAST], 0);
   fill(&ignore_release_[0], &ignore_release_[SWITCH_LAST], false);
   fill(&suppressed_press_[0], &suppressed_press_[SWITCH_LAST], false);
+  media_seed_chord_ = false;
   
   freeze_button_state_ = false;
   freeze_led_state_ = false;
@@ -249,8 +251,23 @@ void Ui::Poll() {
   // held through the storage status shown at power-up.
   const bool accept_switch_events = !was_active && !options_.active() &&
       options_.stage() != Options::STAGE_DRAIN && !storage_status;
+  // Capture the pair on its debounced press, before dispatch can split it.
+  if (media_seed_chord_) {
+    media_seed_chord_ = !switches_.up(SWITCH_MEDIA) ||
+        !switches_.up(SWITCH_SEED);
+  } else if (accept_switch_events && !suppressed_press_[SWITCH_MEDIA] &&
+      !suppressed_press_[SWITCH_SEED] && !chord_modifier(SWITCH_ASSIGN) &&
+      switches_.just_pressed(SWITCH_SEED) &&
+      (switches_.just_pressed(SWITCH_MEDIA) || switches_.pressed(SWITCH_MEDIA))) {
+    media_seed_chord_ = true;
+    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_SEED] = true;
+    queue_.AddEvent(CONTROL_SWITCH, kMediaSeedChord, 0);
+  }
   for (int i = 0; i < SWITCH_LAST; ++i) {
     Switch s = Switch(i);
+    if (media_seed_chord_ && (s == SWITCH_MEDIA || s == SWITCH_SEED)) {
+      continue;
+    }
 
     if (switches_.just_pressed(s)) {
       ignore_release_[i] = !accept_switch_events || suppressed_press_[i];
@@ -618,6 +635,11 @@ void Ui::FlushEvents() {
 }
 
 void Ui::OnSwitchPressed(const Event& e) {
+  if (e.control_id == kMediaSeedChord) {
+    gestures_.OnChord(ACTION_SEED);
+    return;
+  }
+
   // Combo
   //
   // SEED + FREEZE = seed lock.
@@ -663,7 +685,8 @@ void Ui::OnSwitchPressed(const Event& e) {
     return;
   }
 
-  if (chord_modifier(SWITCH_MEDIA) && gestures_.OnPressed(e, switches_)) {
+  if (chord_modifier(SWITCH_MEDIA) && e.control_id == SWITCH_FREEZE) {
+    gestures_.OnChord(ACTION_FREEZE);
     ignore_release_[SWITCH_MEDIA] = ignore_release_[e.control_id] = true;
     return;
   }
