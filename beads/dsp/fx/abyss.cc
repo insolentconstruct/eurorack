@@ -73,22 +73,16 @@ struct PitchFilter {
 };
 
 // Elliptic low-passes in detune, fifth and octave order, normalized to rate.
-// Each stopband starts at the voice's input Nyquist limit.
+// Fifth and octave stopbands start at the voice's input Nyquist limit.
 const PitchFilter pitch_filter[] = {
   { 20.1494602f, 1.5263802f, 0.964230562f, 0.0103877463f },
   { 30.1862323f, 0.378563933f, 1.01348916f, 0.135981136f },
-  { 0.399874073f, 1.60712848f, 0.067650826f, 0.000127502248f },
-  { 0.71360031f, 0.733871094f, 3.65142385f, 0.173518263f },
-  { 0.992118369f, 0.36248003f, 1.97365282f, 0.401257741f },
-  { 1.17664499f, 0.183051854f, 1.43996263f, 0.606261676f },
-  { 1.28092783f, 0.0858056095f, 1.2257977f, 0.739427323f },
-  { 1.32671458f, 0.0250916282f, 1.13559603f, 0.794617148f },
-  { 0.250551895f, 1.60712848f, 0.0196844223f, 0.0000370994449f },
-  { 0.447125536f, 0.733871094f, 6.17540277f, 0.29345954f },
-  { 0.621638545f, 0.36248003f, 2.73300364f, 0.555639198f },
-  { 0.737258678f, 0.183051854f, 1.74014939f, 0.7326481f },
-  { 0.802599909f, 0.0858056095f, 1.37329705f, 0.828402078f },
-  { 0.831288835f, 0.0250916282f, 1.23089443f, 0.861300844f },
+  { 0.605177588f, 1.56079541f, 0.314401401f, 0.00328889781f },
+  { 0.974644927f, 0.565651783f, 2.21472804f, 0.397399713f },
+  { 1.17322249f, 0.138990686f, 1.40344411f, 0.607745948f },
+  { 0.335012159f, 1.56369431f, 0.154521997f, 0.0014676448f },
+  { 0.542799436f, 0.573171949f, 3.48317245f, 0.579497264f },
+  { 0.656540977f, 0.142347685f, 1.81566078f, 0.741869728f },
 };
 
 }  // namespace
@@ -97,26 +91,26 @@ void Abyss::Init(
     uint8_t* bank_0, uint8_t* bank_1, float rate) {
   float* banks[] = { reinterpret_cast<float*>(bank_0),
       reinterpret_cast<float*>(bank_1) };
+  // Line 0 and the filtered histories share the pitch heads' maximum span.
+  lines_[0] = banks[0];
+  for (int i = 1; i < kLinesInBank0; ++i) {
+    lines_[i] = banks[0] + kPitchLineSize + (i - 1) * kLineSize;
+  }
+  for (int i = kLinesInBank0; i < kLines; ++i) {
+    lines_[i] = banks[1] + (i - kLinesInBank0) * kLineSize;
+  }
   for (int i = 0; i < kLines; ++i) {
-    const bool bank_1 = i >= kLinesInBank0;
-    const int size = bank_1 ? kBank1LineSize : kBank0LineSize;
-    lines_[i] = bank_1
-        ? banks[1] + (i - kLinesInBank0) * size
-        : banks[0] + i * (size + kDiffuserSize);
-    fill(lines_[i], lines_[i] + size, 0.0f);
+    fill(lines_[i], lines_[i] + (i == 0 ? kPitchLineSize : kLineSize), 0.0f);
     damping_[i] = 0.0f;
     phase_[i] = float(i * 3 % kLines) / float(kLines);
     frozen_delay_[i] = 0.0f;
   }
-  for (int i = 0; i < 4; ++i) {
-    float* diffuser = lines_[i] + kBank0LineSize;
-    fill(diffuser, diffuser + kDiffuserSize, 0.0f);
-  }
-  // The pitch histories share the shorter bank 0 write index.
+  diffusers_ = banks[0] + kPitchLineSize + (kLinesInBank0 - 1) * kLineSize;
+  fill(diffusers_, diffusers_ + kDiffusers * kDiffuserSize, 0.0f);
   for (int i = 0; i < kPitchLines; ++i) {
-    pitch_lines_[i] = banks[0] + kLinesInBank0 *
-        (kBank0LineSize + kDiffuserSize) + i * kBank0LineSize;
-    fill(pitch_lines_[i], pitch_lines_[i] + kBank0LineSize, 0.0f);
+    pitch_lines_[i] = diffusers_ + kDiffusers * kDiffuserSize +
+        i * kPitchLineSize;
+    fill(pitch_lines_[i], pitch_lines_[i] + kPitchLineSize, 0.0f);
   }
   STATIC_ASSERT(sizeof(pitch_filter) / sizeof(PitchFilter) ==
       kPitchSections, abyss_pitch_sections);
@@ -140,7 +134,8 @@ void Abyss::Init(
   fill(pitch_mix_, pitch_mix_ + 5, 0.0f);
   gravity_gain_ = 1.0f;
   was_frozen_ = false;
-  write_[0] = write_[1] = 0;
+  write_ = 0;
+  pitch_write_ = 0;
   diffusion_write_ = 0;
 }
 
@@ -158,8 +153,7 @@ float Abyss::Read(const float* samples, int size, int write, float delay) {
 }
 
 float Abyss::Diffuse(int stage, float input, int delay, float amount) {
-  float* buffer = lines_[stage] + kBank0LineSize;
-  // The stage's storage follows its line, beyond the maximum read distance.
+  float* buffer = diffusers_ + stage * kDiffuserSize;
   const int read = (diffusion_write_ - delay) & (kDiffuserSize - 1);
   const float delayed = buffer[read];
   const float sum = input + amount * delayed;
@@ -215,11 +209,11 @@ float Abyss::Shift(const float* samples, float* phase,
   *phase = p;
   const float other = p < 0.5f ? p + 0.5f : p - 0.5f;
   const float blend = 1.0f - 2.0f * fabsf(p - 0.5f);
-  const float first = Read(samples, kBank0LineSize, write_[0], base + width * p);
-  // Preserve which head GCC 9 rounds before fusing the sum.
-  const volatile float second = (1.0f - blend) *
-      Read(samples, kBank0LineSize, write_[0], base + width * other);
-  return blend * first + second;
+  const float first = Read(samples, kPitchLineSize, pitch_write_,
+      base + width * p);
+  const float second = Read(samples, kPitchLineSize, pitch_write_,
+      base + width * other);
+  return blend * first + (1.0f - blend) * second;
 }
 
 void Abyss::Process(const Controls& c, const bool* freeze,
@@ -275,14 +269,14 @@ void Abyss::Process(const Controls& c, const bool* freeze,
   float gain[kLines];
   float length[kLines];
   float phase_step[kLines];
-  int diffusion_delay[4];
+  int diffusion_delay[kDiffusers];
   for (int i = 0; i < kLines; ++i) {
     // 60 dB in rt60 seconds, scaled to each line's round trip.
     gain[i] = stmlib::SemitonesToRatio(-119.5894f * line_time[i] * room_ / rt60);
     length[i] = line_time[i] * sample_rate_;
     phase_step[i] = drift_rate[i] * (0.3f + 2.7f * c.drift) * seconds;
   }
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < kDiffusers; ++i) {
     diffusion_delay[i] = int(diffuser_time[i] * sample_rate_);
   }
 
@@ -319,9 +313,8 @@ void Abyss::Process(const Controls& c, const bool* freeze,
         frozen_delay_[j] = float(int(delay + 0.5f));
       }
       float tap;
-      const bool bank_1 = j >= kLinesInBank0;
-      const int line_size = bank_1 ? kBank1LineSize : kBank0LineSize;
-      const int write = write_[bank_1];
+      const int line_size = j == 0 ? kPitchLineSize : kLineSize;
+      const int write = j == 0 ? pitch_write_ : write_;
       if (frozen_ == 1.0f) {
         tap = Read(lines_[j], line_size, write, frozen_delay_[j]);
       } else {
@@ -380,11 +373,11 @@ void Abyss::Process(const Controls& c, const bool* freeze,
       float sample = input_gain * sign * excitation
           + (1.0f - frozen_) * gain[j] * damped + frozen_ * tap;
       CONSTRAIN(sample, -4.0f, 4.0f);
-      lines_[j][write_[j >= kLinesInBank0]] = sample;
+      lines_[j][j == 0 ? pitch_write_ : write_] = sample;
     }
 
     // Keep each upward history current through pitch changes and freeze.
-    const float pitch_input = lines_[0][write_[0]];
+    const float pitch_input = lines_[0][pitch_write_];
     int section = 0;
     for (int j = 0; j < kPitchLines; ++j) {
       float sample = pitch_input;
@@ -397,7 +390,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
         sample = low * pitch_filter[section].low +
             high * pitch_filter[section].high;
       }
-      pitch_lines_[j][write_[0]] = sample;
+      pitch_lines_[j][pitch_write_] = sample;
     }
 
     // Gravity shapes the audible tail while the network continues to diffuse.
@@ -412,11 +405,11 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     out[i].l = (1.0f - wet_) * in[i].l + wet * wet_l;
     out[i].r = (1.0f - wet_) * in[i].r + wet * wet_r;
     was_frozen_ = freeze[i];
-    if (++write_[0] == kBank0LineSize) {
-      write_[0] = 0;
+    if (++pitch_write_ == kPitchLineSize) {
+      pitch_write_ = 0;
     }
-    if (++write_[1] == kBank1LineSize) {
-      write_[1] = 0;
+    if (++write_ == kLineSize) {
+      write_ = 0;
     }
     diffusion_write_ = (diffusion_write_ + 1) & (kDiffuserSize - 1);
   }

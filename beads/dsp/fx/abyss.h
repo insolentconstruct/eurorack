@@ -71,18 +71,20 @@ class Abyss {
   enum {
     kLines = 8,
     kLinesInBank0 = 5,
-    kBank0LineSize = 14336,
-    kBank1LineSize = 21504,
+    kLineSize = 21504,
+    kPitchLineSize = 8960,  // The farthest pitch tap loads 8,929 at 48 kHz.
+    kDiffusers = 4,
     kDiffuserSize = 2048,
     kPitchLines = 3,
     kDetuneSections = 2,
-    kShimmerSections = 6,
+    kShimmerSections = 3,
     kPitchSections = kDetuneSections + 2 * kShimmerSections,
   };
 
-  STATIC_ASSERT((kLinesInBank0 * (kBank0LineSize + kDiffuserSize) +
-      kPitchLines * kBank0LineSize) * sizeof(float) <= 512 * 1024, abyss_bank_0);
-  STATIC_ASSERT((kLines - kLinesInBank0) * kBank1LineSize *
+  STATIC_ASSERT(((kLinesInBank0 - 1) * kLineSize +
+      (kPitchLines + 1) * kPitchLineSize + kDiffusers * kDiffuserSize) *
+      sizeof(float) <= 512 * 1024, abyss_bank_0);
+  STATIC_ASSERT((kLines - kLinesInBank0) * kLineSize *
       sizeof(float) <= 256 * 1024, abyss_bank_1);
 
   static float Read(const float* samples, int size, int write, float delay);
@@ -92,6 +94,7 @@ class Abyss {
   void Mix(float* taps) const;
 
   float* lines_[kLines];
+  float* diffusers_;
   float* pitch_lines_[kPitchLines];
   stmlib::Svf pitch_filters_[kPitchSections];
   float damping_[kLines];
@@ -112,7 +115,8 @@ class Abyss {
   float detune_step_[2];
   float gravity_gain_;
   bool was_frozen_;
-  int write_[2];
+  int write_;
+  int pitch_write_;
   int diffusion_write_;
 
   DISALLOW_COPY_AND_ASSIGN(Abyss);

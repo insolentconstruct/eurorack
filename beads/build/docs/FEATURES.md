@@ -867,8 +867,10 @@ estimated 88.9% on a module against the 90% limit then in force.
 ### Abyss shimmer
 
 Abyss filters the feedback sent to upward pitch voices before shifting.
-The fifth and octave shimmer roll off approaching the Nyquist limit at the
-selected quality. See [Abyss](ABYSS.md) for the control mapping.
+The fifth and octave shimmer roll off as the shifted sound approaches the
+selected quality's Nyquist limit. The octave rolls off sooner, so very bright
+sounds can have less top-end shimmer. See [Abyss](ABYSS.md) for the control
+mapping.
 
 ### [A] gestures in profiles
 

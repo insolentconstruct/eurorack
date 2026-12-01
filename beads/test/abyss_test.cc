@@ -141,31 +141,38 @@ void TestPitch() {
   }
 }
 
-double FrozenFold(float pitch, double ratio) {
-  const int rate = 32000;
+double MeasureFold(int rate, float pitch, double ratio, double crossing,
+    bool hold) {
   const int window_size = 8192;
   const double tau = 6.283185307179586;
-  const double tone = 1.03 * 0.5 / ratio;
+  const double tone = crossing * 0.5 / ratio;
   const double fold = 1.0 - tone * ratio;
   Abyss abyss;
   abyss.Init(reinterpret_cast<uint8_t*>(bank_0),
       reinterpret_cast<uint8_t*>(bank_1), float(rate));
-  Abyss::Controls c = { 0.8f, 0.85f, 0.0f, 0.65f, 0.5f, pitch, 1.0f, 1.0f };
+  const float room = hold ? 0.8f : 1.0f;
+  const float decay = hold ? 0.85f : 1.0f;
+  const Abyss::Controls c = {
+    room, decay, 0.0f, 0.65f, 0.5f, pitch, 1.0f, 1.0f
+  };
   double real[2] = { 0.0 };
   double imag[2] = { 0.0 };
   double window_sum = 0.0;
-  for (int n = 0; n < 3 * rate + window_size; n += 8) {
-    FloatFrame in[8];
-    FloatFrame out[8];
-    bool freeze[8];
-    for (int i = 0; i < 8; ++i) {
+  const int begin = (hold ? 6 : 7) * rate / 2;
+  const int end = begin + window_size;
+  const int block_size = rate / 4000;
+  for (int n = 0; n < end; n += block_size) {
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12];
+    for (int i = 0; i < block_size; ++i) {
       in[i] = float(0.25 * sin(tau * tone * (n + i)));
-      freeze[i] = n >= 2 * rate;
+      freeze[i] = hold && n + i >= 2 * rate;
     }
-    abyss.Process(c, freeze, in, out, 8);
-    if (n >= 3 * rate) {
-      for (int i = 0; i < 8; ++i) {
-        const int t = n + i - 3 * rate;
+    abyss.Process(c, freeze, in, out, block_size);
+    if (n >= begin) {
+      for (int i = 0; i < block_size && n + i < end; ++i) {
+        const int t = n + i - begin;
         const double window = 0.5 - 0.5 * cos(tau * t / (window_size - 1));
         const double cosine = window * cos(tau * fold * t);
         const double sine = window * sin(tau * fold * t);
@@ -183,8 +190,11 @@ double FrozenFold(float pitch, double ratio) {
 
 void TestAbyssFold() {
   test_checker.Start("TestAbyssFold");
-  CHECK(FrozenFold(0.6f, 1.498307077) < 1e-11);
-  CHECK(FrozenFold(1.0f, 2.0) < 1e-11);
+  CHECK(MeasureFold(32000, 0.6f, 1.498307077, 1.03, true) < 1e-11);
+  CHECK(MeasureFold(32000, 1.0f, 2.0, 1.03, true) < 1e-11);
+  // Probe farther into the stopbands with maximum room and decay.
+  CHECK(MeasureFold(24000, 0.6f, 1.498307077, 1.314, false) < 1e-10);
+  CHECK(MeasureFold(24000, 1.0f, 2.0, 1.15, false) < 1e-10);
 }
 
 int main() {
