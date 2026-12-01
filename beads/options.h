@@ -185,6 +185,7 @@ class Options {
         preview_[FEATURE_PITCH] >= PITCH_SCALE_FIFTHS;
   }
 
+  inline bool dirty() const { return dirty_; }
   inline bool commit_requested() const { return commit_; }
 
   inline bool edited(ProfileFeature feature) const { return edited_[feature]; }

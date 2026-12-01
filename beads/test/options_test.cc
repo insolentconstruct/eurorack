@@ -2323,6 +2323,64 @@ void TestOptionsPalette() {
   }
 }
 
+void TestOptionsSaveRefusalAndRetry() {
+  test_checker.Start("TestOptionsSaveRefusalAndRetry");
+  Rig r(false);
+  r.EnterPage(3);
+  const uint32_t writes = test_writes;
+  const uint32_t entry = r.ui.options_flash_time_;
+  TestFlash().supply_low = true;
+  r.feedback = 0.99f;
+  r.Tick(1002, true);
+  CHECK(r.settings.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  CHECK(r.ui.options_flash_time_ == entry);
+  CHECK(test_writes == writes);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == DimmedMedia(0, 255, 15));
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_G]);
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_B]);
+  r.Tick(kOptionsSlowPeriod / 2, true);
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_R]);
+
+  r.Down(SWITCH_FREEZE);
+  r.Up(SWITCH_FREEZE);
+  CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
+  const uint32_t exited = r.ui.options_flash_time_;
+  r.Tick(1100, true);
+  CHECK(test_writes == writes);
+  CHECK(r.ui.options_flash_time_ == exited);
+  TestFlash().supply_low = false;
+  r.Tick(2, true);
+  CHECK(r.ui.options_flash_time_ != exited);
+  CHECK(test_writes == writes + kRecordWords);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
+      DimmedMedia(0, r.ui.media_palette_[r.settings.state().media].r, 15));
+  const uint32_t saved = r.ui.options_flash_time_;
+  r.Tick(2200, true);
+  CHECK(test_writes == writes + kRecordWords);
+  CHECK(r.ui.options_flash_time_ == saved);
+  Settings rebooted;
+  CHECK(rebooted.Init(false));
+  CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+
+  // A newer edit settles before the retry writes the batch.
+  Rig latest(false);
+  latest.EnterPage(3);
+  const uint32_t latest_writes = test_writes;
+  TestFlash().supply_low = true;
+  latest.feedback = 0.99f;
+  latest.Tick(1020, true);
+  CHECK(latest.settings.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  latest.feedback = 0.65f;
+  TestFlash().supply_low = false;
+  latest.Tick(990, true);
+  CHECK(latest.ui.options_.Value(FEATURE_BRIGHTNESS) == 2);
+  CHECK(test_writes == latest_writes);
+  latest.Tick(20, true);
+  CHECK(test_writes == latest_writes + kRecordWords);
+  CHECK(rebooted.Init(false));
+  CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 2);
+}
+
 void TestOptionsConfirmations() {
   test_checker.Start("TestOptionsConfirmations");
   Rig r(false);
@@ -4739,6 +4797,7 @@ int main() {
   TestDefaultPageFourControls();
   TestOptionsPreview();
   TestOptionsPalette();
+  TestOptionsSaveRefusalAndRetry();
   TestOptionsConfirmations();
   TestOptionsZonesAndSaveBatch();
   TestWidthAssignCycle();

@@ -354,7 +354,7 @@ bool Settings::SaveState() {
   return chunk_storage_.SaveState();
 }
 
-void Settings::SaveOptions() {
+bool Settings::SaveOptions() {
   NormalizeOptions();
   ApplyProfile();
   // Make the start quality durable before recording the new profile identity.
@@ -363,16 +363,19 @@ void Settings::SaveOptions() {
     stored_state_.media = state_.media;
     if (!chunk_storage_.SaveState()) {
       stored_state_.media = media;
-      return;
+      return false;
     }
     start_quality_pending_ = false;
   }
   PackRecord();
-  if ((chunk_storage_.record_pending() || \
-          memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) && \
-      chunk_storage_.SaveRecord()) {
+  if (chunk_storage_.record_pending() ||
+      memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
+    if (!chunk_storage_.SaveRecord()) {
+      return false;
+    }
     stored_record_ = record_;
   }
+  return true;
 }
 
 void Settings::SetFeatureValue(ProfileFeature feature, uint8_t value) {

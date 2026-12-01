@@ -37,6 +37,7 @@
 #include "beads/background_buffer_backup.h"
 #include "beads/blob/synth_choice.h"
 #include "beads/calibrator.h"
+#include "beads/drivers/flash.h"
 #include "beads/dsp/fx/reverb.h"
 #include "beads/gain_control.h"
 #include "beads/settings.h"
@@ -52,6 +53,7 @@ using namespace stmlib;
 const float kWidthMeterSpan = 0.749f;
 const uint32_t kStorageStatusTime = 3000;
 const uint32_t kGestureCueTime = 500;
+const uint32_t kOptionsRetryTime = 1000;
 const uint16_t kMediaSeedChord = SWITCH_LAST;
 
 // Marbles' 4:1 slow/fast blink ratio.
@@ -73,9 +75,19 @@ const uint32_t Ui::long_press_duration[SWITCH_LAST] = {
   4000, 4000, 0x7fffffff, 0x7fffffff
 };
 
-void Ui::FlashOptionsPage() {
+void Ui::FlashOptionsPage(int page) {
+  options_flash_page_ = page;
   options_flash_time_ = system_clock.milliseconds();
-  options_flash_page_ = options_.page();
+}
+
+void Ui::SaveOptions() {
+  if (settings_->SaveOptions()) {
+    options_save_refused_ = false;
+    FlashOptionsPage(options_save_page_);
+  } else {
+    options_save_time_ = system_clock.milliseconds();
+    options_save_refused_ = true;
+  }
 }
 
 OutputLimiterMode Ui::output_limiter_mode() const {
@@ -103,6 +115,10 @@ void Ui::Init(
   flush_options_events_ = false;
   options_flash_time_ = 0;
   options_flash_page_ = 0;
+  options_save_refused_ = false;
+  options_save_time_ = 0;
+  retry_options_save_ = false;
+  options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
   queue_.Init();
@@ -227,7 +243,7 @@ void Ui::Poll() {
       !switches_.up(SWITCH_SEED) && !switches_.released(SWITCH_SEED),
       switches_.just_pressed(SWITCH_SEED), *settings_);
   if (!was_active && options_.active()) {
-    FlashOptionsPage();
+    FlashOptionsPage(options_.page());
     flush_options_events_ = true;
     ignore_release_[SWITCH_ASSIGN] = true;
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -236,7 +252,7 @@ void Ui::Poll() {
   }
   if (options_.stage() == Options::STAGE_DRAIN &&
       previous_stage != Options::STAGE_DRAIN) {
-    FlashOptionsPage();
+    FlashOptionsPage(options_.page());
     for (int i = 0; i < SWITCH_LAST; ++i) {
       if (switches_.pressed_immediate(Switch(i))) {
         ignore_release_[i] = true;
@@ -619,6 +635,13 @@ void Ui::UpdateLeds() {
       leds_.set(LED_VU_METER, gain_control_->vu_meter());
     }
   }
+  if (options_save_refused_ && mode_ == MODE_NORMAL) {
+    const uint32_t elapsed = system_clock.milliseconds() - options_save_time_;
+    if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
+      const Leds::Color red = { 255, 0, 0 };
+      leds_.set_media(red, PulseLit(PULSE_SLOW, elapsed) ? 1.0f : 0.0f);
+    }
+  }
   // The chosen level holds until the page's batch is saved.
   const bool previewing = options_.stage() != Options::STAGE_INACTIVE;
   if (led_features || previewing) {
@@ -864,10 +887,17 @@ void Ui::DoEvents() {
       }
     }
     if (changed) {
-      settings_->SaveOptions();
-      FlashOptionsPage();
+      options_save_page_ = options_.page();
+      retry_options_save_ = true;
+      SaveOptions();
     }
     options_.ClearCommit();
+  } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
+      system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
+      !settings_->write_locked() && !Flash::SupplyLow()) {
+    // Bound unattended attempts if the storage itself fails.
+    retry_options_save_ = false;
+    SaveOptions();
   }
   // Clear before Flush so a request arriving during Flush stays pending.
   while (true) {

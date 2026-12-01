@@ -233,7 +233,8 @@ class Ui {
   inline bool DoAction(uint8_t slot) { return gestures_.DoAction(slot); }
 
   friend class GestureController;
-  void FlashOptionsPage();
+  void FlashOptionsPage(int page);
+  void SaveOptions();
 
   void OnSwitchPressed(const stmlib::Event& e);
   void OnSwitchReleased(const stmlib::Event& e);
@@ -294,6 +295,10 @@ class Ui {
   Options options_;
   volatile uint32_t options_flash_time_;
   volatile int options_flash_page_;
+  volatile bool options_save_refused_;
+  volatile uint32_t options_save_time_;
+  bool retry_options_save_;
+  int options_save_page_;
   // Entry-only request: main discards events queued before options entry.
   volatile bool flush_options_events_;
   volatile OutputLimiterMode output_limiter_mode_;

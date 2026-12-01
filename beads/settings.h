@@ -125,8 +125,8 @@ class Settings {
   bool ReadPersistentData(PersistentData* data);
   bool SaveState();
 
-  // Saves only the options, if they changed.
-  void SaveOptions();
+  // True when the current options are durable.
+  bool SaveOptions();
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);
