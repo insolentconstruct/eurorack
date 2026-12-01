@@ -2569,6 +2569,49 @@ bool Idle(Rig* r, int ticks) {
   return r->ui.options_.stage() == Options::STAGE_EDITING;
 }
 
+void TestOptionsDebouncedExitAndEntry() {
+  test_checker.Start("TestOptionsDebouncedExitAndEntry");
+  uint8_t profile[kProfileSize];
+  IdleProfile(profile, PROFILE_FIXED, 1);
+  for (int ticks = 1; ticks <= 6; ticks += 5) {
+    Rig r(false);
+    ApplyCustomProfile(&r, profile);
+    const uint32_t writes = test_writes;
+    r.Enter();
+    r.Tick(4900, true);
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(ticks, true);
+    CHECK(r.ui.options_.active());
+    CHECK(!r.ui.switches_.pressed(SWITCH_FREEZE));
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.options_.active());
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.ui.options_.stage() == Options::STAGE_DRAIN);
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
+    CHECK(!r.ui.freeze_button_state());
+    CHECK(test_writes == writes);
+  }
+
+  for (int ticks = 1; ticks <= 7; ticks += 6) {
+    Rig r(false);
+    const uint32_t writes = test_writes;
+    r.Down(SWITCH_ASSIGN);
+    r.Tick(2950, true);
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(ticks, true);
+    r.Up(SWITCH_FREEZE);
+    r.Tick(130, true);
+    CHECK(r.ui.options_.active() == (ticks == 1));
+    r.Up(SWITCH_ASSIGN);
+    if (ticks == 1) {
+      CHECK(r.ui.options_.stage() == Options::STAGE_EDITING);
+      CHECK(r.settings.state().assignable_cv_destination == 0);
+      CHECK(test_writes == writes);
+    }
+  }
+}
+
 void TestOptionsIdleTimeout() {
   test_checker.Start("TestOptionsIdleTimeout");
   CHECK(kFeatureDefinitions[FEATURE_IDLE_TIMEOUT].values == kNumIdleTimeouts);
@@ -4726,6 +4769,7 @@ int main() {
   TestTogglesInPlaitsPlay();
   TestSpectralSynthPrecedence();
   TestFeedbackAmountSlot();
+  TestOptionsDebouncedExitAndEntry();
   TestOptionsIdleTimeout();
   TestOptionsEntryChoices();
   TestGestureCharacterization();

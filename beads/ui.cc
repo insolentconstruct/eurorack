@@ -194,6 +194,8 @@ void Ui::Poll() {
   bool other = false;
   bool all_up = true;
   bool pot_touched = false;
+  const bool assign_down = switches_.just_pressed(SWITCH_ASSIGN) ||
+      switches_.pressed(SWITCH_ASSIGN);
   for (int i = 0; i < SWITCH_LAST; ++i) {
     const Switch s = Switch(i);
     const bool down = switches_.pressed_immediate(s);
@@ -203,8 +205,10 @@ void Ui::Poll() {
       suppressed_press_[i] = false;
     }
     const bool scale_seed = s == SWITCH_SEED && options_.seed_allowed() &&
-        !switches_.pressed_immediate(SWITCH_ASSIGN);
-    other = other || (s != SWITCH_ASSIGN && !scale_seed && down);
+        !assign_down;
+    if (s != SWITCH_ASSIGN && !scale_seed) {
+      other |= switches_.just_pressed(s) || switches_.pressed(s);
+    }
     all_up = all_up && !down && switches_.up(s);
   }
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
