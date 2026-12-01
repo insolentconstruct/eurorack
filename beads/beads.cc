@@ -900,7 +900,7 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
   synth_fade = false;
   synth_mode_start_time = 0;
   if (synth_mode) {
-    // Rings when it plays, else Plaits, so Beads <-> Plaits stays instant.
+    // Start with Rings when selected, otherwise prepare Plaits' bank.
     transition.TakeBank(transition.playing_synth() == SYNTH_RINGS
         ? SYNTH_RINGS : SYNTH_PLAITS);
   } else if (!oliverb_mode) {
@@ -1113,7 +1113,8 @@ void MonitorStateChange() {
   ui.set_synth_fault(wanted == SYNTH_SILENT);
   // A settled zone or polyphony change reconfigures Rings off the interrupt,
   // also while FREEZE sustains it.
-  if (synth_mode && transition.playing_synth() == SYNTH_RINGS &&
+  if (synth_mode && transition.codec_running() &&
+      transition.playing_synth() == SYNTH_RINGS &&
       wanted == transition.playing_synth() &&
       rings_synth.configure_pending() && !transition.blanking() &&
       !ui.calibrating_or_testing()) {
@@ -1207,12 +1208,11 @@ void MonitorStateChange() {
     return;
   }
 
-  // Plaits and Rings share bank 0: changing owner fades out, rebuilds the
-  // new owner from zero, then fades back in. Beads' synth needs no bank.
+  // Fade live synth changes before switching the render path.
   if (wanted != transition.playing_synth()) {
     const SynthEngine owner = wanted == SYNTH_RINGS || wanted == SYNTH_PLAITS
         ? wanted : transition.bank_owner();
-    if (synth_mode && owner != transition.bank_owner()) {
+    if (synth_mode && transition.codec_running()) {
       if (!transition.Fade()) {
         return;
       }

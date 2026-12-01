@@ -307,6 +307,8 @@ void TestSynthFadeSurvivesTimerReset() {
 }
 
 void FillAtSynthResume() {
+  CHECK(playing_synth == SYNTH_BEADS && bank_owner == SYNTH_PLAITS);
+  CHECK(ui.playing_synth_ == SYNTH_BEADS && !codec_fade);
   RigBlock(current_rig);
   CHECK(reverb_style_gain > 0.0f);
 }
@@ -316,11 +318,25 @@ void TestSynthSwapResume() {
   Rig r(false, false);
   r.audio = 0x20000000;
   r.Settle();
+  SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
   codec_fade = true;
   reverb_style_gain = transition.reverb_style_previous_gain_ = 0.0f;
   codec.on_resume_ = &FillAtSynthResume;
   SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
   codec.on_resume_ = NULL;
+}
+
+void TestSynthSwitchBeforeCodecStart() {
+  test_checker.Start("TestSynthSwitchBeforeCodecStart");
+  Rig r(false, false);
+  CHECK(!codec.callback_ && synth_mode && bank_owner == SYNTH_SILENT);
+  settings.set_synth(SYNTH_BEADS);
+  ui.LoadOptions();
+  playing_synth = SYNTH_PLAITS;
+  MonitorStateChange();
+  CHECK(playing_synth == SYNTH_BEADS);
+  CHECK(codec.callback_ == &Process && !synth_mode);
+  CHECK(bank_owner == SYNTH_SILENT);
 }
 
 void TestSynthEntryCancelsBackup() {
@@ -1566,6 +1582,22 @@ void BlockOnResume() {
   RigBlock(current_rig);
 }
 
+void CheckRetainedSynthBank(Rig* r, SynthEngine next) {
+  const SynthEngine previous = playing_synth;
+  const SynthEngine owner = bank_owner;
+  settings.set_synth(next);
+  ui.LoadOptions();
+  MainLoopStep();
+  CHECK(playing_synth == previous && transition.codec_fade_);
+  for (int i = 0; i < 48 && !transition.faded_out(); ++i) {
+    r->Block();
+  }
+  CHECK(playing_synth == previous && transition.faded_out());
+  r->Tick(25, true);
+  CHECK(playing_synth == next && bank_owner == owner);
+  CHECK(!transition.busy());
+}
+
 // Rings through those entries: bank 0 changes owner only faded out with the
 // codec paused; configure never runs in Process.
 void TestRingsSynthOwnership() {
@@ -1598,6 +1630,10 @@ void TestRingsSynthOwnership() {
   CHECK(CoreTarget(delay_buffer_1).core == RINGS_CORE_STRING_SYNTH);
   CHECK(codec.callback_ == &Process);
 
+  CheckRetainedSynthBank(&r, SYNTH_BEADS);
+  CheckRetainedSynthBank(&r, SYNTH_RINGS);
+  CHECK(configure_calls == 2);
+
   // Rings -> Plaits takes bank 0; Rings renders no more.
   settings.set_synth(SYNTH_PLAITS);
   ui.LoadOptions();
@@ -1612,10 +1648,9 @@ void TestRingsSynthOwnership() {
   r.Tick(100, true);
   CHECK(render_calls == renders);
   // Plaits -> Beads keeps Plaits' bank; Beads -> Rings rebuilds Rings.
-  settings.set_synth(SYNTH_BEADS);
-  ui.LoadOptions();
-  r.Tick(20, true);
-  CHECK(playing_synth == SYNTH_BEADS && bank_owner == SYNTH_PLAITS);
+  CheckRetainedSynthBank(&r, SYNTH_BEADS);
+  CheckRetainedSynthBank(&r, SYNTH_PLAITS);
+  CheckRetainedSynthBank(&r, SYNTH_BEADS);
   settings.set_synth(SYNTH_RINGS);
   ui.LoadOptions();
   for (int i = 0; i < 400; ++i) {
@@ -4808,6 +4843,7 @@ int main() {
   TestAutomaticSelfPlay();
   TestSynthFadeSurvivesTimerReset();
   TestSynthSwapResume();
+  TestSynthSwitchBeforeCodecStart();
   TestSynthEntryCancelsBackup();
   TestRequestedSelfPlay();
   TestSelfPlayRequestLifecycle();

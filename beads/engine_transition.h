@@ -123,6 +123,7 @@ class EngineTransition {
 
   inline void Cancel() { codec_fade_ = false; }
 
+  inline bool codec_running() const { return codec_running_; }
   inline bool blanking() const { return codec_transition_frames_ != 0; }
   inline bool busy() const {
     return codec_retry_rate_ || blanking() || codec_fade_ ||
