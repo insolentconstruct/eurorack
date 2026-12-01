@@ -53,7 +53,7 @@ using namespace beads;
 // GCC 12 (amd64), -ffp-contract=off. Qualities in Processor::Media order;
 // the last is Digital with a mono input.
 const uint32_t kSpectralHashes[5] = {
-  0xbe5dca30, 0x00bbe4d5, 0xa44bf737, 0xba55e376, 0xf82c3475
+  0x32a15637, 0xfa72e678, 0x6c9ccbf6, 0x31c78673, 0x684fb5e1
 };
 
 const size_t kFftSize = 4096;
@@ -370,6 +370,44 @@ void TestFftInit() {
 }
 #endif  // USE_ARM_FFT
 
+void TestSpectralInitGain() {
+  test_checker.Start("TestSpectralInitGain");
+  InitProcessor(3, false, false);
+  CHECK(processor.spectral_processor_.wet_gain_ == 0.20f);
+  processor.set_spectral(true);
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  CHECK(processor.spectral_processor_.wet_gain_ == 0.20f);
+}
+
+void TestSpectralFreezeTime() {
+  test_checker.Start("TestSpectralFreezeTime");
+  for (int quality = 0; quality < 4; ++quality) {
+    InitProcessor(quality, false, true);
+    SpectralProcessor& spectral = processor.spectral_processor_;
+    const int block_size = int(processor.sample_rate()) / 4000;
+    FloatFrame in[12] = { };
+    FloatFrame out[12];
+    bool freeze[12] = { };
+    Parameters parameters = { };
+    ModulatedParameter density = { };
+    Processor::MixParameters mix;
+    DefaultControls(&parameters, &density, &mix);
+    for (int phase = 0; phase < 2; ++phase) {
+      std::fill(freeze, freeze + block_size, phase == 0);
+      for (int block = 0; block < 8000; ++block) {
+        spectral.Process(SEED_BUTTON_STATE_OFF, NULL, freeze,
+            density, parameters, 0.0f, in, out, block_size);
+        spectral.Buffer();
+      }
+      const float expected = phase == 0
+          ? 1.0f - expf(-1.0f) : (1.0f - expf(-1.0f)) * expf(-1.0f);
+      printf("Spectral q%d freeze phase %d envelope %.6f\n",
+          quality, phase, spectral.freeze_lp_);
+      CHECK(fabsf(spectral.freeze_lp_ - expected) < 0.001f);
+    }
+  }
+}
+
 void TestSpectralRender() {
   test_checker.Start("TestSpectralRender");
   for (int q = 0; q < 5; ++q) {
@@ -387,6 +425,97 @@ void TestSpectralRender() {
 #ifndef GOLDEN_CAPTURE
     CHECK(hash == kSpectralHashes[q]);
 #endif  // GOLDEN_CAPTURE
+  }
+}
+
+void CheckSpectralFeedbackDecay(int quality, float density_base) {
+  InitProcessor(quality, false, true);
+  Parameters parameters = { };
+  parameters.time.base = 0.0f;
+  parameters.size.base = parameters.shape.base = 0.5f;
+  ModulatedParameter density = { };
+  density.base = density_base;
+  Processor::MixParameters mix = { };
+  mix.feedback = mix.dry_wet = 1.0f;
+  const int rate = int(processor.sample_rate());
+  const int size = rate / 4000;
+  double energy = 0.0;
+  for (int n = 0; n < 24 * rate; n += size) {
+    FloatFrame in[12] = { };
+    FloatFrame out[12];
+    bool freeze[12] = { };
+    if (n < 4 * rate) {
+      for (int i = 0; i < size; ++i) {
+        const double phase = 6.283185307179586 * (n + i) / rate;
+        in[i].l = 0.65f * sin(109 * phase);
+        in[i].r = 0.55f * sin(157 * phase + 0.3);
+      }
+    }
+    processor.Process(SEED_BUTTON_STATE_OFF, NULL, freeze,
+        density, parameters, mix, in, out, size);
+    processor.Buffer();
+    if (n >= 23 * rate) {
+      for (int i = 0; i < size; ++i) {
+        energy += out[i].l * out[i].l + out[i].r * out[i].r;
+      }
+    }
+  }
+  const double rms = sqrt(energy / (2 * rate));
+  printf("Spectral q%d density %.2f maximum-feedback tail RMS %.6f\n",
+      quality, density_base, rms);
+  CHECK(rms < 0.001);
+}
+
+void TestSpectralFeedbackDecay() {
+  test_checker.Start("TestSpectralFeedbackDecay");
+  for (int quality = 0; quality < 4; ++quality) {
+    CheckSpectralFeedbackDecay(quality, 0.5f);
+    CheckSpectralFeedbackDecay(quality, 1.0f);
+  }
+}
+
+void TestSpectralLevel() {
+  test_checker.Start("TestSpectralLevel");
+  for (int quality = 0; quality < 4; ++quality) {
+    double energy[2] = { };
+    for (int spectral = 0; spectral < 2; ++spectral) {
+      InitProcessor(quality, false, spectral);
+      stmlib::Random::Seed(0x5eed);
+      Parameters parameters = { };
+      parameters.time.base = parameters.size.base =
+          parameters.shape.base = 0.5f;
+      ModulatedParameter density = { };
+      density.base = 0.5f;
+      Processor::MixParameters mix = { };
+      mix.feedback = mix.dry_wet = mix.reverb_amount = 0.5f;
+      const int rate = int(processor.sample_rate());
+      const int size = rate / 4000;
+      for (int n = 0; n < 10 * rate; n += size) {
+        FloatFrame in[12];
+        FloatFrame out[12];
+        bool freeze[12] = { };
+        stmlib::GateFlags seed[12] = { };
+        if (!spectral && n % (rate / 8) == 0) {
+          seed[0] = stmlib::GATE_FLAG_RISING;
+        }
+        for (int i = 0; i < size; ++i) {
+          const double phase = 6.283185307179586 * ((n + i) % rate) / rate;
+          in[i].l = 0.01f * sin(109 * phase);
+          in[i].r = 0.01f * sin(157 * phase);
+        }
+        processor.Process(SEED_BUTTON_STATE_OFF, spectral ? NULL : seed,
+            freeze, density, parameters, mix, in, out, size);
+        processor.Buffer();
+        if (n >= 6 * rate) {
+          for (int i = 0; i < size; ++i) {
+            energy[spectral] += out[i].l * out[i].l + out[i].r * out[i].r;
+          }
+        }
+      }
+    }
+    printf("Spectral q%d centred level relative to Granular %.2f dB\n",
+        quality, 10.0 * log10(energy[1] / energy[0]));
+    CHECK(energy[1] > 0.5 * energy[0] && energy[1] < 2.0 * energy[0]);
   }
 }
 
@@ -554,7 +683,11 @@ int main(int argc, char** argv) {
     { "TestFftConventions", TestFftConventions },
     { "TestFftInit", TestFftInit },
     { "TestCloudsReference", TestCloudsReference },
+    { "TestSpectralInitGain", TestSpectralInitGain },
+    { "TestSpectralFreezeTime", TestSpectralFreezeTime },
     { "TestSpectralRender", TestSpectralRender },
+    { "TestSpectralFeedbackDecay", TestSpectralFeedbackDecay },
+    { "TestSpectralLevel", TestSpectralLevel },
     { "TestSpectralBypasses", TestSpectralBypasses },
     { "TestFrameControls", TestFrameControls },
     { "TestEngineBuffers", TestEngineBuffers },

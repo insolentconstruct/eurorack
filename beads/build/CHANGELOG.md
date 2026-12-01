@@ -3,6 +3,7 @@
 Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
 
 ## Unreleased
+- Spectral uses the Clouds feedback curve and plays closer to Granular's level.
 - Page 2 Reverb character adds Plate and Bloom.
 - At 48 kHz, the 16-partial Feedback resonator feeds Bloom's tank and onset detector while the recording bypasses the tail.
 

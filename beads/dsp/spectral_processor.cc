@@ -40,21 +40,24 @@ using namespace std;
 using namespace stmlib;
 
 const int kSpectralHopSize = kMaxFftSize / 4;
+const float kSpectralFeedbackLevel = 0.24f;
 
 void SpectralProcessor::Init(uint8_t* buffers[]) {
   buffers_[0] = buffers[0];
   buffers_[1] = buffers[1];
   pitch_scale_ = PITCH_SCALE_OFF;
-  Reset(48000.0f, 1, RESOLUTION_16_BIT, false);
+  Reset(48000.0f, 1, false, kSpectralWetGain);
 }
 
 void SpectralProcessor::Reset(
     float sample_rate,
     int ratio,
-    Resolution resolution,
-    bool mono) {
+    bool mono,
+    float wet_gain) {
   ratio_ = ratio;
   mono_ = mono;
+  sample_rate_ = sample_rate;
+  wet_gain_ = wet_gain;
 
   // As on Clouds, the spectral data replaces the recording.
   fill(&buffers_[0][0], &buffers_[0][kSpectralBufferSize], 0);
@@ -76,19 +79,14 @@ void SpectralProcessor::Reset(
   parameters_.spectral.phase_randomization = 0.0f;
   parameters_.spectral.warp = 0.5f;
 
-  // Feedback as in the granular processor at this resolution.
-  const float lp_coefficients[RESOLUTION_LAST] = { 0.75f, 0.9f, 0.999f };
-  const float soft_limit_gains[RESOLUTION_LAST] = { 1.75f, 1.3f, 0.0f };
-  lp_coefficient_ = lp_coefficients[resolution];
-  soft_limit_gain_ = soft_limit_gains[resolution];
   feedback_ = 0.0f;
-  previous_sample_.l = previous_sample_.r = 0.0f;
+  freeze_lp_ = 0.0f;
+  feedback_return_gain_ = 1.0f;
   for (size_t i = 0; i < kMaxSpectralBlockSize; ++i) {
     feedback_buffer_[i].l = feedback_buffer_[i].r = 0.0f;
   }
   for (int i = 0; i < 2; ++i) {
     dc_blocker_[i].Init();
-    dc_blocker_[i].set_f_q<FREQUENCY_FAST>(40.0f / sample_rate, 0.5f);
     src_down_[i].Init();
     src_up_[i].Init();
   }
@@ -170,6 +168,11 @@ void SpectralProcessor::DrawParameters(
   parameters_.spectral.quantization = parameters.shape.value();
   const float d = density.value();
   parameters_.spectral.refresh_rate = 0.01f + 0.99f * d;
+  // Compensate for magnitude accumulation and downward bin summing.
+  const float accumulation =
+      1.4f * max(0.0f, parameters_.spectral.refresh_rate - 0.75f);
+  feedback_return_gain_ = min(1.0f, SemitonesToRatio(pitch)) *
+      (0.5f - accumulation) / (0.5f + 2.0f * accumulation * accumulation);
   const float warp = parameters.size.value() - 0.5f;
   parameters_.spectral.warp = 4.0f * warp * warp * warp + 0.5f;
 
@@ -186,51 +189,43 @@ void SpectralProcessor::ProcessInternal(
     FloatFrame* out,
     size_t size) {
   ParameterInterpolator feedback_modulation(&feedback_, feedback, size);
-  const float max_feedback_gain = 3.0f;
-  const float lp_coefficient = lp_coefficient_;
-  const float soft_limit_gain = soft_limit_gain_;
+  const float cutoff = (20.0f + 100.0f * feedback * feedback) / sample_rate_;
+  dc_blocker_[0].set_f_q<FREQUENCY_FAST>(cutoff, 1.0f);
+  dc_blocker_[1].set(dc_blocker_[0]);
+  const float frozen = parameters_.freeze ? 1.0f : 0.0f;
+  // Clouds applies 0.0005 at 1 kHz for a roughly two-second time constant.
+  const float freeze_coefficient = 0.5f / sample_rate_;
+  const float feedback_gain =
+      1.4f * kSpectralFeedbackLevel * feedback_return_gain_;
 
-  // The output comes a block late through the phase vocoder, so feedback
-  // uses the previous block.
+  // Clouds' feedback law uses the previous wet block.
   FloatFrame s[kMaxSpectralBlockSize];
   for (size_t i = 0; i < size; ++i) {
-    const float fb = feedback_modulation.Next();
-    ONE_POLE(
-        previous_sample_.l,
-        dc_blocker_[0].Process<FILTER_MODE_HIGH_PASS>(feedback_buffer_[i].l),
-        lp_coefficient);
-    ONE_POLE(
-        previous_sample_.r,
-        dc_blocker_[1].Process<FILTER_MODE_HIGH_PASS>(feedback_buffer_[i].r),
-        lp_coefficient);
-
+    ONE_POLE(freeze_lp_, frozen, freeze_coefficient);
+    const float fb = feedback_modulation.Next() * (1.0f - freeze_lp_);
+    const float gain = feedback_gain * fb;
+    const float left =
+        dc_blocker_[0].Process<FILTER_MODE_HIGH_PASS>(feedback_buffer_[i].l);
+    const float right =
+        dc_blocker_[1].Process<FILTER_MODE_HIGH_PASS>(feedback_buffer_[i].r);
     FloatFrame input = in[i];
     if (mono_) {
       input.l = input.r = 0.5f * (input.l + input.r);
     }
     FloatFrame x = input;
-    if (soft_limit_gain) {
-      x += previous_sample_ * fb * (max_feedback_gain / soft_limit_gain);
-    } else {
-      x += previous_sample_ * fb * fb * max_feedback_gain;
-    }
+    x.l += fb * (SoftLimit(input.l + gain * left) - input.l);
+    x.r += fb * (SoftLimit(input.r + gain * right) - input.r);
     input_limiter_.Process(&x, 1);
-    if (soft_limit_gain) {
-      x *= soft_limit_gain;
-      x.l = SoftClip(x.l);
-      x.r = SoftClip(x.r);
-      x = input + fb * (x - input);
-    }
     s[i] = x;
   }
 
   phase_vocoder_.Process(parameters_, s, out, size);
-  if (mono_) {
-    for (size_t i = 0; i < size; ++i) {
-      out[i].r = out[i].l;
-    }
+  for (size_t i = 0; i < size; ++i) {
+    out[i].r = mono_ ? out[i].l : out[i].r;
+    feedback_buffer_[i] = out[i];
+    out[i].l *= wet_gain_;
+    out[i].r *= wet_gain_;
   }
-  copy(&out[0], &out[size], &feedback_buffer_[0]);
 }
 
 }  // namespace beads

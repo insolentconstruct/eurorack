@@ -1859,8 +1859,8 @@ void TestSpectralEngine() {
   CHECK(RunSquare(&r, 4000) > 1.0);
   CHECK(reverb_style_gain == 1.0f);
   const SpectralProcessor& spectral = processor.spectral_processor_;
-  CHECK(std::isfinite(spectral.previous_sample_.l) &&
-        std::isfinite(spectral.previous_sample_.r));
+  CHECK(std::isfinite(spectral.feedback_buffer_[0].l) &&
+        std::isfinite(spectral.feedback_buffer_[0].r));
 
   // FREEZE holds the spectrum; nothing is saved to flash.
   const uint32_t writes = test_writes;

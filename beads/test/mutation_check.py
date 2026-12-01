@@ -52,6 +52,21 @@ render_reverb = (
 mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
+  ('TestSpectralFeedbackDecay', 'spectral', 'beads/dsp/spectral_processor.cc',
+    '      1.4f * kSpectralFeedbackLevel * feedback_return_gain_;',
+    '      1.4f * kSpectralFeedbackLevel;'),
+  ('TestSpectralFeedbackDecay', 'spectral', 'beads/dsp/spectral_processor.cc',
+    'const float kSpectralFeedbackLevel = 0.24f;',
+    'const float kSpectralFeedbackLevel = 0.55f;'),
+  ('TestSpectralLevel', 'spectral', 'beads/dsp/spectral_processor.cc',
+    '  wet_gain_ = wet_gain;',
+    '  wet_gain_ = 1.0f;'),
+  ('TestSpectralInitGain', 'spectral', 'beads/dsp/spectral_processor.cc',
+    '  Reset(48000.0f, 1, false, kSpectralWetGain);',
+    '  Reset(48000.0f, 1, false, -0.16f);'),
+  ('TestSpectralFreezeTime', 'spectral', 'beads/dsp/spectral_processor.cc',
+    '  const float freeze_coefficient = 0.5f / sample_rate_;',
+    '  const float freeze_coefficient = 0.0005f;'),
   ('TestAbyss', 'abyss', 'beads/dsp/fx/abyss.cc',
     'frozen_ * tap;', 'frozen_ * 0.95f * tap;'),
   ('TestAbyss', 'abyss', 'beads/dsp/fx/abyss.cc',
@@ -3450,7 +3465,8 @@ with tempfile.TemporaryDirectory(prefix='.mutation-', dir='beads/test') as tmp:
   # spectral.mk's test also builds and runs its ShyFFT variant.
   variants = {'spectral': [[], ['SHY=_shy']]}
   # Tests of the CMSIS build alone skip the ShyFFT variant.
-  cmsis_only = ('TestFftInit',)
+  cmsis_only = ('TestFftInit', 'TestSpectralFeedbackDecay', 'TestSpectralLevel',
+      'TestSpectralInitGain', 'TestSpectralFreezeTime')
   # A program's first case builds it from scratch; later cases rebuild at
   # most that, so they get twice its build time plus 60 s for their tests.
   limits = {}
