@@ -38,6 +38,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A settings save no longer revives older settings past an empty slot.
 - Processor gains Oliverb, a dedicated modulated and pitch-shifting reverb based on Clouds Parasites (#216).
 - Abyss adds a large-space Processor mode with an infinite FREEZE tail, gravity shaping and a PITCH sweep from off through subtle detune to fifth and octave shimmer.
+- Abyss reduces aliasing in upward shimmer by rolling off the highest frequencies before shifting (#419).
 
 - Palette blob models gain ZxPulse48k; each selection starts its oscillators and chord state afresh.
 

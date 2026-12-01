@@ -29,6 +29,8 @@
 #ifndef BEADS_DSP_FX_ABYSS_H_
 #define BEADS_DSP_FX_ABYSS_H_
 
+#include "stmlib/dsp/filter.h"
+
 #include "beads/dsp/frame.h"
 
 namespace beads {
@@ -69,21 +71,29 @@ class Abyss {
   enum {
     kLines = 8,
     kLinesInBank0 = 5,
-    kLineSize = 21504,
+    kBank0LineSize = 14336,
+    kBank1LineSize = 21504,
     kDiffuserSize = 2048,
+    kPitchLines = 3,
+    kDetuneSections = 2,
+    kShimmerSections = 6,
+    kPitchSections = kDetuneSections + 2 * kShimmerSections,
   };
 
-  STATIC_ASSERT((kLinesInBank0 * (kLineSize + kDiffuserSize)) *
-      sizeof(float) <= 512 * 1024, abyss_bank_0);
-  STATIC_ASSERT((kLines - kLinesInBank0) * kLineSize *
+  STATIC_ASSERT((kLinesInBank0 * (kBank0LineSize + kDiffuserSize) +
+      kPitchLines * kBank0LineSize) * sizeof(float) <= 512 * 1024, abyss_bank_0);
+  STATIC_ASSERT((kLines - kLinesInBank0) * kBank1LineSize *
       sizeof(float) <= 256 * 1024, abyss_bank_1);
 
-  float Read(int line, float delay) const;
+  static float Read(const float* samples, int size, int write, float delay);
   float Diffuse(int stage, float input, int delay, float amount);
-  float Shift(float* phase, float step, float base, float width) const;
+  float Shift(const float* samples, float* phase,
+      float step, float base, float width) const;
   void Mix(float* taps) const;
 
   float* lines_[kLines];
+  float* pitch_lines_[kPitchLines];
+  stmlib::Svf pitch_filters_[kPitchSections];
   float damping_[kLines];
   float phase_[kLines];
   float frozen_delay_[kLines];
@@ -102,7 +112,7 @@ class Abyss {
   float detune_step_[2];
   float gravity_gain_;
   bool was_frozen_;
-  int write_;
+  int write_[2];
   int diffusion_write_;
 
   DISALLOW_COPY_AND_ASSIGN(Abyss);
