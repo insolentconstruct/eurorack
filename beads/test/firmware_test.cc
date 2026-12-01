@@ -3443,6 +3443,39 @@ void PressMediaChord(Rig* r, Switch button) {
   r->Tick(20, true);
 }
 
+void TestUnsupportedTrimPreservesFreeze() {
+  test_checker.Start("TestUnsupportedTrimPreservesFreeze");
+  const ProcessorMode modes[] = {
+    PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+  };
+  for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+    Rig r(false, false);
+    settings.SetFeatureValue(FEATURE_PROCESSOR, modes[i]);
+    settings.SaveOptions();
+    r.Reboot(false);
+    r.Settle();
+    CHECK(ui.active_processor_ == modes[i]);
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(20, true);
+    test_down[SWITCH_FREEZE] = false;
+    r.Tick(20, true);
+    CHECK(ui.freeze_button_state() && ui.freeze_led_state());
+    settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+    r.Tick(20, true);
+    CHECK(ui.processor_mode() == PROCESSOR_GRANULAR);
+    CHECK(ui.active_processor_ == modes[i]);
+    const uint32_t writes = test_writes;
+    PressMediaChord(&r, SWITCH_FREEZE);
+    CHECK(ui.freeze_button_state() && ui.freeze_led_state());
+    CHECK(!ui.trim_flag());
+    CHECK(ui.active_processor_ == modes[i]);
+    CHECK(ui.gestures_.cue().pulses == PULSE_DOUBLE);
+    CHECK(ui.gestures_.cue().color.r == 255);
+    CHECK(!ui.gestures_.cue().color.g && !ui.gestures_.cue().color.b);
+    CHECK(test_writes == writes);
+  }
+}
+
 void TestManualDelayAction() {
   test_checker.Start("TestManualDelayAction");
   Rig r(false, false);
@@ -4861,6 +4894,7 @@ int main() {
   TestResonatorSeedCallback();
   TestManualDelayAction();
   TestHoldActionRestartsAutoGain();
+  TestUnsupportedTrimPreservesFreeze();
   TestManualSynthStartNeedsGesture();
   TestSlowMediaGestures();
   TestEngineChangeWhileFrozen();

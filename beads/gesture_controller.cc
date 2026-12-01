@@ -260,6 +260,10 @@ bool GestureController::DoAction(uint8_t slot) {
     }
     return true;
   } else if (feature == FEATURE_TRIM) {
+    if (ui_->active_processor_ != PROCESSOR_GRANULAR) {
+      WarnProcessor();
+      return true;
+    }
     trim_flag_ = true;
     ui_->freeze_button_state_ = false;
     return true;

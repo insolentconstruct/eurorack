@@ -934,6 +934,8 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
     processor.ResetReverbCharacter();
   }
   transition.Start(sr, AudioCallback(new_synth_mode), true);
+  ui.ObserveProcessor(
+      ProcessorMode(active_processor_mode), transition.busy());
 }
 
 void SwapPaused(SynthEngine owner, SynthEngine playing) {
