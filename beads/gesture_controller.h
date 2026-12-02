@@ -32,7 +32,6 @@
 #include "stmlib/ui/event_queue.h"
 
 #include "beads/options.h"
-#include "beads/drivers/switches.h"
 #include "beads/dsp/plaits_synth.h"
 
 namespace beads {
@@ -54,10 +53,10 @@ class GestureController {
   void Init(Ui* ui, Settings* settings);
   void LoadOptions();
   void ObserveProcessor(ProcessorMode active, bool busy);
-  bool OnPressed(const stmlib::Event& e, const Switches& switches);
+  void OnChord(uint8_t slot);
   bool OnReleased(const stmlib::Event& e);
   void ProcessAmount(int i, PotController* p, uint32_t* press_time);
-  void StepAssignment();
+  bool StepAssignment();
 
   inline const BankCue& cue() const { return cue_; }
   inline uint32_t cue_time() const { return cue_time_; }

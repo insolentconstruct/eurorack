@@ -125,8 +125,11 @@ class Settings {
   bool ReadPersistentData(PersistentData* data);
   bool SaveState();
 
-  // Saves only the options, if they changed.
-  void SaveOptions();
+  // True when the current options are durable.
+  bool SaveOptions();
+  inline uint32_t options_save_generation() const {
+    return options_save_generation_;
+  }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);
@@ -330,6 +333,7 @@ class Settings {
   State stored_state_;
   OptionsRecord record_;
   OptionsRecord stored_record_;
+  uint32_t options_save_generation_;
   Profile profile_;
   bool profile_locked_;
   bool start_quality_pending_;

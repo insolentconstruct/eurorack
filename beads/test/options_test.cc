@@ -310,6 +310,46 @@ void TestMonophonicGesture() {
   CHECK(!page.settings.state().monophonic_mode);
 }
 
+void TestSimultaneousMediaSeed() {
+  test_checker.Start("TestSimultaneousMediaSeed");
+  const int dispatch[] = { 7, 8, 18 };
+  for (size_t i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); ++i) {
+    for (int order = 0; order < 2; ++order) {
+      Rig r(false);
+      const uint8_t media = r.settings.state().media;
+      const uint32_t writes = test_writes;
+      const Switch first = order ? SWITCH_MEDIA : SWITCH_SEED;
+      const Switch second = order ? SWITCH_SEED : SWITCH_MEDIA;
+      test_down[SWITCH_MEDIA] = test_down[SWITCH_SEED] = true;
+      r.Tick(dispatch[i] < 10 ? dispatch[i] : 10, false);
+      if (dispatch[i] >= 10) {
+        test_down[first] = false;
+        r.Tick(dispatch[i] - 10, false);
+      }
+      r.ui.DoEvents();
+      r.Tick(2, true);
+      r.Up(first);
+      if (dispatch[i] != 8) {
+        r.Down(first);
+        r.Up(first);
+      }
+      r.Up(second);
+      CHECK(r.settings.state().media == media);
+      CHECK(r.settings.state().monophonic_mode);
+      CHECK(r.ui.seed_button_locked_);
+      CHECK(test_writes == writes + 1);
+      r.feedback = 0.9f;
+      r.Tick(25, true);
+      CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
+      CHECK(!r.ui.assignable_cv_pot_[0].editing_hidden_parameter());
+      r.Down(SWITCH_MEDIA);
+      r.Up(SWITCH_MEDIA);
+      CHECK(r.settings.state().media == (media + 3) % 4);
+      CHECK(test_writes == writes + 2);
+    }
+  }
+}
+
 static Rig* interrupted_rig;
 static bool interrupt_session;
 namespace beads {
@@ -1700,6 +1740,32 @@ void TestPlaybackStorage() {
   }
 }
 
+void TestAbyssSingleMixAssignment() {
+  test_checker.Start("TestAbyssSingleMixAssignment");
+  Rig r(false);
+  r.ui.ObserveProcessor(PROCESSOR_ABYSS, false);
+  r.settings.SetFeatureValue(FEATURE_BRIGHTNESS, 3);
+  State* state = r.settings.mutable_state();
+  state->assignable_cv_destination = 3;
+  state->assignable_cv_amount[0] = 255;
+  state->assignable_cv_amount[1] = 2;
+  state->assignable_cv_amount[2] = 0;
+  r.Tick(1, true);
+  CHECK(r.ui.leds_.intensity_[LED_ASSIGN_1] == 19);
+  CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_2]);
+  CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_3]);
+  for (int tap = 1; tap <= 4; ++tap) {
+    const uint32_t writes = test_writes;
+    r.Tap();
+    CHECK(state->assignable_cv_destination == tap % 3);
+    for (int knob = 0; knob < 3; ++knob) {
+      CHECK((r.ui.leds_.intensity_[LED_ASSIGN_1 + knob] > 0) ==
+          (knob == tap % 3));
+    }
+    CHECK(test_writes > writes);
+  }
+}
+
 void TestWidthAssignCycle() {
   test_checker.Start("TestWidthAssignCycle");
   Rig r(false);
@@ -2283,6 +2349,92 @@ void TestOptionsPalette() {
   }
 }
 
+void TestOptionsSaveRefusalAndRetry() {
+  test_checker.Start("TestOptionsSaveRefusalAndRetry");
+  Rig r(false);
+  r.EnterPage(3);
+  const uint32_t writes = test_writes;
+  const uint32_t entry = r.ui.options_flash_time_;
+  TestFlash().supply_low = true;
+  r.feedback = 0.99f;
+  r.Tick(1002, true);
+  CHECK(r.settings.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  CHECK(r.ui.options_flash_time_ == entry);
+  CHECK(test_writes == writes);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == DimmedMedia(0, 255, 15));
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_G]);
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_B]);
+  r.Tick(kOptionsSlowPeriod / 2, true);
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_R]);
+
+  r.Down(SWITCH_FREEZE);
+  r.Up(SWITCH_FREEZE);
+  CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
+  const uint32_t exited = r.ui.options_flash_time_;
+  r.Tick(1100, true);
+  CHECK(test_writes == writes);
+  CHECK(r.ui.options_flash_time_ == exited);
+  TestFlash().supply_low = false;
+  r.Tick(2, true);
+  CHECK(r.ui.options_flash_time_ != exited);
+  CHECK(test_writes == writes + kRecordWords);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
+      DimmedMedia(0, r.ui.media_palette_[r.settings.state().media].r, 15));
+  const uint32_t saved = r.ui.options_flash_time_;
+  r.Tick(2200, true);
+  CHECK(test_writes == writes + kRecordWords);
+  CHECK(r.ui.options_flash_time_ == saved);
+  Settings rebooted;
+  CHECK(rebooted.Init(false));
+  CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+
+  // A newer edit settles before the retry writes the batch.
+  Rig latest(false);
+  latest.EnterPage(3);
+  const uint32_t latest_writes = test_writes;
+  TestFlash().supply_low = true;
+  latest.feedback = 0.99f;
+  latest.Tick(1020, true);
+  CHECK(latest.settings.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  latest.feedback = 0.65f;
+  TestFlash().supply_low = false;
+  latest.Tick(990, true);
+  CHECK(latest.ui.options_.Value(FEATURE_BRIGHTNESS) == 2);
+  CHECK(test_writes == latest_writes);
+  latest.Tick(20, true);
+  CHECK(test_writes == latest_writes + kRecordWords);
+  CHECK(rebooted.Init(false));
+  CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 2);
+}
+
+void TestOptionsSavedOutsidePage() {
+  test_checker.Start("TestOptionsSavedOutsidePage");
+  for (int path = 0; path < 2; ++path) {
+    Rig r(false);
+    r.EnterPage(3);
+    TestFlash().supply_low = true;
+    r.feedback = 0.99f;
+    r.Tick(1020, true);
+    CHECK(r.ui.options_save_refused_);
+    r.Down(SWITCH_FREEZE);
+    r.Up(SWITCH_FREEZE);
+    const uint32_t exited = r.ui.options_flash_time_;
+    const uint32_t writes = test_writes;
+    TestFlash().supply_low = false;
+    CHECK(path ? r.settings.SaveState() : r.settings.SaveOptions());
+    r.Tick(2, true);
+    CHECK(!r.ui.options_save_refused_);
+    const uint32_t saved = test_writes;
+    CHECK(saved >= writes + kRecordWords);
+    r.Tick(2200, true);
+    CHECK(test_writes == saved);
+    CHECK(r.ui.options_flash_time_ == exited);
+    Settings rebooted;
+    CHECK(rebooted.Init(false));
+    CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  }
+}
+
 void TestOptionsConfirmations() {
   test_checker.Start("TestOptionsConfirmations");
   Rig r(false);
@@ -2567,6 +2719,49 @@ void IdleProfile(uint8_t* b, int state, int value) {
 bool Idle(Rig* r, int ticks) {
   r->Tick(ticks, true);
   return r->ui.options_.stage() == Options::STAGE_EDITING;
+}
+
+void TestOptionsDebouncedExitAndEntry() {
+  test_checker.Start("TestOptionsDebouncedExitAndEntry");
+  uint8_t profile[kProfileSize];
+  IdleProfile(profile, PROFILE_FIXED, 1);
+  for (int ticks = 1; ticks <= 6; ticks += 5) {
+    Rig r(false);
+    ApplyCustomProfile(&r, profile);
+    const uint32_t writes = test_writes;
+    r.Enter();
+    r.Tick(4900, true);
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(ticks, true);
+    CHECK(r.ui.options_.active());
+    CHECK(!r.ui.switches_.pressed(SWITCH_FREEZE));
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.options_.active());
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.ui.options_.stage() == Options::STAGE_DRAIN);
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
+    CHECK(!r.ui.freeze_button_state());
+    CHECK(test_writes == writes);
+  }
+
+  for (int ticks = 1; ticks <= 7; ticks += 6) {
+    Rig r(false);
+    const uint32_t writes = test_writes;
+    r.Down(SWITCH_ASSIGN);
+    r.Tick(2950, true);
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(ticks, true);
+    r.Up(SWITCH_FREEZE);
+    r.Tick(130, true);
+    CHECK(r.ui.options_.active() == (ticks == 1));
+    r.Up(SWITCH_ASSIGN);
+    if (ticks == 1) {
+      CHECK(r.ui.options_.stage() == Options::STAGE_EDITING);
+      CHECK(r.settings.state().assignable_cv_destination == 0);
+      CHECK(test_writes == writes);
+    }
+  }
 }
 
 void TestOptionsIdleTimeout() {
@@ -3697,6 +3892,57 @@ void TestTogglesInPlaitsPlay() {
   }
 }
 
+void TestSimultaneousMediaFreeze() {
+  test_checker.Start("TestSimultaneousMediaFreeze");
+  const int dispatch[] = { 7, 8, 18 };
+  for (size_t i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); ++i) {
+    for (int scenario = 0; scenario < 8; ++scenario) {
+      const bool spectral = scenario >= 4;
+      const int order = scenario % 4;
+      Rig r(false);
+      if (spectral) {
+        uint8_t b[kProfileSize];
+        CustomProfile(b, FEATURE_PROCESSOR, 0, 0, ACTION_FREEZE);
+        ApplyCustomProfile(&r, b);
+      }
+      const uint8_t media = r.settings.state().media;
+      const uint32_t writes = test_writes;
+      const Switch first = order % 2 ? SWITCH_MEDIA : SWITCH_FREEZE;
+      const Switch second = order % 2 ? SWITCH_FREEZE : SWITCH_MEDIA;
+      test_down[first] = true;
+      if (order >= 2) {
+        r.Tick(3, true);
+      }
+      test_down[second] = true;
+      if (order >= 2) {
+        r.Tick(4, true);
+      }
+      const int before_release = dispatch[i] < 10 ? dispatch[i] : 10;
+      r.Tick(before_release - (order >= 2 ? 4 : 0), false);
+      if (dispatch[i] >= 10) {
+        test_down[first] = false;
+        r.Tick(dispatch[i] - 10, false);
+      }
+      r.ui.DoEvents();
+      if (spectral) {
+        CHECK(r.settings.processor_mode() == PROCESSOR_SPECTRAL);
+      } else {
+        CHECK(r.ui.gestures_.trim_flag_);
+      }
+      r.Up(first);
+      r.Down(first);
+      r.Up(first);
+      r.Up(second);
+      CHECK(!r.ui.freeze_button_state_);
+      CHECK(r.settings.state().media == media);
+      CHECK(test_writes == writes + (spectral ? kRecordWords : 0));
+      r.feedback = 0.9f;
+      r.Tick(25, true);
+      CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
+    }
+  }
+}
+
 void TestSpectralSynthPrecedence() {
   test_checker.Start("TestSpectralSynthPrecedence");
   const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
@@ -4656,9 +4902,12 @@ int main() {
   TestDefaultPageFourControls();
   TestOptionsPreview();
   TestOptionsPalette();
+  TestOptionsSaveRefusalAndRetry();
+  TestOptionsSavedOutsidePage();
   TestOptionsConfirmations();
   TestOptionsZonesAndSaveBatch();
   TestWidthAssignCycle();
+  TestAbyssSingleMixAssignment();
   TestWidthGestureAndMeter();
   TestDiffusionGestureAndMeter();
   TestDiffusionStorage();
@@ -4680,6 +4929,8 @@ int main() {
   TestSelfPlayHold();
   TestTrimGesture();
   TestMonophonicGesture();
+  TestSimultaneousMediaSeed();
+  TestSimultaneousMediaFreeze();
   TestAmountSavedByAction();
   TestAudioPatchDetection();
   TestFrozenStateChangeGuard();
@@ -4726,6 +4977,7 @@ int main() {
   TestTogglesInPlaitsPlay();
   TestSpectralSynthPrecedence();
   TestFeedbackAmountSlot();
+  TestOptionsDebouncedExitAndEntry();
   TestOptionsIdleTimeout();
   TestOptionsEntryChoices();
   TestGestureCharacterization();

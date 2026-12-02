@@ -453,6 +453,52 @@ void TestRequestedSelfPlay() {
   CHECK(gain_control.time_ == gain_control.ignore_time_);
 }
 
+void TestManualSelfPlayIdleQuality() {
+  test_checker.Start("TestManualSelfPlayIdleQuality");
+  Rig r(true, true);
+  r.Settle();
+  CHECK(!synth_mode && normalization_detector.no_input());
+  CHECK(processor.media() == Processor::MEDIA_DIGITAL);
+
+  test_freeze_input = true;
+  r.Tick(1, true);
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(20, true);
+  test_down[SWITCH_MEDIA] = false;
+  r.Tick(20, true);
+  CHECK(settings.state().media == Processor::MEDIA_VINTAGE_DIGITAL);
+  CHECK(processor.media() == Processor::MEDIA_DIGITAL);
+
+  const uint32_t writes = test_writes;
+  test_freeze_input = false;
+  r.Settle();
+  r.Advance(11000);
+  CHECK(normalization_detector.no_input());
+  CHECK(!synth_mode);
+  CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
+  CHECK(test_writes == writes);
+
+  r.HoldMedia(true);
+  r.Settle();
+  CHECK(synth_mode && codec.sample_rate_ == 48000);
+  const int restarts = codec.restarts_;
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(20, true);
+  test_down[SWITCH_MEDIA] = false;
+  r.Tick(20, true);
+  r.Settle();
+  CHECK(settings.state().media == Processor::MEDIA_CLEAN_TAPE);
+  CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
+  CHECK(synth_mode && codec.sample_rate_ == 48000);
+  CHECK(codec.restarts_ == restarts);
+
+  r.HoldMedia(true);
+  r.Settle();
+  CHECK(!synth_mode && normalization_detector.no_input());
+  CHECK(processor.media() == Processor::MEDIA_CLEAN_TAPE);
+  CHECK(codec.sample_rate_ == int(processor.sample_rate()));
+}
+
 void TestSelfPlayRequestLifecycle() {
   test_checker.Start("TestSelfPlayRequestLifecycle");
   for (int blocker = 0; blocker < 5; ++blocker) {
@@ -3443,6 +3489,39 @@ void PressMediaChord(Rig* r, Switch button) {
   r->Tick(20, true);
 }
 
+void TestUnsupportedTrimPreservesFreeze() {
+  test_checker.Start("TestUnsupportedTrimPreservesFreeze");
+  const ProcessorMode modes[] = {
+    PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+  };
+  for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+    Rig r(false, false);
+    settings.SetFeatureValue(FEATURE_PROCESSOR, modes[i]);
+    settings.SaveOptions();
+    r.Reboot(false);
+    r.Settle();
+    CHECK(ui.active_processor_ == modes[i]);
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(20, true);
+    test_down[SWITCH_FREEZE] = false;
+    r.Tick(20, true);
+    CHECK(ui.freeze_button_state() && ui.freeze_led_state());
+    settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+    r.Tick(20, true);
+    CHECK(ui.processor_mode() == PROCESSOR_GRANULAR);
+    CHECK(ui.active_processor_ == modes[i]);
+    const uint32_t writes = test_writes;
+    PressMediaChord(&r, SWITCH_FREEZE);
+    CHECK(ui.freeze_button_state() && ui.freeze_led_state());
+    CHECK(!ui.trim_flag());
+    CHECK(ui.active_processor_ == modes[i]);
+    CHECK(ui.gestures_.cue().pulses == PULSE_DOUBLE);
+    CHECK(ui.gestures_.cue().color.r == 255);
+    CHECK(!ui.gestures_.cue().color.g && !ui.gestures_.cue().color.b);
+    CHECK(test_writes == writes);
+  }
+}
+
 void TestManualDelayAction() {
   test_checker.Start("TestManualDelayAction");
   Rig r(false, false);
@@ -4794,6 +4873,87 @@ void TestPagePreviewSeedLatchAndTimeScan() {
   PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 0;
 }
 
+float AbyssMix(Ui::MixParameter parameter, float cv);
+
+void TestAbyssAssignFallback() {
+  test_checker.Start("TestAbyssAssignFallback");
+  for (int target = 1; target <= 2; ++target) {
+    Rig r(false, false);
+    r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
+    r.Settle();
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(20, true);
+    PotsAdc::values_[target == 1 ? POTS_ADC_CHANNEL_DRY_WET
+        : POTS_ADC_CHANNEL_REVERB] = 45000;
+    r.Tick(100, true);
+    test_down[SWITCH_MEDIA] = false;
+    r.Tick(20, true);
+    for (int i = 0; i < 3; ++i) {
+      TapAssign(&r);
+    }
+    CHECK(target == 1 ? settings.width_assigned()
+        : settings.diffusion_assigned());
+
+    for (int engine = 0; engine < 2; ++engine) {
+      const ProcessorMode wanted = engine == 0 ? PROCESSOR_ABYSS
+          : PROCESSOR_GRANULAR;
+      // The factory profile reopens options on the previous page.
+      OpenOptionsPage(&r, engine == 0 ? 2 : 0);
+      CHECK(ui.options_.page() == 2);
+      PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = engine == 0 ? 62000 : 0;
+      r.Tick(1500, true);
+      CHECK(settings.processor_mode() == wanted);
+      const uint32_t writes = test_writes;
+      const uint32_t erases = TestFlashErases();
+      test_down[SWITCH_MEDIA] = true;
+      r.Tick(20, true);
+      test_down[SWITCH_MEDIA] = false;
+      r.Tick(20, true);
+      r.Settle();
+      CHECK(ui.active_processor_ == wanted);
+      CHECK(target == 1 ? settings.width_assigned()
+          : settings.diffusion_assigned());
+      CHECK(test_writes == writes && TestFlashErases() == erases);
+
+      if (wanted == PROCESSOR_ABYSS) {
+        float gravity[2];
+        for (int step = 0; step < 2; ++step) {
+          r.cv[CV_ADC_CHANNEL_ASSIGN] = step ? 10000 : 32768;
+          r.Tick(100, true);
+          const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
+          CHECK(step == 0 || cv > 0.6f);
+          gravity[step] = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
+        }
+        CHECK(gravity[1] > gravity[0] + 0.6f);
+        CHECK(ui.leds_.intensity_[LED_ASSIGN_1] > 0);
+        CHECK(ui.leds_.intensity_[LED_ASSIGN_2] == 0);
+        CHECK(ui.leds_.intensity_[LED_ASSIGN_3] == 0);
+        const uint32_t before_taps = test_writes;
+        for (int tap = 1; tap <= 4; ++tap) {
+          TapAssign(&r);
+          CHECK(target == 1 ? settings.width_assigned()
+              : settings.diffusion_assigned());
+          const int destination = tap % 3;
+          for (int knob = 0; knob < 3; ++knob) {
+            CHECK((ui.leds_.intensity_[LED_ASSIGN_1 + knob] > 0) ==
+                (knob == destination));
+            const Ui::MixParameter parameter = Ui::MixParameter(knob);
+            CHECK((AbyssMix(parameter, 0.25f) > AbyssMix(parameter, 0)) ==
+                (knob == destination));
+          }
+        }
+        CHECK(test_writes == before_taps);
+      }
+    }
+
+    r.Reboot(false);
+    r.Settle();
+    CHECK(ui.active_processor_ == PROCESSOR_GRANULAR);
+    CHECK(target == 1 ? settings.width_assigned()
+        : settings.diffusion_assigned());
+  }
+}
+
 int main() {
   setbuf(stdout, NULL);
   void* flash = mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
@@ -4810,6 +4970,7 @@ int main() {
   TestSynthSwapResume();
   TestSynthEntryCancelsBackup();
   TestRequestedSelfPlay();
+  TestManualSelfPlayIdleQuality();
   TestSelfPlayRequestLifecycle();
   TestMonoStereo();
   TestFrozenQualityLock();
@@ -4861,6 +5022,7 @@ int main() {
   TestResonatorSeedCallback();
   TestManualDelayAction();
   TestHoldActionRestartsAutoGain();
+  TestUnsupportedTrimPreservesFreeze();
   TestManualSynthStartNeedsGesture();
   TestSlowMediaGestures();
   TestEngineChangeWhileFrozen();
@@ -4878,5 +5040,6 @@ int main() {
   TestTransitionFadeLevels();
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
+  TestAbyssAssignFallback();
   return test_checker.failures() ? 1 : 0;
 }

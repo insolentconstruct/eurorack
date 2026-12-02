@@ -713,13 +713,11 @@ RandomizedParameter AbyssParameter(PotsAdcChannel knob,
 
 float AbyssMix(Ui::MixParameter parameter, float cv) {
   const State& state = settings.state();
-  float value = ui.mix_parameter(parameter) * 1.005f;
-  if (!settings.width_assigned() && !settings.diffusion_assigned()) {
-    const float amount = state.assignable_cv_destination == 3
-        ? float(state.assignable_cv_amount[parameter]) / 256.0f
-        : float(state.assignable_cv_destination == parameter);
-    value += cv * amount;
-  }
+  const uint8_t destination = ui.abyss_cv_destination();
+  const float amount = destination == 3
+      ? float(state.assignable_cv_amount[parameter]) / 256.0f
+      : float(destination == parameter);
+  float value = ui.mix_parameter(parameter) * 1.005f + cv * amount;
   CONSTRAIN(value, 0.0f, 1.0f);
   return value;
 }
@@ -934,6 +932,8 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
     processor.ResetReverbCharacter();
   }
   transition.Start(sr, AudioCallback(new_synth_mode), true);
+  ui.ObserveProcessor(
+      ProcessorMode(active_processor_mode), transition.busy());
 }
 
 void SwapPaused(SynthEngine owner, SynthEngine playing) {
@@ -1257,10 +1257,13 @@ void MonitorStateChange() {
     return;
   }
   
-  // Self-play uses the granular engine only.
-  if (normalization_detector.no_input() &&
-      active_processor_mode == PROCESSOR_GRANULAR) {
-    if (settings.self_play_on_request()) {
+  // Manual self-play leaves the granular engine running until requested.
+  const bool granular_no_input = normalization_detector.no_input() &&
+      active_processor_mode == PROCESSOR_GRANULAR;
+  const bool manual_self_play = settings.self_play_on_request();
+  if (granular_no_input &&
+      (!manual_self_play || synth_mode || ui.self_play_requested())) {
+    if (manual_self_play) {
       synth_fade = false;
       // Self-play starts and stops only on a MEDIA hold.
       if (ui.self_play_requested()) {
@@ -1306,7 +1309,8 @@ void MonitorStateChange() {
     // }
 
     Processor::Media media = Processor::Media(settings.state().media);
-    bool mono = normalization_detector.mono();
+    bool mono = granular_no_input ? processor.mono()
+        : normalization_detector.mono();
     bool media_changed = media != processor.media();
     bool mono_changed = active_processor_mode != PROCESSOR_ABYSS &&
         mono != processor.mono();

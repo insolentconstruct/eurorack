@@ -37,6 +37,7 @@
 #include "beads/options.h"
 #include "beads/pot_controller.h"
 #include "beads/profile.h"
+#include "beads/settings.h"
 #include "beads/drivers/leds.h"
 #include "beads/drivers/switches.h"
 #include "beads/dsp/plaits_synth.h"
@@ -46,7 +47,6 @@ namespace beads {
 class BackgroundBufferBackup;
 class Calibrator;
 class GainControl;
-class Settings;
 
 class Ui {
  public:
@@ -138,6 +138,11 @@ class Ui {
     freeze_led_state_ = freeze_button_state;
   }
   
+  inline uint8_t abyss_cv_destination() const {
+    return settings_->width_assigned() || settings_->diffusion_assigned()
+        ? abyss_cv_destination_ : settings_->state().assignable_cv_destination;
+  }
+
   inline float mix_parameter(MixParameter parameter) {
     return assignable_cv_pot_[parameter].main_parameter();
   }
@@ -233,7 +238,8 @@ class Ui {
   inline bool DoAction(uint8_t slot) { return gestures_.DoAction(slot); }
 
   friend class GestureController;
-  void FlashOptionsPage();
+  void FlashOptionsPage(int page);
+  void SaveOptions();
 
   void OnSwitchPressed(const stmlib::Event& e);
   void OnSwitchReleased(const stmlib::Event& e);
@@ -262,6 +268,8 @@ class Ui {
   static const uint32_t long_press_duration[SWITCH_LAST];
   bool ignore_release_[SWITCH_LAST];
   bool suppressed_press_[SWITCH_LAST];
+  Switch media_chord_;
+  bool pending_freeze_press_;
   Mode mode_;
   
   bool no_input_;
@@ -293,6 +301,11 @@ class Ui {
   Options options_;
   volatile uint32_t options_flash_time_;
   volatile int options_flash_page_;
+  volatile bool options_save_refused_;
+  volatile uint32_t options_save_time_;
+  bool retry_options_save_;
+  uint32_t refused_save_generation_;
+  int options_save_page_;
   // Entry-only request: main discards events queued before options entry.
   volatile bool flush_options_events_;
   volatile OutputLimiterMode output_limiter_mode_;
@@ -324,7 +337,8 @@ class Ui {
   volatile ProcessorMode processor_mode_;
 
   ProcessorMode return_processor_;
-  ProcessorMode active_processor_;
+  volatile ProcessorMode active_processor_;
+  volatile uint8_t abyss_cv_destination_;
   bool processor_busy_;
   bool processor_cue_pending_;
   volatile bool processor_warning_;

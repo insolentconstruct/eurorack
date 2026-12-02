@@ -37,6 +37,7 @@
 #include "beads/background_buffer_backup.h"
 #include "beads/blob/synth_choice.h"
 #include "beads/calibrator.h"
+#include "beads/drivers/flash.h"
 #include "beads/dsp/fx/reverb.h"
 #include "beads/gain_control.h"
 #include "beads/settings.h"
@@ -52,6 +53,9 @@ using namespace stmlib;
 const float kWidthMeterSpan = 0.749f;
 const uint32_t kStorageStatusTime = 3000;
 const uint32_t kGestureCueTime = 500;
+const uint32_t kOptionsRetryTime = 1000;
+const uint16_t kMediaChord = SWITCH_LAST;
+const uint32_t kSwitchDebounceTime = 7;
 
 // Marbles' 4:1 slow/fast blink ratio.
 static bool PulseLit(PulsePattern pulses, uint32_t elapsed) {
@@ -72,9 +76,20 @@ const uint32_t Ui::long_press_duration[SWITCH_LAST] = {
   4000, 4000, 0x7fffffff, 0x7fffffff
 };
 
-void Ui::FlashOptionsPage() {
+void Ui::FlashOptionsPage(int page) {
+  options_flash_page_ = page;
   options_flash_time_ = system_clock.milliseconds();
-  options_flash_page_ = options_.page();
+}
+
+void Ui::SaveOptions() {
+  if (settings_->SaveOptions()) {
+    options_save_refused_ = false;
+    FlashOptionsPage(options_save_page_);
+  } else {
+    refused_save_generation_ = settings_->options_save_generation();
+    options_save_time_ = system_clock.milliseconds();
+    options_save_refused_ = true;
+  }
 }
 
 OutputLimiterMode Ui::output_limiter_mode() const {
@@ -102,6 +117,10 @@ void Ui::Init(
   flush_options_events_ = false;
   options_flash_time_ = 0;
   options_flash_page_ = 0;
+  options_save_refused_ = false;
+  options_save_time_ = 0;
+  retry_options_save_ = false;
+  options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
   queue_.Init();
@@ -109,6 +128,8 @@ void Ui::Init(
   fill(&press_time_[0], &press_time_[SWITCH_LAST], 0);
   fill(&ignore_release_[0], &ignore_release_[SWITCH_LAST], false);
   fill(&suppressed_press_[0], &suppressed_press_[SWITCH_LAST], false);
+  media_chord_ = SWITCH_LAST;
+  pending_freeze_press_ = false;
   
   freeze_button_state_ = false;
   freeze_led_state_ = false;
@@ -194,6 +215,8 @@ void Ui::Poll() {
   bool other = false;
   bool all_up = true;
   bool pot_touched = false;
+  const bool assign_down = switches_.just_pressed(SWITCH_ASSIGN) ||
+      switches_.pressed(SWITCH_ASSIGN);
   for (int i = 0; i < SWITCH_LAST; ++i) {
     const Switch s = Switch(i);
     const bool down = switches_.pressed_immediate(s);
@@ -203,8 +226,10 @@ void Ui::Poll() {
       suppressed_press_[i] = false;
     }
     const bool scale_seed = s == SWITCH_SEED && options_.seed_allowed() &&
-        !switches_.pressed_immediate(SWITCH_ASSIGN);
-    other = other || (s != SWITCH_ASSIGN && !scale_seed && down);
+        !assign_down;
+    if (s != SWITCH_ASSIGN && !scale_seed) {
+      other |= switches_.just_pressed(s) || switches_.pressed(s);
+    }
     all_up = all_up && !down && switches_.up(s);
   }
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -221,7 +246,7 @@ void Ui::Poll() {
       !switches_.up(SWITCH_SEED) && !switches_.released(SWITCH_SEED),
       switches_.just_pressed(SWITCH_SEED), *settings_);
   if (!was_active && options_.active()) {
-    FlashOptionsPage();
+    FlashOptionsPage(options_.page());
     flush_options_events_ = true;
     ignore_release_[SWITCH_ASSIGN] = true;
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -230,7 +255,7 @@ void Ui::Poll() {
   }
   if (options_.stage() == Options::STAGE_DRAIN &&
       previous_stage != Options::STAGE_DRAIN) {
-    FlashOptionsPage();
+    FlashOptionsPage(options_.page());
     for (int i = 0; i < SWITCH_LAST; ++i) {
       if (switches_.pressed_immediate(Switch(i))) {
         ignore_release_[i] = true;
@@ -245,8 +270,47 @@ void Ui::Poll() {
   // held through the storage status shown at power-up.
   const bool accept_switch_events = !was_active && !options_.active() &&
       options_.stage() != Options::STAGE_DRAIN && !storage_status;
+  // Capture the pair on its debounced press, before dispatch can split it.
+  if (media_chord_ != SWITCH_LAST && switches_.up(SWITCH_MEDIA) &&
+      switches_.up(media_chord_)) {
+    media_chord_ = SWITCH_LAST;
+  }
+  if (media_chord_ == SWITCH_LAST && accept_switch_events &&
+      !suppressed_press_[SWITCH_MEDIA] && !chord_modifier(SWITCH_ASSIGN) &&
+      (switches_.just_pressed(SWITCH_MEDIA) || switches_.pressed(SWITCH_MEDIA))) {
+    const Switch partners[] = { SWITCH_FREEZE, SWITCH_SEED };
+    for (size_t i = 0; i < sizeof(partners) / sizeof(partners[0]); ++i) {
+      const Switch s = partners[i];
+      if (suppressed_press_[s] ||
+          (s == SWITCH_FREEZE && chord_modifier(SWITCH_SEED))) {
+        continue;
+      }
+      if (switches_.just_pressed(s) ||
+          (s == SWITCH_FREEZE && pending_freeze_press_ && switches_.pressed(s))) {
+        media_chord_ = s;
+        ignore_release_[SWITCH_MEDIA] = ignore_release_[s] = true;
+        queue_.AddEvent(CONTROL_SWITCH, kMediaChord + s, 0);
+        break;
+      }
+    }
+  }
+  // Let a physically overlapping [A] finish debouncing before FREEZE.
+  if (pending_freeze_press_ &&
+      (!accept_switch_events || media_chord_ == SWITCH_FREEZE ||
+      !switches_.pressed_immediate(SWITCH_MEDIA) ||
+      switches_.released(SWITCH_FREEZE) ||
+      system_clock.milliseconds() - press_time_[SWITCH_FREEZE] >=
+          kSwitchDebounceTime)) {
+    if (accept_switch_events && media_chord_ != SWITCH_FREEZE) {
+      queue_.AddEvent(CONTROL_SWITCH, SWITCH_FREEZE, 0);
+    }
+    pending_freeze_press_ = false;
+  }
   for (int i = 0; i < SWITCH_LAST; ++i) {
     Switch s = Switch(i);
+    if (media_chord_ != SWITCH_LAST && (s == SWITCH_MEDIA || s == media_chord_)) {
+      continue;
+    }
 
     if (switches_.just_pressed(s)) {
       ignore_release_[i] = !accept_switch_events || suppressed_press_[i];
@@ -259,7 +323,15 @@ void Ui::Poll() {
         processor_warning_ = true;
       }
       if (!ignore_release_[i]) {
-        queue_.AddEvent(CONTROL_SWITCH, i, 0);
+        if (s == SWITCH_FREEZE && media_chord_ == SWITCH_LAST &&
+            !suppressed_press_[SWITCH_MEDIA] &&
+            !chord_modifier(SWITCH_ASSIGN) && !chord_modifier(SWITCH_SEED) &&
+            !switches_.pressed(SWITCH_MEDIA) &&
+            switches_.pressed_immediate(SWITCH_MEDIA)) {
+          pending_freeze_press_ = true;
+        } else {
+          queue_.AddEvent(CONTROL_SWITCH, i, 0);
+        }
       }
       press_time_[i] = system_clock.milliseconds();
     }
@@ -478,24 +550,27 @@ void Ui::UpdateLeds() {
               (seed_button_state_ || seed_led_state_) ? 255 : 0);
         }
         
-        if (resonator_assigned_) {
+        const bool extended_assign = active_processor_ != PROCESSOR_ABYSS;
+        const uint8_t destination = extended_assign
+            ? state.assignable_cv_destination : abyss_cv_destination();
+        if (extended_assign && resonator_assigned_) {
           // Page 5's LEDs, the resonator page.
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_FEEDBACK), triangle);
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);
-        } else if (settings_->width_assigned()) {
+        } else if (extended_assign && settings_->width_assigned()) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
             leds_.set(Led(LED_ASSIGN_1 + i), triangle);
           }
-        } else if (settings_->diffusion_assigned()) {
+        } else if (extended_assign && settings_->diffusion_assigned()) {
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);
-        } else if (state.assignable_cv_destination == 3) {
+        } else if (destination == 3) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
             leds_.set(
                 Led(LED_ASSIGN_1 + i),
                 state.assignable_cv_amount[i] >> 1);
           }
         } else {
-          leds_.set(Led(LED_ASSIGN_1 + state.assignable_cv_destination), 128);
+          leds_.set(Led(LED_ASSIGN_1 + destination), 128);
         }
         if (led_features && settings_->FeatureValue(FEATURE_LIVE_ASSIGN)) {
           float modulation = fabsf(assign_modulation_);
@@ -598,6 +673,13 @@ void Ui::UpdateLeds() {
       leds_.set(LED_VU_METER, gain_control_->vu_meter());
     }
   }
+  if (options_save_refused_ && mode_ == MODE_NORMAL) {
+    const uint32_t elapsed = system_clock.milliseconds() - options_save_time_;
+    if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
+      const Leds::Color red = { 255, 0, 0 };
+      leds_.set_media(red, PulseLit(PULSE_SLOW, elapsed) ? 1.0f : 0.0f);
+    }
+  }
   // The chosen level holds until the page's batch is saved.
   const bool previewing = options_.stage() != Options::STAGE_INACTIVE;
   if (led_features || previewing) {
@@ -614,6 +696,12 @@ void Ui::FlushEvents() {
 }
 
 void Ui::OnSwitchPressed(const Event& e) {
+  if (e.control_id >= kMediaChord) {
+    gestures_.OnChord(e.control_id == kMediaChord + SWITCH_SEED
+        ? ACTION_SEED : ACTION_FREEZE);
+    return;
+  }
+
   // Combo
   //
   // SEED + FREEZE = seed lock.
@@ -656,11 +744,6 @@ void Ui::OnSwitchPressed(const Event& e) {
     }
     mode_ = MODE_DISPLAY_AUTOSAVE;
     ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;
-    return;
-  }
-
-  if (chord_modifier(SWITCH_MEDIA) && gestures_.OnPressed(e, switches_)) {
-    ignore_release_[SWITCH_MEDIA] = ignore_release_[e.control_id] = true;
     return;
   }
 
@@ -797,10 +880,9 @@ void Ui::OnSwitchReleased(const Event& e) {
             uint32_t(e.data) >= kOptionsHoldTime) {
           break;
         }
-        if (!pot_touched) {
-          gestures_.StepAssignment();
+        if (pot_touched || gestures_.StepAssignment()) {
+          settings_->SaveState();
         }
-        settings_->SaveState();
       }
       break;
 
@@ -837,8 +919,9 @@ void Ui::DoEvents() {
       }
     }
     if (changed) {
-      settings_->SaveOptions();
-      FlashOptionsPage();
+      options_save_page_ = options_.page();
+      retry_options_save_ = true;
+      SaveOptions();
     }
     options_.ClearCommit();
   }
@@ -863,6 +946,17 @@ void Ui::DoEvents() {
     }
   }
   
+  if (options_save_refused_ &&
+      settings_->options_save_generation() != refused_save_generation_) {
+    options_save_refused_ = false;
+    retry_options_save_ = false;
+  } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
+      system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
+      !settings_->write_locked() && !Flash::SupplyLow()) {
+    // Bound unattended attempts if the storage itself fails.
+    retry_options_save_ = false;
+    SaveOptions();
+  }
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;
   }

@@ -369,7 +369,7 @@ cases = [
     'stage_ == STAGE_EDITING && PageHasPitch()',
     'stage_ == STAGE_EDITING'),
   ('TestProfileActions', 'options', 'beads/gesture_controller.cc',
-    'DoAction(e.control_id == SWITCH_SEED ? ACTION_SEED : ACTION_FREEZE);',
+    'DoAction(slot);',
     'DoAction(1);'),
   ('TestProfileAmounts', 'options', 'beads/gesture_controller.cc',
     'settings_->profile().Amount(amount_slots[i]);',
@@ -484,8 +484,8 @@ cases = [
     '      options_.stage() != Options::STAGE_DRAIN && !storage_status;',
     'const bool accept_switch_events = true;'),
   ('TestTrimGesture', 'options', 'beads/ui.cc',
-    '    ignore_release_[SWITCH_MEDIA] = ignore_release_[e.control_id] = true;',
-    '    ignore_release_[SWITCH_MEDIA] = ignore_release_[e.control_id] = false;'),
+    '        ignore_release_[SWITCH_MEDIA] = ignore_release_[s] = true;',
+    '        ignore_release_[SWITCH_MEDIA] = ignore_release_[s] = false;'),
   ('TestTrimGesture', 'options', 'beads/gesture_controller.cc',
     '    trim_flag_ = true;',
     '    trim_flag_ = false;'),
@@ -1101,7 +1101,8 @@ cases = [
     '    transition.Cancel();\n'
     '    return;'),
   ('TestMonoStereo', 'firmware', 'beads/beads.cc',
-    'bool mono = normalization_detector.mono();',
+    'bool mono = granular_no_input ? processor.mono()\n'
+    '        : normalization_detector.mono();',
     'bool mono = false;'),
   ('TestFrozenQualityLock', 'firmware', 'beads/beads.cc',
     'if (ui.should_ignore_state_change() || transition.blanking()) {',
@@ -1113,8 +1114,9 @@ cases = [
     'if (active_processor_mode == PROCESSOR_GRANULAR &&\n        background_buffer_backup.Load()) {',
     'if (false) {'),
   ('TestSpectralEngine', 'firmware', 'beads/beads.cc',
-    'if (normalization_detector.no_input() &&\n      active_processor_mode == PROCESSOR_GRANULAR) {',
-    'if (normalization_detector.no_input()) {'),
+    'const bool granular_no_input = normalization_detector.no_input() &&\n'
+    '      active_processor_mode == PROCESSOR_GRANULAR;',
+    'const bool granular_no_input = normalization_detector.no_input();'),
   ('TestCloudsReference', 'spectral', 'beads/dsp/pvoc/stft.cc',
     'fft_out_[i + fft_size_ / 2] = i ? -fft_in_[2 * i + 1] : fft_in_[1];',
     'fft_out_[i + fft_size_ / 2] = fft_in_[2 * i + 1];'),
@@ -1513,16 +1515,10 @@ cases = [
     '      mode_ = MODE_STORAGE_WARNING;',
     '      mode_ = MODE_NORMAL;'),
   ('TestStorageWarning', 'firmware', 'beads/ui.cc',
-    '      options_.stage() != Options::STAGE_DRAIN && !storage_status;\n'
-    '  for (int i = 0; i < SWITCH_LAST; ++i) {\n'
-    '    Switch s = Switch(i);\n\n'
-    '    if (switches_.just_pressed(s)) {\n'
-    '      ignore_release_[i] = !accept_switch_events || suppressed_press_[i];',
-    '      options_.stage() != Options::STAGE_DRAIN;\n'
-    '  for (int i = 0; i < SWITCH_LAST; ++i) {\n'
-    '    Switch s = Switch(i);\n\n'
-    '    if (switches_.just_pressed(s)) {\n'
-    '      ignore_release_[i] = !accept_switch_events;'),
+    '      if (!ignore_release_[i]) {\n        if (s == SWITCH_FREEZE',
+    '      if (storage_status || !ignore_release_[i]) {\n'
+    '        ignore_release_[i] = false;\n'
+    '        if (s == SWITCH_FREEZE'),
   ('TestStorageWarning', 'firmware', 'beads/ui.cc',
     'const uint32_t kStorageStatusTime = 3000;',
     'const uint32_t kStorageStatusTime = 4000;'),
@@ -1934,10 +1930,11 @@ cases = [
     '? 0.25f : 0.05f', '? 0.5f : 0.05f'),
 
   ('TestBetaOptionsLeds', 'options', 'beads/ui.cc',
-    'if (settings_->width_assigned()) {\n          for',
+    'if (extended_assign && settings_->width_assigned()) {\n          for',
     'if (false) {\n          for'),
   ('TestBetaOptionsLeds', 'options', 'beads/ui.cc',
-    '} else if (settings_->diffusion_assigned()) {\n          leds_',
+    '} else if (extended_assign && settings_->diffusion_assigned()) {\n'
+    '          leds_',
     '} else if (false) {\n          leds_'),
 
 
@@ -2739,8 +2736,8 @@ cases = [
     ''),
   ('TestResonatorDampingCv', 'firmware', 'beads/ui.cc',
     '          leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);\n'
-    '        } else if (settings_->width_assigned()) {',
-    '        } else if (settings_->width_assigned()) {'),
+    '        } else if (extended_assign && settings_->width_assigned()) {',
+    '        } else if (extended_assign && settings_->width_assigned()) {'),
   ('TestBetaProfileDefinitions', 'profile', 'beads/profile.cc',
     '{ 5, kNoField, true, false, false, false },  // Resonator.',
     '{ 6, 15, true, false, false, false },  // Resonator.'),
@@ -2804,8 +2801,8 @@ cases = [
     '    if (ReadChunk(MIRROR_BASE, &mirror) != CHUNK_VALID) {\n      return false;\n    }\n    uint16_t index = 1;',
     '    (void)mirror;\n    uint16_t index = 1;'),
   ('TestSupplyDrop', 'storage', 'beads/settings.cc',
-    '  if ((chunk_storage_.record_pending() || \\',
-    '  if ((false || \\'),
+    '  if (chunk_storage_.record_pending() ||',
+    '  if (false ||'),
   ('TestRecordVersions', 'record', 'beads/settings.cc',
     'record_.version == kOptionsRecordVersion;',
     'true;'),
@@ -2930,21 +2927,43 @@ cases = [
   ('TestOptionFanOut', 'firmware', 'beads/beads.cc',
     '    UpdateResonator();',
     ''),
+  ('TestSimultaneousMediaFreeze', 'options', 'beads/ui.cc',
+    'const Switch partners[] = { SWITCH_FREEZE, SWITCH_SEED };',
+    'const Switch partners[] = { SWITCH_SEED };'),
+  ('TestSimultaneousMediaFreeze', 'options', 'beads/ui.cc',
+    'pending_freeze_press_ = true;',
+    'queue_.AddEvent(CONTROL_SWITCH, i, 0);'),
+  ('TestSimultaneousMediaFreeze', 'options', 'beads/ui.cc',
+    'switches_.up(SWITCH_MEDIA) &&\n      switches_.up(media_chord_)',
+    '(switches_.up(SWITCH_MEDIA) || switches_.up(media_chord_))'),
+  ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
+    '  ++options_save_generation_;', ''),
+  ('TestOptionsSavedOutsidePage', 'options', 'beads/ui.cc',
+    '    retry_options_save_ = false;\n  } else if (options_save_refused_',
+    '    FlashOptionsPage(options_save_page_);\n'
+    '    retry_options_save_ = false;\n  } else if (options_save_refused_'),
+  ('TestAbyssSingleMixAssignment', 'options', 'beads/gesture_controller.cc',
+    'amounts[0] >= amounts[1] && amounts[0] >= amounts[2] ? 1 : 0',
+    'amounts[0] > 1 && amounts[1] < 2 && amounts[2] < 2 ? 1 : 0'),
+  ('TestAbyssAssignFallback', 'firmware', 'beads/gesture_controller.cc',
+    'ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 1) % 3;',
+    'ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 2) % 3;'),
+  ('TestAbyssAssignFallback', 'firmware', 'beads/beads.cc',
+    'const uint8_t destination = ui.abyss_cv_destination();',
+    'const uint8_t destination = state.assignable_cv_destination;'),
   # Gesture characterization: hold timing and release suppression.
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
     '  if (uint32_t(e.data) >= kSelfPlayHoldTime) {',
     '  if (uint32_t(e.data) > kSelfPlayHoldTime) {'),
   ('TestGestureCharacterization', 'options', 'beads/ui.cc',
-    '    ignore_release_[SWITCH_MEDIA] = ignore_release_[e.control_id] = true;',
-    '    ignore_release_[e.control_id] = true;'),
+    '        media_chord_ = s;',
+    '        media_chord_ = SWITCH_LAST;'),
   ('TestGestureCharacterization', 'options', 'beads/ui.cc',
     '        if (!assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].\n                editing_hidden_parameter() &&',
     '        if (!assignable_cv_pot_[MIX_PARAMETER_DRY_WET].\n                editing_hidden_parameter() &&'),
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
-    '    DoAction(e.control_id == SWITCH_SEED ? ACTION_SEED : '
-    'ACTION_FREEZE);',
-    '    DoAction(e.control_id == SWITCH_SEED ? ACTION_FREEZE : '
-    'ACTION_SEED);'),
+    '  DoAction(slot);',
+    '  DoAction(slot == ACTION_SEED ? ACTION_FREEZE : ACTION_SEED);'),
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
     '    } else if (ui_->playing_synth_ == SYNTH_PLAITS) {',
     '    } else if (ui_->playing_synth_ != SYNTH_RINGS) {'),
@@ -2984,11 +3003,10 @@ cases = [
     '        ui_->resonator_available();\n'),
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
-    '    if (pot_touched) {\n'
-    '      settings_->SaveState();\n'
-    '    }\n'
-    '    return true;',
-    '    return true;'),
+    '  if (pot_touched) {\n'
+    '    settings_->SaveState();\n'
+    '  }\n',
+    ''),
   ('TestStrumPrecedence', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '  s->internal_strum = !trigger && !seed_patched;',
     '  s->internal_strum = !seed_patched;'),
