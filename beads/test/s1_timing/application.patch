@@ -1,5 +1,5 @@
 diff --git a/beads/beads.cc b/beads/beads.cc
-index 52713f0c..bbde341f 100644
+index 4556900..868be21 100644
 --- a/beads/beads.cc
 +++ b/beads/beads.cc
 @@ -32,0 +33,6 @@
@@ -168,28 +168,28 @@ index 52713f0c..bbde341f 100644
 +    return;
 +  }
 +
-@@ -737,0 +858 @@ void ProcessAbyss(
+@@ -735,0 +856 @@ void ProcessAbyss(
 +  const bool ceiling = cpu_ceiling::Enter(size);
-@@ -767,0 +889,5 @@ void ProcessAbyss(
+@@ -765,0 +887,5 @@ void ProcessAbyss(
 +  {
 +    s1_timing::frame.paths = s1_timing::SynthCode(transition.playing_synth());
 +    s1_timing::frame.quality = settings.state().media;
 +    s1_timing::frame.flags |= frozen ? s1_timing::kFlagFreeze : 0;
 +  }
-@@ -768,0 +895,3 @@ void ProcessAbyss(
+@@ -766,0 +893,3 @@ void ProcessAbyss(
 +    if (ceiling) {
 +      CeilingSilence(output, codec_out, size, settings.state().gate_output_mode);
 +    }
-@@ -776,0 +906,3 @@ void ProcessAbyss(
+@@ -774,0 +904,3 @@ void ProcessAbyss(
 +    if (ceiling) {
 +      CeilingSilence(output, codec_out, size, settings.state().gate_output_mode);
 +    }
-@@ -779,0 +912,4 @@ void ProcessAbyss(
+@@ -777,0 +910,4 @@ void ProcessAbyss(
 +  if (ceiling && cpu_ceiling::skip_dsp()) {
 +    CeilingSilence(output, codec_out, size, settings.state().gate_output_mode);
 +    return;
 +  }
-@@ -818,0 +955,10 @@ void ProcessAbyss(
+@@ -816,0 +953,10 @@ void ProcessAbyss(
 +  if (ceiling) {
 +    if (gate_output) {
 +      for (size_t i = 0; i < size; ++i) {
@@ -200,27 +200,27 @@ index 52713f0c..bbde341f 100644
 +    cpu_ceiling::Output(output, codec_out, size, gate_output);
 +    return;
 +  }
-@@ -853,0 +1000 @@ float AbyssPitchPosition();
+@@ -851,0 +998 @@ float AbyssPitchPosition();
 +bool NoInput();
-@@ -891,0 +1039,6 @@ Codec::FillBufferCallback AudioCallback(bool synth) {
+@@ -889,0 +1037,6 @@ Codec::FillBufferCallback AudioCallback(bool synth) {
 +bool s1_prepare_startup;
 +bool s1_startup_prepared;
 +bool s1_startup_running;
 +int s1_startup_rate;
 +Codec::FillBufferCallback s1_startup_callback;
 +
-@@ -892,0 +1046,2 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -890,0 +1044,2 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 +  transition.Pause();
 +  plaits_synth.SetSampleRate(s1_timing::synth_rate());
-@@ -894 +1049 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -892 +1047 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 -  const int sr = new_synth_mode ? 48000
 +  int sr = new_synth_mode ? 48000
-@@ -895,0 +1051,4 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -893,0 +1049,4 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 +  if (new_synth_mode && transition.playing_synth() == SYNTH_PLAITS &&
 +      s1_timing::codec_override()) {
 +    sr = s1_timing::codec_override();
 +  }
-@@ -911,10 +1070,12 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -909,10 +1068,12 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 -  gain_control.Init(
 -      float(sr),
 -      media == Processor::MEDIA_DIRTY_TAPE
@@ -243,7 +243,7 @@ index 52713f0c..bbde341f 100644
 +    normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
 +    event_delay.Init();
 +  }
-@@ -936 +1097,8 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -934 +1095,8 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 -  transition.Start(sr, AudioCallback(new_synth_mode), true);
 +  const Codec::FillBufferCallback callback = AudioCallback(new_synth_mode);
 +  if (s1_prepare_startup) {
@@ -287,16 +287,17 @@ index 52713f0c..bbde341f 100644
 -  ui.set_no_input(normalization_detector.no_input());
 +  ui.set_no_input(NoInput());
 @@ -1261 +1447 @@ void MonitorStateChange() {
--  if (normalization_detector.no_input() &&
-+  if (NoInput() &&
-@@ -1263 +1449 @@ void MonitorStateChange() {
--    if (settings.self_play_on_request()) {
-+    if (settings.self_play_on_request() && !s1_timing::no_input()) {
-@@ -1284 +1470,2 @@ void MonitorStateChange() {
+-  const bool granular_no_input = normalization_detector.no_input() &&
++  const bool granular_no_input = NoInput() &&
+@@ -1263 +1449,2 @@ void MonitorStateChange() {
+-  const bool manual_self_play = settings.self_play_on_request();
++  const bool manual_self_play = settings.self_play_on_request() &&
++      !s1_timing::no_input();
+@@ -1287 +1474,2 @@ void MonitorStateChange() {
 -      if (synth_fade || (start && now - start >= 10000)) {
 +      if (synth_fade || s1_timing::no_input() ||
 +          (start && now - start >= 10000)) {
-@@ -1332,0 +1520,7 @@ void MonitorStateChange() {
+@@ -1336,0 +1525,7 @@ void MonitorStateChange() {
 +static bool S1CanChangeMode() {
 +  return active_processor_mode == PROCESSOR_GRANULAR && !oliverb_mode &&
 +      ui.processor_mode() == PROCESSOR_GRANULAR &&
@@ -304,7 +305,7 @@ index 52713f0c..bbde341f 100644
 +      !ui.should_ignore_state_change() && !s1_startup_running;
 +}
 +
-@@ -1338 +1532,51 @@ int main(void) {
+@@ -1342 +1537,51 @@ int main(void) {
 -    MonitorStateChange();
 +    const uint32_t old_codec = s1_timing::codec_override();
 +    const SynthEngine old_engine = transition.playing_synth();
@@ -364,7 +365,7 @@ index 9f78370..fd09879 100644
 @@ -46,0 +47 @@ class WaveTerrain {
 +  float terrain_position() const { return terrain_; }
 diff --git a/beads/drivers/codec.cc b/beads/drivers/codec.cc
-index 10c2070d..648ab27b 100644
+index 10c2070..648ab27 100644
 --- a/beads/drivers/codec.cc
 +++ b/beads/drivers/codec.cc
 @@ -34,0 +35,14 @@
@@ -736,7 +737,7 @@ index 35f686d..f7424b9 100644
 +      s1_timing::frame.flags |= s1_timing::kFlagRings;
 +    }
 diff --git a/beads/engine_transition.cc b/beads/engine_transition.cc
-index e5fcd67..e5d7d3d 100644
+index 7da2406..05e79aa 100644
 --- a/beads/engine_transition.cc
 +++ b/beads/engine_transition.cc
 @@ -31,0 +32 @@
@@ -745,21 +746,15 @@ index e5fcd67..e5d7d3d 100644
 +    const uint32_t start = s1_timing::Cycles();
 @@ -123,0 +126 @@ void EngineTransition::TakeBank(SynthEngine owner) {
 +    s1_timing::paused_setup_cycles = s1_timing::Cycles() - start;
-diff --git a/beads/engine_transition.h b/beads/engine_transition.h
-index 691de70..418eaac 100644
---- a/beads/engine_transition.h
-+++ b/beads/engine_transition.h
-@@ -125,0 +126 @@ class EngineTransition {
-+  bool codec_running() const { return codec_running_; }
 diff --git a/beads/makefile b/beads/makefile
-index 077ee24..4411520 100755
+index 077ee24..4411520 100644
 --- a/beads/makefile
 +++ b/beads/makefile
 @@ -69 +69 @@ ifeq ($(PLAITS_BLOBS),1)
 -PACKAGES      += beads/blob
 +PACKAGES      += beads/blob beads/test/s1_timing
 diff --git a/beads/ui.h b/beads/ui.h
-index 694545a..016a44f 100644
+index 908b3a1..41433e8 100644
 --- a/beads/ui.h
 +++ b/beads/ui.h
 @@ -94,0 +95,7 @@ class Ui {

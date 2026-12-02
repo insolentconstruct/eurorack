@@ -24,7 +24,7 @@ THE SOFTWARE.
 
 # RC1 S1 timing application
 
-This overlay targets RC1 firmware commit `6d979288`. In the GCC 9 build kit,
+This overlay targets RC1 firmware commit `8bfec8ec`. In the GCC 9 build kit,
 run `make -f beads/build/s1-timing.mk` from the source root. It applies
 the timing edits to a staged copy after checking every source preimage.
 The release uses DWARF line tables in its ELF pin, so the ordinary source

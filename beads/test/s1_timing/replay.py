@@ -575,7 +575,12 @@ def main():
     r = Rig(image, region)
     if acquisition == 7:
       r.set_feature(te.FEATURE_SYNTH, 1)
+      # Select Plaits before starting the codec so no live fade is pending.
+      r.m.main_step()
     r.configure(acquisition == 7)
+    if acquisition == 7:
+      assert r.word('playing_synth') & 0xff == 1
+      assert r.word('synth_mode') & 0xff == 1
     assert r.mailbox(acquisition, 2, codec=int(acquisition != 1))[::4] == (0, acquisition)
     assert r.mailbox(8, 1)[::4] == (0, 0xffffffff)
     assert r.m.read(seal, '<I') == (0,)
