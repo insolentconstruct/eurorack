@@ -26,33 +26,42 @@ THE SOFTWARE.
 # Abyss
 
 Select Abyss in the Processor option with the FEEDBACK knob in its top
-quarter. The indication pulses red. Entering Abyss borrows the recording memory.
-Returning to Granular restores its saved frozen recording when available.
+quarter. The indication pulses red. Entering Abyss overwrites the live
+recording. Returning to Granular reloads the saved frozen recording when
+available. Changing quality clears the Abyss tail.
 
 | Control | Effect |
 | --- | --- |
 | TIME | Scales the eight reverb delay lengths. |
-| SIZE | Sets the decay time. |
+| SIZE | Sets the nominal decay time before the tone tilt and other loop losses. |
 | SHAPE | Increases modulation depth and rate. |
 | DENSITY | Blends in two input all-passes per channel. |
 | FEEDBACK | Counterclockwise blooms after each onset. Noon gives a conventional decay. Clockwise swells towards a cutoff. |
 | PITCH | Knob and CV sweep from off at centre through subtle loop detune, a fifth, then an octave. The fifth and octave shift up clockwise and down counterclockwise. |
 | REVERB | Tilts the feedback damping from dark to bright. |
 | DRY/WET | Crossfades input and reverb. |
-| FREEZE | Holds the tail at unity feedback with fixed taps. It releases back to the current controls. |
+| FREEZE | Ramps into and out of hold over about 10 ms. The tail repeats at unity feedback using tap lengths rounded to whole samples when FREEZE engages. DRY/WET still passes dry audio. |
 
 Abyss is an eight-line feedback delay network with an orthonormal Hadamard
 matrix, separately diffused stereo injection and a different modulation
 rate per line. Delays and control time constants scale with the codec rate.
 For moving taps the loop damps each line according to its round-trip time
-and a two-band tilt. With PITCH modulation at zero, PITCH is off within about 2.8% of knob
-travel on either side of centre, like the stock PITCH centre notch. Just outside it, the
-paired shifts rise to ±9 cents. Farther out the loop crossfades to a fifth
-and then an octave. The shifted reads replace up to 20% of one feedback
-tap before the matrix.
-Gravity shapes the wet output with a retriggerable onset envelope.
-During FREEZE the loop uses integer reads and bypasses damping and
-shimmer. The dry signal remains available through DRY/WET.
+and a two-band tilt.
+
+With no modulation, PITCH is off within about 2.8% of knob travel on either
+side of centre. The notch LED follows the raw knob position and pitch-law
+setting. Abyss uses the position after CV or random modulation. Just outside
+the notch, the paired shifts rise to ±9 cents. Farther out the loop crossfades
+to a fifth and then an octave. The shifted reads replace up to 20% of one
+feedback tap before the matrix. The upward voices filter out high frequencies
+before shifting to reduce aliasing (#419).
+
+Gravity shapes the wet output with a retriggerable onset envelope. During
+full hold the loop bypasses damping and shimmer.
+
+Abyss uses both recording banks (512 KiB and 256 KiB) and runs at 24, 32
+and 48 kHz. Worst-case callback timing at 48 kHz has yet to be verified on
+the module for the band-limited build.
 
 Design references include [Jot and Chaigne, Digital Delay Networks for
 Designing Artificial Reverberators](https://aes2.org/publications/elibrary-page/?id=5663)

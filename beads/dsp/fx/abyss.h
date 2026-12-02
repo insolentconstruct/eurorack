@@ -29,6 +29,8 @@
 #ifndef BEADS_DSP_FX_ABYSS_H_
 #define BEADS_DSP_FX_ABYSS_H_
 
+#include "stmlib/dsp/filter.h"
+
 #include "beads/dsp/frame.h"
 
 namespace beads {
@@ -61,29 +63,49 @@ class Abyss {
   Abyss() { }
   ~Abyss() { }
 
+  // Call before Process and again when the rate or backing banks change.
+  // Use 24, 32 or 48 kHz and writable, float-aligned banks of 512 and 256 KiB.
+  // Init clears the histories. Keep both caller-owned banks exclusive while active.
   void Init(uint8_t* bank_0, uint8_t* bank_1, float rate);
+  // Supply finite normalized controls in [0, 1], with pitch in [-1, 1].
   void Process(const Controls& controls, const bool* freeze,
       const FloatFrame* in, FloatFrame* out, size_t size);
 
  private:
-  enum {
-    kLines = 8,
-    kLinesInBank0 = 5,
-    kLineSize = 21504,
-    kDiffuserSize = 2048,
-  };
+  static const int kLines = 8;
+  static const int kLinesInBank0 = 5;
+  static const int kLineSize = 21504;
+  static const int kPitchLineSize = 8960;  // The farthest pitch tap loads 8,929 at 48 kHz.
+  static const int kDiffusionStages = 4;
+  static const int kDiffuserSize = 2048;
+  static const int kPitchLines = 3;
+  static const int kShimmerVoices = 4;
+  static const int kDetuneVoices = 2;
+  static const int kPitchVoices = kDetuneVoices + kShimmerVoices;
+  static const int kPitchMixes = 1 + kShimmerVoices;
+  static const int kDetuneSections = 2;
+  static const int kShimmerSections = 3;
+  static const int kPitchSections = kDetuneSections + 2 * kShimmerSections;
 
-  STATIC_ASSERT((kLinesInBank0 * (kLineSize + kDiffuserSize)) *
+  STATIC_ASSERT(((kLinesInBank0 - 1) * kLineSize +
+      (kPitchLines + 1) * kPitchLineSize + kDiffusionStages * kDiffuserSize) *
       sizeof(float) <= 512 * 1024, abyss_bank_0);
   STATIC_ASSERT((kLines - kLinesInBank0) * kLineSize *
       sizeof(float) <= 256 * 1024, abyss_bank_1);
 
-  float Read(int line, float delay) const;
+  STATIC_ASSERT((kDiffuserSize & (kDiffuserSize - 1)) == 0,
+      abyss_diffuser_power_of_two);
+
+  static float Read(const float* samples, int size, int write, float delay);
   float Diffuse(int stage, float input, int delay, float amount);
-  float Shift(float* phase, float step, float base, float width) const;
+  float Shift(const float* samples, float* phase,
+      float step, float base, float width) const;
   void Mix(float* taps) const;
 
   float* lines_[kLines];
+  float* diffusers_;
+  float* pitch_lines_[kPitchLines];
+  stmlib::Svf pitch_filters_[kPitchSections];
   float damping_[kLines];
   float phase_[kLines];
   float frozen_delay_[kLines];
@@ -97,12 +119,13 @@ class Abyss {
   float frozen_;
   float onset_floor_;
   float elapsed_;
-  float pitch_phase_[6];
-  float pitch_mix_[5];
-  float detune_step_[2];
+  float pitch_phase_[kPitchVoices];
+  float pitch_mix_[kPitchMixes];
+  float detune_step_[kDetuneVoices];
   float gravity_gain_;
   bool was_frozen_;
   int write_;
+  int pitch_write_;
   int diffusion_write_;
 
   DISALLOW_COPY_AND_ASSIGN(Abyss);

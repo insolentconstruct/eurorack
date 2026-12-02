@@ -864,6 +864,14 @@ grains still play: on the development
 board, 32 grains plus the resonator measured 77.1% at Bright digital, an
 estimated 88.9% on a module against the 90% limit then in force.
 
+### Abyss shimmer
+
+Abyss filters the feedback sent to upward pitch voices before shifting.
+The fifth and octave shimmer roll off as the shifted sound approaches the
+selected quality's Nyquist limit. The octave rolls off sooner, so very bright
+sounds can have less top-end shimmer. See [Abyss](ABYSS.md) for the control
+mapping.
+
 ### [A] gestures in profiles
 
 A Hygrostat profile chooses what the [A] gestures do (#301). The factory
