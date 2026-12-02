@@ -125,21 +125,24 @@ void EngineTransition::TakeBank(SynthEngine owner) {
   bank_owner_ = owner;
 }
 
-// Swap bank owner, or configure Rings, only after the output has faded out.
+// Switch the live synth or configure Rings once the output has faded out.
 void EngineTransition::SwapPaused(SynthEngine owner, SynthEngine playing,
     Codec::FillBufferCallback callback) {
   if (codec_running_) {
     codec_->Pause();
+    __asm volatile("" ::: "memory");
   }
   if (owner == SYNTH_SILENT) {
     rings_synth_->Configure();
-  } else {
+  } else if (owner != bank_owner_) {
     TakeBank(owner);
   }
   playing_synth_ = playing;
   ui_->set_playing_synth(playing);
   codec_fade_ = false;
   if (codec_running_) {
+    // Publish the callback only after its render state is ready.
+    __asm volatile("" ::: "memory");
     codec_->Resume(callback);
   }
 }

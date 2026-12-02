@@ -31,12 +31,12 @@
 #define BEADS_DSP_SPECTRAL_PROCESSOR_H_
 
 #include "stmlib/stmlib.h"
+#include "stmlib/dsp/dsp.h"
 #include "stmlib/dsp/filter.h"
 #include "stmlib/dsp/parameter_interpolator.h"
 #include "stmlib/dsp/sample_rate_converter.h"
 #include "stmlib/utils/gate_flags.h"
 
-#include "beads/dsp/delay_line.h"
 #include "beads/dsp/frame.h"
 #include "beads/dsp/granular_player.h"
 #include "beads/dsp/limiter.h"
@@ -50,6 +50,7 @@
 namespace beads {
 
 // Two of the three recording banks hold the spectral data.
+const float kSpectralWetGain = 0.20f;
 const size_t kSpectralBufferSize = 256 * 1024;
 // Codec blocks are at most 24 samples.
 const size_t kMaxSpectralBlockSize = 32;
@@ -62,7 +63,7 @@ class SpectralProcessor {
   void Init(uint8_t* buffers[]);
 
   // Clears the spectral data and restarts the analysis.
-  void Reset(float sample_rate, int ratio, Resolution resolution, bool mono);
+  void Reset(float sample_rate, int ratio, bool mono, float wet_gain);
 
   void Process(
       SeedButtonState seed_button_state,
@@ -108,9 +109,10 @@ class SpectralProcessor {
   PitchScale pitch_scale_;
 
   float feedback_;
-  float lp_coefficient_;
-  float soft_limit_gain_;
-  FloatFrame previous_sample_;
+  float sample_rate_;
+  float wet_gain_;
+  float freeze_lp_;
+  float feedback_return_gain_;
   FloatFrame feedback_buffer_[kMaxSpectralBlockSize];
 
   stmlib::Svf dc_blocker_[2];

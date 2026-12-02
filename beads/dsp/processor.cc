@@ -117,11 +117,8 @@ void Processor::Configure(Media media, bool mono) {
   
   float sr = sample_rate();
   if (spectral_) {
-    const Resolution resolution[4] = {
-      RESOLUTION_8_BIT, RESOLUTION_12_BIT, RESOLUTION_12_BIT, RESOLUTION_16_BIT
-    };
     spectral_processor_.Reset(
-        sr / float(ratio()), ratio(), resolution[media_], mono);
+        sr / float(ratio()), ratio(), mono, kSpectralWetGain);
     delay_mode_transition_ = -kDelayModeTransitionTime;
   }
   pre_reverb_limiter_.Init(1.0f / (sr * 4.0f), 0.9f);

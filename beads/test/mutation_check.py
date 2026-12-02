@@ -52,6 +52,21 @@ render_reverb = (
 mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
+  ('TestSpectralFeedbackDecay', 'spectral', 'beads/dsp/spectral_processor.cc',
+    '      1.4f * kSpectralFeedbackLevel * feedback_return_gain_;',
+    '      1.4f * kSpectralFeedbackLevel;'),
+  ('TestSpectralFeedbackDecay', 'spectral', 'beads/dsp/spectral_processor.cc',
+    'const float kSpectralFeedbackLevel = 0.24f;',
+    'const float kSpectralFeedbackLevel = 0.55f;'),
+  ('TestSpectralLevel', 'spectral', 'beads/dsp/spectral_processor.cc',
+    '  wet_gain_ = wet_gain;',
+    '  wet_gain_ = 1.0f;'),
+  ('TestSpectralInitGain', 'spectral', 'beads/dsp/spectral_processor.cc',
+    '  Reset(48000.0f, 1, false, kSpectralWetGain);',
+    '  Reset(48000.0f, 1, false, -0.16f);'),
+  ('TestSpectralFreezeTime', 'spectral', 'beads/dsp/spectral_processor.cc',
+    '  const float freeze_coefficient = 0.5f / sample_rate_;',
+    '  const float freeze_coefficient = 0.0005f;'),
   ('TestAbyss', 'abyss', 'beads/dsp/fx/abyss.cc',
     'frozen_ * tap;', 'frozen_ * 0.95f * tap;'),
   ('TestAbyss', 'abyss', 'beads/dsp/fx/abyss.cc',
@@ -3160,10 +3175,21 @@ cases = [
     '  27,  // Rings polyphony.',
     '  0,  // Rings polyphony.'),
   ('TestRingsSynthOwnership', 'firmware', 'beads/beads.cc',
-    '    if (synth_mode && owner != transition.bank_owner()) {',
-    '    if (false) {'),
+    '    if (synth_mode && transition.codec_running()) {\n'
+    '      if (!transition.Fade()) {\n',
+    '    if (synth_mode && transition.codec_running() &&\n'
+    '        owner != transition.bank_owner()) {\n'
+    '      if (!transition.Fade()) {\n'),
   ('TestRingsSynthOwnership', 'firmware', 'beads/beads.cc',
-    '  if (synth_mode && transition.playing_synth() == SYNTH_RINGS &&\n'
+    '    if (synth_mode && transition.codec_running()) {\n'
+    '      if (!transition.Fade()) {\n',
+    '    if (false) {\n      if (!transition.Fade()) {\n'),
+  ('TestRingsSynthOwnership', 'firmware', 'beads/engine_transition.cc',
+    '  } else if (owner != bank_owner_) {\n    TakeBank(owner);',
+    '  } else {\n    TakeBank(owner);'),
+  ('TestRingsSynthOwnership', 'firmware', 'beads/beads.cc',
+    '  if (synth_mode && transition.codec_running() &&\n'
+    '      transition.playing_synth() == SYNTH_RINGS &&\n'
     '      wanted == transition.playing_synth() &&\n'
     '      rings_synth.configure_pending() && !transition.blanking() &&\n',
     '  if (false &&\n'
@@ -3291,9 +3317,26 @@ cases = [
    '    resonator_reset_pending_ = true;'),
   ('TestSynthSwapResume', 'firmware', 'beads/engine_transition.cc',
    '  ui_->set_playing_synth(playing);\n  codec_fade_ = false;\n'
-   '  if (codec_running_) {\n    codec_->Resume(callback);\n  }',
+   '  if (codec_running_) {\n'
+   '    // Publish the callback only after its render state is ready.\n'
+   '    __asm volatile("" ::: "memory");\n'
+   '    codec_->Resume(callback);\n  }',
    '  ui_->set_playing_synth(playing);\n'
-   '  if (codec_running_) {\n    codec_->Resume(callback);\n  }\n  codec_fade_ = false;'),
+   '  if (codec_running_) {\n    codec_->Resume(callback);\n  }\n'
+   '  codec_fade_ = false;'),
+  ('TestSynthSwapResume', 'firmware', 'beads/engine_transition.cc',
+   '  playing_synth_ = playing;\n  ui_->set_playing_synth(playing);\n'
+   '  codec_fade_ = false;\n  if (codec_running_) {\n'
+   '    // Publish the callback only after its render state is ready.\n'
+   '    __asm volatile("" ::: "memory");\n'
+   '    codec_->Resume(callback);\n  }',
+   '  ui_->set_playing_synth(playing);\n  codec_fade_ = false;\n'
+   '  if (codec_running_) {\n    codec_->Resume(callback);\n  }\n'
+   '  playing_synth_ = playing;'),
+  ('TestSynthSwitchBeforeCodecStart', 'firmware', 'beads/beads.cc',
+   '    if (synth_mode && transition.codec_running()) {\n'
+   '      if (!transition.Fade()) {',
+   '    if (synth_mode) {\n      if (!transition.Fade()) {'),
   ('TestOptionsAppendAfterBlankGap', 'record', 'beads/settings_storage.h',
    '            Flash::IsBlank(address + size, size)) &&',
    '            true) &&'),
@@ -3477,7 +3520,8 @@ with tempfile.TemporaryDirectory(prefix='.mutation-', dir='beads/test') as tmp:
   # spectral.mk's test also builds and runs its ShyFFT variant.
   variants = {'spectral': [[], ['SHY=_shy']]}
   # Tests of the CMSIS build alone skip the ShyFFT variant.
-  cmsis_only = ('TestFftInit',)
+  cmsis_only = ('TestFftInit', 'TestSpectralFeedbackDecay', 'TestSpectralLevel',
+      'TestSpectralInitGain', 'TestSpectralFreezeTime')
   # A program's first case builds it from scratch; later cases rebuild at
   # most that, so they get twice its build time plus 60 s for their tests.
   limits = {}
