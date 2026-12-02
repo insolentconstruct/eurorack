@@ -107,22 +107,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Changing Processor while FREEZE is on no longer silences the module (#288): the current engine plays on, and the change happens when FREEZE is released.
 - The [A] hold acts when [A] is released, and not at all if a knob was turned or a button pressed meanwhile (#289), so slow width, diffusion or Plaits bank gestures no longer clear a saved manual gain or toggle the synth first. Stock acts at 1.5 s while held; a long [A] press during calibration also steps on release; [A]+FEEDBACK ends as in stock.
 - Custom profiles: Monophonic grains or Buffer trim on the [A] hold, and Synth start on Manual or Adjustable without a gesture, are refused by the firmware and by Hygrostat (#291, #292). A refused layout plays with the standard controls and saves nothing until it is re-exported from Hygrostat; no saved data is erased.
-- Custom profiles can use options pages 5-7; page LEDs: 4 FEEDBACK+DRY/WET, 5 FEEDBACK+REVERB, 6 DRY/WET+REVERB, 7 all three.
-- Optional options-page idle timeout in Hygrostat (Off, 5, 10, 20 or 30 s); Off by default.
 - Optional Hygrostat options-page choices, today's behaviour by default (#285): skip the walk through the stored values when a page opens; always open on the first page instead of the last one used.
 - Optional Hygrostat Start in quality (#287): a profile can choose the quality Beads starts in after the profile is installed and after a settings reset, until something is saved; Keep current by default. Saved settings now record which profile saved them (fields 16 and 18).
-- Optional delay-mode SEED latch fade in Hygrostat (Off: stock switch; Fade: 10 ms dip, no pop); Off by default (#183).
-- Optional Hygrostat choices, all stock or unchanged by default: manual gain at unity when no gain is saved (#19); Attacks sensitivity Low or High (#58, #47); SEED unlatched at power-on (#41); a smooth PITCH knob without notches (#43).
-- Optional Hygrostat choices, stock by default: a gentler DRY/WET law whose wet side rises linearly (#21); reverb on the grains only, before the dry/wet mix as on Clouds (#20). Granular, delay and spectral; both synths unchanged.
-- Random pitch steps gains Recent notes (#220): with PITCH patched, each new counter-clockwise grain plays one of the last one to eight notes sent to PITCH. Page 1 DRY/WET is now in thirds: Free, Fifths and octaves (middle), Recent notes. Beta 2 reads a saved Recent notes as Free.
-- Recent notes takes a glided note where the glide stops, not on the way, for glides faster than half a semitone per second (#243); stepped notes still count after 10 ms.
 - Recent notes now waits up to 1 s after a glide, so glides down to a tenth of a semitone per second count only where they stop (#243); stepped notes still count after 10 ms.
 - Optional Hygrostat delay choices, stock by default: a unity notch on FEEDBACK for sound on sound, with a 10 Hz bass filter in the loop (#10); DENSITY crossfades to a new delay time, once it stops moving, instead of bending the pitch (#30).
-- Plaits synth banks (#190): FEEDBACK selects one of eight models in the green, red or yellow bank, as on Plaits, instead of all 24; [A]+FREEZE steps the bank during Plaits synth play and keeps FREEZE. The bank is saved; Hygrostat chooses the starting bank (green by default).
-- With Version at boot on, the light-blue cue flashes once, then three times for Beta 3.
-- Plaits synth Speech: changing word bank no longer overruns the audio block (#225). The bank decodes over several blocks; a word started meanwhile plays when it is loaded, 1.75 to 7 ms later, then exactly as before.
 - Plaits synth: the 6-op FM banks are unpacked once for all six voices instead of at each voice's model switch (#270). Same sound; a voice switching to a 6-op model costs 13 to 18 CPU points less in that block on a development board.
-- At 66% and 33% LED brightness, the quality LED no longer halves white (#240): its red dims faster (level^1.5) and lit green and blue keep a small offset (+4 at 66%, +8 at 33%), a rule chosen by eye on a module; to be measured with a light sensor in Beta 4. 100% is unchanged.
 - Plaits synth Speech: the word decoder reverses bits through a 256-byte table (#270). Same sound; Speech's worst six-voice block is 6.1 CPU points lighter on a development board.
 - Plaits synth Speech: the five word banks are decoded once when the synth starts and shared by all six voices (#270). Same sound; Speech's worst block (a bank change or a switch to Speech) is 14.4 CPU points lighter on a development board. The decoded banks use 36 KB more of the delay memory the synth already borrows.
 - Plaits synth 6-op FM: two of Plaits' six-operator chain renderers are on (#270). Same sound; on a development board most 6-op FM blocks are 1.4 to 2.0 CPU points lighter, but switch-in blocks and FM B's worst steady block are unchanged.
@@ -132,6 +121,20 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Audio output is one frame later (21 µs at 48 kHz, 31 µs at 32 kHz, 42 µs at 24 kHz), so the audio callback can run to about the full block instead of stopping a frame short (#1). In uninterrupted playback it is otherwise identical; a quality, mono/stereo or synth change drops the one pending frame, inside the fade. Feedback loops through OUT and IN gain one frame of delay, and audio moves one frame against gates or triggers. Module-qualified through the beads-tuneup build, which has the same codec driver: late samples start at 96.9%, 97.3% and 97.7% of the block at 48, 32 and 24 kHz (from 90.8%, 86.6% and 82.7%). On the module a Beta 4 test build is clean up to 97.8% at 48 kHz and 98.1% at 32 kHz, so the working limits there rise from 90% to 96.5% and 97.0%; 24 kHz is not yet measured and keeps 90%.
 - Plaits synth Speech: turning TIME (HARMONICS) down from a word bank to the phonemes during or after a word no longer plays a burst of noise (#280). The word's frame numbers were read from the much shorter phoneme table; the current frame now finishes and Speech returns to scanning the phonemes. Stock Mutable Instruments Plaits code; every other path is unchanged.
 - The Stock reverb loads its delay-line reads before the sample's writes, as in beads-tuneup (#258). Same sound; on a development board about 1,200 fewer cycles per block (1.0 CPU point) in the busiest 48 kHz granular case and in the wavetable synth, 0.5 to 0.6 points at 32 and 24 kHz. The Clouds-style reverb is unchanged.
+
+## 2026.11.16 (tag `drizzlet-2026.11.16`, beta 3 "Smirr")
+
+- Custom profiles can use options pages 5-7; page LEDs: 4 FEEDBACK+DRY/WET, 5 FEEDBACK+REVERB, 6 DRY/WET+REVERB, 7 all three.
+- Optional options-page idle timeout in Hygrostat (Off, 5, 10, 20 or 30 s); Off by default.
+- Optional delay-mode SEED latch fade in Hygrostat (Off: stock switch; Fade: 10 ms dip, no pop); Off by default (#183).
+- Optional Hygrostat choices, all stock or unchanged by default: manual gain at unity when no gain is saved (#19); Attacks sensitivity Low or High (#58, #47); SEED unlatched at power-on (#41); a smooth PITCH knob without notches (#43).
+- Optional Hygrostat choices, stock by default: a gentler DRY/WET law whose wet side rises linearly (#21); reverb on the grains only, before the dry/wet mix as on Clouds (#20). Granular, delay and spectral; both synths unchanged.
+- Random pitch steps gains Recent notes (#220): with PITCH patched, each new counter-clockwise grain plays one of the last one to eight notes sent to PITCH. Page 1 DRY/WET is now in thirds: Free, Fifths and octaves (middle), Recent notes. Beta 2 reads a saved Recent notes as Free.
+- Recent notes takes a glided note where the glide stops, not on the way, for glides faster than half a semitone per second (#243); stepped notes still count after 10 ms.
+- Plaits synth banks (#190): FEEDBACK selects one of eight models in the green, red or yellow bank, as on Plaits, instead of all 24; [A]+FREEZE steps the bank during Plaits synth play and keeps FREEZE. The bank is saved; Hygrostat chooses the starting bank (green by default).
+- With Version at boot on, the light-blue cue flashes once, then three times for Beta 3.
+- Plaits synth Speech: changing word bank no longer overruns the audio block (#225). The bank decodes over several blocks; a word started meanwhile plays when it is loaded, 1.75 to 7 ms later, then exactly as before.
+- At 66% and 33% LED brightness, the quality LED no longer halves white (#240): its red dims faster (level^1.5) and lit green and blue keep a small offset (+4 at 66%, +8 at 33%), a rule chosen by eye on a module; to be measured with a light sensor in Beta 4. 100% is unchanged.
 
 ## 2026.11.09 (tag `drizzlet-2026.11.09`, beta 2 "Fog")
 
