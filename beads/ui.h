@@ -263,7 +263,8 @@ class Ui {
   static const uint32_t long_press_duration[SWITCH_LAST];
   bool ignore_release_[SWITCH_LAST];
   bool suppressed_press_[SWITCH_LAST];
-  bool media_seed_chord_;
+  Switch media_chord_;
+  bool pending_freeze_press_;
   Mode mode_;
   
   bool no_input_;

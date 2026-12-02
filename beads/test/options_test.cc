@@ -3838,6 +3838,57 @@ void TestTogglesInPlaitsPlay() {
   }
 }
 
+void TestSimultaneousMediaFreeze() {
+  test_checker.Start("TestSimultaneousMediaFreeze");
+  const int dispatch[] = { 7, 8, 18 };
+  for (size_t i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); ++i) {
+    for (int scenario = 0; scenario < 8; ++scenario) {
+      const bool spectral = scenario >= 4;
+      const int order = scenario % 4;
+      Rig r(false);
+      if (spectral) {
+        uint8_t b[kProfileSize];
+        CustomProfile(b, FEATURE_PROCESSOR, 0, 0, ACTION_FREEZE);
+        ApplyCustomProfile(&r, b);
+      }
+      const uint8_t media = r.settings.state().media;
+      const uint32_t writes = test_writes;
+      const Switch first = order % 2 ? SWITCH_MEDIA : SWITCH_FREEZE;
+      const Switch second = order % 2 ? SWITCH_FREEZE : SWITCH_MEDIA;
+      test_down[first] = true;
+      if (order >= 2) {
+        r.Tick(3, true);
+      }
+      test_down[second] = true;
+      if (order >= 2) {
+        r.Tick(4, true);
+      }
+      const int before_release = dispatch[i] < 10 ? dispatch[i] : 10;
+      r.Tick(before_release - (order >= 2 ? 4 : 0), false);
+      if (dispatch[i] >= 10) {
+        test_down[first] = false;
+        r.Tick(dispatch[i] - 10, false);
+      }
+      r.ui.DoEvents();
+      if (spectral) {
+        CHECK(r.settings.processor_mode() == PROCESSOR_SPECTRAL);
+      } else {
+        CHECK(r.ui.gestures_.trim_flag_);
+      }
+      r.Up(first);
+      r.Down(first);
+      r.Up(first);
+      r.Up(second);
+      CHECK(!r.ui.freeze_button_state_);
+      CHECK(r.settings.state().media == media);
+      CHECK(test_writes == writes + (spectral ? kRecordWords : 0));
+      r.feedback = 0.9f;
+      r.Tick(25, true);
+      CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
+    }
+  }
+}
+
 void TestSpectralSynthPrecedence() {
   test_checker.Start("TestSpectralSynthPrecedence");
   const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
@@ -4823,6 +4874,7 @@ int main() {
   TestTrimGesture();
   TestMonophonicGesture();
   TestSimultaneousMediaSeed();
+  TestSimultaneousMediaFreeze();
   TestAmountSavedByAction();
   TestAudioPatchDetection();
   TestFrozenStateChangeGuard();

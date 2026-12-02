@@ -54,7 +54,8 @@ const float kWidthMeterSpan = 0.749f;
 const uint32_t kStorageStatusTime = 3000;
 const uint32_t kGestureCueTime = 500;
 const uint32_t kOptionsRetryTime = 1000;
-const uint16_t kMediaSeedChord = SWITCH_LAST;
+const uint16_t kMediaChord = SWITCH_LAST;
+const uint32_t kSwitchDebounceTime = 7;
 
 // Marbles' 4:1 slow/fast blink ratio.
 static bool PulseLit(PulsePattern pulses, uint32_t elapsed) {
@@ -126,7 +127,8 @@ void Ui::Init(
   fill(&press_time_[0], &press_time_[SWITCH_LAST], 0);
   fill(&ignore_release_[0], &ignore_release_[SWITCH_LAST], false);
   fill(&suppressed_press_[0], &suppressed_press_[SWITCH_LAST], false);
-  media_seed_chord_ = false;
+  media_chord_ = SWITCH_LAST;
+  pending_freeze_press_ = false;
   
   freeze_button_state_ = false;
   freeze_led_state_ = false;
@@ -268,20 +270,44 @@ void Ui::Poll() {
   const bool accept_switch_events = !was_active && !options_.active() &&
       options_.stage() != Options::STAGE_DRAIN && !storage_status;
   // Capture the pair on its debounced press, before dispatch can split it.
-  if (media_seed_chord_) {
-    media_seed_chord_ = !switches_.up(SWITCH_MEDIA) ||
-        !switches_.up(SWITCH_SEED);
-  } else if (accept_switch_events && !suppressed_press_[SWITCH_MEDIA] &&
-      !suppressed_press_[SWITCH_SEED] && !chord_modifier(SWITCH_ASSIGN) &&
-      switches_.just_pressed(SWITCH_SEED) &&
+  if (media_chord_ != SWITCH_LAST && switches_.up(SWITCH_MEDIA) &&
+      switches_.up(media_chord_)) {
+    media_chord_ = SWITCH_LAST;
+  }
+  if (media_chord_ == SWITCH_LAST && accept_switch_events &&
+      !suppressed_press_[SWITCH_MEDIA] && !chord_modifier(SWITCH_ASSIGN) &&
       (switches_.just_pressed(SWITCH_MEDIA) || switches_.pressed(SWITCH_MEDIA))) {
-    media_seed_chord_ = true;
-    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_SEED] = true;
-    queue_.AddEvent(CONTROL_SWITCH, kMediaSeedChord, 0);
+    const Switch partners[] = { SWITCH_FREEZE, SWITCH_SEED };
+    for (size_t i = 0; i < sizeof(partners) / sizeof(partners[0]); ++i) {
+      const Switch s = partners[i];
+      if (suppressed_press_[s] ||
+          (s == SWITCH_FREEZE && chord_modifier(SWITCH_SEED))) {
+        continue;
+      }
+      if (switches_.just_pressed(s) ||
+          (s == SWITCH_FREEZE && pending_freeze_press_ && switches_.pressed(s))) {
+        media_chord_ = s;
+        ignore_release_[SWITCH_MEDIA] = ignore_release_[s] = true;
+        queue_.AddEvent(CONTROL_SWITCH, kMediaChord + s, 0);
+        break;
+      }
+    }
+  }
+  // Let a physically overlapping [A] finish debouncing before FREEZE.
+  if (pending_freeze_press_ &&
+      (!accept_switch_events || media_chord_ == SWITCH_FREEZE ||
+      !switches_.pressed_immediate(SWITCH_MEDIA) ||
+      switches_.released(SWITCH_FREEZE) ||
+      system_clock.milliseconds() - press_time_[SWITCH_FREEZE] >=
+          kSwitchDebounceTime)) {
+    if (accept_switch_events && media_chord_ != SWITCH_FREEZE) {
+      queue_.AddEvent(CONTROL_SWITCH, SWITCH_FREEZE, 0);
+    }
+    pending_freeze_press_ = false;
   }
   for (int i = 0; i < SWITCH_LAST; ++i) {
     Switch s = Switch(i);
-    if (media_seed_chord_ && (s == SWITCH_MEDIA || s == SWITCH_SEED)) {
+    if (media_chord_ != SWITCH_LAST && (s == SWITCH_MEDIA || s == media_chord_)) {
       continue;
     }
 
@@ -296,7 +322,15 @@ void Ui::Poll() {
         processor_warning_ = true;
       }
       if (!ignore_release_[i]) {
-        queue_.AddEvent(CONTROL_SWITCH, i, 0);
+        if (s == SWITCH_FREEZE && media_chord_ == SWITCH_LAST &&
+            !suppressed_press_[SWITCH_MEDIA] &&
+            !chord_modifier(SWITCH_ASSIGN) && !chord_modifier(SWITCH_SEED) &&
+            !switches_.pressed(SWITCH_MEDIA) &&
+            switches_.pressed_immediate(SWITCH_MEDIA)) {
+          pending_freeze_press_ = true;
+        } else {
+          queue_.AddEvent(CONTROL_SWITCH, i, 0);
+        }
       }
       press_time_[i] = system_clock.milliseconds();
     }
@@ -659,8 +693,9 @@ void Ui::FlushEvents() {
 }
 
 void Ui::OnSwitchPressed(const Event& e) {
-  if (e.control_id == kMediaSeedChord) {
-    gestures_.OnChord(ACTION_SEED);
+  if (e.control_id >= kMediaChord) {
+    gestures_.OnChord(e.control_id == kMediaChord + SWITCH_SEED
+        ? ACTION_SEED : ACTION_FREEZE);
     return;
   }
 
@@ -706,12 +741,6 @@ void Ui::OnSwitchPressed(const Event& e) {
     }
     mode_ = MODE_DISPLAY_AUTOSAVE;
     ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;
-    return;
-  }
-
-  if (chord_modifier(SWITCH_MEDIA) && e.control_id == SWITCH_FREEZE) {
-    gestures_.OnChord(ACTION_FREEZE);
-    ignore_release_[SWITCH_MEDIA] = ignore_release_[e.control_id] = true;
     return;
   }
 
