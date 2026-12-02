@@ -86,6 +86,7 @@ void Ui::SaveOptions() {
     options_save_refused_ = false;
     FlashOptionsPage(options_save_page_);
   } else {
+    refused_save_generation_ = settings_->options_save_generation();
     options_save_time_ = system_clock.milliseconds();
     options_save_refused_ = true;
   }
@@ -922,12 +923,6 @@ void Ui::DoEvents() {
       SaveOptions();
     }
     options_.ClearCommit();
-  } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
-      system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
-      !settings_->write_locked() && !Flash::SupplyLow()) {
-    // Bound unattended attempts if the storage itself fails.
-    retry_options_save_ = false;
-    SaveOptions();
   }
   // Clear before Flush so a request arriving during Flush stays pending.
   while (true) {
@@ -950,6 +945,17 @@ void Ui::DoEvents() {
     }
   }
   
+  if (options_save_refused_ &&
+      settings_->options_save_generation() != refused_save_generation_) {
+    options_save_refused_ = false;
+    retry_options_save_ = false;
+  } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
+      system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
+      !settings_->write_locked() && !Flash::SupplyLow()) {
+    // Bound unattended attempts if the storage itself fails.
+    retry_options_save_ = false;
+    SaveOptions();
+  }
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;
   }

@@ -2381,6 +2381,34 @@ void TestOptionsSaveRefusalAndRetry() {
   CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 2);
 }
 
+void TestOptionsSavedOutsidePage() {
+  test_checker.Start("TestOptionsSavedOutsidePage");
+  for (int path = 0; path < 2; ++path) {
+    Rig r(false);
+    r.EnterPage(3);
+    TestFlash().supply_low = true;
+    r.feedback = 0.99f;
+    r.Tick(1020, true);
+    CHECK(r.ui.options_save_refused_);
+    r.Down(SWITCH_FREEZE);
+    r.Up(SWITCH_FREEZE);
+    const uint32_t exited = r.ui.options_flash_time_;
+    const uint32_t writes = test_writes;
+    TestFlash().supply_low = false;
+    CHECK(path ? r.settings.SaveState() : r.settings.SaveOptions());
+    r.Tick(2, true);
+    CHECK(!r.ui.options_save_refused_);
+    const uint32_t saved = test_writes;
+    CHECK(saved >= writes + kRecordWords);
+    r.Tick(2200, true);
+    CHECK(test_writes == saved);
+    CHECK(r.ui.options_flash_time_ == exited);
+    Settings rebooted;
+    CHECK(rebooted.Init(false));
+    CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  }
+}
+
 void TestOptionsConfirmations() {
   test_checker.Start("TestOptionsConfirmations");
   Rig r(false);
@@ -4849,6 +4877,7 @@ int main() {
   TestOptionsPreview();
   TestOptionsPalette();
   TestOptionsSaveRefusalAndRetry();
+  TestOptionsSavedOutsidePage();
   TestOptionsConfirmations();
   TestOptionsZonesAndSaveBatch();
   TestWidthAssignCycle();

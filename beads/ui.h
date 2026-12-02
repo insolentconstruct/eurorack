@@ -299,6 +299,7 @@ class Ui {
   volatile bool options_save_refused_;
   volatile uint32_t options_save_time_;
   bool retry_options_save_;
+  uint32_t refused_save_generation_;
   int options_save_page_;
   // Entry-only request: main discards events queued before options entry.
   volatile bool flush_options_events_;

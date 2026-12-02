@@ -105,6 +105,7 @@ bool Settings::Init(bool recovery_mode) {
 
 bool Settings::Init(bool recovery_mode,
     const volatile uint8_t* profile_block) {
+  options_save_generation_ = 0;
   profile_locked_ = !profile_.Init(profile_block);
   ConfigurePitchScales(&profile_.scale(0), profile_.scale_count(),
       profile_.custom_bank());
@@ -375,6 +376,7 @@ bool Settings::SaveOptions() {
     }
     stored_record_ = record_;
   }
+  ++options_save_generation_;
   return true;
 }
 

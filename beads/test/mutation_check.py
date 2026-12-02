@@ -2927,6 +2927,12 @@ cases = [
   ('TestSimultaneousMediaFreeze', 'options', 'beads/ui.cc',
     'switches_.up(SWITCH_MEDIA) &&\n      switches_.up(media_chord_)',
     '(switches_.up(SWITCH_MEDIA) || switches_.up(media_chord_))'),
+  ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
+    '  ++options_save_generation_;', ''),
+  ('TestOptionsSavedOutsidePage', 'options', 'beads/ui.cc',
+    '    retry_options_save_ = false;\n  } else if (options_save_refused_',
+    '    FlashOptionsPage(options_save_page_);\n'
+    '    retry_options_save_ = false;\n  } else if (options_save_refused_'),
   # Gesture characterization: hold timing and release suppression.
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
     '  if (uint32_t(e.data) >= kSelfPlayHoldTime) {',
