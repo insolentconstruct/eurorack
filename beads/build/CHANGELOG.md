@@ -26,9 +26,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   double red blink.
 - Options entry and exit ignore pulses that do not register as button presses.
 - Quality changes apply with the audio inputs open while Manual self-play is idle.
-- In Abyss, ASSIGN CV controls Gravity when WIDTH or diffusion was selected.
-  The FEEDBACK assignment LED shows the destination, and the original target
-  returns with the granular engine.
+- In Abyss, ASSIGN cycles Gravity, Mix, and Tone. With WIDTH or diffusion saved, Abyss starts on Gravity and keeps its selection until you leave Abyss.
 
 - Retry a failed frozen-buffer backup up to three times while FREEZE stays on, after waits of 10, 20 and 40 seconds. Once the buffer is saved, only the frozen flag is retried.
 - Let a Chiptune drone decay through the gate when it ends.
