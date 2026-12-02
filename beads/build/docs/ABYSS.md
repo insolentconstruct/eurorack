@@ -42,6 +42,10 @@ available. Changing quality clears the Abyss tail.
 | DRY/WET | Crossfades input and reverb. |
 | FREEZE | Ramps into and out of hold over about 10 ms. The tail repeats at unity feedback using tap lengths rounded to whole samples when FREEZE engages. DRY/WET still passes dry audio. |
 
+ASSIGN cycles Gravity, Mix and Tone. If the saved target is stereo WIDTH
+or diffusion, Abyss starts at Gravity each time it is selected, and the
+selection is not saved. Granular keeps the saved target.
+
 Abyss is an eight-line feedback delay network with an orthonormal Hadamard
 matrix, separately diffused stereo injection and a different modulation
 rate per line. Delays and control time constants scale with the codec rate.

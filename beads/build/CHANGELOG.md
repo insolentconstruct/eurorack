@@ -2,8 +2,10 @@
 
 Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
 
-## Unreleased
-- Spectral uses the Clouds feedback curve and plays closer to Granular's level.
+## 2026.12.03 (tag `drizzlet-2026.12.03`, RC1)
+
+- Known issue: with DENSITY at maximum decay, some Oliverb tails sustain after the input stops, even with FREEZE off. It depends on sample rate and pitch shift (#420).
+- Spectral uses the Clouds feedback curve and plays closer to Granular's level across all qualities. FREEZE feedback smoothing follows the same timing at every sample rate.
 - Live synth changes fade out and back in, including when the voice bank is reused.
 - Page 2 Reverb character adds Plate and Bloom.
 - At 48 kHz, the 16-partial Feedback resonator feeds Bloom's tank and onset detector while the recording bypasses the tail.
@@ -21,14 +23,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Reset the resonator once when its new placement starts rendering.
 - Begin the synth fade-in on the first resumed audio block.
 - Confirm an options save only after it reaches flash. A slow red [A] blink
-  signals refusal, and the module retries once when supply permits.
-- Pressing [A] and SEED together runs the gesture once and releases the knob
-  locks. Both buttons must be released before the gesture can run again.
+  signals refusal while edits stay active in RAM. The module retries once after
+  at least a second when power and storage allow. A successful save clears the blink.
+- [A]+SEED and [A]+FREEZE run once per press and release the mix knob locks.
+  Both buttons must be released before the chord can run again.
 - Buffer trim leaves FREEZE latched in Spectral, Oliverb, and Abyss and shows a
   double red blink.
 - Options entry and exit ignore pulses that do not register as button presses.
-- Quality changes apply with the audio inputs open while Manual self-play is idle.
-- In Abyss, ASSIGN cycles Gravity, Mix, and Tone. With WIDTH or diffusion saved, Abyss starts on Gravity and keeps its selection until you leave Abyss.
+- Quality changes apply with the audio inputs open while Manual self-play is idle, after FREEZE clears. A playing synth keeps its rate.
+- In Abyss, ASSIGN cycles Gravity, Mix, and Tone. With WIDTH or diffusion saved, Abyss starts on Gravity, the selection is not saved and Granular keeps the saved target.
 
 - Retry a failed frozen-buffer backup up to three times while FREEZE stays on, after waits of 10, 20 and 40 seconds. Once the buffer is saved, only the frozen flag is retried.
 - Let a Chiptune drone decay through the gate when it ends.

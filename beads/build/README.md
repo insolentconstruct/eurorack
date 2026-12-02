@@ -21,7 +21,7 @@ Page / pulsing LED  FEEDBACK      DRY/WET           REVERB
 4 / FEEDBACK and DRY/WET  LED brightness  SEED latch    Limiter
 5 / FEEDBACK and REVERB  Resonator  Resonator material  Resonator ring time
 
-Changes save about a second after turning stops. Wait before power-off. Hold [M] for three seconds or press another button to close; mix controls catch up smoothly. On page 1 with Scale selected, SEED taps step the scale instead of closing. The exit press does nothing else until the button is released. The page LED flashes on entry, close and save. First values are steady green; later values use yellow, red and blinking colours. See [OPTIONS.md](docs/OPTIONS.md) for every value.
+Changes save about a second after turning stops. Wait before power-off. Hold [M] for three seconds or press another button to close; mix controls catch up smoothly. On page 1 with Scale selected, SEED taps step the scale instead of closing. The exit press does nothing else until the button is released. The page LED flashes on entry, close and a confirmed save. If a save is refused, [A] blinks slowly red and the edits stay active. Beads retries once when power and storage allow. First values are steady green; later values use yellow, red and blinking colours. See [OPTIONS.md](docs/OPTIONS.md) for every value.
 
 Output limiter: REVERB on page 4 selects Stock, Fast release or Off in thirds, indicated by steady green, yellow or red respectively. Off can hard-clip loud peaks.
 
@@ -37,9 +37,9 @@ Frozen feedback selects Stock or Evolving. Evolving fades in to soften and drift
 
 Processor selects Granular (green), Spectral (yellow), Oliverb (red) or Abyss (pulsing red) in quarters. Spectral uses Mutable Instruments Clouds. TIME selects a spectrum, SIZE warps it, SHAPE quantizes it, PITCH shifts it and DENSITY controls renewal and phase scrambling. SEED glitches; FREEZE holds. Random controls update per spectrum. Mixing, quality and assignable CV work normally; the R gate follows the grain clock that DENSITY would set, not the spectrum renewal. Unavailable: diffusion, stereo width, monophonic grains, Evolving, Attacks, Random pitch steps, TIME Scan, delay, buffer trim, FREEZE autosave and the wavetable synth. Switching between Granular and Spectral resets the recording. A saved frozen buffer returns with Granular. Processor changes fade and wait for FREEZE to be released.
 
-With PITCH modulation at zero, Abyss PITCH is off near noon. Either side adds subtle detune in both directions. Farther out, the fifth and octave shift up clockwise and down counterclockwise. PITCH CV follows the same sweep.
+With PITCH modulation at zero, Abyss PITCH is off near noon. Either side adds subtle detune in both directions. Farther out, the fifth and octave shift up clockwise and down counterclockwise. PITCH CV follows the same sweep. Upward shimmer rolls off near the quality's upper frequency limit. ASSIGN cycles Gravity, Mix and Tone.
 
-Oliverb is Clouds Parasites' modulated pitch-shifting reverb. TIME sets pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls modulation rate and REVERB controls modulation depth. FREEZE holds the loop while pitch shift and modulation continue.
+Oliverb is Clouds Parasites' modulated pitch-shifting reverb. TIME sets pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls modulation rate and REVERB controls modulation depth. FREEZE holds the loop while pitch shift and modulation continue. With DENSITY at maximum decay, some tails sustain after the input stops with FREEZE off (GitHub issue #420).
 
 Synth selects Beads (Stock) or six Plaits voices. Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. At DENSITY noon with SEED unpatched, the last voice drones. With the Rings synth installed, DRY/WET picks Beads, Plaits or Rings in thirds (green / yellow / red); without it, in halves. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
 
@@ -84,7 +84,7 @@ Hold [A], then press SEED to toggle this saved setting, initially off. [A] dims 
 
 ## Buffer trim
 
-Hold [A], then press FREEZE to restart the recording window at zero length and clear the FREEZE latch. Release both, record, then freeze: the buffer holds only what came after, so TIME scans just that bar or sound. Mutable Instruments included this gesture and monophonic grains, switched off, in the source published in 2026; neither was enabled in the 2021 or 2024 firmware. A FREEZE gate holds the window empty until low. Existing grains finish on old audio; new grains use the new window. Saved buffers keep trimmed lengths; stock loads them full-length.
+Hold [A], then press FREEZE to restart the recording window at zero length and clear the FREEZE latch. Release both, record, then freeze: the buffer holds only what came after, so TIME scans just that bar or sound. Mutable Instruments included this gesture and monophonic grains, switched off, in the source published in 2026; neither was enabled in the 2021 or 2024 firmware. A FREEZE gate holds the window empty until low. Existing grains finish on old audio; new grains use the new window. Saved buffers keep trimmed lengths; stock loads them full-length. Trim requires the active Granular processor. In Spectral, Oliverb and Abyss, FREEZE stays latched and [A] flashes red twice.
 
 ## Recording and switching
 
@@ -104,7 +104,7 @@ In a Hygrostat profile, [A] gestures take only some settings: the hold takes Syn
 
 Profiles, custom scales, LED indications and tail choices are checked by host tests, not yet on a module. Page 4 provides LED brightness and SEED latch with stock starting values. Seven additional options are off in standard firmware:
 
-- Version at boot flashes light-blue, then three times for Beta 3, without delaying startup.
+- Version at boot flashes light-blue, then three times (Beta 3 and RC1), without delaying startup.
 - Delay indication flashes [A] red entering or leaving delay.
 - Pitch notch indication lights [A] blue at unison and octave knob plateaus, including both ends, independently of CV and randomness. These cues yield to warnings and meters.
 - Live assignment LEDs follow CV magnitude, retaining assignment patterns and stock weighting.

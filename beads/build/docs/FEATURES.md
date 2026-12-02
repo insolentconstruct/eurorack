@@ -338,15 +338,18 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
 
 - **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Resonator uses fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
 - **Stereo width ([A] + DRY/WET):** Stock below 7%; leaves Stock above 13%, returns below 7%. Enabled width runs from zero spread at 13% to full spread at 100%, saved as 1..255 (0 = Stock). Releasing [A] saves it. The assignable CV input (7) adds to the saved width, clamped to zero and full spread.
-- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and saving. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
+- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red. After at least a second, it retries once when the supply is safe and storage is unlocked. A later successful save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
 - **Delay mode, Wide/smooth filter:** unfiltered zone from 40% to 60% of the SIZE attenurandomizer plus SIZE CV range.
 - **Synth start, Manual:** hold [A] 1.5 s and release to start or stop (the manual says 1 s).
 - **Processor, Spectral:** takes effect once the page has closed and FREEZE is off (until then the current engine plays on): a 10 ms fade out, the codec restarts with 250 ms of silence, then a 10 ms fade in. Spectral frames are 4096 samples with a 1024-sample hop at the quality's rate (48, 32 or 24 kHz).
   Spectral uses Clouds' FEEDBACK curve. The feedback return is normalized before the wet level trim, with compensation for long spectral refreshes and downward pitch shifts.
-  All qualities use the same positive wet gain.
-- **Processor, Oliverb:** TIME sets pre-delay from 18 to 150 ms.
+  All qualities use the same positive wet gain. FREEZE feedback smoothing keeps the same timing at 24, 32 and 48 kHz.
+- **Processor, Oliverb:** TIME sets pre-delay from 18 to 150 ms. With DENSITY at maximum decay, some tails sustain after the input stops with FREEZE off. [Issue #420](https://github.com/insolentconstruct/eurorack/issues/420)
 - **Monophonic grains:** the [A] LED is half as bright when on; the recording reserve can dim it further.
 - **Frozen-buffer autosave:** a save cut short after erasing doubles the next wait, up to 320 s.
+- **Buffer trim:** only active Granular can trim or thaw. Spectral, Oliverb and Abyss keep FREEZE latched and flash [A] red twice.
+- **Quality:** with both audio inputs open and Manual self-play idle, a quality request takes effect after FREEZE clears. A running synth keeps its playback rate.
+- **Live synth changes:** fade out and back in, including when returning to a retained Plaits or Rings bank.
 
 ## Off-by-default features
 
@@ -877,7 +880,9 @@ mapping.
 ### [A] gestures in profiles
 
 A Hygrostat profile chooses what the [A] gestures do (#301). The factory
-layout keeps its existing gestures.
+layout keeps its existing gestures. [A]+SEED and [A]+FREEZE run once when
+both buttons register as pressed, then rearm after both are released.
+Options entry and exit also use debounced presses.
 
 - [A]+SEED and [A]+FREEZE can take Monophonic grains, Buffer trim, Synth
   start, Processor, Reverb character, Frozen feedback, Synth or TIME
