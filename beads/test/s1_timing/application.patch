@@ -7,19 +7,15 @@ index 4556900..868be21 100644
 +#include "beads/test/s1_timing/trace.h"
 +
 +#ifdef DWT_CALIBRATION
-+#error "S1 timing and DWT calibration overlap in AXI SRAM"
++#error "S1 timing and DWT calibration cannot be combined"
 +#endif
 @@ -90,0 +97 @@ const bool skip_factory_test = false;
 +const bool bench_skip_factory_test_at_boot = true;
-@@ -99,0 +107,3 @@ uint16_t reverb_buffer[32768] __attribute__ ((section (".ramd3")));
-+// The last logical delay bank is in AXI SRAM for SWD trace reads.
-+asm(".global s1_trace\n.set s1_trace, delay_buffer_1 + 508928");
+@@ -99,0 +107 @@ uint16_t reverb_buffer[32768] __attribute__ ((section (".ramd3")));
 +namespace s1_layout {
-@@ -102,0 +113,3 @@ STATIC_ASSERT(kPlaitsSynthRamSize < 256 * 1024, plaits_voices_in_bank_0);
-+STATIC_ASSERT(768000 + 16 + 2048 + s1_timing::kTraceBytes <= 768 * 1024,
-+    trace_outside_sample_storage);
+@@ -102,0 +111 @@ STATIC_ASSERT(kPlaitsSynthRamSize < 256 * 1024, plaits_voices_in_bank_0);
 +}  // namespace s1_layout
-@@ -217,0 +231,64 @@ stmlib::DelayLine<Codec::Event, 256> event_delay;
+@@ -217,0 +227,64 @@ stmlib::DelayLine<Codec::Event, 256> event_delay;
 +// A held block that the firmware silences still holds, and plays the sine.
 +inline void CeilingSilence(FloatFrame* frames, Codec::Frame* out,
 +    size_t size, bool gate_output) {
@@ -84,25 +80,25 @@ index 4556900..868be21 100644
 +  }
 +}
 +
-@@ -247,0 +325 @@ inline void ProcessAudio(
+@@ -247,0 +321 @@ inline void ProcessAudio(
 +  const bool ceiling = cpu_ceiling::Enter(size);
-@@ -334,0 +413,5 @@ inline void ProcessAudio(
+@@ -334,0 +409,5 @@ inline void ProcessAudio(
 +  {
 +    s1_timing::frame.paths = s1_timing::SynthCode(transition.playing_synth());
 +    s1_timing::frame.quality = settings.state().media;
 +    s1_timing::frame.flags |= freeze_block ? s1_timing::kFlagFreeze : 0;
 +  }
-@@ -335,0 +419,4 @@ inline void ProcessAudio(
+@@ -335,0 +415,4 @@ inline void ProcessAudio(
 +    if (ceiling) {
 +      CeilingSilence(float_out, out, size,
 +          settings.state().gate_output_mode);
 +    }
-@@ -433,0 +521,4 @@ inline void ProcessAudio(
+@@ -433,0 +517,4 @@ inline void ProcessAudio(
 +    if (ceiling) {
 +      CeilingSilence(float_out, out, size,
 +          settings.state().gate_output_mode);
 +    }
-@@ -452 +543,29 @@ inline void ProcessAudio(
+@@ -452 +539,29 @@ inline void ProcessAudio(
 -  if (play_oliverb) {
 +  if (synth_mode && transition.playing_synth() != SYNTH_PLAITS &&
 +      size != 48000 / kBlockRate) {
@@ -133,10 +129,10 @@ index 4556900..868be21 100644
 +    silence.r = 0.0f;
 +    fill(&float_out[0], &float_out[size], silence);
 +  } else if (play_oliverb) {
-@@ -526 +645 @@ inline void ProcessAudio(
+@@ -526 +641 @@ inline void ProcessAudio(
 -      plaits_synth.RenderCharacter(seed_button_state, seed_input, freeze,
 +      RenderPlaits<true, true>(seed_button_state, seed_input, freeze,
-@@ -529,7 +648,2 @@ inline void ProcessAudio(
+@@ -529,7 +644,2 @@ inline void ProcessAudio(
 -      plaits_synth.RenderFixedDecay(
 -          seed_button_state,
 -          seed_input,
@@ -146,7 +142,7 @@ index 4556900..868be21 100644
 -          float_out, size);
 +      RenderPlaits<true, false>(seed_button_state, seed_input, freeze,
 +          Synth::Resolution(settings.state().media), d, p, m, float_out, size);
-@@ -537,7 +651,2 @@ inline void ProcessAudio(
+@@ -537,7 +647,2 @@ inline void ProcessAudio(
 -      plaits_synth.Render(
 -          seed_button_state,
 -          seed_input,
@@ -156,7 +152,7 @@ index 4556900..868be21 100644
 -          float_out, size);
 +      RenderPlaits<false, false>(seed_button_state, seed_input, freeze,
 +          Synth::Resolution(settings.state().media), d, p, m, float_out, size);
-@@ -638,0 +748,11 @@ inline void ProcessAudio(
+@@ -638,0 +744,11 @@ inline void ProcessAudio(
 +  if (ceiling) {
 +    // The activity the conversion loop below would have seen.
 +    for (size_t i = 0; i < size; ++i) {
@@ -168,28 +164,28 @@ index 4556900..868be21 100644
 +    return;
 +  }
 +
-@@ -735,0 +856 @@ void ProcessAbyss(
+@@ -735,0 +852 @@ void ProcessAbyss(
 +  const bool ceiling = cpu_ceiling::Enter(size);
-@@ -765,0 +887,5 @@ void ProcessAbyss(
+@@ -765,0 +883,5 @@ void ProcessAbyss(
 +  {
 +    s1_timing::frame.paths = s1_timing::SynthCode(transition.playing_synth());
 +    s1_timing::frame.quality = settings.state().media;
 +    s1_timing::frame.flags |= frozen ? s1_timing::kFlagFreeze : 0;
 +  }
-@@ -766,0 +893,3 @@ void ProcessAbyss(
+@@ -766,0 +889,3 @@ void ProcessAbyss(
 +    if (ceiling) {
 +      CeilingSilence(output, codec_out, size, settings.state().gate_output_mode);
 +    }
-@@ -774,0 +904,3 @@ void ProcessAbyss(
+@@ -774,0 +900,3 @@ void ProcessAbyss(
 +    if (ceiling) {
 +      CeilingSilence(output, codec_out, size, settings.state().gate_output_mode);
 +    }
-@@ -777,0 +910,4 @@ void ProcessAbyss(
+@@ -777,0 +906,4 @@ void ProcessAbyss(
 +  if (ceiling && cpu_ceiling::skip_dsp()) {
 +    CeilingSilence(output, codec_out, size, settings.state().gate_output_mode);
 +    return;
 +  }
-@@ -816,0 +953,10 @@ void ProcessAbyss(
+@@ -816,0 +949,10 @@ void ProcessAbyss(
 +  if (ceiling) {
 +    if (gate_output) {
 +      for (size_t i = 0; i < size; ++i) {
@@ -200,27 +196,27 @@ index 4556900..868be21 100644
 +    cpu_ceiling::Output(output, codec_out, size, gate_output);
 +    return;
 +  }
-@@ -851,0 +998 @@ float AbyssPitchPosition();
+@@ -851,0 +994 @@ float AbyssPitchPosition();
 +bool NoInput();
-@@ -889,0 +1037,6 @@ Codec::FillBufferCallback AudioCallback(bool synth) {
+@@ -889,0 +1033,6 @@ Codec::FillBufferCallback AudioCallback(bool synth) {
 +bool s1_prepare_startup;
 +bool s1_startup_prepared;
 +bool s1_startup_running;
 +int s1_startup_rate;
 +Codec::FillBufferCallback s1_startup_callback;
 +
-@@ -890,0 +1044,2 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -890,0 +1040,2 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 +  transition.Pause();
 +  plaits_synth.SetSampleRate(s1_timing::synth_rate());
-@@ -892 +1047 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -892 +1043 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 -  const int sr = new_synth_mode ? 48000
 +  int sr = new_synth_mode ? 48000
-@@ -893,0 +1049,4 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -893,0 +1045,4 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 +  if (new_synth_mode && transition.playing_synth() == SYNTH_PLAITS &&
 +      s1_timing::codec_override()) {
 +    sr = s1_timing::codec_override();
 +  }
-@@ -909,10 +1068,12 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -909,10 +1064,12 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 -  gain_control.Init(
 -      float(sr),
 -      media == Processor::MEDIA_DIRTY_TAPE
@@ -243,7 +239,7 @@ index 4556900..868be21 100644
 +    normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
 +    event_delay.Init();
 +  }
-@@ -934 +1095,8 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+@@ -934 +1091,8 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 -  transition.Start(sr, AudioCallback(new_synth_mode), true);
 +  const Codec::FillBufferCallback callback = AudioCallback(new_synth_mode);
 +  if (s1_prepare_startup) {
@@ -253,15 +249,15 @@ index 4556900..868be21 100644
 +  } else {
 +    transition.Start(sr, callback, true);
 +  }
-@@ -949,0 +1118,2 @@ void Init() {
+@@ -949,0 +1114,2 @@ void Init() {
 +  s1_timing::Init();
 +  cpu_ceiling::Init();
-@@ -964,2 +1134,2 @@ void Init() {
+@@ -964,2 +1130,2 @@ void Init() {
 -  delay_buffers[1] = delay_buffer_1 + (256 * 1024);
 -  delay_buffers[2] = delay_buffer_2;
 +  delay_buffers[1] = delay_buffer_2;
 +  delay_buffers[2] = delay_buffer_1 + (256 * 1024);
-@@ -1008,0 +1179,9 @@ void Init() {
+@@ -1008,0 +1175,9 @@ void Init() {
 +  const PlaitsRegionIdentity& region = plaits_region.identity();
 +  uint32_t status[3];
 +  for (size_t i = 0; i < 3; ++i) {
@@ -271,33 +267,33 @@ index 4556900..868be21 100644
 +  }
 +  s1_timing::BootStatus(status[PLAITS_SECTION_WAVE],
 +      status[PLAITS_SECTION_PLAITS], status[PLAITS_SECTION_TERRAIN]);
-@@ -1033 +1212,2 @@ void Init() {
+@@ -1033 +1208,2 @@ void Init() {
 -  if (freshly_baked && !skip_factory_test) {
 +  if (freshly_baked && !skip_factory_test &&
 +      !bench_skip_factory_test_at_boot) {
-@@ -1051,0 +1232 @@ void Init() {
+@@ -1051,0 +1228 @@ void Init() {
 +  s1_timing::Publish(ui.synth(), transition.playing_synth());
-@@ -1066,0 +1248,5 @@ void Init() {
+@@ -1066,0 +1244,5 @@ void Init() {
 +// The bench forces the unpatched-inputs path with both inputs patched.
 +bool NoInput() {
 +  return normalization_detector.no_input() || s1_timing::no_input();
 +}
 +
-@@ -1107 +1293 @@ void MonitorStateChange() {
+@@ -1107 +1289 @@ void MonitorStateChange() {
 -  ui.set_no_input(normalization_detector.no_input());
 +  ui.set_no_input(NoInput());
-@@ -1261 +1447 @@ void MonitorStateChange() {
+@@ -1261 +1443 @@ void MonitorStateChange() {
 -  const bool granular_no_input = normalization_detector.no_input() &&
 +  const bool granular_no_input = NoInput() &&
-@@ -1263 +1449,2 @@ void MonitorStateChange() {
+@@ -1263 +1445,2 @@ void MonitorStateChange() {
 -  const bool manual_self_play = settings.self_play_on_request();
 +  const bool manual_self_play = settings.self_play_on_request() &&
 +      !s1_timing::no_input();
-@@ -1287 +1474,2 @@ void MonitorStateChange() {
+@@ -1287 +1470,2 @@ void MonitorStateChange() {
 -      if (synth_fade || (start && now - start >= 10000)) {
 +      if (synth_fade || s1_timing::no_input() ||
 +          (start && now - start >= 10000)) {
-@@ -1336,0 +1525,7 @@ void MonitorStateChange() {
+@@ -1336,0 +1521,7 @@ void MonitorStateChange() {
 +static bool S1CanChangeMode() {
 +  return active_processor_mode == PROCESSOR_GRANULAR && !oliverb_mode &&
 +      ui.processor_mode() == PROCESSOR_GRANULAR &&
@@ -305,7 +301,7 @@ index 4556900..868be21 100644
 +      !ui.should_ignore_state_change() && !s1_startup_running;
 +}
 +
-@@ -1342 +1537,51 @@ int main(void) {
+@@ -1342 +1533,51 @@ int main(void) {
 -    MonitorStateChange();
 +    const uint32_t old_codec = s1_timing::codec_override();
 +    const SynthEngine old_engine = transition.playing_synth();

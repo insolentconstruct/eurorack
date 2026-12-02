@@ -43,6 +43,8 @@ STATIC_ASSERT(sizeof(Frame) == 56, s1_frame_size);
 STATIC_ASSERT(offsetof(Frame, init_serials) == 32, s1_serials_offset);
 STATIC_ASSERT(sizeof(Chunk) <= kSealOffset, s1_chunk_fits);
 
+uint8_t s1_trace[kTraceBytes]
+    __attribute__ ((section (".dtcm"), aligned (32)));
 volatile Snapshot s1_snapshot;
 volatile Mailbox s1_mailbox;
 volatile uint32_t s1_observer_cycles;
@@ -153,8 +155,7 @@ void Init() {
 
   published = false;
   external_seal = 0;
-  SCB_CleanDCache_by_Addr(reinterpret_cast<uint32_t*>(
-      s1_trace + kTraceBytes - 32), 32);
+  __DSB();
   memset(latest.models, -1, sizeof(latest.models));
   s1_snapshot.cue_armed_since_boot = 1;
 }
@@ -235,8 +236,7 @@ static void Seal() {
 static void Arm(uint32_t count, uint32_t before, uint32_t status) {
   published = false;
   external_seal = 0;
-  SCB_CleanDCache_by_Addr(reinterpret_cast<uint32_t*>(
-      s1_trace + kTraceBytes - 32), 32);
+  __DSB();
   chunk.header.magic = kTraceMagic;
   chunk.header.boot_lo = boot_lo;
   chunk.header.boot_hi = boot_hi;
@@ -260,11 +260,10 @@ static void Arm(uint32_t count, uint32_t before, uint32_t status) {
 
 static void Flush() {
   Seal();
-  const size_t bytes = sizeof(Header) + chunk.header.count * sizeof(Frame);
-  SCB_CleanDCache_by_Addr(reinterpret_cast<uint32_t*>(s1_trace), bytes);
+  // Finish DTCM writes before the seal becomes visible to SWD.
+  __DSB();
   external_seal = seal;
-  SCB_CleanDCache_by_Addr(reinterpret_cast<uint32_t*>(
-      s1_trace + kTraceBytes - 32), 32);
+  __DSB();
   flush_pending = false;
   published = true;
   const uint32_t status = s1_mailbox.status;

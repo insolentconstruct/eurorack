@@ -58,12 +58,12 @@ other callback. The high byte is 1 for half-transfer and 2 for
 transfer-complete. Older captures have zero in both bytes. The 26-word
 snapshot has no spare word and its layout stays intact.
 
-The 15 KiB AXI reservation is after the last delay bank's samples and
-freeze tail. Abyss reserves at most 471,040 bytes of that physical bank. The trace
-begins at byte 508,928. The last two delay banks trade physical locations, keeping
-their capacities. The publish word at offset 15356 stays zero until cache
-cleaning has made the sealed chunk visible. The collector checks that
-word before and after the SWD read, against the seal in the header.
+The 15 KiB trace has its own DTCM allocation. The image build checks
+the linked trace against the full delay and reverb arrays and the DMA
+section. DTCM writes bypass the data cache. A barrier completes the
+chunk writes before the publish word at offset 15356 becomes visible.
+The collector checks that word before and after the SWD read, against
+the seal in the header.
 
 The mailbox has five 32-bit words in order: request, count, codec rate,
 synth rate, status. Supply the arguments first and write the request

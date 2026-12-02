@@ -43,19 +43,32 @@ def main():
   region = (out / 'region.bin').read_bytes()
   elf = out / 'app.elf'
   symbols = {}
-  for line in subprocess.check_output([nm, str(elf)], text=True).splitlines():
+  sizes = {}
+  for line in subprocess.check_output([nm, '-S', str(elf)], text=True).splitlines():
     fields = line.split()
-    if len(fields) == 3:
-      symbols[fields[2]] = int(fields[0], 16)
+    if len(fields) in (3, 4):
+      symbols[fields[-1]] = int(fields[0], 16)
+    if len(fields) == 4:
+      sizes[fields[-1]] = int(fields[1], 16)
   begin = symbols['plaits_region_begin']
   trace = symbols['s1_trace']
-  seal_offset = 15 * 1024 - 4
+  trace_size = sizes['s1_trace']
+  trace_end = trace + trace_size
+  seal_offset = trace_size - 4
+  # The linked arrays bound every engine's footprint, including full-bank clears.
+  for bank in ('delay_buffer_1', 'delay_buffer_2', 'reverb_buffer'):
+    if trace < symbols[bank] + sizes[bank] and symbols[bank] < trace_end:
+      raise ValueError(f'Timing trace overlaps {bank}')
+  if trace < symbols['_eramd2dma'] and symbols['_ramd2dma'] < trace_end:
+    raise ValueError('Timing trace overlaps DMA buffers')
   snapshot = symbols['s1_snapshot']
   mailbox = symbols['s1_mailbox']
   ceiling = symbols['s1_ceiling']
   if (begin != APP_BASE + ((len(app) + 4095) & ~4095) or
       begin + len(region) > APP_END or
-      trace & 31 or not 0x24000000 <= trace <= 0x24080000 - 15 * 1024 or
+      trace & 31 or trace_size != 15 * 1024 or
+      not 0x20000000 <= trace < trace_end <= symbols['_estack'] or
+      not symbols['_sdtcm'] <= trace < trace_end <= symbols['_edtcm'] or
       not 0x20000000 <= snapshot <= 0x20020000 - 104 or
       not 0x20000000 <= mailbox <= 0x20020000 - 20 or
       ceiling & 3 or not 0x20000000 <= ceiling <= 0x20020000 - 64):
