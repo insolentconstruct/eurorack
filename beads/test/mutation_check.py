@@ -2933,6 +2933,15 @@ cases = [
     '    retry_options_save_ = false;\n  } else if (options_save_refused_',
     '    FlashOptionsPage(options_save_page_);\n'
     '    retry_options_save_ = false;\n  } else if (options_save_refused_'),
+  ('TestAbyssSingleMixAssignment', 'options', 'beads/gesture_controller.cc',
+    'amounts[0] >= amounts[1] && amounts[0] >= amounts[2] ? 1 : 0',
+    'amounts[0] > 1 && amounts[1] < 2 && amounts[2] < 2 ? 1 : 0'),
+  ('TestAbyssAssignFallback', 'firmware', 'beads/gesture_controller.cc',
+    'ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 1) % 3;',
+    'ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 2) % 3;'),
+  ('TestAbyssAssignFallback', 'firmware', 'beads/beads.cc',
+    'const uint8_t destination = ui.abyss_cv_destination();',
+    'const uint8_t destination = state.assignable_cv_destination;'),
   # Gesture characterization: hold timing and release suppression.
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
     '  if (uint32_t(e.data) >= kSelfPlayHoldTime) {',

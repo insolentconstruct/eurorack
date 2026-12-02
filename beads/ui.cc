@@ -551,6 +551,8 @@ void Ui::UpdateLeds() {
         }
         
         const bool extended_assign = active_processor_ != PROCESSOR_ABYSS;
+        const uint8_t destination = extended_assign
+            ? state.assignable_cv_destination : abyss_cv_destination();
         if (extended_assign && resonator_assigned_) {
           // Page 5's LEDs, the resonator page.
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_FEEDBACK), triangle);
@@ -561,14 +563,14 @@ void Ui::UpdateLeds() {
           }
         } else if (extended_assign && settings_->diffusion_assigned()) {
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);
-        } else if (state.assignable_cv_destination == 3) {
+        } else if (destination == 3) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
             leds_.set(
                 Led(LED_ASSIGN_1 + i),
                 state.assignable_cv_amount[i] >> 1);
           }
         } else {
-          leds_.set(Led(LED_ASSIGN_1 + state.assignable_cv_destination), 128);
+          leds_.set(Led(LED_ASSIGN_1 + destination), 128);
         }
         if (led_features && settings_->FeatureValue(FEATURE_LIVE_ASSIGN)) {
           float modulation = fabsf(assign_modulation_);
@@ -878,10 +880,9 @@ void Ui::OnSwitchReleased(const Event& e) {
             uint32_t(e.data) >= kOptionsHoldTime) {
           break;
         }
-        if (!pot_touched) {
-          gestures_.StepAssignment();
+        if (pot_touched || gestures_.StepAssignment()) {
+          settings_->SaveState();
         }
-        settings_->SaveState();
       }
       break;
 

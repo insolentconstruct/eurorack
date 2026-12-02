@@ -4928,6 +4928,21 @@ void TestAbyssAssignFallback() {
         CHECK(ui.leds_.intensity_[LED_ASSIGN_1] > 0);
         CHECK(ui.leds_.intensity_[LED_ASSIGN_2] == 0);
         CHECK(ui.leds_.intensity_[LED_ASSIGN_3] == 0);
+        const uint32_t before_taps = test_writes;
+        for (int tap = 1; tap <= 4; ++tap) {
+          TapAssign(&r);
+          CHECK(target == 1 ? settings.width_assigned()
+              : settings.diffusion_assigned());
+          const int destination = tap % 3;
+          for (int knob = 0; knob < 3; ++knob) {
+            CHECK((ui.leds_.intensity_[LED_ASSIGN_1 + knob] > 0) ==
+                (knob == destination));
+            const Ui::MixParameter parameter = Ui::MixParameter(knob);
+            CHECK((AbyssMix(parameter, 0.25f) > AbyssMix(parameter, 0)) ==
+                (knob == destination));
+          }
+        }
+        CHECK(test_writes == before_taps);
       }
     }
 

@@ -45,6 +45,7 @@ void GestureController::Init(Ui* ui, Settings* settings) {
   cue_time_ = 0;
   ui_->return_processor_ = PROCESSOR_GRANULAR;
   ui_->active_processor_ = settings_->processor_mode();
+  ui_->abyss_cv_destination_ = 0;
   ui_->processor_busy_ = false;
   ui_->processor_cue_pending_ = false;
   cue_ = plaits_bank_cues_[0];
@@ -109,8 +110,25 @@ void GestureController::ProcessAmount(
   }
 }
 
-void GestureController::StepAssignment() {
+bool GestureController::StepAssignment() {
   State* state = settings_->mutable_state();
+  if (ui_->active_processor_ == PROCESSOR_ABYSS) {
+    if (settings_->width_assigned() || settings_->diffusion_assigned()) {
+      // Keep the Granular target and cycle a temporary Abyss destination.
+      ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 1) % 3;
+      return false;
+    }
+    const uint8_t destination = state->assignable_cv_destination;
+    if (destination == 3) {
+      // Step away from Gravity if it dominates the current assignment.
+      const uint8_t* amounts = state->assignable_cv_amount;
+      state->assignable_cv_destination =
+          amounts[0] >= amounts[1] && amounts[0] >= amounts[2] ? 1 : 0;
+    } else {
+      state->assignable_cv_destination = (destination + 1) % 3;
+    }
+    return true;
+  }
   // Resonator damping comes last, then FEEDBACK again.
   if (ui_->resonator_assigned_) {
     ui_->resonator_assigned_ = false;
@@ -139,6 +157,7 @@ void GestureController::StepAssignment() {
         state->assignable_cv_destination == 3 ? 0
             : (state->assignable_cv_destination + 1) % 3;
   }
+  return true;
 }
 
 /* static */
@@ -182,6 +201,9 @@ void GestureController::StepRingsPolyphony() {
 }
 
 void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
+  if (active == PROCESSOR_ABYSS && ui_->active_processor_ != active) {
+    ui_->abyss_cv_destination_ = 0;
+  }
   ui_->active_processor_ = active;
   ui_->processor_busy_ = busy;
   if (ui_->processor_cue_pending_ && !busy &&

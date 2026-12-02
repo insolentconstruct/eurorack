@@ -37,6 +37,7 @@
 #include "beads/options.h"
 #include "beads/pot_controller.h"
 #include "beads/profile.h"
+#include "beads/settings.h"
 #include "beads/drivers/leds.h"
 #include "beads/drivers/switches.h"
 #include "beads/dsp/plaits_synth.h"
@@ -46,7 +47,6 @@ namespace beads {
 class BackgroundBufferBackup;
 class Calibrator;
 class GainControl;
-class Settings;
 
 class Ui {
  public:
@@ -138,6 +138,11 @@ class Ui {
     freeze_led_state_ = freeze_button_state;
   }
   
+  inline uint8_t abyss_cv_destination() const {
+    return settings_->width_assigned() || settings_->diffusion_assigned()
+        ? abyss_cv_destination_ : settings_->state().assignable_cv_destination;
+  }
+
   inline float mix_parameter(MixParameter parameter) {
     return assignable_cv_pot_[parameter].main_parameter();
   }
@@ -333,6 +338,7 @@ class Ui {
 
   ProcessorMode return_processor_;
   volatile ProcessorMode active_processor_;
+  volatile uint8_t abyss_cv_destination_;
   bool processor_busy_;
   bool processor_cue_pending_;
   volatile bool processor_warning_;

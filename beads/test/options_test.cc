@@ -1740,6 +1740,32 @@ void TestPlaybackStorage() {
   }
 }
 
+void TestAbyssSingleMixAssignment() {
+  test_checker.Start("TestAbyssSingleMixAssignment");
+  Rig r(false);
+  r.ui.ObserveProcessor(PROCESSOR_ABYSS, false);
+  r.settings.SetFeatureValue(FEATURE_BRIGHTNESS, 3);
+  State* state = r.settings.mutable_state();
+  state->assignable_cv_destination = 3;
+  state->assignable_cv_amount[0] = 255;
+  state->assignable_cv_amount[1] = 2;
+  state->assignable_cv_amount[2] = 0;
+  r.Tick(1, true);
+  CHECK(r.ui.leds_.intensity_[LED_ASSIGN_1] == 19);
+  CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_2]);
+  CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_3]);
+  for (int tap = 1; tap <= 4; ++tap) {
+    const uint32_t writes = test_writes;
+    r.Tap();
+    CHECK(state->assignable_cv_destination == tap % 3);
+    for (int knob = 0; knob < 3; ++knob) {
+      CHECK((r.ui.leds_.intensity_[LED_ASSIGN_1 + knob] > 0) ==
+          (knob == tap % 3));
+    }
+    CHECK(test_writes > writes);
+  }
+}
+
 void TestWidthAssignCycle() {
   test_checker.Start("TestWidthAssignCycle");
   Rig r(false);
@@ -4881,6 +4907,7 @@ int main() {
   TestOptionsConfirmations();
   TestOptionsZonesAndSaveBatch();
   TestWidthAssignCycle();
+  TestAbyssSingleMixAssignment();
   TestWidthGestureAndMeter();
   TestDiffusionGestureAndMeter();
   TestDiffusionStorage();

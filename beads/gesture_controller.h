@@ -56,7 +56,7 @@ class GestureController {
   void OnChord(uint8_t slot);
   bool OnReleased(const stmlib::Event& e);
   void ProcessAmount(int i, PotController* p, uint32_t* press_time);
-  void StepAssignment();
+  bool StepAssignment();
 
   inline const BankCue& cue() const { return cue_; }
   inline uint32_t cue_time() const { return cue_time_; }
