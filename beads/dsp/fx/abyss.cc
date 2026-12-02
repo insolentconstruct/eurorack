@@ -40,6 +40,17 @@ using namespace std;
 
 namespace {
 
+const float kRoomSlewSeconds = 0.5f;
+const float kControlSlewSeconds = 0.008f;
+const float kDampingAngularFrequency = 6283.1853f;  // 1 kHz in rad/s.
+const float kOnsetSlewSeconds = 0.22f;
+const float kMaxOnsetAgeSeconds = 8.0f;
+const float kMinimumDecaySeconds = 0.8f;
+const float kDecayRangeSeconds = 23.2f;
+const float kPitchWindowSeconds = 0.035f;
+const float kRt60Semitones = -119.5894f;  // Gain ratio for -60 dB.
+const float kFreezeRampPerSecond = 100.0f;
+const float kHadamardNormalization = 0.35355339f;
 const float kMaxDiffusion = 0.67f;
 const float kSemitoneToLogRatio = 0.057762265f;
 const float kPitchDetent = 1.0f / 18.0f;
@@ -106,9 +117,9 @@ void Abyss::Init(
     frozen_delay_[i] = 0.0f;
   }
   diffusers_ = banks[0] + kPitchLineSize + (kLinesInBank0 - 1) * kLineSize;
-  fill(diffusers_, diffusers_ + kDiffusers * kDiffuserSize, 0.0f);
+  fill(diffusers_, diffusers_ + kDiffusionStages * kDiffuserSize, 0.0f);
   for (int i = 0; i < kPitchLines; ++i) {
-    pitch_lines_[i] = diffusers_ + kDiffusers * kDiffuserSize +
+    pitch_lines_[i] = diffusers_ + kDiffusionStages * kDiffuserSize +
         i * kPitchLineSize;
     fill(pitch_lines_[i], pitch_lines_[i] + kPitchLineSize, 0.0f);
   }
@@ -119,19 +130,19 @@ void Abyss::Init(
     pitch_filters_[i].set_g_r(pitch_filter[i].g, pitch_filter[i].r);
   }
   sample_rate_ = rate;
-  room_slew_ = 1.0f / (0.5f * rate);
-  control_slew_ = 1.0f / (0.008f * rate);
-  const float corner = 6283.1853f;
-  damping_coefficient_ = corner / (rate + 0.5f * corner);
+  room_slew_ = 1.0f / (kRoomSlewSeconds * rate);
+  control_slew_ = 1.0f / (kControlSlewSeconds * rate);
+  damping_coefficient_ = kDampingAngularFrequency /
+      (rate + 0.5f * kDampingAngularFrequency);
   room_ = -1.0f;
   wet_ = 0.0f;
   frozen_ = 0.0f;
-  onset_coefficient_ = 1.0f / (0.22f * rate);
+  onset_coefficient_ = 1.0f / (kOnsetSlewSeconds * rate);
   onset_floor_ = 0.0f;
-  elapsed_ = 8.0f;
-  fill(pitch_phase_, pitch_phase_ + 6, 0.0f);
+  elapsed_ = kMaxOnsetAgeSeconds;
+  fill(pitch_phase_, pitch_phase_ + kPitchVoices, 0.0f);
   detune_step_[0] = detune_step_[1] = 0.0f;
-  fill(pitch_mix_, pitch_mix_ + 5, 0.0f);
+  fill(pitch_mix_, pitch_mix_ + kPitchMixes, 0.0f);
   gravity_gain_ = 1.0f;
   was_frozen_ = false;
   write_ = 0;
@@ -223,7 +234,8 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     room_ = room_target;
     wet_ = c.mix;
   }
-  const float rt60 = 0.8f + 23.2f * c.decay * c.decay;
+  const float rt60 =
+      kMinimumDecaySeconds + kDecayRangeSeconds * c.decay * c.decay;
   const float seconds = 1.0f / sample_rate_;
   const float intensity = kMaxDiffusion * c.diffusion;
   const float drift = c.drift * c.drift;
@@ -236,22 +248,22 @@ void Abyss::Process(const Controls& c, const bool* freeze,
   const float low_gain = 0.96f - 0.35f * max(tilt, 0.0f);
   const float high_gain = 0.91f - 0.54f * max(-tilt, 0.0f)
       + 0.08f * max(tilt, 0.0f);
-  const float pitch_width = 0.035f * sample_rate_;
+  const float pitch_width = kPitchWindowSeconds * sample_rate_;
   const Pitch pitch = MapPitch(c.pitch);
-  const float target[] = {
+  const float target[kPitchMixes] = {
     pitch.detune_mix,
     pitch.fifth > 0.0f ? pitch.fifth_mix : 0.0f,
     pitch.fifth < 0.0f ? pitch.fifth_mix : 0.0f,
     pitch.octave > 0.0f ? pitch.octave_mix : 0.0f,
     pitch.octave < 0.0f ? pitch.octave_mix : 0.0f
   };
-  const float intervals[] = { kFifth, -kFifth, kOctave, -kOctave };
-  const float* shimmer_lines[] = {
+  const float intervals[kShimmerVoices] = { kFifth, -kFifth, kOctave, -kOctave };
+  const float* shimmer_lines[kShimmerVoices] = {
     pitch_lines_[1], lines_[0], pitch_lines_[2], lines_[0]
   };
-  float pitch_step[6] = { 0.0f };
+  float pitch_step[kPitchVoices] = { 0.0f };
   bool pitch_active = false;
-  for (int i = 0; i < 5; ++i) {
+  for (int i = 0; i < kPitchMixes; ++i) {
     pitch_active |= target[i] > 0.0f || pitch_mix_[i] > 0.0f;
   }
   if (pitch_active) {
@@ -261,29 +273,33 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float inverse_width = 1.0f / pitch_width;
     pitch_step[0] = (-x - quadratic) * inverse_width;
     pitch_step[1] = (x - quadratic) * inverse_width;
-    for (int i = 0; i < 4; ++i) {
-      pitch_step[i + 2] =
+    for (int i = 0; i < kShimmerVoices; ++i) {
+      pitch_step[i + kDetuneVoices] =
           (1.0f - stmlib::SemitonesToRatio(intervals[i])) * inverse_width;
     }
   }
   float gain[kLines];
   float length[kLines];
   float phase_step[kLines];
-  int diffusion_delay[kDiffusers];
+  int diffusion_delay[kDiffusionStages];
+  STATIC_ASSERT(sizeof(diffuser_time) / sizeof(float) == kDiffusionStages,
+      abyss_diffusion_stages);
   for (int i = 0; i < kLines; ++i) {
     // 60 dB in rt60 seconds, scaled to each line's round trip.
-    gain[i] = stmlib::SemitonesToRatio(-119.5894f * line_time[i] * room_ / rt60);
+    gain[i] = stmlib::SemitonesToRatio(
+        kRt60Semitones * line_time[i] * room_ / rt60);
     length[i] = line_time[i] * sample_rate_;
     phase_step[i] = drift_rate[i] * (0.3f + 2.7f * c.drift) * seconds;
   }
-  for (int i = 0; i < kDiffusers; ++i) {
+  for (int i = 0; i < kDiffusionStages; ++i) {
     diffusion_delay[i] = int(diffuser_time[i] * sample_rate_);
   }
 
   for (size_t i = 0; i < size; ++i) {
     room_ += room_slew_ * (room_target - room_) * (1.0f - frozen_);
-    wet_ += control_slew_ * (c.mix - wet_);
-    frozen_ += freeze[i] ? 100.0f * seconds : -100.0f * seconds;
+    ONE_POLE(wet_, c.mix, control_slew_);
+    frozen_ += freeze[i] ? kFreezeRampPerSecond * seconds
+                         : -kFreezeRampPerSecond * seconds;
     CONSTRAIN(frozen_, 0.0f, 1.0f);
 
     const float peak = max(fabsf(in[i].l), fabsf(in[i].r));
@@ -291,8 +307,8 @@ void Abyss::Process(const Controls& c, const bool* freeze,
         elapsed_ > 0.065f && frozen_ == 0.0f) {
       elapsed_ = 0.0f;
     }
-    onset_floor_ += onset_coefficient_ * (peak - onset_floor_);
-    elapsed_ = min(elapsed_ + seconds, 8.0f);
+    ONE_POLE(onset_floor_, peak, onset_coefficient_);
+    elapsed_ = min(elapsed_ + seconds, kMaxOnsetAgeSeconds);
 
     const float feedback_input = 1.0f - frozen_;
     const float input_gain = 0.23f * feedback_input;
@@ -331,11 +347,11 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float wet_r = (taps[1] - taps[3] + taps[4] - taps[6]) * 0.5f;
 
     if (pitch_active) {
-      for (int j = 0; j < 2; ++j) {
-        detune_step_[j] += control_slew_ * (pitch_step[j] - detune_step_[j]);
+      for (int j = 0; j < kDetuneVoices; ++j) {
+        ONE_POLE(detune_step_[j], pitch_step[j], control_slew_);
       }
-      for (int j = 0; j < 5; ++j) {
-        pitch_mix_[j] += control_slew_ * (target[j] - pitch_mix_[j]);
+      for (int j = 0; j < kPitchMixes; ++j) {
+        ONE_POLE(pitch_mix_[j], target[j], control_slew_);
         if (pitch_mix_[j] < 1e-6f && target[j] == 0.0f) {
           pitch_mix_[j] = 0.0f;
         }
@@ -350,7 +366,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
               &pitch_phase_[1], detune_step_[1], base, pitch_width);
           pitch_feedback += pitch_mix_[0] * (0.5f * (up + down) - taps[0]);
         }
-        for (int j = 1; j < 5; ++j) {
+        for (int j = 1; j < kPitchMixes; ++j) {
           if (pitch_mix_[j] > 0.0f) {
             const float shifted = Shift(shimmer_lines[j - 1],
                 &pitch_phase_[j + 1], pitch_step[j + 1], base, pitch_width);
@@ -365,8 +381,8 @@ void Abyss::Process(const Controls& c, const bool* freeze,
 
     Mix(taps);
     for (int j = 0; j < kLines; ++j) {
-      const float tap = 0.35355339f * taps[j];
-      damping_[j] += damping_coefficient_ * (tap - damping_[j]);
+      const float tap = kHadamardNormalization * taps[j];
+      ONE_POLE(damping_[j], tap, damping_coefficient_);
       const float damped = high_gain * tap + (low_gain - high_gain) * damping_[j];
       const float excitation = j & 1 ? right : left;
       const float sign = j & 2 ? -1.0f : 1.0f;
@@ -399,7 +415,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float cutoff = min(1.0f, max(0.0f, 16.0f * (1.0f - age)));
     const float inverse = bloom * cutoff;
     const float envelope = gravity < 0.0f ? bloom * bloom : inverse * inverse;
-    gravity_gain_ += control_slew_ * (envelope - gravity_gain_);
+    ONE_POLE(gravity_gain_, envelope, control_slew_);
     const float wet = wet_ * (1.0f - feedback_input *
         fabsf(gravity) * (1.0f - gravity_gain_));
     out[i].l = (1.0f - wet_) * in[i].l + wet * wet_l;
