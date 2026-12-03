@@ -4,8 +4,9 @@ Measure audio-path changes by worst-case cycles and sound identity.
 
 ## TL;DR
 
-Same panel test, whole callback: Drizzlet peaks at 94,311/120,000 cycles
-(78.6%); vanilla source at 110,947 (92.5%). Audio is unchanged.
+Historical comparison (October 2026, Beta 1 era), same panel test, whole
+callback: Drizzlet peaked at 94,311/120,000 cycles (78.6%); vanilla source at
+110,947 (92.5%). Audio is unchanged. RC1's module results go in [TESTING.md](TESTING.md).
 
 | Module, whole audio callback, worst block | Stock, panel | Stock, stress test | Clouds-style, panel |
 |---|---:|---:|---:|
@@ -253,7 +254,7 @@ Drizzlet writes each block's output one frame late: the codec driver stores the 
 - **Behaviour.** Latency rises by one frame. Patches that feed OUT back to IN, or line audio up with gates or triggers, shift by one frame. A pause or restart (quality changes) drops the one pending frame, inside the existing fade.
 - **Why Beads differs.** Mutable Instruments' other STM32 modules share one codec pattern (callback output written in place), but the Beads H7 DMA reads ahead of its sends, and Mutable Instruments noted that every project has something unique in hardware that makes reusable layers above the GPIO level of limited use ([STM32 miscellania](https://pichenettes.github.io/mutable-instruments-documentation/tech_notes/stm32_miscellania/)).
 - **Module (measured, beads-tuneup build).** The beads-tuneup build has the same codec driver change. On one module, late samples start at 96.9%, 97.3% and 97.7% of the block at 48, 32 and 24 kHz, up from 90.8%, 86.6% and 82.7% without the delay; just above those points the firmware flagged occasional late blocks while the output was still clean. Its release build played the crackle recipe with no clicks in about 6 minutes.
-- **Module (measured, Beta 4 test build).** A test build of an earlier Beta 4 commit held the callback at set lengths, with the DSP skipped and a test sine playing, as for beads-tuneup. It is clean up to 117,320 cycles (97.8%) at 48 kHz and 117,747 (98.1%) at 32 kHz; the firmware flagged its first late block at 98.8% and 98.6%, with the output still clean. The working limits are floor(2 × (edge − 1)) / 2, fixed before the run: 96.5% and 97.0%. Confirmation points on the final build remain required before release. The 24 kHz search was inconclusive: the SAI underrun flag was already set before its first point, most likely left by the rate change [inferred], so 24 kHz keeps 90% until it is measured.
+- **Module (measured, Beta 4 test build).** A test build of an earlier Beta 4 commit held the callback at set lengths, with the DSP skipped and a test sine playing, as for beads-tuneup. It is clean up to 117,320 cycles (97.8%) at 48 kHz and 117,747 (98.1%) at 32 kHz; the firmware flagged its first late block at 98.8% and 98.6%, with the output still clean. The working limits are floor(2 × (edge − 1)) / 2, fixed before the run: 96.5% and 97.0%. Confirmation on the RC1 build (`8bfec8ec`) is pending its module run. The 24 kHz search was inconclusive: the SAI underrun flag was already set before its first point, most likely left by the rate change [inferred], so 24 kHz keeps 90% until it is measured.
 - **Not yet measured.** 24 kHz on Beta 4; deliberate overruns above 100% (how output fails); start-up and sample-rate changes.
 
 ## Rules for future changes

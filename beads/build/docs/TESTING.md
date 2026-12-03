@@ -1,11 +1,17 @@
 # Testing
 
-This source contains 22 host programs, 394 named test sections, 3,324
-assertion sites and 778 deliberate fault patterns (Beta 2: 275, 2,199 and
-396). On `c9608d0`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/43678309834)
+The 23 host programs in the table below hold 502 named test sections and
+4,230 assertion sites; the mutation check has 1,069 deliberate fault patterns. On the RC1 firmware
+commit `8bfec8ec`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
+and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
+passed; the mutation shards have not run on it. Named sections and assertion
+sites are source inventory counts; loops and parameter sweeps execute them
+repeatedly.
+
+Historical: before Beta 3, on `c9608d0` (20 programs, 299 sections, 2,536
+sites, 484 patterns; Beta 2: 275, 2,199 and 396), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/43678309834)
 passed and [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/43678309848)
-detected all 484 faults across eight shards. Named sections and assertion sites
-are source inventory counts; loops and parameter sweeps execute them repeatedly.
+detected all 484 faults across eight shards.
 
 The Beta 2 release build reproduces application `2558dd77…`, timing image
 `8459e0fa…` and WAV `28e28efa…`, and decodes the WAV back to the application.
@@ -64,7 +70,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 
 | Program | Tests | Assertion sites |
 |---|---:|---:|
-| abyss | 2 | 28 |
+| abyss | 8 | 42 |
 | attack | 4 | 22 |
 | backup | 31 | 198 |
 | clouds | 5 | 17 |
@@ -72,22 +78,22 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay | 12 | 47 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 77 | 816 |
+| firmware | 81 | 870 |
 | gain | 7 | 34 |
 | granular | 28 | 128 |
 | mix | 14 | 73 |
-| options | 86 | 944 |
+| options | 92 | 1,007 |
 | pitch_quantizer | 7 | 83 |
 | plaits_synth | 15 | 77 |
 | processor | 11 | 45 |
 | profile | 11 | 150 |
 | record | 27 | 241 |
 | resonator | 34 | 250 |
-| spectral | 8 | 42 |
+| spectral | 12 | 47 |
 | storage | 41 | 528 |
 | trigger | 12 | 37 |
 | wavetable | 14 | 68 |
-| **Total** | **482** | **4,094** |
+| **Total** | **502** | **4,230** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

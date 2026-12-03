@@ -3,7 +3,7 @@ Copyright 2026 Insolent Construct.
 Author: Insolent Construct (insolentconstruct@gmail.com)
 -->
 
-**TL;DR:** a bench-only build (`DWT_CALIBRATION=1` through `beads/build/link-order.mk`, off by default) counts CPU cycles per audio block and per spectral frame; read the counters over SWD and decode them offline with `dwt.py`. `build_dwt.sh OUTPUT` archives committed sources and builds with Docker (optional `BUILD_CONTEXT`; optional `BUILD_DRAIN_DIR` stops builds when its context marker exists). It touches no hardware, and `dwt.py decode DUMP` is entirely offline.
+**TL;DR:** a bench-only build (`DWT_CALIBRATION=1` through `beads/build/link-order.mk`, off by default) counts CPU cycles per audio block and per spectral frame; read the counters over SWD and decode them offline with `dwt.py`. `build_dwt.sh OUTPUT` archives committed sources and builds with Docker (optional `BUILD_CONTEXT`). It touches no hardware, and `dwt.py decode DUMP` is entirely offline.
 
 Build from a committed checkout (including the stmlib submodule):
 
@@ -128,7 +128,7 @@ late first word sets no SAI flag; that it causes the left-only click is
 inferred (see OPTIMIZATIONS.md, Audio deadline). (The earlier 115800 /
 113900 / 111500 timed RAM at send time, one slot late.)
 
-Options: hold the CV-assign button [M] alone for 3 s, then release. On page 1 (FEEDBACK LED), FEEDBACK selects pitch Off/Chromatic/Scale by thirds (in Scale, short SEED taps cycle the scales through Shri). One [M] tap reaches page 2 (DRY/WET LED), where REVERB selects reverb Stock/Clouds-style (lower/upper half). Page 3 (REVERB LED): REVERB lower half is Synth start: Automatic (Stock). Page 4 (all three LEDs): REVERB bottom third is the Stock limiter. Move the pot by more than 10% to qualify a change; it saves after one second at rest. Close by holding [M] for 3 s or pressing another button. Restore the scenario mix controls and settle before capture.
+Options: set each scenario's options as the [options guide](../docs/OPTIONS.md) for the build under test describes; pages and value counts change between releases. Restore the scenario mix controls and settle before capture.
 
 Operator sequence: read both SAI status registers; record generation;
 write request 1; confirm generation advanced and request cleared; wait 65 s
