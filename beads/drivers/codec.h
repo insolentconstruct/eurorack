@@ -69,7 +69,7 @@ class Codec {
   
   bool Init();
   bool Start(int32_t sample_rate, size_t block_size, FillBufferCallback callback = NULL);
-  // Changes the sample rate with the converter held in reset (#53).
+  // Starts under reset. The previous rate is zero if clocks are stopped.
   bool Restart(
       int32_t previous_sample_rate,
       int32_t sample_rate,
@@ -89,6 +89,7 @@ class Codec {
   bool InitializeCodec(int32_t sample_rate);
   bool InitializeDMA();
   bool InitializeGPIODMA();
+  bool StartDma(size_t block_size);
 
   static Codec* instance_;
 
@@ -99,6 +100,10 @@ class Codec {
   size_t block_size_;
   
   Event event_buffer_[kMaxCodecBlockSize];
+#ifdef APPLICATION
+  // [0] is the frame carried from the last block; [1..] the callback's block.
+  Frame out_buffer_[kMaxCodecBlockSize + 1];
+#endif  // APPLICATION
 
   FillBufferCallback callback_;
     

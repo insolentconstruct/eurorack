@@ -26,8 +26,10 @@
 //
 // Profile parser boundaries and placement kinds.
 
-#include <cstring>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
 
 #include "beads/profile.h"
 #include "beads/test/test_checker.h"
@@ -105,14 +107,14 @@ void TestOptionalPageSlots() {
   CHECK(embedded.Init(kProfileBlock));
   Profile fallback;
   fallback.Defaults();
-  // The factory layout stays on pages 1-4, which Beta 2 also accepts.
+  // The factory layout fills pages 1-5.
   for (int slot = 1; slot < kNumPageSlots; ++slot) {
-    CHECK((embedded.Page(slot) != FEATURE_NONE) == (slot <= 12));
+    CHECK((embedded.Page(slot) != FEATURE_NONE) == (slot <= 15));
     CHECK(fallback.Page(slot) == embedded.Page(slot));
   }
   CHECK(embedded.Page(1) == FEATURE_PITCH);
   uint8_t b[kProfileSize];
-  for (int slot = 13; slot <= kNumPageSlots; ++slot) {
+  for (int slot = 16; slot <= kNumPageSlots; ++slot) {
     Template(b);
     uint8_t* pitch = NULL;
     uint8_t* limiter = NULL;
@@ -203,7 +205,7 @@ void TestProfileParser() {
   CHECK(!p.Init(b));
   const uint8_t bad[][2] = {
     { 16, 0 }, { 16, FEATURE_LAST }, { 22, FEATURE_PITCH },
-    { 17, 3 }, { 18, 10 }, { 24, 2 }, { 19, 22 }, { 20, 3 }, { 21, 4 },
+    { 17, 3 }, { 18, 10 }, { 24, 4 }, { 19, 22 }, { 20, 3 }, { 21, 4 },
     { 17, PROFILE_OFF }, { 17, PROFILE_FIXED },
     { 20, 1 }, { 21, 1 }, { 25, 1 },
     { 79, 1 }, { 86, 1 }, { 93, 2 }, { 95, 0 }, { 96, 0 }
@@ -239,6 +241,18 @@ void TestProfileParser() {
   b[19] = b[20] = b[21] = 0;
   Checksum(b);
   CHECK(!p.Init(b));
+  // Adjustable on a page needs the gesture too (#292); Automatic does not.
+  b[17] = PROFILE_ADJUSTABLE;
+  b[19] = 9;
+  Checksum(b);
+  CHECK(!p.Init(b));
+  b[21] = ACTION_HOLD;
+  Checksum(b);
+  CHECK(p.Init(b));
+  b[17] = PROFILE_FIXED;
+  b[18] = b[19] = b[21] = 0;
+  Checksum(b);
+  CHECK(p.Init(b));
   for (int kind = 0; kind < 3; ++kind) {
     Template(b);
     b[5] = 1;
@@ -262,6 +276,15 @@ void TestProfileParser() {
   b[6] = 6;
   b[17] = 3;
   b[19] = 0;
+  Checksum(b);
+  CHECK(!p.Init(b));
+  // An amount slot past the last is refused before it is marked used.
+  Template(b);
+  b[5] = 1;
+  b[6] = 6;
+  b[16] = FEATURE_WIDTH;
+  b[19] = b[21] = 0;
+  b[20] = AMOUNT_LAST;
   Checksum(b);
   CHECK(!p.Init(b));
   Template(b);
@@ -290,21 +313,34 @@ void TestProfileKinds() {
   for (int id = 1; id < FEATURE_LAST; ++id) {
     const FeatureDefinition& d = kFeatureDefinitions[id];
     for (int kind = 0; kind < 3; ++kind) {
-      const int max_slot = kind == 0 ? 21 : kind == 1 ? 2 : 3;
+      const int max_slot = kind == 0 ? 21 : 3;
       for (int slot = 1; slot <= max_slot + 1; ++slot) {
         Template(b);
         b[5] = 1;
         b[6] = 6;
         b[16] = id;
-        b[17] = PROFILE_ADJUSTABLE;
-        b[18] = 0;
+        const bool manual_delay = id == FEATURE_MANUAL_DELAY;
+        b[17] = manual_delay ? PROFILE_FIXED : PROFILE_ADJUSTABLE;
+        b[18] = manual_delay ? 1 : 0;
         b[19] = b[20] = b[21] = 0;
         b[19 + kind] = slot;
         Checksum(b);
         Profile p;
-        CHECK(p.Init(b) == (slot <= max_slot &&
-              (kind == 0 ? d.page : kind == 1 ? d.amount : d.action)));
-        if (kind == 0 && d.page && slot <= max_slot) {
+        // Only Synth start takes the [A] hold, and it needs a gesture.
+        const bool hold = kind == 2 && slot == ACTION_HOLD;
+        const bool synth_start = id == FEATURE_SYNTH_START;
+        // Without a gain entry, manual gain keeps FEEDBACK (amount slot 3).
+        const bool feedback = kind == 1 && slot == AMOUNT_FEEDBACK &&
+            id != FEATURE_GAIN_KNOB;
+        // Plaits play keeps [A]+FREEZE, so the Synth toggle goes on SEED.
+        const bool synth_freeze = kind == 2 && slot == ACTION_FREEZE &&
+            id == FEATURE_SYNTH;
+        const bool valid = slot <= max_slot &&
+            (kind == 0 ? d.page : kind == 1 ? d.amount : d.action) &&
+            (!hold || synth_start) && (!synth_start || kind == 2) &&
+            !feedback && !synth_freeze;
+        CHECK(p.Init(b) == valid);
+        if (kind == 0 && valid) {
           CHECK(p.Page(slot) == ProfileFeature(id));
         }
       }
@@ -315,18 +351,31 @@ void TestProfileKinds() {
 void TestBetaProfileDefinitions() {
   test_checker.Start("TestBetaProfileDefinitions");
   uint8_t b[kProfileSize];
-  CHECK(kFeatureDefinitions[FEATURE_BRIGHTNESS].values == 3);
+  CHECK(kFeatureDefinitions[FEATURE_BRIGHTNESS].values == 4);
   const uint8_t fields[] = {
     255, 255, 255, 10, 255, 255, 11, 255, 12, 255, 255, 255,
-    255, 255, 255, 255, 14, 255, 255
+    255, 255, 255, 255, 14, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    kNoField, kNoField, kNoField  // Manual delay, reverb decay, TIME CV.
   };
-  CHECK(sizeof(fields) == FEATURE_LAST - FEATURE_VERSION);
-  // The factory profile lists the Plaits bank; older profiles imply it.
+  STATIC_ASSERT(sizeof(fields) == FEATURE_LAST - FEATURE_VERSION,
+      missing_expected_feature_field);
+  // The factory profile lists the Plaits bank and Rings' polyphony; older
+  // profiles imply them.
   Template(b);
   Profile factory;
   CHECK(factory.Init(b));
   CHECK(factory.adjustable(FEATURE_PLAITS_BANK));
   CHECK(!factory.entry(FEATURE_PLAITS_BANK).value);
+  // Move the bank's entry last, then drop it.
+  uint8_t* bank = b + 16;
+  while (bank[0] != FEATURE_PLAITS_BANK) {
+    bank += 6;
+  }
+  uint8_t last[6];
+  memcpy(last, b + 16 + 6 * (b[5] - 1), 6);
+  memcpy(b + 16 + 6 * (b[5] - 1), bank, 6);
+  memcpy(bank, last, 6);
   CHECK(b[16 + 6 * (b[5] - 1)] == FEATURE_PLAITS_BANK);
   --b[5];
   b[6] -= 6;
@@ -334,6 +383,24 @@ void TestBetaProfileDefinitions() {
   CHECK(factory.Init(b));
   CHECK(factory.adjustable(FEATURE_PLAITS_BANK));
   CHECK(factory.entry(FEATURE_PLAITS_BANK).feature == FEATURE_PLAITS_BANK);
+  // Rings' polyphony too: moved last, dropped, it is still Adjustable at 0.
+  uint8_t* poly = b + 16;
+  while (poly[0] != FEATURE_RINGS_POLYPHONY) {
+    poly += 6;
+  }
+  CHECK(factory.adjustable(FEATURE_RINGS_POLYPHONY));
+  CHECK(!factory.entry(FEATURE_RINGS_POLYPHONY).value);
+  memcpy(last, b + 16 + 6 * (b[5] - 1), 6);
+  memcpy(b + 16 + 6 * (b[5] - 1), poly, 6);
+  memcpy(poly, last, 6);
+  --b[5];
+  b[6] -= 6;
+  Checksum(b);
+  CHECK(factory.Init(b));
+  CHECK(factory.adjustable(FEATURE_RINGS_POLYPHONY));
+  CHECK(factory.entry(FEATURE_RINGS_POLYPHONY).feature ==
+      FEATURE_RINGS_POLYPHONY);
+  CHECK(!factory.entry(FEATURE_RINGS_POLYPHONY).value);
   for (int id = FEATURE_VERSION; id < FEATURE_LAST; ++id) {
     CHECK(kFeatureDefinitions[id].field == fields[id - FEATURE_VERSION]);
     for (int state = PROFILE_OFF; state <= PROFILE_ADJUSTABLE; ++state) {
@@ -347,12 +414,19 @@ void TestBetaProfileDefinitions() {
         b[19] = b[20] = b[21] = 0;
         Checksum(b);
         Profile p;
-        // Adjustable needs a page, or a saved field set by a gesture; the
-        // Plaits bank is only Adjustable.
-        const bool valid = value < kFeatureDefinitions[id].values &&
+        // Adjustable needs a page or saved gesture (bank/polyphony only use it).
+        // Uncounted full-byte values accept any byte; reserved IDs accept none.
+        const bool stepped = id == FEATURE_PLAITS_BANK ||
+            id == FEATURE_RINGS_POLYPHONY;
+        const bool needs_action = id == FEATURE_MANUAL_DELAY &&
+            state == PROFILE_FIXED && value;
+        const bool valid =
+            kFeatureDefinitions[id].field != kReservedField &&
+            (!kFeatureDefinitions[id].values ||
+            value < kFeatureDefinitions[id].values) &&
             (state != PROFILE_ADJUSTABLE || kFeatureDefinitions[id].page ||
-                kFeatureDefinitions[id].field != kNoField) &&
-            (id != FEATURE_PLAITS_BANK || state == PROFILE_ADJUSTABLE);
+                kFeatureDefinitions[id].field != kNoField || stepped) &&
+            (!stepped || state == PROFILE_ADJUSTABLE) && !needs_action;
         CHECK(p.Init(b) == valid);
       }
     }
@@ -530,6 +604,348 @@ void TestCustomScaleBank() {
   CHECK(!p.custom_bank() && p.scale_count() == 8);
 }
 
+// Accepts and parses as Beta 3 did: a digest of every result over single
+// entries and amount and action pairs in the Beta 3 vocabulary.
+uint32_t Beta3Digest(uint32_t* accepted) {
+  const uint8_t toggles[] = {
+    FEATURE_REVERB, FEATURE_PROCESSOR, FEATURE_FROZEN, FEATURE_SYNTH,
+    FEATURE_TIME_SCAN
+  };
+  const uint8_t pages[] = { 0, 1, 9, 21, 22 };
+  const uint8_t values[] = { 0, 1, 2, 3, 4, 5, 15, 16, 255 };
+  const int last = FEATURE_START_QUALITY + 1;
+  uint8_t b[kProfileSize];
+  std::vector<uint8_t> results;
+  std::vector<uint8_t> cases;
+  for (int id = 0; id < last; ++id) {
+    for (int state = 0; state <= 3; ++state) {
+      for (size_t v = 0; v < sizeof(values); ++v) {
+        for (size_t page = 0; page < sizeof(pages); ++page) {
+          for (int amount = 0; amount <= 3; ++amount) {
+            for (int action = 0; action <= 4; ++action) {
+              bool toggle = false;
+              for (size_t t = 0; t < sizeof(toggles); ++t) {
+                toggle = toggle || (id == toggles[t] && action);
+              }
+              if (toggle) {
+                continue;
+              }
+              const uint8_t entry[] = {
+                uint8_t(id), uint8_t(state), values[v], pages[page],
+                uint8_t(amount), uint8_t(action)
+              };
+              cases.insert(cases.end(), entry, entry + 6);
+              cases.insert(cases.end(), 6, 0);
+            }
+          }
+        }
+      }
+    }
+  }
+  const uint8_t pairs[][2] = {
+    { FEATURE_WIDTH, FEATURE_DIFFUSION },
+    { FEATURE_MONOPHONIC, FEATURE_TRIM },
+    { FEATURE_MONOPHONIC, FEATURE_SYNTH_START },
+    { FEATURE_TRIM, FEATURE_SYNTH_START }
+  };
+  for (size_t p = 0; p < 4; ++p) {
+    const int k = p ? 5 : 4;
+    for (int a = 0; a <= 3; ++a) {
+      for (int c = 0; c <= 3; ++c) {
+        uint8_t entries[12] = { 0 };
+        entries[0] = pairs[p][0];
+        entries[6] = pairs[p][1];
+        entries[1] = entries[7] = PROFILE_ADJUSTABLE;
+        entries[k] = a;
+        entries[6 + k] = c;
+        cases.insert(cases.end(), entries, entries + 12);
+      }
+    }
+  }
+  *accepted = 0;
+  for (size_t i = 0; i < cases.size(); i += 12) {
+    const int count = cases[i + 6] ? 2 : 1;
+    for (size_t j = 0; j < kProfileSize; ++j) {
+      b[j] = kProfileBlock[j];
+    }
+    b[5] = count;
+    b[6] = 6 * count;
+    b[7] = 0;
+    memcpy(b + 16, &cases[i], 6 * count);
+    const uint32_t crc = Profile::Crc32(b, 16 + 6 * count);
+    for (int j = 0; j < 4; ++j) {
+      b[16 + 6 * count + j] = crc >> (8 * j);
+    }
+    Profile parsed;
+    const bool ok = parsed.Init(b);
+    // The RC1 choices have the same placements as the legacy values.
+    if ((cases[i] == FEATURE_PROCESSOR || cases[i] == FEATURE_REVERB) &&
+        (cases[i + 2] == 2 || cases[i + 2] == 3)) {
+      b[18] = 1;
+      const uint32_t legacy_crc = Profile::Crc32(b, 16 + 6 * count);
+      for (int j = 0; j < 4; ++j) {
+        b[16 + 6 * count + j] = legacy_crc >> (8 * j);
+      }
+      Profile legacy;
+      CHECK(ok == legacy.Init(b));
+      results.push_back(false);
+      continue;
+    }
+    // Beta 3 refused Synth value 2; as Rings it is accepted where Plaits is.
+    if (cases[i] == FEATURE_SYNTH && cases[i + 2] == 2) {
+      b[18] = 1;
+      const uint32_t plaits_crc = Profile::Crc32(b, 16 + 6 * count);
+      for (int j = 0; j < 4; ++j) {
+        b[16 + 6 * count + j] = plaits_crc >> (8 * j);
+      }
+      Profile plaits;
+      CHECK(ok == plaits.Init(b));
+      results.push_back(false);
+      continue;
+    }
+    // Beta 3 refused Send; it has the same valid placements as Gentle.
+    if (cases[i] == FEATURE_MIX_LAW && cases[i + 2] == 2) {
+      b[18] = 1;
+      const uint32_t gentle_crc = Profile::Crc32(b, 16 + 6 * count);
+      for (int j = 0; j < 4; ++j) {
+        b[16 + 6 * count + j] = gentle_crc >> (8 * j);
+      }
+      Profile gentle;
+      CHECK(ok == gentle.Init(b));
+      results.push_back(false);
+      continue;
+    }
+    // Beta 3 refused 15%; its valid placements match the 33% value.
+    if (cases[i] == FEATURE_BRIGHTNESS && cases[i + 2] == 3) {
+      b[18] = 2;
+      Checksum(b);
+      Profile third;
+      CHECK(ok == third.Init(b));
+      if (ok) {
+        CHECK(parsed.entry(FEATURE_BRIGHTNESS).value == 3);
+      }
+      results.push_back(false);
+      continue;
+    }
+    results.push_back(ok);
+    if (!ok) {
+      continue;
+    }
+    ++*accepted;
+    for (int id = 1; id < last; ++id) {
+      const uint8_t* e = reinterpret_cast<const uint8_t*>(
+          &parsed.entry(ProfileFeature(id)));
+      results.insert(results.end(), e, e + sizeof(ProfileEntry));
+    }
+    for (int slot = 1; slot < kNumPageSlots; ++slot) {
+      results.push_back(parsed.Page(slot));
+    }
+    for (int slot = 1; slot <= 2; ++slot) {
+      results.push_back(parsed.Amount(slot));
+    }
+    for (int slot = 1; slot <= 3; ++slot) {
+      results.push_back(parsed.Action(slot));
+    }
+  }
+  return Profile::Crc32(&results[0], results.size());
+}
+
+void TestBeta3Profiles() {
+  test_checker.Start("TestBeta3Profiles");
+  uint32_t accepted = 0;
+  // Measured on the parser before the FEEDBACK slot and the toggles.
+  CHECK(Beta3Digest(&accepted) == 0x1adfe3e4);
+  CHECK(accepted == 481);
+  Profile factory;
+  CHECK(factory.Init(kProfileBlock));
+  CHECK(factory.entry(FEATURE_GAIN_KNOB).state == PROFILE_OFF);
+  CHECK(factory.Amount(AMOUNT_DRY_WET) == FEATURE_WIDTH);
+  CHECK(factory.Amount(AMOUNT_REVERB) == FEATURE_DIFFUSION);
+  CHECK(factory.Amount(AMOUNT_FEEDBACK) == FEATURE_GAIN_KNOB);
+  CHECK(factory.Action(ACTION_SEED) == FEATURE_MONOPHONIC);
+  CHECK(factory.Action(ACTION_FREEZE) == FEATURE_TRIM);
+  CHECK(factory.Action(ACTION_HOLD) == FEATURE_SYNTH_START);
+  CHECK(factory.Amount(AMOUNT_NONE) == FEATURE_NONE);
+  Profile fallback;
+  fallback.Defaults();
+  CHECK(fallback.Amount(AMOUNT_FEEDBACK) == FEATURE_GAIN_KNOB);
+}
+
+// Lists entries after the factory header, without scales.
+bool ParseEntries(const uint8_t (*entries)[6], int count, Profile* p) {
+  uint8_t b[kProfileSize];
+  Template(b);
+  b[5] = count;
+  b[6] = 6 * count;
+  b[7] = 0;
+  for (int i = 0; i < count; ++i) {
+    memcpy(b + 16 + 6 * i, entries[i], 6);
+  }
+  Checksum(b);
+  return p->Init(b);
+}
+
+// Rings is Synth value 2: legal fixed, as a default and with an action.
+void TestRingsSynthProfiles() {
+  test_checker.Start("TestRingsSynthProfiles");
+  CHECK(kFeatureDefinitions[FEATURE_SYNTH].values == 3);
+  const FeatureDefinition& d = kFeatureDefinitions[FEATURE_RINGS_POLYPHONY];
+  CHECK(d.values == 3 && d.field == kNoField && !d.page && !d.action);
+  for (int state = PROFILE_OFF; state <= PROFILE_ADJUSTABLE; ++state) {
+    for (int value = 0; value <= 3; ++value) {
+      for (int action = 0; action <= ACTION_FREEZE; ++action) {
+        const uint8_t entry[1][6] = {
+          { FEATURE_SYNTH, uint8_t(state), uint8_t(value), 0, 0,
+            uint8_t(action) }
+        };
+        Profile p;
+        const bool valid = value < 3 && action != ACTION_FREEZE &&
+            (!action || state == PROFILE_ADJUSTABLE);
+        CHECK(ParseEntries(entry, 1, &p) == valid);
+        if (valid) {
+          CHECK(p.entry(FEATURE_SYNTH).value == value);
+          CHECK(p.Action(action) == (action ? FEATURE_SYNTH : FEATURE_NONE));
+        }
+      }
+    }
+  }
+}
+
+// Manual gain is on FEEDBACK unless the profile moves it to an amount slot
+// or fixes it off the knobs; each slot holds one setting.
+void TestGainKnobSlot() {
+  test_checker.Start("TestGainKnobSlot");
+  const FeatureDefinition& d = kFeatureDefinitions[FEATURE_GAIN_KNOB];
+  CHECK(d.values == 1 && d.field == kNoField && d.amount);
+  CHECK(!d.page && !d.action && !d.stateless);
+  const uint8_t gain = FEATURE_GAIN_KNOB;
+  const uint8_t width = FEATURE_WIDTH;
+  const uint8_t diff = FEATURE_DIFFUSION;
+  const uint8_t adj = PROFILE_ADJUSTABLE;
+  const uint8_t fixed = PROFILE_FIXED;
+  struct Case {
+    uint8_t entries[3][6];
+    int count;
+    bool valid;
+    uint8_t amounts[3];  // DRY/WET, REVERB, FEEDBACK.
+  };
+  const Case cases[] = {
+    // A FEEDBACK amount needs manual gain moved or fixed.
+    { { { width, adj, 0, 0, 3, 0 } }, 1, false, { 0 } },
+    { { { gain, 0, 0, 0, 0, 0 }, { width, adj, 0, 0, 3, 0 } },
+        2, false, { 0 } },
+    { { { gain, fixed, 0, 0, 0, 0 }, { width, adj, 0, 0, 3, 0 } },
+        2, true, { 0, 0, width } },
+    { { { gain, adj, 0, 0, 3, 0 }, { width, adj, 0, 0, 3, 0 } },
+        2, false, { 0 } },
+    { { { gain, adj, 0, 0, 1, 0 }, { width, adj, 0, 0, 1, 0 } },
+        2, false, { 0 } },
+    { { { gain, adj, 0, 0, 1, 0 }, { width, adj, 0, 0, 3, 0 },
+        { diff, adj, 0, 0, 2, 0 } }, 3, true, { gain, diff, width } },
+    { { { diff, adj, 0, 0, 3, 0 }, { gain, adj, 0, 0, 3, 0 } },
+        2, false, { 0 } },
+    { { { diff, adj, 0, 0, 3, 0 }, { gain, adj, 0, 0, 2, 0 } },
+        2, true, { 0, gain, diff } },
+    // Off is stock, Fixed takes it off the knobs, Adjustable needs a slot.
+    { { { gain, adj, 0, 0, 2, 0 } }, 1, true, { 0, gain, 0 } },
+    { { { gain, adj, 0, 0, 3, 0 } }, 1, true, { 0, 0, gain } },
+    { { { gain, fixed, 0, 0, 0, 0 } }, 1, true, { 0, 0, 0 } },
+    { { { gain, 0, 0, 0, 0, 0 } }, 1, true, { 0, 0, gain } },
+    { { { gain, adj, 0, 0, 0, 0 } }, 1, false, { 0 } },
+    { { { gain, fixed, 1, 0, 0, 0 } }, 1, false, { 0 } },
+    { { { gain, adj, 1, 0, 2, 0 } }, 1, false, { 0 } },
+    { { { gain, adj, 0, 1, 2, 0 } }, 1, false, { 0 } },
+    { { { gain, adj, 0, 0, 2, 1 } }, 1, false, { 0 } },
+    { { { gain, fixed, 0, 0, 2, 0 } }, 1, false, { 0 } },
+    { { { gain, 0, 0, 0, 2, 0 } }, 1, false, { 0 } },
+    { { { gain, adj, 0, 0, 4, 0 } }, 1, false, { 0 } },
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    Profile p;
+    const bool valid = ParseEntries(cases[i].entries, cases[i].count, &p);
+    if (!CHECK(valid == cases[i].valid)) {
+      printf("case %d\n", int(i));
+    }
+    if (valid) {
+      for (int slot = AMOUNT_DRY_WET; slot <= AMOUNT_FEEDBACK; ++slot) {
+        CHECK(p.Amount(slot) == cases[i].amounts[slot - 1]);
+      }
+    }
+  }
+}
+
+// The embedded factory profile and the fallback hold the same entries.
+void TestFactoryProfileIsDefaults() {
+  test_checker.Start("TestFactoryProfileIsDefaults");
+  Profile factory;
+  CHECK(factory.Init(kProfileBlock));
+  Profile fallback;
+  fallback.Defaults();
+  for (int i = FEATURE_PITCH; i < FEATURE_LAST; ++i) {
+    const ProfileFeature feature = ProfileFeature(i);
+    if (!CHECK(!memcmp(&factory.entry(feature), &fallback.entry(feature),
+        sizeof(ProfileEntry)))) {
+      printf("feature %d\n", i);
+    }
+  }
+}
+
+// Hygrostat's codec reads the same cases and must give the same answers.
+void TestSharedCases() {
+  test_checker.Start("TestSharedCases");
+  FILE* file = fopen("beads/test/profile_cases.txt", "r");
+  if (!CHECK(file)) {
+    return;
+  }
+  char line[512];
+  int cases[2] = { 0, 0 };
+  while (fgets(line, sizeof(line), file)) {
+    if (line[0] == '#') {
+      continue;
+    }
+    for (char* c = line; *c; ++c) {
+      if (*c == ',' || *c == '\n') {
+        *c = ' ';
+      }
+    }
+    const bool accept = !strncmp(line, "accept ", 7);
+    CHECK(accept || !strncmp(line, "reject ", 7));
+    const char* name = strtok(line + 7, " ");
+    bool corrupt = false;
+    uint32_t format = kProfileFormat;
+    char* t = strtok(NULL, " ");
+    for (; t && strcmp(t, ":"); t = strtok(NULL, " ")) {
+      corrupt = corrupt || !strcmp(t, "crc");
+      if (!strncmp(t, "format=", 7)) {
+        format = strtoul(t + 7, NULL, 10);
+      }
+    }
+    uint8_t b[kProfileSize];
+    Template(b);
+    memset(b + 16, 0xff, kProfileSize - 16);
+    size_t size = 0;
+    for (t = strtok(NULL, " "); t && size < 6 * 82; t = strtok(NULL, " ")) {
+      b[16 + size++] = atoi(t);
+    }
+    CHECK(size % 6 == 0);
+    b[5] = size / 6;
+    b[6] = size;
+    b[7] = size >> 8;
+    for (int i = 0; i < 4; ++i) {
+      b[8 + i] = format >> (8 * i);
+    }
+    Checksum(b);
+    b[16 + size] ^= corrupt ? 1 : 0;
+    Profile profile;
+    if (!CHECK(profile.Init(b) == accept)) {
+      printf("case %s\n", name);
+    }
+    ++cases[accept];
+  }
+  fclose(file);
+  CHECK(cases[0] >= 20 && cases[1] >= 15);
+}
+
 int main() {
   TestOptionalPageSlots();
   TestDefaultPageTwoAndExplicitLayouts();
@@ -537,6 +953,11 @@ int main() {
   TestCustomScaleBank();
   TestProfileKinds();
   TestBetaProfileDefinitions();
+  TestBeta3Profiles();
+  TestRingsSynthProfiles();
+  TestGainKnobSlot();
+  TestFactoryProfileIsDefaults();
+  TestSharedCases();
   puts("Profile validation: PASS");
   return test_checker.failures() ? 1 : 0;
 }

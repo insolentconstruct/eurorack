@@ -32,17 +32,23 @@
 
 #include "beads/dsp/mu_law.h"
 
+#include "beads/dsp/fx/reverb_decay_render.h"
+
 namespace beads {
 
 using namespace std;
 using namespace stmlib;
 
+#if !defined(BEADS_FIXED_REVERB_DECAY) && !defined(BEADS_EXTENDED_REVERB)
 void Processor::Init(
     uint8_t* buffers[],
     uint16_t* reverb_buffer) {
   options_ = 0;
+  resonator_reset_pending_ = false;
+  suspended_ = false;
   time_scan_.Init();
   attack_input_.Init();
+  attack_trigger_ = false;
   clouds_style_ = false;
   evolving_feedback_ = false;
   diffusion_ = 0.0f;
@@ -60,6 +66,7 @@ void Processor::Init(
   wet_ = 0.0f;
   
   reverb_.Init(reverb_buffer, 48000.0f);
+  reverb_character_.Init(REVERB_STOCK, 48000.0f);
 #ifdef ENABLE_HARDWARE_24K
   wow_and_flutter_.Init(24000.0f);
   wow_and_flutter_.set_lp(0.95f);
@@ -110,11 +117,8 @@ void Processor::Configure(Media media, bool mono) {
   
   float sr = sample_rate();
   if (spectral_) {
-    const Resolution resolution[4] = {
-      RESOLUTION_8_BIT, RESOLUTION_12_BIT, RESOLUTION_12_BIT, RESOLUTION_16_BIT
-    };
     spectral_processor_.Reset(
-        sr / float(ratio()), ratio(), resolution[media_], mono);
+        sr / float(ratio()), ratio(), mono, kSpectralWetGain);
     delay_mode_transition_ = -kDelayModeTransitionTime;
   }
   pre_reverb_limiter_.Init(1.0f / (sr * 4.0f), 0.9f);
@@ -123,8 +127,66 @@ void Processor::Configure(Media media, bool mono) {
   delay_controller_.Init(sr, max_delay * (mono ? 2 : 1));
   reverb_.Reset(sr);
 }
+#endif  // BEADS_FIXED_REVERB_DECAY || BEADS_EXTENDED_REVERB
 
-void Processor::Process(
+#ifdef BEADS_EXTENDED_REVERB
+/* static */
+float Processor::SampleRate(Media media) {
+#ifdef ENABLE_HARDWARE_24K
+  if (media == MEDIA_DIRTY_TAPE) {
+    return 24000.0f;
+  }
+#endif  // ENABLE_HARDWARE_24K
+  return media == MEDIA_VINTAGE_DIGITAL ? 32000.0f : 48000.0f;
+}
+
+void Processor::SetReverbCharacter(uint8_t character) {
+  if (sample_rate() == 48000.0f &&
+      (options_ & kResonatorFlags) == kResonatorFlags &&
+      (character == REVERB_BLOOM) !=
+          (reverb_character_.character == REVERB_BLOOM)) {
+    resonator_sample_rate_ = resonator_loop_feedback_ = 0.0f;
+  }
+  reverb_character_.Init(character, sample_rate());
+  SetCloudsStyle(character == REVERB_CLOUDS);
+}
+
+void Processor::ProcessCharacter(
+    bool manual_delay, bool delay_requested,
+#else
+void Processor::BEADS_DECAY_RENDER(Process)(
+    SeedButtonState seed_button_state,
+    const stmlib::GateFlags* seed_input,
+    const bool* freeze,
+    const ModulatedParameter& density,
+    const Parameters& parameters,
+    const MixParameters& mix_parameters,
+    const FloatFrame* in,
+    FloatFrame* out,
+    size_t size) {
+  BEADS_DECAY_RENDER(ProcessBlock)<false>(false, seed_button_state,
+      seed_input, freeze, density, parameters, mix_parameters, in, out, size);
+}
+
+void Processor::BEADS_DECAY_RENDER(ProcessManualDelay)(
+    bool delay_requested,
+    SeedButtonState seed_button_state,
+    const stmlib::GateFlags* seed_input,
+    const bool* freeze,
+    const ModulatedParameter& density,
+    const Parameters& parameters,
+    const MixParameters& mix_parameters,
+    const FloatFrame* in,
+    FloatFrame* out,
+    size_t size) {
+  BEADS_DECAY_RENDER(ProcessBlock)<true>(delay_requested, seed_button_state,
+      seed_input, freeze, density, parameters, mix_parameters, in, out, size);
+}
+
+template<bool manual_delay>
+void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
+    bool delay_requested,
+#endif  // BEADS_EXTENDED_REVERB
     SeedButtonState seed_button_state,
     const stmlib::GateFlags* seed_input,
     const bool* freeze,
@@ -135,18 +197,35 @@ void Processor::Process(
     FloatFrame* out,
     size_t size) {
   // TIME scan and the mix options run in their own copy of the block.
+#ifdef BEADS_EXTENDED_REVERB
   if (options_) {
-    ProcessWithOptions(
+    ProcessWithOptionsCharacter(manual_delay, delay_requested,
         seed_button_state, seed_input, freeze, density, parameters,
         mix_parameters, in, out, size);
     return;
   }
+#else
+  if (manual_delay && options_) {
+    BEADS_DECAY_RENDER(ProcessManualDelayWithOptions)(delay_requested,
+        seed_button_state, seed_input, freeze, density, parameters,
+        mix_parameters, in, out, size);
+    return;
+  }
+  if (options_) {
+    BEADS_DECAY_RENDER(ProcessWithOptions)(
+        seed_button_state, seed_input, freeze, density, parameters,
+        mix_parameters, in, out, size);
+    return;
+  }
+#endif  // BEADS_EXTENDED_REVERB
   const float delay_mode = delay_mode_transition_ > 0.0f;
   const float threshold = delay_mode ? 0.98f : 0.99f;
   const float direction = !spectral_ && delay_mode_ != DELAY_MODE_NEVER &&
       parameters.size.base > threshold ? 1.0f : -1.0f;
+  const float transition_direction = manual_delay
+      ? (!spectral_ && delay_requested ? 1.0f : -1.0f) : direction;
   const float sr = sample_rate();
-  delay_mode_transition_ += direction * float(size) / sr;
+  delay_mode_transition_ += transition_direction * float(size) / sr;
   
   CONSTRAIN(delay_mode_transition_,
             -kDelayModeTransitionTime,
@@ -190,6 +269,7 @@ void Processor::Process(
         expo_fm_amount * density.cv,
         triggers,
         size);
+    AddAttackTrigger(triggers);
     for (size_t i = 0; i < size; ++i) {
       gate_out[i] = triggers[i].gate;
     }
@@ -283,18 +363,33 @@ void Processor::Process(
   const bool caveman = media_ != MEDIA_DIGITAL;
   const float reverb = mix_parameters.reverb_amount;
   const float reverb_mix = reverb * reverb * 0.9f;
+#ifndef BEADS_FIXED_REVERB_DECAY
   const float reverb_time = reverb * reverb * reverb;
+#endif  // BEADS_FIXED_REVERB_DECAY
   reverb_.set_mix(reverb_mix);
+#ifdef BEADS_FIXED_REVERB_DECAY
+  reverb_.set_time(Reverb::fixed_decay());
+#elif defined(BEADS_EXTENDED_REVERB)
+  reverb_.set_time(Reverb::fixed_decay() ? Reverb::fixed_decay()
+      : caveman
+          ? (0.45f + 0.5f * reverb_time)
+          : (0.3f + 0.6f * reverb_time));
+#else
   reverb_.set_time(caveman
       ? (0.45f + 0.5f * reverb_time)
       : (0.3f + 0.6f * reverb_time));
+#endif  // BEADS_FIXED_REVERB_DECAY
   reverb_.set_lp(
       caveman ? 0.4f : (media_ == MEDIA_VINTAGE_DIGITAL ? 0.75f : 0.6f));
+#ifdef BEADS_EXTENDED_REVERB
+  reverb_.RenderCharacter(reverb_character_, out, size);
+#else
   if (clouds_style_) {
     reverb_.ProcessClouds(out, size);
   } else {
     reverb_.Process(out, size);
   }
+#endif  // BEADS_EXTENDED_REVERB
   
   // Final clipping/limiting
   output_limiter_.ProcessOutput(
@@ -308,6 +403,7 @@ void Processor::Process(
   }
 }
 
+#if !defined(BEADS_FIXED_REVERB_DECAY) && !defined(BEADS_EXTENDED_REVERB)
 void Processor::QuantizeDrySignal(
     const FloatFrame* in,
     FloatFrame* out,
@@ -337,5 +433,6 @@ void Processor::QuantizeDrySignal(
       break;
   }
 }
+#endif  // BEADS_FIXED_REVERB_DECAY || BEADS_EXTENDED_REVERB
 
 }  // namespace beads

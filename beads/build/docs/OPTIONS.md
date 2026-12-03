@@ -8,13 +8,13 @@
 ## Steps
 
 1. Open: hold the CV-assign button [M] 3 seconds; all three mix LEDs pulse. Release.
-2. Change page: tap [M]. Pages 1-4 pulse FEEDBACK, DRY/WET, REVERB, then FEEDBACK and DRY/WET together.
+2. Change page: tap [M]. Pages 1-5 pulse FEEDBACK, DRY/WET, REVERB, FEEDBACK and DRY/WET, then FEEDBACK and REVERB.
 3. [A] shows each stored value in turn. Turn a mix knob (not a big knob) to change it.
 4. Close: hold [M] 3 seconds or press another button. On page 1 with Pitch scale on Scale, tap SEED to step the scale. Release the exit button before normal use.
 
 It saves by itself; wait before powering off. Move a knob more than a tenth of its travel before it responds.
 
-Custom layouts can add pages 5-7: FEEDBACK and REVERB, DRY/WET and REVERB, then all three. Taps skip empty pages.
+Custom layouts can add pages 6-7: DRY/WET and REVERB, then all three. Taps skip empty pages.
 
 The quality LED [A] shows the setting value: steady, slow blink, fast blink or two pulses; colours are named below.
 
@@ -45,25 +45,35 @@ Scale (tap SEED to step through):
 |---|---|---|---|
 | FEEDBACK | Frozen feedback | Stock / Evolving | green; steady / yellow; steady |
 | DRY/WET | Delay mode | Auto (Stock) / Disabled / Wide/smooth filter | green; steady / yellow; steady / red; steady |
-| REVERB | Reverb character | Stock / Clouds-style | green; steady / yellow; steady |
+| REVERB | Reverb character | Stock / Clouds-style / Plate / Bloom | green; steady / yellow; steady / red; steady / green; slow blink |
 
 ## Page 3 — REVERB LED pulsing
 
 | Knob | Setting | Values left to right | [A] LED per value |
 |---|---|---|---|
-| FEEDBACK | Processor | Granular (Stock) / Spectral | green; steady / yellow; steady |
-| DRY/WET | Synth | Beads (Stock) / Plaits | green; steady / yellow; steady |
+| FEEDBACK | Processor | Granular (Stock) / Spectral / Oliverb / Abyss | green; steady / yellow; steady / red; steady / red; slow blink |
+| DRY/WET | Synth | Beads (Stock) / Plaits / Rings | green; steady / yellow; steady / red; steady |
 | REVERB | Synth start | Automatic (Stock) / Manual | green; steady / yellow; steady |
 
-**Processor:** Switching clears the recording.
+**Processor:** Granular ↔ Spectral resets the recording.
 
 ## Page 4 — FEEDBACK and DRY/WET LEDs pulsing
 
 | Knob | Setting | Values left to right | [A] LED per value |
 |---|---|---|---|
-| FEEDBACK | LED brightness | 100% / 66% / 33% | green; steady / yellow; steady / red; steady |
+| FEEDBACK | LED brightness | 100% / 66% / 33% / 15% | green; steady / yellow; steady / red; steady / red; slow blink |
 | DRY/WET | SEED latch | Off / Ignore / Sync / Add | green; steady / yellow; steady / red; steady / green; slow blink |
 | REVERB | Limiter | Stock / Fast release / Off | green; steady / yellow; steady / red; steady |
+
+## Page 5 — FEEDBACK and REVERB LEDs pulsing
+
+| Knob | Setting | Values left to right | [A] LED per value |
+|---|---|---|---|
+| FEEDBACK | Resonator | Off (stock) / After the grains / Before the buffer / In the feedback / Chord | green; steady / yellow; steady / red; steady / yellow; slow blink / green; slow blink |
+| DRY/WET | Resonator material | Wood / String / Glass / Bell / Marimba / Drum / Bowl / Gong | green; steady / yellow; steady / red; steady / green; slow blink / yellow; slow blink / red; slow blink / green; fast blink / yellow; fast blink |
+| REVERB | Resonator ring time | Short / Medium / Long / Very long | green; steady / yellow; steady / red; steady / green; slow blink |
+
+**Resonator:** SEED and hits strike it.
 
 ## Other gestures
 
@@ -71,9 +81,9 @@ Scale (tap SEED to step through):
 - **Buffer trim:** Hold [A], then press FREEZE [B] to start a fresh recording window. The next freeze keeps only what was recorded since.
 - **Plaits banks:** With the Plaits synth playing, FEEDBACK selects one of eight models and [A]+FREEZE [B] steps the bank instead of trimming: green, red, yellow, then green again. [A] flashes the bank colour; FREEZE stays as it was.
 - **Stereo width:** Hold [A] and turn DRY/WET; fully CCW is Stock. The [A] LED shows the width as a meter; releasing [A] saves it. Once on, [M] can route CV to it (all three mix LEDs pulsing).
-- **Manual gain:** Hold [A] and turn FEEDBACK to set the input gain by hand; the [A] LED shows it as a meter. With an input patched, a long press of [A] returns to automatic gain.
+- **Manual gain:** Hold [A] and turn FEEDBACK to set the input gain by hand; the [A] LED shows it as a meter. With an input patched, holding [A] for 1.5 s and releasing it returns to automatic gain.
 - **Grain diffusion:** Hold [A] and turn REVERB; fully CCW is none. Once set, [M] can route CV to it (REVERB LED pulsing).
-- **Wavetable synth (Manual):** With Synth start on Manual, both inputs unplugged and FREEZE off, hold [A] for about a second and a half to start or stop it.
+- **Wavetable synth (Manual):** With Synth start on Manual, both inputs unplugged and FREEZE off, hold [A] for about a second and a half and release it to start or stop it.
 
 **Warning:** Don't hold SEED while powering on: it resets all settings to defaults (calibration is kept).
 
@@ -83,19 +93,21 @@ Hold the CV-assign button [M] for three seconds, with the mix knobs still, then 
 
 When a page opens, the quality LED [A] shows each stored value in turn, left to right, for about two seconds each, with that knob's mix LED lit. Turning a knob, or tapping SEED to step the scale, ends this.
 
-Move a knob more than a tenth of its travel to take it over; smaller bumps are ignored. Pitch scale, Delay mode, Attacks, Limiter and LED brightness use the knob's three thirds; SEED latch uses four quarters; the remaining settings use two halves. Near a boundary, turn a little past it to switch.
+A Hygrostat profile can skip the stored values, so [A] shows the page's first setting at once ([preview](FEATURES.md#options-page-preview)), and always open on the first page instead of the last one used ([opening page](FEATURES.md#options-page-on-opening)).
+
+Move a knob more than a tenth of its travel to take it over; smaller bumps are ignored. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters; Resonator uses fifths and Resonator material eighths. Synth uses thirds with the Rings synth installed, halves without; the remaining settings use two halves. Near a boundary, turn a little past it to switch.
 
 Settings save by themselves about a second after you stop turning. Closing keeps your changes, and there is no cancel. A Hygrostat profile can also close the pages after a chosen time without interaction ([idle timeout](FEATURES.md#options-page-idle-timeout)); by default they stay open. The page LED flashes when you open, close, and when a change is saved.
 
-After the stored values, [A] shows the page's first setting, then the last knob you took over. The first value of every setting is steady green. Other values use yellow and red. The default scale bank uses warm major and cool minor colours, with slow blinks for pentatonics. Raag Shri is two pink pulses and a pause. Unused knobs leave the LED alone.
+After the stored values, [A] shows the page's first setting, then the last knob you took over. The first value of every setting is steady green. Other values use yellow and red, with a slow red blink for 15% brightness. The factory scale bank uses warm major and cool minor colours, with slow blinks for pentatonics. Raag Shri is two pink pulses and a pause. Unused knobs leave the LED alone.
 
 Scale: on page 1, tap SEED [C] to step through the eight scales instead of closing; a long press does not step, and the taps do not play grains. Pitch scale snaps each new grain's final pitch after combining PITCH, CV and randomness, including Beads wavetable grains. Plaits and Spectral also follow Pitch scale. Grains already playing, the continuous wavetable oscillator and delay pitch keep their pitch. The root is the unshifted pitch, and +1 V is still one octave. Pelog and the raags are microtonal.
 
-Hygrostat can replace the default scale bank, change its order and choose each scale's colour and blink pattern. Use the guide made with that profile; this guide lists the default bank.
+Hygrostat can replace the factory scale bank, change its order and choose each scale's colour and blink pattern. Use the guide made with that profile; this guide lists the factory bank.
 
-Random pitch steps: Fifths and octaves snaps counter-clockwise PITCH randomness relative to the PITCH setting. For a C note, this gives C/G across octaves; G below C is a downward fourth. Recent notes, with PITCH patched, gives each new grain one of the last notes sent to PITCH, above the PITCH setting; turn further counter-clockwise to choose from more of them (up to eight). Unpatched it plays as Free. Free and clockwise stay continuous before Pitch scale, which applies afterward and can change the interval. This affects granular playback and Beads wavetable grains, not the continuous oscillator, Plaits or Spectral.
+Random pitch steps: Fifths and octaves snaps counter-clockwise PITCH randomness relative to the PITCH setting. For a C note, this gives C/G across octaves; G below C is a downward fourth. Recent notes, with PITCH patched, gives each new grain one of the last notes sent to PITCH, relative to the PITCH setting (a negative CV plays below it); turn further counter-clockwise to choose from more of them (up to eight). Unpatched it plays as Free. Free and clockwise stay continuous before Pitch scale, which applies afterward and can change the interval. This affects granular playback and Beads wavetable grains, not the delay pitch, the continuous oscillator, Plaits or Spectral; in the wavetable synth Recent notes plays as Free.
 
-Attacks: Snap starts grains on the hits in the recording; Snap and trigger also starts a grain on each hit.
+Attacks: Snap moves each new grain's start back to the nearest earlier recorded hit within a tenth of a second, if there is one; TIME still scans, so it does not slice the buffer. Hits are found while recording, so turn Attacks on before freezing. Snap and trigger also starts a grain on each hit, on top of DENSITY's grains, frozen or not. Granular playback only.
 
 Delay mode: Auto (Stock) switches to delay with SIZE fully CW; Disabled stays granular. Wide/smooth filter keeps the switch and adds a neutral, unfiltered zone around the middle of the delay filter (SIZE attenurandomizer plus SIZE CV), with no resonant boost. The wavetable synth is unaffected.
 
@@ -103,13 +115,35 @@ Clouds-style changes the reverb character and, until a diffusion amount is set w
 
 A Hygrostat profile can make DRY/WET bring the grains in more gently ([Mix law](FEATURES.md#mix-law)) and reverb only the grains, before DRY/WET, as on Clouds ([Reverb input](FEATURES.md#reverb-input)); fully dry then has no reverb.
 
-Frozen feedback Evolving runs frozen grains through a slowly moving all-pass loop; FEEDBACK sets how far they drift.
+Hygrostat can divide OUT R's grain gates by 2, 4, 8 or 16, keeping the first gate and the original pulse width ([Grain trigger output](FEATURES.md#grain-trigger-output)). Grain timing and audio stay unchanged; delay, spectral and synths keep their stock output.
 
-Processor Spectral: Clouds' spectral processing replaces the grains. TIME picks the stored spectrum, SIZE warps it, SHAPE quantizes it and PITCH shifts it (following the pitch scale). DENSITY sets how quickly the spectrum is renewed, and scrambles its phases towards either end. Holding SEED glitches it; FREEZE holds it. There is no grain diffusion, delay mode or wavetable synth. A new processor takes over when the page closes, clearing the recording; a frozen buffer saved to flash comes back with Granular.
+Hygrostat's Mix law Send keeps dry at its fully dry level. DRY/WET sets each new grain's level; at zero no new grains start, while existing grains and reverb finish. Recording continues. Granular only ([Mix law](FEATURES.md#mix-law)).
+
+A Hygrostat profile can trim synth audio to half, quarter or eighth level, keeping input gain and OUT R triggers unchanged ([Synth output level](FEATURES.md#synth-output-level)). There is no panel gesture.
+
+Grain stealing follows the 2021 and 2024 firmware by default; a Hygrostat profile can choose the 2026 source's instead ([Grain stealing](FEATURES.md#grain-stealing)).
+
+In delay, a Hygrostat profile can give FEEDBACK a unity notch for sound on sound ([Delay feedback](FEATURES.md#delay-feedback)) and make DENSITY crossfade to a new delay time instead of bending the pitch ([Delay time](FEATURES.md#delay-time)).
+
+On page 5, choose where the resonator sits in the signal path. In Chord, each new grain strikes one of three voices at its own pitch ([Resonator](FEATURES.md#resonator)).
+
+Frozen feedback Evolving runs frozen grains, or frozen delay slices in delay mode, through a slowly moving all-pass loop; FEEDBACK sets how far they drift.
+
+Processor Spectral: Clouds' spectral processing replaces the grains. TIME picks the stored spectrum, SIZE warps it, SHAPE quantizes it and PITCH shifts it (following the pitch scale). DENSITY sets how quickly the spectrum is renewed, and scrambles its phases towards either end. Holding SEED glitches it; FREEZE holds it. There is no grain diffusion, stereo width, monophonic grains, Evolving, Attacks, Random pitch steps, TIME Scan, delay mode, buffer trim, FREEZE autosave or wavetable synth; the R gate follows the grain clock DENSITY would set. The new processor takes over when the page closes and FREEZE is off. A frozen buffer saved to flash comes back with Granular.
+
+Processor Oliverb uses Clouds Parasites' pitch-shifting reverb. TIME sets pre-delay, SIZE sets tank size, PITCH shifts the feedback by up to two octaves each way. DENSITY and DENSITY CV set decay. SHAPE sweeps from low-pass to high-pass through noon. The Diffusion setting and assigned Diffusion CV set diffusion, with noon as the default. TIME, SIZE, PITCH and SHAPE attenuverters set signed CV depth. Unpatched, the controls stay steady.
+
+In Oliverb, DRY/WET crossfades, FEEDBACK sets modulation rate and REVERB sets modulation depth. Assign CV can still reach those knobs. FREEZE mutes the reverb input, sets loop gain to one and opens the damping filters. Pitch shift and modulation continue. SEED has no audio effect, and OUT R is silent in gate mode.
+
+Oliverb runs at the quality's native codec rate. Release FREEZE to change Processor or quality. The shared reverb tail resets at handoff. Returning from Oliverb keeps a suspended recording when its engine, quality and input channel count still match. See [Abyss](ABYSS.md) for its controls.
+
+If a Hygrostat profile assigns Processor to [A]+SEED or [A]+FREEZE, hold [A] and press the assigned button to switch to Spectral. Repeat to return to the previous engine. After booting into Spectral, the shortcut returns to Granular. Each selection saves. Once the new engine is ready, [A] shows its Processor colour, then returns to quality. Two red flashes signal a refused switch, for example while FREEZE is held or an engine is switching. During Plaits or Rings play, [A]+FREEZE still steps the bank or polyphony.
 
 Synth Plaits plays six Plaits voices instead of the wavetable synth: FEEDBACK picks one of the eight models in the current bank, TIME, SIZE and SHAPE set HARMONICS, TIMBRE and MORPH, DRY/WET sets the decay and FREEZE sustains, except for models with their own envelope. With DENSITY at noon and SEED unpatched the last voice drones until SEED plays a note. The models in each bank are listed in the README's "Plaits synth" section.
 
-Synth start Manual: the synth never starts by itself. It needs both audio inputs unpatched and FREEZE off: hold the quality button [A] for about a second and a half to start or stop it. Patching an input stops it once FREEZE is off.
+Synth Rings, with the Rings synth installed, plays Rings' resonator. While it plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
+
+Synth start Manual: the synth never starts by itself. It needs both audio inputs unpatched and FREEZE off: hold the quality button [A] for about a second and a half and release it to start or stop it. Patching an input stops it once FREEZE is off.
 
 Limiter Off lets loud peaks clip.
 

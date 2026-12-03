@@ -35,7 +35,10 @@
 #include "stmlib/system/system_clock.h"
 
 #include "beads/background_buffer_backup.h"
+#include "beads/blob/synth_choice.h"
 #include "beads/calibrator.h"
+#include "beads/drivers/flash.h"
+#include "beads/dsp/fx/reverb.h"
 #include "beads/gain_control.h"
 #include "beads/settings.h"
 
@@ -49,7 +52,10 @@ using namespace stmlib;
 // Keep the width meter below set_meter's wrap at 1.0.
 const float kWidthMeterSpan = 0.749f;
 const uint32_t kStorageStatusTime = 3000;
-const uint32_t kPlaitsBankCueTime = 500;
+const uint32_t kGestureCueTime = 500;
+const uint32_t kOptionsRetryTime = 1000;
+const uint16_t kMediaChord = SWITCH_LAST;
+const uint32_t kSwitchDebounceTime = 7;
 
 // Marbles' 4:1 slow/fast blink ratio.
 static bool PulseLit(PulsePattern pulses, uint32_t elapsed) {
@@ -61,17 +67,29 @@ static bool PulseLit(PulsePattern pulses, uint32_t elapsed) {
           (elapsed % kOptionsFastPeriod) < kOptionsFastPeriod / 2) ||
       (pulses == PULSE_DOUBLE && (phase < kOptionsFastPeriod / 2 ||
           (phase >= kOptionsFastPeriod &&
-          phase < kOptionsFastPeriod * 3 / 2)));
+          phase < kOptionsSecondFlashEnd)));
 }
 
+// The [A] hold acts on release, so a knob or button can still follow it.
 /* static */
 const uint32_t Ui::long_press_duration[SWITCH_LAST] = {
-  4000, 4000, kSelfPlayHoldTime, 0x7fffffff
+  4000, 4000, 0x7fffffff, 0x7fffffff
 };
 
-void Ui::FlashOptionsPage() {
+void Ui::FlashOptionsPage(int page) {
+  options_flash_page_ = page;
   options_flash_time_ = system_clock.milliseconds();
-  options_flash_page_ = options_.page();
+}
+
+void Ui::SaveOptions() {
+  if (settings_->SaveOptions()) {
+    options_save_refused_ = false;
+    FlashOptionsPage(options_save_page_);
+  } else {
+    refused_save_generation_ = settings_->options_save_generation();
+    options_save_time_ = system_clock.milliseconds();
+    options_save_refused_ = true;
+  }
 }
 
 OutputLimiterMode Ui::output_limiter_mode() const {
@@ -99,12 +117,19 @@ void Ui::Init(
   flush_options_events_ = false;
   options_flash_time_ = 0;
   options_flash_page_ = 0;
+  options_save_refused_ = false;
+  options_save_time_ = 0;
+  retry_options_save_ = false;
+  options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
   queue_.Init();
   
   fill(&press_time_[0], &press_time_[SWITCH_LAST], 0);
   fill(&ignore_release_[0], &ignore_release_[SWITCH_LAST], false);
+  fill(&suppressed_press_[0], &suppressed_press_[SWITCH_LAST], false);
+  media_chord_ = SWITCH_LAST;
+  pending_freeze_press_ = false;
   
   freeze_button_state_ = false;
   freeze_led_state_ = false;
@@ -113,15 +138,19 @@ void Ui::Init(
   assign_modulation_ = 0.0f;
   delay_cue_time_ = 0;
   boot_cue_time_ = system_clock.milliseconds();
-  bank_cue_time_ = 0;
-  bank_cue_ = 0;
   
   seed_button_state_ = false;
   seed_button_locked_ = true;
   seed_led_state_ = false;
-  trim_flag_ = false;
-  no_input_ = self_play_requested_ = false;
+  resonator_assigned_ = false;
+  resonator_available_ = false;
+  gestures_.Init(this, settings);
+  processor_warning_ = false;
+  no_input_ = false;
   synth_mode_ = false;
+  playable_synths_ = SynthMask(true, true, false);
+  playing_synth_ = SYNTH_BEADS;
+  synth_fault_ = false;
   
   overwrite_reserve_ = 1.0f;
   
@@ -150,22 +179,28 @@ void Ui::ShowStorageStatus() {
 
 void Ui::LoadOptions() {
   options_.Configure(settings_->profile());
-  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-    amount_feature_[i] = settings_->profile().Amount(i);
-  }
+  gestures_.LoadOptions();
   output_limiter_mode_ = settings_->output_limiter_mode();
-  clouds_style_ = settings_->clouds_style();
+  reverb_character_ = settings_->reverb_character();
+  clouds_style_ = reverb_character_ == REVERB_CLOUDS;
   evolving_feedback_ = settings_->evolving_feedback();
-  plaits_synth_ = settings_->plaits_synth();
+  synth_ = settings_->synth();
   attack_mode_ = settings_->attack_mode();
   attack_threshold_ = kAttackThresholds[
       settings_->FeatureValue(FEATURE_ATTACK_SENSITIVITY)];
-  spectral_ = settings_->spectral();
+  processor_mode_ = settings_->processor_mode();
+  spectral_ = processor_mode_ == PROCESSOR_SPECTRAL;
   pitch_scale_ = settings_->pitch_scale();
   intervals_mode_ = settings_->random_intervals();
   random_intervals_ = intervals_mode_ != RANDOM_INTERVALS_OFF;
   stereo_width_ = settings_->stereo_width();
   delay_mode_ = settings_->delay_mode();
+  gain_ceiling_ = settings_->FeatureValue(FEATURE_GAIN_CEILING);
+  resonator_ = settings_->FeatureValue(FEATURE_RESONATOR);
+  resonator_material_ = settings_->FeatureValue(FEATURE_RESONATOR_MATERIAL);
+  resonator_ring_ = settings_->FeatureValue(FEATURE_RESONATOR_RING);
+  seed_latch_ = settings_->FeatureValue(FEATURE_SEED_LATCH);
+  time_scan_ = settings_->FeatureValue(FEATURE_TIME_SCAN);
   // SEED starts latched, or unlatched when the profile asks.
   seed_button_locked_ = !settings_->FeatureValue(FEATURE_SEED_START);
 }
@@ -176,15 +211,25 @@ void Ui::Poll() {
   
   const Options::Stage previous_stage = options_.stage();
   const bool was_active = options_.active();
+  const bool storage_status = showing_storage_status();
   bool other = false;
   bool all_up = true;
   bool pot_touched = false;
+  const bool assign_down = switches_.just_pressed(SWITCH_ASSIGN) ||
+      switches_.pressed(SWITCH_ASSIGN);
   for (int i = 0; i < SWITCH_LAST; ++i) {
     const Switch s = Switch(i);
     const bool down = switches_.pressed_immediate(s);
+    if (storage_status && down) {
+      suppressed_press_[i] = true;
+    } else if (!down && switches_.up(s)) {
+      suppressed_press_[i] = false;
+    }
     const bool scale_seed = s == SWITCH_SEED && options_.seed_allowed() &&
-        !switches_.pressed_immediate(SWITCH_ASSIGN);
-    other = other || (s != SWITCH_ASSIGN && !scale_seed && down);
+        !assign_down;
+    if (s != SWITCH_ASSIGN && !scale_seed) {
+      other |= switches_.just_pressed(s) || switches_.pressed(s);
+    }
     all_up = all_up && !down && switches_.up(s);
   }
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -193,14 +238,15 @@ void Ui::Poll() {
         assignable_cv_pot_[i].editing_hidden_parameter();
   }
   options_.Poll(
-      system_clock.milliseconds(), switches_.pressed(SWITCH_ASSIGN) &&
+      system_clock.milliseconds(), chord_modifier(SWITCH_ASSIGN) &&
       switches_.pressed_immediate(SWITCH_ASSIGN),
-      other, all_up, switches_.just_pressed(SWITCH_ASSIGN),
+      other, all_up, switches_.just_pressed(SWITCH_ASSIGN) &&
+      !suppressed_press_[SWITCH_ASSIGN],
       mode_ == MODE_NORMAL, pot_touched, mix_pot_value_,
       !switches_.up(SWITCH_SEED) && !switches_.released(SWITCH_SEED),
       switches_.just_pressed(SWITCH_SEED), *settings_);
   if (!was_active && options_.active()) {
-    FlashOptionsPage();
+    FlashOptionsPage(options_.page());
     flush_options_events_ = true;
     ignore_release_[SWITCH_ASSIGN] = true;
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -209,7 +255,7 @@ void Ui::Poll() {
   }
   if (options_.stage() == Options::STAGE_DRAIN &&
       previous_stage != Options::STAGE_DRAIN) {
-    FlashOptionsPage();
+    FlashOptionsPage(options_.page());
     for (int i = 0; i < SWITCH_LAST; ++i) {
       if (switches_.pressed_immediate(Switch(i))) {
         ignore_release_[i] = true;
@@ -223,16 +269,71 @@ void Ui::Poll() {
   // Ignore switch events while options are open or draining, and buttons
   // held through the storage status shown at power-up.
   const bool accept_switch_events = !was_active && !options_.active() &&
-      options_.stage() != Options::STAGE_DRAIN && !showing_storage_status();
+      options_.stage() != Options::STAGE_DRAIN && !storage_status;
+  // Capture the pair on its debounced press, before dispatch can split it.
+  if (media_chord_ != SWITCH_LAST && switches_.up(SWITCH_MEDIA) &&
+      switches_.up(media_chord_)) {
+    media_chord_ = SWITCH_LAST;
+  }
+  if (media_chord_ == SWITCH_LAST && accept_switch_events &&
+      !suppressed_press_[SWITCH_MEDIA] && !chord_modifier(SWITCH_ASSIGN) &&
+      (switches_.just_pressed(SWITCH_MEDIA) || switches_.pressed(SWITCH_MEDIA))) {
+    const Switch partners[] = { SWITCH_FREEZE, SWITCH_SEED };
+    for (size_t i = 0; i < sizeof(partners) / sizeof(partners[0]); ++i) {
+      const Switch s = partners[i];
+      if (suppressed_press_[s] ||
+          (s == SWITCH_FREEZE && chord_modifier(SWITCH_SEED))) {
+        continue;
+      }
+      if (switches_.just_pressed(s) ||
+          (s == SWITCH_FREEZE && pending_freeze_press_ && switches_.pressed(s))) {
+        media_chord_ = s;
+        ignore_release_[SWITCH_MEDIA] = ignore_release_[s] = true;
+        queue_.AddEvent(CONTROL_SWITCH, kMediaChord + s, 0);
+        break;
+      }
+    }
+  }
+  // Let a physically overlapping [A] finish debouncing before FREEZE.
+  if (pending_freeze_press_ &&
+      (!accept_switch_events || media_chord_ == SWITCH_FREEZE ||
+      !switches_.pressed_immediate(SWITCH_MEDIA) ||
+      switches_.released(SWITCH_FREEZE) ||
+      system_clock.milliseconds() - press_time_[SWITCH_FREEZE] >=
+          kSwitchDebounceTime)) {
+    if (accept_switch_events && media_chord_ != SWITCH_FREEZE) {
+      queue_.AddEvent(CONTROL_SWITCH, SWITCH_FREEZE, 0);
+    }
+    pending_freeze_press_ = false;
+  }
   for (int i = 0; i < SWITCH_LAST; ++i) {
     Switch s = Switch(i);
+    if (media_chord_ != SWITCH_LAST && (s == SWITCH_MEDIA || s == media_chord_)) {
+      continue;
+    }
 
     if (switches_.just_pressed(s)) {
-      if (accept_switch_events) {
-        queue_.AddEvent(CONTROL_SWITCH, i, 0);
+      ignore_release_[i] = !accept_switch_events || suppressed_press_[i];
+      if (!accept_switch_events &&
+          previous_stage != Options::STAGE_INACTIVE &&
+          switches_.pressed(SWITCH_MEDIA) &&
+          (s == SWITCH_SEED || s == SWITCH_FREEZE) &&
+          settings_->profile().Action(s == SWITCH_SEED ? ACTION_SEED
+              : ACTION_FREEZE) == FEATURE_PROCESSOR) {
+        processor_warning_ = true;
+      }
+      if (!ignore_release_[i]) {
+        if (s == SWITCH_FREEZE && media_chord_ == SWITCH_LAST &&
+            !suppressed_press_[SWITCH_MEDIA] &&
+            !chord_modifier(SWITCH_ASSIGN) && !chord_modifier(SWITCH_SEED) &&
+            !switches_.pressed(SWITCH_MEDIA) &&
+            switches_.pressed_immediate(SWITCH_MEDIA)) {
+          pending_freeze_press_ = true;
+        } else {
+          queue_.AddEvent(CONTROL_SWITCH, i, 0);
+        }
       }
       press_time_[i] = system_clock.milliseconds();
-      ignore_release_[i] = !accept_switch_events;
     }
 
     if (switches_.pressed(s) && !ignore_release_[i]) {
@@ -260,22 +361,12 @@ void Ui::Poll() {
     PotController* p = &assignable_cv_pot_[i];
     if (!was_active && !options_.active() && p->editing_hidden_parameter()) {
       State* state = settings_->mutable_state();
-      if (switches_.pressed(SWITCH_MEDIA)) {
-        // Big hack to prevent the long press detection to fire!
-        press_time_[SWITCH_MEDIA] = system_clock.milliseconds();
-        if (i == MIX_PARAMETER_FEEDBACK) {
-          state->gain = 1.0f + p->hidden_parameter() * 255.0f;
-        } else {
-          const ProfileFeature feature = amount_feature_[i];
-          if (feature == FEATURE_WIDTH) {
-            settings_->set_stereo_width(StereoWidthFromPot(
-                p->hidden_parameter(), settings_->stereo_width()));
-          } else if (feature == FEATURE_DIFFUSION) {
-            settings_->set_diffusion(p->hidden_parameter());
-          }
-        }
-      } else if (switches_.pressed(SWITCH_ASSIGN)) {
+      if (chord_modifier(SWITCH_MEDIA)) {
+        gestures_.ProcessAmount(i, p,
+            &press_time_[SWITCH_MEDIA]);
+      } else if (chord_modifier(SWITCH_ASSIGN)) {
         settings_->set_width_assigned(false);
+        resonator_assigned_ = false;
         state->assignable_cv_destination = 3;
         state->assignable_cv_amount[i] = p->hidden_parameter() * 256.0f;
       }
@@ -283,26 +374,53 @@ void Ui::Poll() {
   }
   
   const bool previewing = options_.stage() != Options::STAGE_INACTIVE;
-  clouds_style_ = previewing
-      ? options_.clouds_preview() : settings_->clouds_style();
-  plaits_synth_ = previewing
-      ? options_.plaits_preview() : settings_->plaits_synth();
+  reverb_character_ = previewing
+      ? options_.Value(FEATURE_REVERB) : settings_->reverb_character();
+  if (reverb_character_ <= REVERB_CLOUDS) {
+    clouds_style_ = reverb_character_ == REVERB_CLOUDS;
+  }
+  synth_ = previewing ? options_.Value(FEATURE_SYNTH) : settings_->synth();
   delay_mode_ = previewing
-      ? options_.delay_preview() : settings_->delay_mode();
+      ? DelayMode(options_.Value(FEATURE_DELAY)) : settings_->delay_mode();
   evolving_feedback_ = previewing
-      ? options_.evolving_preview() : settings_->evolving_feedback();
+      ? options_.Value(FEATURE_FROZEN) : settings_->evolving_feedback();
   attack_mode_ = previewing
-      ? options_.attack_preview() : settings_->attack_mode();
+      ? AttackMode(options_.Value(FEATURE_ATTACKS)) : settings_->attack_mode();
   stereo_width_ = settings_->stereo_width();
   pitch_scale_ = previewing
-      ? options_.pitch_preview() : settings_->pitch_scale();
+      ? PitchScale(options_.Value(FEATURE_PITCH)) : settings_->pitch_scale();
   intervals_mode_ = previewing
-      ? options_.intervals_preview() : settings_->random_intervals();
+      ? RandomIntervals(options_.Value(FEATURE_INTERVALS))
+      : settings_->random_intervals();
   random_intervals_ = intervals_mode_ != RANDOM_INTERVALS_OFF;
   output_limiter_mode_ = previewing
-      ? options_.limiter_preview() : settings_->output_limiter_mode();
+      ? OutputLimiterMode(options_.Value(FEATURE_LIMITER))
+      : settings_->output_limiter_mode();
+  gain_ceiling_ = previewing
+      ? options_.Value(FEATURE_GAIN_CEILING)
+      : settings_->FeatureValue(FEATURE_GAIN_CEILING);
+  resonator_ = previewing
+      ? options_.Value(FEATURE_RESONATOR)
+      : settings_->FeatureValue(FEATURE_RESONATOR);
+  resonator_material_ = previewing
+      ? options_.Value(FEATURE_RESONATOR_MATERIAL)
+      : settings_->FeatureValue(FEATURE_RESONATOR_MATERIAL);
+  resonator_ring_ = previewing
+      ? options_.Value(FEATURE_RESONATOR_RING)
+      : settings_->FeatureValue(FEATURE_RESONATOR_RING);
+  seed_latch_ = previewing
+      ? options_.Value(FEATURE_SEED_LATCH)
+      : settings_->FeatureValue(FEATURE_SEED_LATCH);
+  time_scan_ = previewing
+      ? options_.Value(FEATURE_TIME_SCAN)
+      : settings_->FeatureValue(FEATURE_TIME_SCAN);
+  // Where the resonator cannot run, the CV goes back to FEEDBACK.
+  if (!resonator_available()) {
+    resonator_assigned_ = false;
+  }
   if (!previewing) {
-    spectral_ = settings_->spectral();
+    processor_mode_ = settings_->processor_mode();
+    spectral_ = processor_mode_ == PROCESSOR_SPECTRAL;
   }
   UpdateLeds();
 }
@@ -315,13 +433,6 @@ const Leds::Color Ui::media_palette_[4] = {
   { 192, 192, 208 },
 };
 
-/* static */
-const Ui::BankCue Ui::plaits_bank_cues_[kNumPlaitsBanks] = {
-  { { 0, 255, 0 }, PULSE_STEADY },
-  { { 255, 0, 0 }, PULSE_STEADY },
-  { { 255, 255, 0 }, PULSE_STEADY },
-};
-
 void Ui::UpdateLeds() {
   leds_.Clear();
   
@@ -329,15 +440,15 @@ void Ui::UpdateLeds() {
   triangle = triangle >= 256 ? 511 - triangle : triangle;
 
   const bool led_features = settings_->led_features();
-  bool adjusting_manual_gain = switches_.pressed(SWITCH_MEDIA) && \
-      assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].editing_hidden_parameter();
+  bool adjusting_manual_gain = false;
   bool adjusting_width = false;
   bool adjusting_diffusion = false;
-  for (int i = MIX_PARAMETER_DRY_WET; i <= MIX_PARAMETER_REVERB; ++i) {
-    if (switches_.pressed(SWITCH_MEDIA) &&
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    if (chord_modifier(SWITCH_MEDIA) &&
         assignable_cv_pot_[i].editing_hidden_parameter()) {
-      adjusting_width |= amount_feature_[i] == FEATURE_WIDTH;
-      adjusting_diffusion |= amount_feature_[i] == FEATURE_DIFFUSION;
+      adjusting_manual_gain |= gestures_.amount_feature(i) == FEATURE_GAIN_KNOB;
+      adjusting_width |= gestures_.amount_feature(i) == FEATURE_WIDTH;
+      adjusting_diffusion |= gestures_.amount_feature(i) == FEATURE_DIFFUSION;
     }
   }
   
@@ -394,7 +505,7 @@ void Ui::UpdateLeds() {
           leds_.set_media(media_color, brightness);
           if (led_features && settings_->FeatureValue(FEATURE_PITCH_NOTCH) &&
               pitch_on_notch_) {
-            const Leds::Color cue = { 0, 255, 0 };
+            const Leds::Color cue = { 0, 0, 255 };
             leds_.set_media(cue);
           }
           if (led_features && settings_->FeatureValue(FEATURE_DELAY_CUE) &&
@@ -412,27 +523,23 @@ void Ui::UpdateLeds() {
             const bool lit = elapsed < 100 || (elapsed >= 200 &&
                 ((elapsed - 200) / 150) % 2 == 0);
             const Leds::Color cue = {
-              0, uint8_t(lit ? 128 : 0), uint8_t(lit ? 255 : 0)
+              0, uint8_t(lit ? 211 : 0), uint8_t(lit ? 255 : 0)
             };
             leds_.set_media(cue);
-          }
-          const uint32_t bank_elapsed =
-              system_clock.milliseconds() - bank_cue_time_;
-          if (bank_cue_time_ && bank_elapsed < kPlaitsBankCueTime) {
-            const BankCue& cue = plaits_bank_cues_[bank_cue_];
-            leds_.set_media(
-                cue.color, PulseLit(cue.pulses, bank_elapsed) ? 1.0f : 0.0f);
           }
         }
         
         if (mode_ == MODE_DISPLAY_AUTOSAVE) {
           leds_.set(LED_FREEZE, state.disable_autosave ? 16 : 64);
-        } else {
+        } else if (freeze_led_state_) {
+          const bool saving = state.disable_autosave
+              ? background_buffer_backup_->busy()
+              : background_buffer_backup_->saving();
           leds_.set(LED_FREEZE,
-              freeze_led_state_
-                  ? (background_buffer_backup_->busy() &&
-                      !settings_->FeatureValue(FEATURE_SAVE_FREEZE) ? 128 : 255)
-                  : 0);
+              saving && !settings_->FeatureValue(FEATURE_SAVE_FREEZE)
+                  ? 128 : 255);
+        } else {
+          leds_.set(LED_FREEZE, 0);
         }
         
         if (seed_button_locked_) {
@@ -443,20 +550,27 @@ void Ui::UpdateLeds() {
               (seed_button_state_ || seed_led_state_) ? 255 : 0);
         }
         
-        if (settings_->width_assigned()) {
+        const bool extended_assign = active_processor_ != PROCESSOR_ABYSS;
+        const uint8_t destination = extended_assign
+            ? state.assignable_cv_destination : abyss_cv_destination();
+        if (extended_assign && resonator_assigned_) {
+          // Page 5's LEDs, the resonator page.
+          leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_FEEDBACK), triangle);
+          leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);
+        } else if (extended_assign && settings_->width_assigned()) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
             leds_.set(Led(LED_ASSIGN_1 + i), triangle);
           }
-        } else if (settings_->diffusion_assigned()) {
+        } else if (extended_assign && settings_->diffusion_assigned()) {
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);
-        } else if (state.assignable_cv_destination == 3) {
+        } else if (destination == 3) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
             leds_.set(
                 Led(LED_ASSIGN_1 + i),
                 state.assignable_cv_amount[i] >> 1);
           }
         } else {
-          leds_.set(Led(LED_ASSIGN_1 + state.assignable_cv_destination), 128);
+          leds_.set(Led(LED_ASSIGN_1 + destination), 128);
         }
         if (led_features && settings_->FeatureValue(FEATURE_LIVE_ASSIGN)) {
           float modulation = fabsf(assign_modulation_);
@@ -500,6 +614,30 @@ void Ui::UpdateLeds() {
       break;
   }
   
+  const uint32_t cue_elapsed =
+      system_clock.milliseconds() - gestures_.cue_time();
+  const PulsePattern pulses = gestures_.cue().pulses;
+  const uint32_t cue_duration = pulses == PULSE_SLOW
+      ? kOptionsSlowPeriod : kGestureCueTime;
+  if (gestures_.cue_time() && cue_elapsed < cue_duration &&
+      ((pulses == PULSE_DOUBLE && mode_ != MODE_FACTORY_TEST &&
+            !showing_storage_status()) ||
+        ((mode_ == MODE_NORMAL || mode_ == MODE_DISPLAY_AUTOSAVE) &&
+            !adjusting_manual_gain && !adjusting_width &&
+            !adjusting_diffusion))) {
+    leds_.set_media(
+        gestures_.cue().color, PulseLit(pulses, cue_elapsed) ? 1.0f : 0.0f);
+  }
+
+  // No synth can play until a good install: [A] blinks fast, as the
+  // recovery firmware shows a failure.
+  if (synth_fault_ && synth_mode_ && mode_ == MODE_NORMAL) {
+    const bool fast_blink = (system_clock.milliseconds() % 250) < 125;
+    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+      leds_.set(Led(LED_ASSIGN_1 + i), fast_blink ? 255 : 0);
+    }
+  }
+
   if (options_.stage() == Options::STAGE_WAIT_RELEASE ||
       options_.stage() == Options::STAGE_EDITING) {
     const uint8_t page_leds = kOptionPages[options_.page()].leds;
@@ -535,9 +673,18 @@ void Ui::UpdateLeds() {
       leds_.set(LED_VU_METER, gain_control_->vu_meter());
     }
   }
-  if (led_features || options_.active()) {
-    const uint8_t level = options_.active()
-        ? options_.Value(OPTION_BRIGHTNESS)
+  if (options_save_refused_ && mode_ == MODE_NORMAL) {
+    const uint32_t elapsed = system_clock.milliseconds() - options_save_time_;
+    if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
+      const Leds::Color red = { 255, 0, 0 };
+      leds_.set_media(red, PulseLit(PULSE_SLOW, elapsed) ? 1.0f : 0.0f);
+    }
+  }
+  // The chosen level holds until the page's batch is saved.
+  const bool previewing = options_.stage() != Options::STAGE_INACTIVE;
+  if (led_features || previewing) {
+    const uint8_t level = previewing
+        ? options_.Value(FEATURE_BRIGHTNESS)
         : settings_->FeatureValue(FEATURE_BRIGHTNESS);
     leds_.Scale(level);
   }
@@ -549,11 +696,17 @@ void Ui::FlushEvents() {
 }
 
 void Ui::OnSwitchPressed(const Event& e) {
+  if (e.control_id >= kMediaChord) {
+    gestures_.OnChord(e.control_id == kMediaChord + SWITCH_SEED
+        ? ACTION_SEED : ACTION_FREEZE);
+    return;
+  }
+
   // Combo
   //
   // SEED + FREEZE = seed lock.
   //
-  if (switches_.pressed(SWITCH_SEED) && e.control_id == SWITCH_FREEZE) {
+  if (chord_modifier(SWITCH_SEED) && e.control_id == SWITCH_FREEZE) {
     seed_button_locked_ = true;
     seed_button_state_ = false;
     ignore_release_[SWITCH_SEED] = ignore_release_[SWITCH_FREEZE] = true;
@@ -564,7 +717,7 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   // Assign + SEED = toggle gate output mode.
   //
-  if (switches_.pressed(SWITCH_ASSIGN) && e.control_id == SWITCH_SEED) {
+  if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_SEED) {
     State* state = settings_->mutable_state();
     state->gate_output_mode = !state->gate_output_mode;
     settings_->SaveState();
@@ -579,25 +732,18 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   // Assign + FREEZE = toggle autosave.
   //
-  if (switches_.pressed(SWITCH_ASSIGN) && e.control_id == SWITCH_FREEZE) {
+  if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_FREEZE) {
     State* state = settings_->mutable_state();
     state->disable_autosave = !state->disable_autosave;
     settings_->SaveState();
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
       assignable_cv_pot_[i].Unlock();
     }
+    if (mode_ == MODE_CALIBRATION_1) {
+      calibrator_->ResumeNormalization();
+    }
     mode_ = MODE_DISPLAY_AUTOSAVE;
     ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;
-    return;
-  }
-
-  if (switches_.pressed(SWITCH_MEDIA) &&
-      (e.control_id == SWITCH_SEED || e.control_id == SWITCH_FREEZE)) {
-    DoAction(e.control_id == SWITCH_SEED ? ACTION_SEED : ACTION_FREEZE);
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      assignable_cv_pot_[i].Unlock();
-    }
-    ignore_release_[SWITCH_MEDIA] = ignore_release_[e.control_id] = true;
     return;
   }
 
@@ -605,8 +751,8 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   // Assign + Media = calibration mode.
   //
-  if ((e.control_id == SWITCH_ASSIGN && switches_.pressed(SWITCH_MEDIA)) || \
-      (e.control_id == SWITCH_MEDIA && switches_.pressed(SWITCH_ASSIGN))) {
+  if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
+      (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
     mode_ = MODE_CALIBRATION_1;
     calibrator_->Start();
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -670,8 +816,10 @@ void Ui::NextCalibrationStep() {
       mode_ = calibrator_->Calibrate(CV_ADC_CHANNEL_DENSITY, 1, 0.6f)
           ? MODE_NORMAL
           : MODE_PANIC;
-      if (mode_ == MODE_NORMAL) {
-        settings_->SavePersistentData();
+      // A calibration refused by the settings: the same rejection blink.
+      if (mode_ == MODE_NORMAL && !calibrator_->Save()) {
+        mode_ = MODE_PANIC;
+        queue_.Touch();  // A full second of it after the save's erase.
       }
       break;
       
@@ -702,16 +850,7 @@ void Ui::OnSwitchReleased(const Event& e) {
           if (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4) {
             NextCalibrationStep();
           } else {
-            if (uint32_t(e.data) >= long_press_duration[SWITCH_MEDIA]) {
-              if (!DoAction(ACTION_HOLD)) {
-                State* state = settings_->mutable_state();
-                if (state->gain != 0) {
-                  state->gain = 0;
-                  settings_->SaveState();
-                }
-                gain_control_->Restart();
-              }
-            } else {
+            if (!gestures_.OnReleased(e)) {
               State* state = settings_->mutable_state();
               state->media = (state->media + 3) % 4;
               settings_->SaveState();
@@ -741,27 +880,9 @@ void Ui::OnSwitchReleased(const Event& e) {
             uint32_t(e.data) >= kOptionsHoldTime) {
           break;
         }
-        if (!pot_touched) {
-          State* state = settings_->mutable_state();
-          if (settings_->width_assigned()) {
-            settings_->set_width_assigned(false);
-            settings_->set_diffusion_assigned(true);
-          } else if (settings_->diffusion_assigned()) {
-            settings_->set_diffusion_assigned(false);
-          } else if (state->assignable_cv_destination == 2 && stereo_width_ &&
-                     settings_->profile().adjustable(FEATURE_WIDTH)) {
-            settings_->set_width_assigned(true);
-          } else if (state->assignable_cv_destination == 2 &&
-                     settings_->diffusion_assignable() &&
-                     settings_->profile().adjustable(FEATURE_DIFFUSION)) {
-            settings_->set_diffusion_assigned(true);
-          } else {
-            state->assignable_cv_destination =
-                state->assignable_cv_destination == 3 ? 0
-                    : (state->assignable_cv_destination + 1) % 3;
-          }
+        if (pot_touched || gestures_.StepAssignment()) {
+          settings_->SaveState();
         }
-        settings_->SaveState();
       }
       break;
 
@@ -778,41 +899,29 @@ void Ui::set_delay_active(bool active) {
 }
 
 void Ui::DoEvents() {
+  if (processor_warning_ && !options_.active()) {
+    processor_warning_ = false;
+    gestures_.WarnProcessor();
+  }
   if (options_.commit_requested()) {
-    bool profile_changed = false;
-    for (int i = FEATURE_VERSION; i < FEATURE_LAST; ++i) {
-      const ProfileFeature f = ProfileFeature(i);
+    bool changed = false;
+    for (int i = 0; i < kNumPageFeatures; ++i) {
+      const ProfileFeature f = kPageFeatures[i];
       // Pages commit their settings; a gesture saves the Plaits bank.
-      if (kFeatureDefinitions[i].page && settings_->profile().adjustable(f) &&
-          options_.Value(OptionSetting(i)) != settings_->FeatureValue(f)) {
-        settings_->SetFeatureValue(f, options_.Value(OptionSetting(i)));
-        profile_changed = true;
+      if (options_.edited(f) && settings_->profile().adjustable(f) &&
+          options_.Value(f) != settings_->FeatureValue(f)) {
+        if (f == FEATURE_PROCESSOR) {
+          return_processor_ = PROCESSOR_GRANULAR;
+          processor_cue_pending_ = false;
+        }
+        settings_->SetFeatureValue(f, options_.Value(f));
+        changed = true;
       }
     }
-    if (profile_changed ||
-        options_.limiter_preview() != settings_->output_limiter_mode() ||
-        options_.spectral_preview() != settings_->spectral() ||
-        options_.manual_start_preview() !=
-            settings_->self_play_on_request() ||
-        options_.clouds_preview() != settings_->clouds_style() ||
-        options_.plaits_preview() != settings_->plaits_synth() ||
-        options_.pitch_preview() != settings_->pitch_scale() ||
-        options_.delay_preview() != settings_->delay_mode() ||
-        options_.evolving_preview() != settings_->evolving_feedback() ||
-        options_.attack_preview() != settings_->attack_mode() ||
-        options_.intervals_preview() != settings_->random_intervals()) {
-      settings_->set_output_limiter_mode(options_.limiter_preview());
-      settings_->set_spectral(options_.spectral_preview());
-      settings_->set_self_play_on_request(options_.manual_start_preview());
-      settings_->set_clouds_style(options_.clouds_preview());
-      settings_->set_plaits_synth(options_.plaits_preview());
-      settings_->set_pitch_scale(options_.pitch_preview());
-      settings_->set_delay_mode(options_.delay_preview());
-      settings_->set_evolving_feedback(options_.evolving_preview());
-      settings_->set_attack_mode(options_.attack_preview());
-      settings_->set_random_intervals(options_.intervals_preview());
-      settings_->SaveState();
-      FlashOptionsPage();
+    if (changed) {
+      options_save_page_ = options_.page();
+      retry_options_save_ = true;
+      SaveOptions();
     }
     options_.ClearCommit();
   }
@@ -837,6 +946,17 @@ void Ui::DoEvents() {
     }
   }
   
+  if (options_save_refused_ &&
+      settings_->options_save_generation() != refused_save_generation_) {
+    options_save_refused_ = false;
+    retry_options_save_ = false;
+  } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
+      system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
+      !settings_->write_locked() && !Flash::SupplyLow()) {
+    // Bound unattended attempts if the storage itself fails.
+    retry_options_save_ = false;
+    SaveOptions();
+  }
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;
   }
@@ -850,44 +970,6 @@ void Ui::DoEvents() {
   if (queue_.idle_time() > 3000) {
     queue_.Touch();
   }
-}
-
-void Ui::StepPlaitsBank() {
-  const uint8_t bank = uint8_t(
-      (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % kNumPlaitsBanks);
-  settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);
-  settings_->SaveState();
-  bank_cue_ = bank;
-  bank_cue_time_ = system_clock.milliseconds();
-}
-
-bool Ui::DoAction(uint8_t slot) {
-  const ProfileFeature feature = settings_->profile().Action(slot);
-  // Plaits plays nothing to trim: [A]+FREEZE steps its bank, keeping FREEZE,
-  // unless a profile puts Synth start there.
-  if (slot == ACTION_FREEZE && synth_mode_ && plaits_synth_ &&
-      feature != FEATURE_SYNTH_START) {
-    StepPlaitsBank();
-    return true;
-  }
-  if (feature == FEATURE_MONOPHONIC) {
-    State* state = settings_->mutable_state();
-    if (settings_->profile().adjustable(feature)) {
-      state->monophonic_mode = !state->monophonic_mode;
-      settings_->SaveState();
-    }
-    return true;
-  } else if (feature == FEATURE_TRIM) {
-    trim_flag_ = true;
-    freeze_button_state_ = false;
-    return true;
-  } else if (feature == FEATURE_SYNTH_START &&
-      settings_->self_play_on_request() && !spectral_ && no_input_ &&
-      !should_ignore_state_change()) {
-    self_play_requested_ = true;
-    return true;
-  }
-  return false;
 }
 
 }  // namespace beads

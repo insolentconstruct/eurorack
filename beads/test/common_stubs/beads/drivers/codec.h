@@ -42,6 +42,8 @@ class Codec {
     int32_t r;
   };
   enum Event { EVENT_NONE, EVENT_SEED, EVENT_FREEZE };
+  // Each call, for tests that check the order of transitions.
+  enum Call { CALL_START, CALL_RESTART, CALL_STOP, CALL_PAUSE, CALL_RESUME };
   typedef void (*FillBufferCallback)(
       const Event*, const Frame*, Frame*, size_t);
   bool Init() {
@@ -49,6 +51,7 @@ class Codec {
     starts_ = stops_ = idle_stops_ = restarts_ = 0;
     previous_sample_rate_ = 0;
     running_ = false;
+    fail_restart_ = false;
     return true;
   }
   bool Start(int32_t rate, size_t size, FillBufferCallback callback) {
@@ -57,6 +60,7 @@ class Codec {
     callback_ = callback;
     running_ = true;
     ++starts_;
+    Observe(CALL_START);
     return true;
   }
   bool Restart(
@@ -64,12 +68,18 @@ class Codec {
       int32_t rate,
       size_t size,
       FillBufferCallback callback) {
+    if (fail_restart_) {
+      running_ = false;
+      callback_ = NULL;
+      return false;
+    }
     previous_sample_rate_ = previous_rate;
     sample_rate_ = rate;
     block_size_ = size;
     callback_ = callback;
     running_ = true;
     ++restarts_;
+    Observe(CALL_RESTART);
     return true;
   }
   // The HAL faults when the SAI is stopped before its first start.
@@ -77,9 +87,28 @@ class Codec {
     idle_stops_ += !running_;
     running_ = false;
     ++stops_;
+    Observe(CALL_STOP);
   }
-  void Pause() { callback_ = NULL; }
-  void Resume(FillBufferCallback callback) { callback_ = callback; }
+  void Pause() {
+    callback_ = NULL;
+    Observe(CALL_PAUSE);
+  }
+  // A test may run a block the moment the callback is back, as the DMA can.
+  void Resume(FillBufferCallback callback) {
+    callback_ = callback;
+    Observe(CALL_RESUME);
+    if (on_resume_) {
+      on_resume_();
+    }
+  }
+  void Observe(Call call) {
+    if (observer_) {
+      observer_(call);
+    }
+  }
+  // Zero-initialized with the object; Init leaves them set.
+  void (*observer_)(Call call);
+  void (*on_resume_)();
   int sample_rate_;
   size_t block_size_;
   FillBufferCallback callback_;
@@ -89,6 +118,7 @@ class Codec {
   int stops_;
   int idle_stops_;
   bool running_;
+  bool fail_restart_;
 };
 
 }  // namespace beads

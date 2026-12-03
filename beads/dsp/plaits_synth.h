@@ -45,8 +45,15 @@ const int kNumPlaitsVoices = 6;
 // 47991 Hz, 4.3 cents higher.
 const float kPlaitsRootNote = 48.0f - 0.0429f;
 
-// Engine RAM for all voices, lent by the caller while the synth plays.
-const size_t kPlaitsSynthRamSize = kNumPlaitsVoices * kPlaitsVoiceRamSize;
+// Engine RAM for all voices and the banks they share, lent by the caller
+// while the synth plays.
+#ifdef PLAITS_BLOBS
+const size_t kPlaitsSynthRamSize = kNumPlaitsVoices * kPlaitsVoiceRamSize +
+    kPlaitsLibraryRamSize;
+#else
+const size_t kPlaitsSynthRamSize = kNumPlaitsVoices * kPlaitsVoiceRamSize +
+    kPlaitsSpeechRamSize + kPlaitsFmBanksRamSize;
+#endif  // PLAITS_BLOBS
 
 // FEEDBACK selects one of the eight models of the current bank.
 const int kPlaitsBankSize = 8;
@@ -65,6 +72,10 @@ class PlaitsSynth {
     clouds_style_ = clouds;
     reverb_.Reset(kSynthSampleRate, clear);
   }
+  void SetReverbCharacter(uint8_t character, bool clear) {
+    reverb_character_.Init(character, kSynthSampleRate);
+    SetCloudsStyle(character == REVERB_CLOUDS, clear);
+  }
 
   void Render(
       SeedButtonState seed_button_state,
@@ -75,7 +86,36 @@ class PlaitsSynth {
       const Parameters& parameters,
       const Processor::MixParameters& mix_parameters,
       FloatFrame* out,
-      size_t size);
+      size_t size) {
+    RenderBlock(false, false, seed_button_state, seed_input, freeze,
+        resolution, density, parameters, mix_parameters, out, size);
+  }
+  void RenderFixedDecay(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      Synth::Resolution resolution,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const Processor::MixParameters& mix_parameters,
+      FloatFrame* out,
+      size_t size) {
+    RenderBlock(true, false, seed_button_state, seed_input, freeze,
+        resolution, density, parameters, mix_parameters, out, size);
+  }
+  void RenderCharacter(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      Synth::Resolution resolution,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const Processor::MixParameters& mix_parameters,
+      FloatFrame* out,
+      size_t size) {
+    RenderBlock(true, true, seed_button_state, seed_input, freeze,
+        resolution, density, parameters, mix_parameters, out, size);
+  }
 
   inline void set_output_limiter_mode(OutputLimiterMode mode) {
     output_limiter_mode_ = mode;
@@ -91,8 +131,27 @@ class PlaitsSynth {
   }
 
   void set_bank(int bank);
+#ifdef PLAITS_BLOBS
+  // Each bank's eight model IDs: the profile's (Plaits' three by default).
+  inline void set_bank_table(const uint8_t (*banks)[kPlaitsBankSize]) {
+    bank_table_ = banks;
+  }
+  void set_region(const PlaitsRegion* region);
+#endif  // PLAITS_BLOBS
 
  private:
+  void RenderBlock(
+      bool fixed_decay, bool character,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      Synth::Resolution resolution,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const Processor::MixParameters& mix_parameters,
+      FloatFrame* out,
+      size_t size);
+
   void StartNote(const Parameters& p, int model);
 
   TriggerGenerator trigger_generator_;
@@ -115,11 +174,20 @@ class PlaitsSynth {
   RandomWalkModulation morph_modulation_;
 
   stmlib::HysteresisQuantizer2 model_quantizer_;
+#ifdef PLAITS_BLOBS
+  const uint8_t (*bank_table_)[kPlaitsBankSize];
+  const uint8_t* bank_models_;
+  const PlaitsRegion* region_;
+  PlaitsLibraries libraries_;
+#else
   int first_model_;
+#endif  // PLAITS_BLOBS
   float stereo_width_;
   bool width_enabled_;
   PitchScale pitch_scale_;
   bool clouds_style_;
+
+  Reverb::CharacterState reverb_character_;
 
   DISALLOW_COPY_AND_ASSIGN(PlaitsSynth);
 };

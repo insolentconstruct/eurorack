@@ -8,7 +8,7 @@ are checked by host tests, not yet on a module.
 
 ## Identity and limits
 
-The bank has up to 14 entries, with stable IDs 2 through 15. Default scales keep
+The bank has up to 14 entries, with stable IDs 2 through 15. Factory scales keep
 IDs 2 through 9. Bank order controls SEED stepping, not saved identity: moving
 an entry does not change the selected scale. An omitted selection falls back
 to Off. Editing a definition deliberately changes what that ID plays.
@@ -23,9 +23,8 @@ channels; indication patterns are steady, slow, fast or two pulses.
 ## Wire format
 
 The profile remains at application offset 1024 and grows to 4096 bytes. Version 2
-keeps every six-byte feature entry and permanent packed-settings nibble meaning.
-The save marker remains c1; the wire-profile version and saved-state format are
-separate. Version 1 profiles retain their legacy 512-byte parser bounds.
+keeps every six-byte feature entry and permanent feature meaning. The
+wire-profile version and the options record's version are separate. Version 1 profiles retain their legacy 512-byte parser bounds.
 
 | Header byte(s) | Meaning |
 | --- | --- |
@@ -34,12 +33,12 @@ separate. Version 1 profiles retain their legacy 512-byte parser bounds.
 | 5 | Feature entry count |
 | 6–7 | Payload bytes: 6 × feature count + 144 × scale count |
 | 8–11 | Profile format, little endian (1) |
-| 12 | Custom bank: 0 default, 1 explicit bank |
+| 12 | Custom bank: 0 factory, 1 explicit bank |
 | 13 | Scale count, 0–14 |
 | 14–15 | Zero |
 
 Six-byte feature entries follow the header, then the scale records, then CRC32
-of the header and payload. Default mode requires no scale records. An explicit
+of the header and payload. Factory mode requires no scale records. An explicit
 empty bank has custom-bank byte 1 and count 0. Payload bounds are checked before
 the checksum or any record reads.
 
@@ -66,4 +65,29 @@ Invalid names, values, IDs, lengths, reserved fields or checksums are rejected.
 The fixed Fifths and octaves random-interval option remains independent of an
 edited scale with ID 2. Generated guides and shared links must carry the same
 bank used by the firmware. Custom banks need their own CPU assessment; historical
-default-scale costs do not establish the maximum cost of a 24-degree bank.
+factory-scale costs do not establish the maximum cost of a 24-degree bank.
+
+## [A] gestures (Beta 4)
+
+Each feature entry is: ID, state, value, page slot, amount slot, action.
+Amount slots are 1 [A]+DRY/WET, 2 [A]+REVERB and, from Beta 4, 3
+[A]+FEEDBACK. Actions are 1 [A]+SEED, 2 [A]+FREEZE and 3 the [A] hold.
+Each slot holds one setting.
+
+- Manual gain is feature 40, Manual gain knob. Off, or no entry, keeps it on
+  [A]+FEEDBACK, as stock. Adjustable with amount slot 1–3 puts it on that
+  knob. Fixed (value 0) puts it on no knob. Adjustable without a slot is
+  refused. Feature 27 (Input gain at power-on) is not reused: its value is a
+  power-on mode, and its Off must stay stock, so it can't also place the knob.
+- Stereo width and Diffusion can also take slot 3. While feature 40 is Off,
+  slot 3 belongs to manual gain, so another setting there is refused.
+- Reverb character, Processor, Frozen feedback, Synth and TIME modulation
+  can take action 1 or 2 when Adjustable; Synth takes action 1 only, since
+  Plaits play keeps [A]+FREEZE for its bank. They have saved bytes; the
+  gesture flips and saves the value. The [A] hold stays Synth
+  start only.
+
+Firmware before Beta 4 refuses amount slot 3, feature 40 and these actions,
+so it plays the factory layout and saves nothing with such a profile.
+Hygrostat marks them as needing Beta 4. LED brightness (feature 18) at 15%
+(value 3) also requires Beta 4. The profile format stays 1.

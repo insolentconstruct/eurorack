@@ -24,7 +24,8 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Plaits synth: models, voice allocation, model detents and RAM bounds.
+// Plaits synth: skipped AUX, models, shared 6-op banks, voice allocation,
+// model detents and RAM bounds.
 
 #include <algorithm>
 #include <cmath>
@@ -41,6 +42,9 @@
 #include "plaits/dsp/speech/lpc_speech_synth_words.h"
 #undef private
 #include "stmlib/utils/buffer_allocator.h"
+
+#include "beads/test/plaits_aux.h"
+#include "beads/test/plaits_fm_banks.h"
 
 using namespace beads;
 
@@ -181,6 +185,101 @@ void TestEveryModelRenders() {
       CHECK(rms > 0.001);
       CHECK(hash == (drone ? kDroneHashes[model] : kNoteHashes[model]));
     }
+  }
+}
+
+// Every model, resolution and control corner stays finite and converts
+// quantizer values in range, checked by float-cast-overflow sanitization.
+void TestQuantizationBounds() {
+  test_checker.Start("TestQuantizationBounds");
+  CHECK(reinterpret_cast<uintptr_t>(Ram()) % kPlaitsRamAlignment == 0);
+  for (int model = 0; model < kNumPlaitsModels; ++model) {
+    for (int r = 0; r < 4; ++r) {
+      for (int corner = 0; corner < 8; ++corner) {
+        for (int high = 0; high < 2; ++high) {
+          Reset();
+          Controls c;
+          c.mix.feedback = ModelCentre(model);
+          c.density.base = 0.2f;
+          c.p.pitch.base = high ? 48.0f : -48.0f;
+          c.p.time.base = (corner & 1) ? 1.0f : 0.0f;
+          c.p.size.base = (corner & 2) ? 1.0f : 0.0f;
+          c.p.shape.base = (corner & 4) ? 1.0f : 0.0f;
+          bool finite = true;
+          for (int block = 0; block < 250; ++block) {
+            bool freeze[kBlockSize];
+            std::fill(&freeze[0], &freeze[kBlockSize], false);
+            FloatFrame out[kBlockSize];
+            synth.Render(c.seed, NULL, freeze, Synth::Resolution(r),
+                c.density, c.p, c.mix, out, kBlockSize);
+            for (size_t i = 0; i < kBlockSize; ++i) {
+              finite = finite && std::isfinite(out[i].l) &&
+                  std::isfinite(out[i].r);
+            }
+          }
+          CHECK(finite);
+        }
+      }
+    }
+  }
+}
+
+// The 6-op banks follow the voices and Speech's banks, unpacked once and
+// shared by all voices.
+void TestFmBanksShared() {
+  test_checker.Start("TestFmBanksShared");
+  Reset();
+  const plaits::fm::Patch* banks = reinterpret_cast<const plaits::fm::Patch*>(
+      Ram() + kNumPlaitsVoices * kPlaitsVoiceRamSize + kPlaitsSpeechRamSize);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(synth.voice_[v].fm_banks_ == banks);
+  }
+  CHECK(FmBanksUnpacked(banks));
+}
+
+// Every 6-op patch and bank on all six voices, and another model every fourth
+// note; pinned from the tree where each voice unpacked its own bank.
+const uint32_t kFmBankSwitchHash = 0x22fe3f1d;
+
+void TestFmBankSwitches() {
+  test_checker.Start("TestFmBankSwitches");
+  Reset();
+  Controls c;
+  c.mix.reverb_amount = 0.0f;
+  uint32_t hash = 2166136261U;
+  // 96 6-op notes, 32 per bank, and 32 others.
+  for (int i = 0; i < 128; ++i) {
+    const int fm_note = i - i / 4;
+    const int model = i % 4 == 3 ? 9 : 2 + fm_note % kNumPlaitsFmBanks;
+    const int patch = (fm_note / kNumPlaitsFmBanks * 13) % kPlaitsFmBankSize;
+    c.mix.feedback = ModelCentre(model);
+    c.p.time.base = float(patch) / (kPlaitsFmBankSize * 1.02f);
+    c.p.pitch.base = float(i % 12);
+    for (int block = 0; block < 40; ++block) {
+      c.seed = block == 0 ? SEED_BUTTON_STATE_ON : SEED_BUTTON_STATE_OFF;
+      FloatFrame out[kBlockSize];
+      Block(c, out);
+      const uint8_t* bytes = reinterpret_cast<const uint8_t*>(out);
+      for (size_t j = 0; j < sizeof(out); ++j) {
+        hash = (hash ^ bytes[j]) * 16777619U;
+      }
+    }
+    CHECK(synth.voice_[synth.active_voice_].model() == model);
+  }
+  CHECK(GuardIntact());
+  printf("FM bank switches %08x\n", hash);
+  CHECK(hash == kFmBankSwitchHash);
+}
+
+// Beads never plays AUX: with PLAITS_NO_AUX these engines skip its work.
+void TestAuxSkipped() {
+  test_checker.Start("TestAuxSkipped");
+  for (int e = 0; e < kNumAuxSkippingEngines; ++e) {
+#ifdef PLAITS_NO_AUX
+    CHECK(AuxUntouched(e));
+#else
+    CHECK(!AuxUntouched(e));
+#endif  // PLAITS_NO_AUX
   }
 }
 
@@ -398,6 +497,95 @@ void TestFreezeSustains() {
   CHECK(energy < 1e-6);
 }
 
+// On drone exit via DENSITY or SEED, the old voice decays through its gate
+// without steps larger than the drone's own (#354).
+void TestDroneEndDecays() {
+  test_checker.Start("TestDroneEndDecays");
+  for (int ending = 0; ending < 2; ++ending) {
+    Reset();
+    Controls c;
+    // Two-op FM with no modulation: a sine through the LPG.
+    c.mix.feedback = ModelCentre(10);
+    c.mix.reverb_amount = 0.0f;
+    c.p.size.base = 0.0f;
+    c.seed = SEED_BUTTON_STATE_OFF;
+    FloatFrame out[kBlockSize];
+    float previous = 0.0f;
+    float drone_step = 0.0f;
+    for (int block = 0; block < 2000; ++block) {
+      Block(c, out);
+      for (size_t i = 0; i < kBlockSize; ++i) {
+        if (block >= 1000) {
+          drone_step = std::max(drone_step, fabsf(out[i].l - previous));
+        }
+        previous = out[i].l;
+      }
+    }
+    CHECK(synth.drone_ && synth.active_voice_ == 0);
+    if (ending) {
+      c.seed = SEED_BUTTON_STATE_ON;
+    } else {
+      c.density.base = 0.3f;
+    }
+    float end_step = 0.0f;
+    for (int block = 0; block < 8; ++block) {
+      Block(c, out);
+      c.seed = SEED_BUTTON_STATE_OFF;
+      for (size_t i = 0; i < kBlockSize; ++i) {
+        end_step = std::max(end_step, fabsf(out[i].l - previous));
+        previous = out[i].l;
+      }
+    }
+    CHECK(!synth.drone_);
+    const float gate = synth.voice_[0].lpg_envelope_.gain();
+    printf("Drone end by %s: step %.4f (drone %.4f), gate %.3f\n",
+        ending ? "SEED" : "DENSITY", end_step, drone_step, gate);
+    CHECK(end_step < 1.5f * drone_step);
+    CHECK(gate > 0.9f);
+  }
+}
+
+void TestChiptuneDroneEnd() {
+  test_checker.Start("TestChiptuneDroneEnd");
+  for (int played = 0; played < 2; ++played) {
+    for (int ending = 0; ending < 2; ++ending) {
+      Reset();
+      Controls c;
+      c.mix.feedback = ModelCentre(7);
+      c.mix.reverb_amount = 0.0f;
+      c.mix.dry_wet = 0.0f;
+      c.p.size.base = 0.0f;
+      FloatFrame out[kBlockSize];
+      if (played) {
+        c.density.base = 0.3f;
+        c.seed = SEED_BUTTON_STATE_ON;
+        Block(c, out);
+      }
+      c.density.base = 0.5f;
+      c.seed = SEED_BUTTON_STATE_OFF;
+      for (int block = 0; block < 500; ++block) {
+        Block(c, out);
+      }
+      CHECK(synth.drone_);
+      const int voice = synth.active_voice_;
+      CHECK(synth.voice_[voice].model_ == 7);
+      if (ending) {
+        c.seed = SEED_BUTTON_STATE_ON;
+      } else {
+        c.density.base = 0.3f;
+      }
+      Block(c, out);
+      CHECK(!synth.drone_);
+      CHECK(synth.voice_[voice].level_ > 0.9f);
+      c.seed = SEED_BUTTON_STATE_OFF;
+      for (int block = 0; block < 2000; ++block) {
+        Block(c, out);
+      }
+      CHECK(synth.voice_[voice].level_ < 0.01f);
+    }
+  }
+}
+
 // Speech word banks as Mutable Instruments' synchronous Load decodes them:
 // frames, words, FNV-1a of the frames and word boundaries; then the blocks
 // the sliced load takes.
@@ -500,6 +688,77 @@ void TestWordBankLoads() {
   }
 }
 
+// The bit stream's table reverses every byte.
+void TestBitReversal() {
+  test_checker.Start("TestBitReversal");
+  for (int b = 0; b < 256; ++b) {
+    int reversed = 0;
+    for (int bit = 0; bit < 8; ++bit) {
+      reversed |= ((b >> bit) & 1) << (7 - bit);
+    }
+    CHECK(plaits::BitStream::reverse_lut_[b] == reversed);
+  }
+}
+
+static uint8_t shared_speech_ram[16384];
+static plaits::LPCSpeechSynthWordBank shared_word_bank;
+
+// Loads both word banks one call each, the first decoding as Mutable
+// Instruments' Load does, the second copying the synth's decoded banks.
+bool LoadSharedStep(int bank) {
+  const plaits::LPCSpeechSynthWordBank* decoded =
+      plaits::LPCSpeechSynthWordBank::decoded_banks_;
+  plaits::LPCSpeechSynthWordBank::set_decoded_banks(NULL);
+  const bool loaded = word_bank.Load(bank);
+  plaits::LPCSpeechSynthWordBank::set_decoded_banks(decoded);
+  const bool shared_loaded = shared_word_bank.Load(bank);
+  return loaded == shared_loaded &&
+      word_bank.num_frames_ == shared_word_bank.num_frames_ &&
+      word_bank.num_words_ == shared_word_bank.num_words_ &&
+      word_bank.loaded_bank_ == shared_word_bank.loaded_bank_ &&
+      word_bank.loading_bank_ == shared_word_bank.loading_bank_ &&
+      !memcmp(speech_ram, shared_speech_ram, sizeof(speech_ram));
+}
+
+// Per call, the shared decode leaves each voice's RAM as decoding does.
+void TestSharedWordBanks() {
+  test_checker.Start("TestSharedWordBanks");
+  Reset();
+  CHECK(plaits::LPCSpeechSynthWordBank::decoded_banks_ != NULL);
+  CHECK(GuardIntact());
+  for (int a = 0; a < LPC_SPEECH_SYNTH_NUM_WORD_BANKS; ++a) {
+    for (int b = 0; b < LPC_SPEECH_SYNTH_NUM_WORD_BANKS; ++b) {
+      for (int calls = 1; calls <= kWordBankLoadBlocks[a]; ++calls) {
+        for (int reset = 0; reset < 2; ++reset) {
+          ResetSpeech();
+          memset(shared_speech_ram, 0, sizeof(shared_speech_ram));
+          stmlib::BufferAllocator allocator(
+              shared_speech_ram, sizeof(shared_speech_ram));
+          shared_word_bank.Init(plaits::word_banks_,
+              LPC_SPEECH_SYNTH_NUM_WORD_BANKS, &allocator);
+          bool same = true;
+          for (int i = 0; i < calls; ++i) {
+            same = same && LoadSharedStep(a);
+          }
+          if (reset) {
+            word_bank.Reset();
+            shared_word_bank.Reset();
+          }
+          for (int i = 0; i < 100 && word_bank.loaded_bank_ != b; ++i) {
+            same = same && LoadSharedStep(b);
+          }
+          for (int i = 0; i < 100 && word_bank.loaded_bank_ != a; ++i) {
+            same = same && LoadSharedStep(a);
+          }
+          CHECK(same);
+          CHECK(WordBankIs(a));
+        }
+      }
+    }
+  }
+  CHECK(GuardIntact());
+}
+
 // A word that ended on bank (b + 1) % 5, then a bank change to b with a
 // trigger: the word plays when the bank is loaded, sample for sample as
 // Mutable Instruments' controller plays it with the change made then.
@@ -548,12 +807,69 @@ void TestWordBankChangeDelaysWord() {
   }
 }
 
+// HARMONICS from the last word bank down to the phonemes (#280), mid-word
+// and after the word: the word's frame numbers never index the phonemes.
+void TestPhonemesAfterWord() {
+  test_checker.Start("TestPhonemesAfterWord");
+  const int last = LPC_SPEECH_SYNTH_NUM_WORD_BANKS - 1;
+  for (int ended = 0; ended < 2; ++ended) {
+    ResetSpeech();
+    LoadWordBank(last);
+    float excitation[kBlockSize];
+    float out[kBlockSize];
+    const float f0 = 100.0f / 48000.0f;
+    const int word_blocks = ended ? 4000 : 100;
+    for (int i = 0; i < word_blocks; ++i) {
+      speech.Render(false, i == 0, last, f0, 0.3f, 0.5f, 0.99f, 0.5f, 0.8f,
+          excitation, out, kBlockSize);
+    }
+    CHECK(speech.playback_frame_ >= plaits::kLPCSpeechSynthNumPhonemes);
+    for (int i = 0; i < 4000; ++i) {
+      speech.Render(false, false, -1, f0, 0.3f, 0.5f, 0.99f, 0.5f, 0.8f,
+          excitation, out, kBlockSize);
+    }
+    CHECK(speech.playback_frame_ == -1);
+  }
+  // A dip to the phonemes that ends within a frame leaves the word playing.
+  ResetSpeech();
+  LoadWordBank(last);
+  float excitation[kBlockSize];
+  float out[kBlockSize];
+  const float f0 = 100.0f / 48000.0f;
+  for (int i = 0; i < 100; ++i) {
+    speech.Render(false, i == 0, last, f0, 0.3f, 0.5f, 0.99f, 0.5f, 0.8f,
+        excitation, out, kBlockSize);
+  }
+  while (speech.remaining_frame_samples_ < 2 * kBlockSize) {
+    speech.Render(false, false, last, f0, 0.3f, 0.5f, 0.99f, 0.5f, 0.8f,
+        excitation, out, kBlockSize);
+  }
+  const int frame = speech.playback_frame_;
+  speech.Render(false, false, -1, f0, 0.3f, 0.5f, 0.99f, 0.5f, 0.8f,
+      excitation, out, kBlockSize);
+  CHECK(speech.playback_frame_ == frame);
+  for (int i = 0; i < 100; ++i) {
+    speech.Render(false, false, last, f0, 0.3f, 0.5f, 0.99f, 0.5f, 0.8f,
+        excitation, out, kBlockSize);
+  }
+  CHECK(speech.playback_frame_ > frame);
+}
+
 int main() {
+  TestAuxSkipped();
+  TestBitReversal();
+  TestFmBanksShared();
+  TestFmBankSwitches();
   TestWordBankLoads();
   TestWordBankChangeDelaysWord();
+  TestPhonemesAfterWord();
+  TestSharedWordBanks();
   TestVoiceAllocation();
   TestBankDetents();
   TestFreezeSustains();
+  TestChiptuneDroneEnd();
+  TestDroneEndDecays();
   TestEveryModelRenders();
+  TestQuantizationBounds();
   return test_checker.failures() ? 1 : 0;
 }

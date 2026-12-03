@@ -17,16 +17,35 @@ Delay-mode SEED latching can pop, as in stock. A Hygrostat profile can fade it i
 
 ## Fixes
 
+If missing or damaged wavetable content forces Beads' synth to Plaits,
+[A]+FREEZE steps the fallback bank while it plays, and the [A] hold starts
+and stops Manual synth play. Turning a gain knob still consumes the hold;
+Automatic synth start keeps the automatic-gain restart. Repairing the content
+restores the profile's gestures without changing its profile or saved State.
+
 Low supply voltage blocks settings and buffer saves. Interrupted saves follow the power-cut path; saving resumes after voltage recovers (#175).
+
+## Manual delay toggle
+
+A custom profile can assign Manual delay toggle (ID 53) to [A]+SEED or [A]+FREEZE
+([#309](https://github.com/insolentconstruct/eurorack/issues/309)). The module
+boots in grains and each press reverses the target of the existing wet fade.
+SIZE still controls grain size and never switches modes in that profile.
+The toggle works with any Delay mode setting. Wide/smooth filter still sets
+the delay filter response. The toggle is kept in RAM until power-off. The
+gesture acts during granular and delay playback. Plaits and Rings keep
+[A]+FREEZE for their bank and polyphony. Factory profiles keep their
+existing SIZE and gesture behaviour.
 
 ## Buttons and startup
 
 | Gesture | Allocation / action | Saved? |
 |---|---|---|
 | the quality button [A] tap | TAKEN: cycle quality downward, 3 → 2 → 1 → 0 | Yes <!-- beads/ui.cc:472-495 --> |
-| [A] hold, 1.5 s | TAKEN: with no input, FREEZE off and Synth start on Manual, toggle wavetable synth; otherwise restart automatic gain and clear manual gain | Gain only; manual says 1 s <!-- beads/ui.cc:48-50,478-484; manual.md:44-45 --> |
-| [A] + feedback knob | TAKEN: manual input gain; release saves. A profile can start a blank gain in manual gain ([ID 27](#input-gain-at-power-on)) | Yes <!-- beads/ui.cc:174-177,491-495 --> |
-| [A] + dry/wet knob | TAKEN by Drizzlet: stereo width; release saves | Yes |
+| [A] hold, 1.5 s | TAKEN: with no input, FREEZE off and Synth start on Manual, toggle wavetable synth; otherwise restart automatic gain and clear manual gain. Drizzlet acts on release, and not after a knob turn or button press while [A] was down (#289); stock acts at 1.5 s | Gain only; manual says 1 s <!-- beads/ui.cc:48-50,478-484; manual.md:44-45 --> |
+| [A] + feedback knob | TAKEN: manual input gain; release saves. A profile can start a blank gain in manual gain ([ID 27](#input-gain-at-power-on)), or put width, diffusion or nothing here instead ([ID 40](#a-gestures-in-profiles)) | Yes <!-- beads/ui.cc:174-177,491-495 --> |
+| [A] + dry/wet knob | TAKEN by Drizzlet: stereo width; release saves. A profile can choose diffusion, manual gain or nothing | Yes |
+| [A] + reverb knob | TAKEN by Drizzlet: grain diffusion; release saves. A profile can choose width, manual gain or nothing | Yes |
 | FREEZE tap | TAKEN: toggle freeze | Buffer/state save starts after 10 s (with interruption backoff below) if autosave enabled, outside wavetable synth and spectral modes <!-- beads/ui.cc:402-404; beads/background_buffer_backup.cc:144-161; beads/beads.cc:406-408 --> |
 | FREEZE hold | FREE dedicated long action; tap already toggles, 4 s event has no extra action | — <!-- beads/ui.cc:48-50,402-404,461-520 --> |
 | SEED press / release | TAKEN: unlatch, then generate while held; release stops | No; starts latched at boot, or unlatched with [ID 29](#seed-at-power-on) <!-- beads/ui.cc:81-83,406-411,463-469 --> |
@@ -38,8 +57,8 @@ Low supply voltage blocks settings and buffer saves. Interrupted saves follow th
 | Hold [M], press SEED | TAKEN: toggle R output between audio and grain gate | Yes <!-- beads/ui.cc:331-339; manual.md:138 --> |
 | Hold [M], press FREEZE | TAKEN: toggle buffer autosave; briefly display status | Yes <!-- beads/ui.cc:346-355,560-562 --> |
 | [M] + [A], either order | WARNING: calibration entry; do not allocate | Calibration can be overwritten <!-- beads/ui.cc:390-398,428-453 --> |
-| Hold [A], press SEED | TAKEN: toggle monophonic grains; consumes both releases; [A] first | Yes <!-- beads/ui.cc:358-369 --> |
-| [A] + FREEZE | TAKEN: hold [A] first, then press FREEZE to trim the recording window to zero and clear the button freeze latch. In Plaits synth play it steps the [Plaits bank](#plaits-bank) instead (ID 31) and leaves FREEZE alone | Mutable Instruments' original gesture; saves keep the length; stock loads full length. The bank is saved |
+| Hold [A], press SEED | TAKEN: toggle monophonic grains; consumes both releases; [A] first. A profile can put buffer trim, Synth start or a [toggle](#a-gestures-in-profiles) here | Yes <!-- beads/ui.cc:358-369 --> |
+| [A] + FREEZE | TAKEN: hold [A] first, then press FREEZE to trim the recording window to zero and clear the button freeze latch. In Plaits synth play it steps the [Plaits bank](#plaits-bank) instead (ID 31) and leaves FREEZE alone. A profile can put monophonic grains, Synth start or a [toggle](#a-gestures-in-profiles) here | Gesture from the source Mutable Instruments published in 2026, disabled there; saves keep the length; stock loads full length. The bank is saved |
 | Power on holding FREEZE | TAKEN: audio updater; FREEZE release retries after an error; TIME sets update gain | Writes firmware <!-- beads/bootloader/bootloader.cc:76-78,160-162,315,377-381; manual.md:247-253 --> |
 | Power on holding FREEZE + [M] | WARNING: erase app sectors 1–7, then receive update; enabled | Erase chord keeps boot/settings sectors; reception has no upper bound <!-- beads/bootloader/bootloader.cc:28,266-280,317-322 --> |
 | Power on holding SEED | WARNING: reset State to defaults, including limiter; retain valid calibration. With both copies of the calibration lost: repair with the factory calibration; result shown 3 s | Rewrites settings sector <!-- beads/settings.cc; beads/settings_storage.h --> |
@@ -50,7 +69,7 @@ The manual agrees on the main gestures; autosave toggle and erase/reset chords a
 
 ## Drizzlet options
 
-Enter with [M] alone for 3 s, mix knobs still, then release; entry needs normal mode and 20 ms with all buttons up. Tap [M] cycles the populated pages in order, 1 → 2 → 3 → 4 → 1 for the factory layout; custom profiles can use up to seven pages (slots 1–21) and empty pages are skipped; the last page is kept in RAM, with page 1 at power-up. A knob must move >10% to edit. Saves one second after the last qualified movement or value change; no idle close unless a profile sets an [idle timeout](#options-page-idle-timeout). Hold [M] 3 s or press another button to close, keeping changes. The exit press is consumed until the button is released. On page 1 with Scale selected, short SEED taps step the scale instead of closing. All three mix LEDs pulse while the entry hold continues; after release, the page marker pulses: pages 1–3 FEEDBACK, DRY/WET or REVERB; 4 FEEDBACK and DRY/WET; 5 FEEDBACK and REVERB; 6 DRY/WET and REVERB; 7 all three. Beta 2 lit all three for page 4.
+Enter with [M] alone for 3 s, mix knobs still, then release; entry needs normal mode and 20 ms with all buttons up. Tap [M] cycles the populated pages in order, 1 → 2 → 3 → 4 → 5 → 1 for the factory layout; custom profiles can use up to seven pages (slots 1–21) and empty pages are skipped; the last page is kept in RAM, with page 1 at power-up. A knob must move >10% to edit. Saves one second after the last qualified movement or value change; no idle close unless a profile sets an [idle timeout](#options-page-idle-timeout). Hold [M] 3 s or press another button to close, keeping changes. The exit press is consumed until the button is released. On page 1 with Scale selected, short SEED taps step the scale instead of closing. All three mix LEDs pulse while the entry hold continues; after release, the page marker pulses: pages 1–3 FEEDBACK, DRY/WET or REVERB; 4 FEEDBACK and DRY/WET; 5 FEEDBACK and REVERB; 6 DRY/WET and REVERB; 7 all three. Beta 2 lit all three for page 4.
 
 | Page / pulsing LED | FEEDBACK | DRY/WET | REVERB |
 |---|---|---|---|
@@ -58,85 +77,95 @@ Enter with [M] alone for 3 s, mix knobs still, then release; entry needs normal 
 | 2 / DRY/WET | Frozen feedback | Delay mode | Reverb character |
 | 3 / REVERB | Processor | Synth | Synth start |
 | 4 / FEEDBACK and DRY/WET | LED brightness | SEED latch | Limiter |
+| 5 / FEEDBACK and REVERB | Resonator | Resonator material | Resonator ring time |
 
-Custom profiles can leave knobs unused; unused knobs have no effect on [A] or saving. On entry and on each page change, [A] shows each stored value for 2.048 s, left to right, skipping reserved knobs, with that knob's mix LED lit steady; a qualified knob or a SEED scale step ends it. [A] then shows the first available setting, then the last qualified knob moved. Blink patterns start when the shown setting changes. Every first value, including Pitch Off, is steady green. Other settings follow the green/yellow/red ladder. The default scale bank uses coral Fifths, amber Major, blue Minor, amber/blue pentatonics with slow blinking, teal Pelog, violet Bhairav and two pink pulses for Shri. Slow is 0.98 Hz, fast is 3.91 Hz, and a two-pulse group repeats every 2.048 s. Hygrostat profiles can replace the scale definitions, order, colours and patterns; [Scale profiles](SCALE-PROFILES.md) specifies their format. The page LED flashes for 100 ms on entry, close and after a changed batch is written. README.txt's Options reference lists every colour and pulse; `make -f beads/build/tools/options_tables.mk test` checks it and `./build/options_tables` prints its TSV from the firmware tables. Pitch scale values and grain behaviour: [options guide](OPTIONS.md).
+Custom profiles can leave knobs unused; unused knobs have no effect on [A] or saving. On entry and on each page change, [A] shows each stored value for 2.048 s, left to right, skipping reserved knobs, with that knob's mix LED lit steady; a qualified knob or a SEED scale step ends it. [A] then shows the first available setting, then the last qualified knob moved. Blink patterns start when the shown setting changes. Every first value, including Pitch Off, is steady green. Other settings follow the green/yellow/red ladder, with a slow red blink for 15% LED brightness. The measured factory palette uses coral Fifths, amber Major, blue Minor, amber/blue pentatonics with slow blinking, teal Pelog, violet Bhairav and two pink pulses for Shri. Slow is 0.98 Hz, fast is 3.91 Hz, and a two-pulse group repeats every 2.048 s. Hygrostat profiles can replace the scale definitions, order, colours and patterns; [Scale profiles](SCALE-PROFILES.md) specifies their format. The page LED flashes for 100 ms on entry, close and after a changed batch is written. README.txt's Options reference lists every colour and pulse; `make -f beads/build/tools/options_tables.mk test` checks it and `./build/options_tables` prints its TSV from the firmware tables. Pitch scale values and grain behaviour: [options guide](OPTIONS.md).
 
 ## Saved data
 
-Hygrostat format v1 keeps State at 24 bytes. Bytes 0–9 retain their stock
-meaning. Width (14), CV destination (16) and diffusion (17) use full-byte
-encoding.
-Settings from stock carry over exactly as stock reads them, including
-monophonic mode. Drizzlet's options from earlier releases (alphas and Beta 1)
-start from the profile's defaults. Calibration is always kept.
-Byte 23 is the format marker: 0 is the old layout, 0xC1 is packed v1, and
-every other marker selects the profile defaults. Old records are decoded in
-RAM; the next save writes packed v1.
+Settings live in two records. **State**, in the settings sector (15), is
+exactly stock's: bytes 0–9 keep their stock meanings, including monophonic
+mode (byte 9) and the manual gain (byte 5), and bytes 10–23 are written as
+zero, as stock writes them. Stock, the alphas and Beta 1 read it as their own.
 
-Bytes 10–13, 15 and 18–22 hold twenty permanent nibble fields. The low
-nibble admits 0–14, with 15 meaning not set; the high admits 0–8, with 9
-meaning not set. Pitch uses a low nibble. No packed byte can be 0xA0–0xAF,
-so Beta 1 reads the packed choices as Stock. Fields never move or get reused;
-Off and Fixed features keep their dormant saved fields. Unsupported or
-not-set values use the profile default.
+Every other saved option is in the **options record** (`DRZL`, 56 bytes,
+stmlib's chunk format) in sector 14, after the mirrored calibration, in fixed
+64-byte slots as stock's states are. The latest slot that passes its tag, size
+and checksum loads. Stock, the alphas and Beta 1 never touch sector 14.
 
-| Feature ID | Feature | Permanent field |
+| Payload byte | Content |
+|---|---|
+| 0 | Layout version, 1 |
+| 1 | CV target: 0 none, 1 stereo width, 2 diffusion |
+| 2–3 | Reserved, 0xFF |
+| 4–7 | The profile that last saved: its CRC-32, 0 for the built-in fallback |
+| 8–23 | One byte per saved option (below) |
+| 24, 25, 26 | Resonator, Resonator material, Resonator ring time |
+| 27 | Rings polyphony |
+| 28 | Gain ceiling |
+| 29 | Amount overrides: bit 0 stereo width, bit 1 diffusion. 0xFF if unset or written by earlier firmware |
+| 30–55 | Reserved, 0xFF |
+
+A latest record of another version gives the profile's defaults; no older slot
+is read instead. A byte at or past its option's value count is not set, so the
+profile's default applies. Width and diffusion follow the installed profile
+until their amount is edited. If an earlier record has the same profile,
+amounts that differ from the defaults carry over. With a
+different profile, those earlier amounts start from the new defaults. Off and
+Fixed features keep their saved byte.
+Options are not promised across betas: Beta 2 and 3 options start from the
+profile's defaults, and their packed bytes 10–23 are ignored and cleared at the
+next state save. A new layout changes the version. `resources/features-frozen.json`
+freezes each version's offsets.
+
+| Feature ID | Feature | Saved in |
 |---|---|---|
-| 1 | Pitch scale | 0 (byte 10 low), extension 13 (byte 19 high) |
-| 2 | Reverb character | 1 (byte 10 high) |
-| 3 | Delay mode | 2 (byte 11 low) |
-| 4 | Processor | 3 (byte 11 high) |
-| 5 | Limiter | 4 (byte 12 low) |
-| 6 | Frozen feedback | 5 (byte 12 high) |
-| 7 | Synth | 6 (byte 13 low) |
-| 8 | Attacks | 7 (byte 13 high) |
-| 9 | Synth start | 8 (byte 15 low) |
-| 10 | Random pitch steps | 9 (byte 15 high) |
-| 11 | Stereo width | Full byte 14 |
-| 12 | Diffusion | Full byte 17 |
-| 13 | Monophonic grains | Stock byte 9 |
-| 14 | Buffer trim | No saved value |
-| 15 | Version at boot (#54) | No saved value |
-| 16 | Input attenuation (#44) | No saved value |
-| 17 | Delay indication (#42) | No saved value |
-| 18 | LED brightness (#40) | 10 (byte 18 low) |
-| 19 | Live assignment LEDs (#27) | No saved value |
-| 20 | FREEZE during saves (#25) | No saved value |
-| 21 | SEED latch (#13) | 11 (byte 18 high) |
-| 22 | Pitch notch indication (#7) | No saved value |
-| 23 | TIME modulation (#141) | 12 (byte 19 low) |
-| 24 | Synth reverb tail (#192) | No saved value |
-| 25 | Options page idle timeout (#202) | No saved value |
-| 26 | Delay SEED latch fade (#183) | No saved value |
-| 27 | Input gain at power-on (#19) | No saved value |
-| 28 | Attack sensitivity (#58, #47) | No saved value |
-| 29 | SEED at power-on (#41) | No saved value |
-| 30 | PITCH knob (#43) | No saved value |
-| 31 | Plaits bank (#190) | 14 (byte 20 low) |
-| 32 | Mix law (#21) | No saved value |
-| 33 | Reverb input (#20) | No saved value |
+| 1 | Pitch scale | Record byte 8 |
+| 2 | Reverb character | 9 |
+| 3 | Delay mode | 10 |
+| 4 | Processor | 11 |
+| 5 | Limiter | 12 |
+| 6 | Frozen feedback | 13 |
+| 7 | Synth | 14 |
+| 8 | Attacks | 15 |
+| 9 | Synth start | 16 |
+| 10 | Random pitch steps | 17 |
+| 11 | Stereo width | 18, full byte |
+| 12 | Diffusion | 19, full byte |
+| 13 | Monophonic grains | State byte 9 |
+| 18 | LED brightness (#40) | 20 |
+| 21 | SEED latch (#13) | 21 |
+| 23 | TIME modulation (#141) | 22 |
+| 31 | Plaits bank (#190) | 23 |
+| 40 | Manual gain knob (#301) | The gain is State byte 5 |
+| 41 | Resonator (#88) | 24 |
+| 42 | Rings polyphony | 27 |
+| 43 | Resonator material (#88) | 25 |
+| 44 | Resonator ring time (#88) | 26 |
+| 52 | Gain ceiling (#59) | 28 |
 
-Pitch field 0 retains 15 as the not-set sentinel. Field 13 is the permanent
-pitch extension: 0 means no extension, 1 explicitly selects scale ID 15 when
-field 0 is 15, and 9 means unset. Old erased extension values (15) are also
-unset. Unknown extension values use the profile default, never an implicit
-scale ID 15. Base selections 0–14 retain their original meanings and take
-precedence over the extension.
+Other features are not saved: they always take the profile's value. A build without Rings reads Synth value 2 as not set. Bytes 24–28 sit in the record's second flash word, so a record now takes both words: a power cut between them leaves the previous record in use.
 
-Saving an Adjustable pitch choice writes extension 1 for ID 15 and extension 0
-for choices 0–14. Off and Fixed profiles preserve both dormant fields. A
-never-configured pitch field remains unset even when a later profile includes
-ID 15; that profile uses its own starting value. An explicitly saved ID 15
-falls back to Off if that ID is absent from the installed bank.
+Options-only changes (an options page, an [A] gesture, the Plaits bank) append
+a record and leave the settings sector alone; a change to both writes the
+record first. Either sector is erased only while the other holds a usable
+calibration (valid and within 25% of the factory values), read back from flash;
+the one exception is a store with none (a new module, or a repair with SEED).
+A full journal (2,046 slots) or a damaged slot compacts sector 14: erase, then
+the settings sector's calibration, copied from flash and only if usable and
+the one in use, then the latest record. A power cut there leaves the settings
+sector untouched and may reset the options. A recalibration puts the record
+back in the mirror before the settings sector is erased. If the settings
+sector holds exactly the factory calibration while the mirror holds another
+plausible one, as a stock-storage firmware can leave after an interrupted
+rewrite, the mirror's comes back. SEED at power-up resets the options too.
 
-Field 14 holds the Plaits bank (ID 31, Beta 3); fields 15–19 remain
-unallocated in v1. Fields 10–13 are permanent from this release; the marker stays 0xC1 and every existing field keeps its position.
 The profile table in `beads/profile.cc` owns identities and allowed controls.
 Missing or invalid profiles use the release layout and lock settings writes;
 the boot guard's own recoveries still run from storage state. SEED at boot
 with a valid profile resets to its defaults, preserving calibration.
 
-### Legacy and runtime settings layout
+### State layout
 
 State is 24 bytes, all `uint8_t`, with no implicit gaps; enum tags occupy no payload bytes. Defaults below are before flash loading. <!-- beads/settings.h:51-62; beads/settings.cc:60-70 -->
 
@@ -150,34 +179,21 @@ State is 24 bytes, all `uint8_t`, with no implicit gaps; enum tags occupy no pay
 | 7 | `frozen` | 0; TAKEN: completed backup flag, not immediate button latch <!-- beads/settings.h:57; beads/background_buffer_backup.cc:84-86,136-139 --> |
 | 8 | `disable_autosave` | 0; TAKEN <!-- beads/settings.h:58; beads/settings.cc:68 --> |
 | 9 | `monophonic_mode` | 0 = off (default), 1 = on; TAKEN: monophonic grains, using Mutable Instruments' original code <!-- beads/settings.h:59; beads/beads.cc:203; beads/ui.cc:358-369 --> |
-| 10 | `padding[0]` | Drizzlet limiter: 0 = Stock, 0xA1 = Fast, 0xA2 = Off; everything else decodes to Stock <!-- beads/settings.h:74-85 --> |
-| 11 | `padding[1]` | Synth start: 0xA1 = Manual; 0 and all unknown values = Automatic (Stock); canonicalized on load/save |
-| 12 | `padding[2]` | Pitch: 0 Off; 0xA1 Chromatic; 0xA2–0xA9 Fifths, Major, Minor, Major pentatonic, Minor pentatonic, Pelog, Bhairav, Shri; unknown values read Off |
-| 13 | `padding[3]` | Reverb character: 0xA2 Clouds-style; 0 and every other value Stock. 0xA1 reserved for future Grains only; canonicalized on load/save |
-| 14 | `padding[4]` | Stereo width: 0 Stock; 1..255 enabled, zero to full displacement |
-| 15 | `padding[5]` | Delay mode: 0 Auto (Stock), 0xA1 Disabled, 0xA2 Wide/smooth filter; unknown values read Auto (Stock) |
-| 16 | `padding[6]` | ASSIGN extra destination: 0 off, 1 WIDTH, 2 DIFFUSION; other values read off; stock destination stays FEEDBACK |
-| 17 | `padding[7]` | Grain diffusion: 0 follows the reverb character (none with Stock, 0.7 with Clouds-style); 1..255 = amount 0..1 set with [A]+REVERB |
-| 18 | `frozen_feedback` | Frozen feedback: 0xA1 = Evolving; 0 and all unknown values = Stock; canonicalized on load/save |
-| 19 | `attacks` | Attacks: 0xA1 = Snap, 0xA2 = Snap and trigger; 0 and all unknown values = Off; canonicalized on load/save |
-| 20 | `engine` | Processor: 0xA1 = Spectral; 0 and all unknown values = Granular (Stock); canonicalized on load/save |
-| 21 | `synth_engine` | Synth: 0 Beads (Stock), 0xA1 Plaits; unknown values read Beads (Stock); canonicalized on load/save |
-| 22 | `random_intervals` | Random pitch steps: 0xA1 = Fifths and octaves, 0xA2 = Recent notes; 0 and all unknown values = Free (Stock); canonicalized on load/save |
-| 23 | `padding[0]` | RESERVED: variant ID. 0 = main Drizzlet or stock; zeroed on every save |
+| 10–23 | `padding[14]` | Zero, as stock writes it. Beta 1 to 3 kept options here; they are ignored and cleared at the next save |
 
 Stock (2021 and 2024 releases) keeps byte 9 and shows the half-bright [A] cue, but plays grains polyphonically. <!-- stock:beads/ui.cc:191; stock:beads/settings.cc:94-96; stock:beads/beads.cc:203-207 -->
 
-Stock loads and checksums the whole State, ignores padding semantically, then clears all 14 padding bytes on SaveState, which appends the full State (or rewrites the sector when full). Saving on stock loses Drizzlet options (wavetable synth returns to Automatic (Stock)). Drizzlet canonicalizes bytes 10–16 and 18–21 on load/save, keeps byte 17 and clears 22 and 23. <!-- stock:beads/settings.cc:75-83,94-96; stmlib/system/sector_storage_h7xx.h:133-141,168-209; beads/settings.cc:84,96-99 -->
+Stock loads and checksums the whole State, ignores padding semantically, then clears all 14 padding bytes on SaveState, which appends the full State (or rewrites the sector when full). Drizzlet writes State the same way; its options are in sector 14, which stock never reads or writes. <!-- stock:beads/settings.cc:75-83,94-96; stmlib/system/sector_storage_h7xx.h:133-141,168-209; beads/settings.cc:84,96-99 -->
 Keep size, tags, offsets and checksum format compatible: records require matching tag and `sizeof(T)`, with an 8-byte header, 32-byte flash-word rounding, and latest valid sequential State loading. No general migration exists here. <!-- stmlib/system/sector_storage_h7xx.h:86-99,106-123,168-175,213-233 -->
 
-Damaged storage (boot guard). Bank 2 is read with faults masked and the ECC error flag checked (`beads/drivers/flash.h`), so an uncorrectable word no longer crashes the module. At power-up the settings sector is read as stock reads it: the CALI record, then STAT records up to the first that fails its checks or reads with an uncorrectable error, as an interrupted save leaves it; nothing after that one is read, and the next save rewrites the sector. A CALI that is unreadable or fails its checks in a sector that isn't blank, or reads clean but is more than 25% from the factory values, is restored from the mirror if the mirror reads clean, passes its checks, and is within 25%, keeping the states that loaded; an out-of-range CALI with no such mirror loads as stock loads it. A blank sector takes the calibration from the mirror (a power cut after an erase); with a blank mirror it is a new module (factory test). A valid CALI with no valid STAT keeps the calibration, resets the state and never starts the factory test. Only a lost CALI with no usable mirror, or a blank sector with a mirror that isn't blank but holds no CALI, is damage: every bank-2 erase and program is locked and the module plays on the factory calibration and default settings. Only SEED at power-up writes then: the mirror first, then the sector, read back as the firmware loads it; damaged frozen-buffer sectors are erased after a successful repair. A repaired sector is in the stock format. Erases name the sector within bank 2 (settings 7, mirror 6, buffer 0-5) and are checked blank, masked, before anything is written. Each erase and program first checks the programmable voltage detector (level 6, 2.69-2.83 V falling) and is refused while it shows VDD low: a state save is skipped, and any other refused operation fails like a flash error, so a save cut short loads as a power cut at that point would. The detector is set at each start-up; no option byte is written. <!-- beads/settings_storage.h; beads/settings.cc; beads/background_buffer_backup.cc; beads/drivers/flash.h; beads/test/storage_test.cc -->
+Damaged storage (boot guard). Bank 2 is read with faults masked and the ECC error flag checked (`beads/drivers/flash.h`), so an uncorrectable word no longer crashes the module. At power-up the settings sector is read as stock reads it: the CALI record, then STAT records up to the first that fails its checks or reads with an uncorrectable error, as an interrupted save leaves it; nothing after that one is read, and the next save rewrites the sector. A CALI that is unreadable or fails its checks in a sector that isn't blank, or reads clean but is more than 25% from the factory values, is restored from the mirror if the mirror reads clean, passes its checks, and is within 25%, keeping the states that loaded. A blank sector takes the calibration from the mirror (a power cut after an erase); with a blank mirror it is a new module (factory test). A valid CALI with no valid STAT keeps the calibration, resets the state and never starts the factory test. A lost or out-of-range CALI without a usable mirror, or a blank settings sector with a nonblank mirror that holds no CALI, triggers the storage guard. Every bank-2 erase and program is locked and the module plays on the factory calibration and default settings. Only SEED at power-up writes then: the mirror first, then the sector, read back as the firmware loads it; damaged frozen-buffer sectors are erased after a successful repair. A repaired sector is in the stock format. Erases name the sector within bank 2 (settings 7, mirror 6, buffer 0-5) and are checked blank, masked, before anything is written. Each erase and program first checks the programmable voltage detector (level 6, 2.69-2.83 V falling) and is refused while it shows VDD low: a state save is skipped, and any other refused operation fails like a flash error, so a save cut short loads as a power cut at that point would. The detector is set at each start-up; no option byte is written. <!-- beads/settings_storage.h; beads/settings.cc; beads/background_buffer_backup.cc; beads/drivers/flash.h; beads/test/storage_test.cc -->
 
 | Flash area | TAKEN | FREE / limit |
 |---|---|---|
 | Bootloader, 0x08000000–0x0801FFFF | Reserved 128 KiB sector; updater starts app at 0x08020000 | Not free app space <!-- beads/bootloader/bootloader.cc:53,266-280 --> |
 | CALI + STAT, 0x081E0000–0x081FFFFF | One 128 KiB sector; CALI payload 120 B (6×8 B calibration + 72 B padding), record 128 B; STAT payload 24 B, record 32 B | Append space is owned by storage, not a new feature area; CALI padding[0–71] FREE format bytes, but cleared on save; change clearing before use <!-- beads/settings.h:40-61,101; beads/drivers/cv_adc.h:45-52; beads/settings.cc:88-99; stmlib/system/sector_storage_h7xx.h:58-59,213-224 --> |
 | FRZZ, 0x08100000–0x081BFFFF | Intended reservation: six 128 KiB sectors; 32 B header word + 768,000 B audio | 18,400 B tail reserved with backup; header layout below <!-- beads/background_buffer_backup.cc; beads/background_buffer_backup.h; beads/dsp/processor.h:51; stmlib/system/sector_storage_h7xx.h:51-57 --> |
-| Calibration mirror, 0x081C0000–0x081DFFFF | TAKEN by Drizzlet: a CALI record, as in the settings sector, written before each settings-sector erase when missing or different. Stock ignores it | Restores the calibration when the settings sector is blank <!-- beads/settings_storage.h --> |
+| Calibration mirror and options, 0x081C0000–0x081DFFFF | TAKEN by Drizzlet: a CALI record, as in the settings sector, written before each settings-sector erase when missing or different, then the options records in 64 B slots (2,046 per erase). Stock ignores it | Restores the calibration when the settings sector is blank <!-- beads/settings_storage.h --> |
 | Application, 0x08020000–0x080FFFFF | Bank 1 after the bootloader | The build fails if the image reaches bank 2 <!-- beads/build/flash_bound.ld --> |
 
 Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian, followed by the 768,000 audio bytes. Stock firmware reads bytes 0–9 only, so stock and Drizzlet load each other's backups.
@@ -218,7 +234,7 @@ No physical knob, CV jack, gate jack or LED is unallocated. New normal-mode cont
 
 ## Build options
 
-Buffer trim and monophonic grains use Mutable Instruments' original gestures and are always enabled. Automatic (Stock) input mono/stereo detection remains active.
+Buffer trim and monophonic grains use the gestures Mutable Instruments included, disabled, in the source published in 2026 (`ENABLE_ADVANCED_FEATURES`, `beads/ui.h`); Drizzlet enables them. Neither was enabled in the 2021 or 2024 firmware. Automatic (Stock) input mono/stereo detection remains active.
 `PROFILE_INTERRUPT` and bootloader `ENABLE_ERROR_DETECTION` are off; their debug-pin/error-check paths are excluded. `ENABLE_HARDWARE_24K`, `ENABLE_BANDWIDTH_CONTROL` and bootloader `ENABLE_ERASE_BUTTON_COMBO` are ON; their alternate branches are excluded. `TEST` hooks belong to host tests. <!-- beads/beads.cc:74,109-111,338-340; beads/bootloader/bootloader.cc:27-28,190-264; beads/dsp/processor.h:46,79-92; beads/dsp/multitap_delay.h:38,90; beads/ui.cc:546-549 -->
 `WasteCPUCycles(16)` is always called in main, including wavetable synth and spectral modes: it renders a dummy vintage-digital grain workload with memory accesses, discarding output. In spectral mode the main loop also computes the frames (`Processor::Buffer()`), one per channel per hop. Main-loop occupancy is not audio CPU headroom. <!-- beads/beads.cc:403-410; beads/dsp/processor.h:150-153; beads/dsp/granular_processor.h:116-147 -->
 
@@ -246,7 +262,8 @@ Mutable Instruments built Beads as a real-time granular texture tool around one 
 - It is off by default and hard to reach by accident.
 - One manual paragraph explains it; no hidden state the panel can't show.
 - Patching can't already do it.
-- CPU: the worst measured block stays at or under the working limit for its rate: 90% of the budget at 48 kHz (Bright digital, Sunny tape, synths), 86% at 32 kHz (Cold digital) and 82% at 24 kHz (Scorched cassette). Each is about a point under the module's clean edge, where the first left output word stays on time: 90.8%, 86.6% and 82.7% ([Audio deadline](OPTIMIZATIONS.md#audio-deadline)).
+- CPU: the worst measured block stays at or under its codec rate's working limit: 96.5% of the budget at 48 kHz and 97.0% at 32 kHz, at least a point under the clean edges a Beta 4 test build measured on the module (97.8% and 98.1%, with the one-frame output delay; [One-frame output delay](OPTIMIZATIONS.md#one-frame-output-delay)). 24 kHz is not yet measured on Beta 4 and keeps the earlier 90% limit.
+  Palette model banks a user picks in Hygrostat are not features under this rule: a bank over its rate's working limit gets a very obvious warning that it may crackle and is never refused for CPU use (owner 2026-11-21, 2026-11-23).
 
 Prefer, in order: no control (a better default or an indicator), a new value in an existing option, a gesture, then a new option replacing another (the factory layout's twelve page slots are taken).
 
@@ -264,9 +281,9 @@ Prefer, in order: no control (a better default or an indicator), a new value in 
 Agreed 2026-10-14; see the [roadmap](https://github.com/insolentconstruct/eurorack/issues/32).
 
 - **Saved fields keep their meaning permanently.** Layout and defaults in
-  [Saved data](#saved-data); byte 23 holds the format marker.
+  [Saved data](#saved-data); the options record carries a layout version.
 - **One firmware.** Plaits (#50) and spectral mode (#3) fit in the main firmware as options, so no separate variants are planned. Plaits plays in place of the wavetable synth and borrows the first 168 KB of delay bank 0 while synth mode runs; every exit from synth mode clears the banks.
-- **The options page stays small.** An option has to earn its place: it fixes something users hear as a defect, or several users ask for it, and patching can't already do it. Factory cap: four pages with three settings each, including the limiter and wavetable synth; monophonic grains use [A]+SEED outside the page. Other requests stay open as issues.
+- **The options page stays small.** An option has to earn its place: it fixes something users hear as a defect, or several users ask for it, and patching can't already do it. Factory cap: five pages with three settings each, including the limiter, wavetable synth and resonator; monophonic grains use [A]+SEED outside the page. Other requests stay open as issues.
 - **Buffer trim:** grains stay within the trimmed window at their start; release can run about 10 ms past it (the envelope minimum release).
 - **Gestures:** [A]+SEED is taken by monophonic grains; [A]+FREEZE = buffer trim, or the Plaits bank step in Plaits synth play; [A]+REVERB = grain diffusion amount (#2); the FREEZE long hold is unassigned; flash sector 14 holds the calibration mirror.
 
@@ -279,6 +296,24 @@ diffuser. A roughly 10 ms fade out, state clear, and 10 ms fade in separates
 changes, including settled option changes. Module listening done; module CPU 105,764 cycles (88.1%), see TESTING.md.
 
 Clouds-style modulation uses nominal 0.5/0.3 Hz rates in every recording quality; delay lengths remain in samples.
+
+Page 2 Reverb character uses quarters. Stock is green, Clouds-style is
+yellow, Plate is red and Bloom pulses green. All four share the 64 KiB tank
+and use the same REVERB amount and decay controls. A profile gesture toggles
+Stock and Clouds-style, returning to Stock from Plate or Bloom.
+
+Plate uses four input diffusers and a damped figure-eight tank with
+modulated decay diffusers and staggered stereo taps. It adapts Dattorro's
+topology with its own delay lengths and tap mix.
+[Jon Dattorro, Effect Design, Part 1 (1997)](https://aes.org/publications/elibrary/elibrary-page/?id=10160)
+
+Bloom uses the stock tank. An onset on the mono reverb send restarts a
+250 ms ramp for diffusion and feedback. A short slew smooths the reset
+while the preceding tail is still ringing.
+
+At 48 kHz, when Bloom and the Feedback resonator are selected together,
+the 16-partial resonator feeds the reverb send and its onset detector.
+The recording buffer continues to bypass the resonant tail.
 
 ## Stereo width
 
@@ -293,30 +328,37 @@ Pitch scale quantizes the total pitch of each new grain (PITCH, CV and random va
 
 Random pitch steps selects Free, Fifths and octaves or Recent notes in thirds. Fifths and octaves quantizes counter-clockwise random offsets relative to PITCH to the fixed octave/fifth family: … −12, −5, 0, +7, +12 … semitones; for C, C/G across octaves includes a downward fourth.
 
-Recent notes (#220), with PITCH patched, gives each counter-clockwise grain one of the last notes sent to PITCH, at 1 V/octave above the PITCH setting. A note counts once the CV holds within 0.1 semitone for 10 ms and is at least half a semitone from the previous note; after a glide it must hold twice as long as the glide took to move its last tenth of a semitone (at most 0.2 s), so a glide faster than half a semitone per second counts where it stops (#243); the attenurandomizer chooses from the newest 1 (near 12 o'clock) to 8 (fully counter-clockwise). Unplugging PITCH forgets the notes; unpatched, and in the wavetable synth (which adds its CV to the knob), it plays as Free. Beta 2 reads the saved value as Free.
+Recent notes (#220), with PITCH patched, gives each counter-clockwise grain one of the last notes sent to PITCH, at 1 V/octave relative to the PITCH setting (a negative CV plays below it). A note counts once the CV holds within 0.1 semitone for 10 ms and is at least half a semitone from the previous note; after a glide it must hold twice as long as the glide took to move its last tenth of a semitone (at most 1 s), so a glide faster than a tenth of a semitone per second counts where it stops (#243); the attenurandomizer chooses from the newest 1 (near 12 o'clock) to 8 (fully counter-clockwise). Unplugging PITCH forgets the notes; unpatched, and in the wavetable synth (which adds its CV to the knob), it plays as Free. Beta 2 reads the saved value as Free.
 
-Free and clockwise remain continuous before Pitch scale; subsequent scale quantization can change an interval. Random pitch steps affects granular playback and Beads wavetable grains, not the continuous wavetable oscillator, Plaits or Spectral; custom scales do not redefine its fixed offset pattern.
+Free and clockwise remain continuous before Pitch scale; subsequent scale quantization can change an interval. Random pitch steps affects granular playback and Beads wavetable grains, not the delay pitch, the continuous wavetable oscillator, Plaits or Spectral; custom scales do not redefine its fixed offset pattern.
 
 ## Exact option values
 
 The user guides (OPTIONS.md, README) describe positions and timing in words. The numbers behind them are below; `tools/options_tables_test.py` checks each against the firmware export.
 
-- **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. LED brightness uses thirds at 1/3 ± 2.5% and 2/3 ± 2.5%; SEED latch uses quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
+- **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Resonator uses fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
 - **Stereo width ([A] + DRY/WET):** Stock below 7%; leaves Stock above 13%, returns below 7%. Enabled width runs from zero spread at 13% to full spread at 100%, saved as 1..255 (0 = Stock). Releasing [A] saves it. The assignable CV input (7) adds to the saved width, clamped to zero and full spread.
-- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and saving. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
+- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red. After at least a second, it retries once when the supply is safe and storage is unlocked. A later successful save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
 - **Delay mode, Wide/smooth filter:** unfiltered zone from 40% to 60% of the SIZE attenurandomizer plus SIZE CV range.
-- **Synth start, Manual:** hold [A] 1.5 s to start or stop (the manual says 1 s).
-- **Processor, Spectral:** takes effect once the page has closed: a 10 ms fade out, the codec restarts with 250 ms of silence, then a 10 ms fade in. Spectral frames are 4096 samples with a 1024-sample hop at the quality's rate (48, 32 or 24 kHz).
+- **Synth start, Manual:** hold [A] 1.5 s and release to start or stop (the manual says 1 s).
+- **Processor, Spectral:** takes effect once the page has closed and FREEZE is off (until then the current engine plays on): a 10 ms fade out, the codec restarts with 250 ms of silence, then a 10 ms fade in. Spectral frames are 4096 samples with a 1024-sample hop at the quality's rate (48, 32 or 24 kHz).
+  Spectral uses Clouds' FEEDBACK curve. The feedback return is normalized before the wet level trim, with compensation for long spectral refreshes and downward pitch shifts.
+  All qualities use the same positive wet gain. FREEZE feedback smoothing keeps the same timing at 24, 32 and 48 kHz.
+- **Processor, Oliverb:** TIME sets pre-delay from 18 to 150 ms. With DENSITY at maximum decay, some tails sustain after the input stops with FREEZE off. [Issue #420](https://github.com/insolentconstruct/eurorack/issues/420)
 - **Monophonic grains:** the [A] LED is half as bright when on; the recording reserve can dim it further.
 - **Frozen-buffer autosave:** a save cut short after erasing doubles the next wait, up to 320 s.
+- **Buffer trim:** only active Granular can trim or thaw. Spectral, Oliverb and Abyss keep FREEZE latched and flash [A] red twice.
+- **Quality:** with both audio inputs open and Manual self-play idle, a quality request takes effect after FREEZE clears. A running synth keeps its playback rate.
+- **Live synth changes:** fade out and back in, including when returning to a retained Plaits or Rings bank.
 
 ## Off-by-default features
 
 A lightweight requested feature may ship Off by default. Its Off state must
 leave the audio unchanged and add no measurable audio-path cost; branches
-belong outside sample loops. Measure each feature and interacting controls.
+belong outside sample loops. Grain stealing (ID 34) is the exception: its
+default is the 2021/2024 shipped behaviour and 2026 is the choice. Measure each feature and interacting controls.
 Hygrostat shows no CPU estimate and blocks no combination for CPU; the
-working limits are in [Design aims](#design-aims). New features still require flash, permanent storage fields, controls and
+working limit is in [Design aims](#design-aims). New features still require flash, permanent storage fields, controls and
 maintenance.
 
 ### Small Beta 2 profile options
@@ -327,25 +369,26 @@ choice can occupy any page slot (1–21). They have no amount, action,
 SEED-stepping or CV-assignment slot. All other new features allow Off or Fixed
 only, with no control placement. Omitted entries are Off. The default profile
 block is unchanged. The page-facing catalogue is
-`beads/build/profile-features.json`; costs are unknown until measured.
+`beads/build/profile-features.json`; costs are unknown until measured. Its
+format 2 adds the manifest's SHA-256, the record version, and each feature's
+record byte and factory entry; each release publishes it.
 
-Brightness uses 100% / 66% / 33% (0 / 1 / 2), selected in thirds of a page knob
-when Adjustable or set via Hygrostat when Fixed. There is no power-on
-brightness gesture. SEED latch uses Off / Ignore / Sync / Add (0 / 1 / 2 / 3). TIME modulation uses Random / Scan (0 / 1).
+Brightness uses 100% / 66% / 33% / 15% (saved values 0 / 1 / 2 / 3),
+selected in quarters of a page knob when Adjustable or set in the profile
+when Fixed. There is no power-on brightness gesture. SEED latch uses Off / Ignore / Sync / Add (0 / 1 / 2 / 3). TIME modulation uses Random / Scan (0 / 1).
 Fixed-only features use Off / On (0 / 1). Brightness scales the final LED
 frame, including options and warning displays, and previews while turning. Off
-and Fixed 100% preserve every stock LED value. At 66% and 33%, white is no
-longer halved (#240): the quality LED's red scales by level^1.5 (truncated),
-and its lit green and blue by the level plus 12 x (1 - level), i.e. +4 at 66%
-and +8 at 33%; the other LEDs scale by the level. The rule was chosen by eye on
-a module (white 102/130/141 at 66%, 36/71/76 at 33%); a light-sensor check is
-planned for Beta 4. UI priority
+and Fixed 100% preserve every stock LED value. At 66%, 33% and 15%, measured
+red, green and blue light curves help preserve the quality LED's colour as it
+dims. The curves were measured on one module. Colour and brightness can vary
+from unit to unit and with temperature. Monophonic mode and overwrite reserve use the same curves. White LEDs, including the assignment
+LEDs, scale their PWM by the selected percentage. UI priority
 is options and storage indications, manual meters, boot cue, delay cue, pitch notch, then
 quality/overwrite. Delay cues last 150 ms on both actual transitions. The boot
 cue is a 100 ms light-blue flash identifying Drizzlet, followed by 150 ms
 light-blue pulses separated by 150 ms gaps. One release constant sets the pulse
 count (3 for Beta 3); audio startup never waits for this cue. Notch indication
-follows the detune law's unison and octave plateaus and both two-octave knob
+lights [A] pure blue and follows the detune law's unison and octave plateaus and both two-octave knob
 ends before smoothing; it ignores CV, random pitch and quantization. A small
 hysteresis holds the cue at plateau edges. Live assignment LEDs retain stock
 width, diffusion and amount-weighted patterns, scaled by absolute assignable CV
@@ -364,11 +407,13 @@ There are no new sample-loop tests or branches.
 
 SEED latch defaults to Off: stock uses the patched cable as a clock divider
 while latched. Ignore free-runs and ignores cable triggers, including their LED
-flashes. Sync free-runs and restarts the internal grain-clock phase on each
-SEED edge (meaningful on the periodic side of DENSITY). Add free-runs and fires
-an extra grain per edge. The divider is unavailable in every non-Off value.
-These choices act only while latched with a cable patched; unpatched
-attack-triggered grains keep working. Synth grain clocks use the same choices;
+flashes. Sync is a hard sync: each SEED edge starts a grain and restarts the
+internal grain clock, so a clock faster than DENSITY's rate plays a grain per
+edge and noon plays only the edges (#293). Add free-runs and fires an extra
+grain per edge. The divider is unavailable in every non-Off value. These
+choices act only while latched with a cable patched. Snap and trigger hits
+never join the SEED stream: each adds a grain to the granular triggers in every
+SEED state (#290). Synth grain clocks use the same choices;
 delay has no grain clock and free-runs for non-Off values. In spectral mode,
 Sync and Add behave like stock: cable gates pass through. Choose any options
 page slot or a Fixed Hygrostat value. TIME Scan applies only to granular
@@ -387,7 +432,7 @@ Hygrostat feature ID 24 chooses Keep (stock) / Clear. Off or an omitted entry
 keeps the shared reverb memory when leaving either synth, allowing its tail to
 continue as in stock firmware. Fixed Clear clears it on manual stop, input
 patching and processor changes. This is a firmware-profile choice, with no
-panel slot or gesture. It has no saved-state nibble and no per-audio-block work;
+panel slot or gesture. It has no saved byte and no per-audio-block work;
 the check and optional clear run only during transitions. Fades and codec
 handling are independent of this choice.
 
@@ -401,7 +446,7 @@ never while a button is held. An option knob counts as turned once it is more th
 last counted, however slowly; jitter, CV and the stored-value preview don't
 count. Closing by timeout is the same as holding [M]: changes are kept and
 saved once if unsaved. Firmware-profile choice, with no panel slot or
-saved-state nibble.
+saved byte.
 
 ### Delay SEED latch fade
 
@@ -410,8 +455,8 @@ Hygrostat feature ID 26 chooses Switch at once (stock) / Fade. In delay mode
 tapped and knob timing in one sample, which can pop. Fade dips the delay taps
 for 10 ms, switches timing at silence and fades back in over 10 ms, without
 the short chirp. Patching SEED while latched fades the same way; a clocked
-latch never fades. Firmware-profile choice, with no panel slot or saved-state
-nibble.
+latch never fades. Firmware-profile choice, with no panel slot or saved
+byte.
 
 ### Input gain at power-on
 
@@ -423,8 +468,8 @@ attenuation. A saved manual gain always wins. [A]+FEEDBACK still sets and
 saves manual gain, and holding [A] still restarts automatic gain until the
 next power-on. The unity value is saved with the next settings save, like any
 manual gain, so it stays after switching back to Automatic until [A] is
-held. This is a firmware-profile choice, with no panel slot or saved-state
-nibble; it runs only at power-on.
+held. This is a firmware-profile choice, with no panel slot or saved
+byte; it runs only at power-on.
 
 ### Attack sensitivity
 
@@ -435,7 +480,7 @@ input's slow peak (0.5 s release). Normal keeps Beta 2's 1.5 (+3.5 dB). Low
 is 2.0 (+6 dB) and ignores softer notes after a hit. High is 1.3 (+2.3 dB):
 it catches quieter ghost notes, and more false attacks on noisy input. The
 threshold is chosen at power-on; Snap and Snap and trigger share it. No panel
-slot or saved-state nibble. Host measurements are in
+slot or saved byte. Host measurements are in
 [Testing](TESTING.md#beta-3-host-measurements).
 
 ### SEED at power-on
@@ -445,8 +490,8 @@ Unlatched powers on as after a SEED tap: SEED presses, gates and, with Snap
 and trigger, detected attacks start the grains, and in delay mode SEED taps set the time. Holding SEED for 4 s or
 SEED+FREEZE latches as usual; the SEED latch options (#13) apply once
 latched, and with the delay SEED latch fade the delay starts in tapped
-timing without a fade. Power-on only, with no panel slot or saved-state
-nibble.
+timing without a fade. Power-on only, with no panel slot or saved
+byte.
 
 ### PITCH knob
 
@@ -456,9 +501,23 @@ major third, fifth, one and two octaves) but moves linearly between them,
 without the flat zone around each. Calibrated PITCH CV and the PITCH
 attenurandomizer are unchanged. The pitch notch cue (ID 22) stays dark with
 Smooth. Grains, delay pitch and both synths follow the knob law. The law is
-chosen at power-on. No panel slot or saved-state nibble.
+chosen at power-on. No panel slot or saved byte.
+
+### Synth and Rings polyphony
+
+Synth (ID 7) value 2 is Rings, offered only when the Rings synth is
+installed. Page 3's DRY/WET then picks Beads, Plaits or Rings in thirds
+(green, yellow, red); with two playable synths it uses halves, and with one
+it is shown but cannot change. A Synth action steps through the playable
+synths. A saved synth that is not installed stays saved; another one plays
+until it is back. While Rings plays, [A]+FREEZE steps its polyphony (ID 42,
+record byte 27): one, two, then four voices, shown green, yellow and red
+as on Rings, and saved. A profile's Synth start on [A]+FREEZE keeps it.
+Polyphony and FEEDBACK changes also apply while FREEZE sustains Rings.
 
 ### Plaits bank
+
+Palette VOSIM starts fresh on each selection, with 4 ms of silence while its initial DC estimate is prepared.
 
 Plaits synth mode always plays one bank of eight models, in Plaits' own
 groups (#190): green is its first bank (virtual analog to speech, models
@@ -467,15 +526,22 @@ added in Plaits 1.2 (1–8). FEEDBACK selects one of the eight, about 34
 degrees each; Beta 2's 24 models on one knob are gone. While the Plaits synth
 plays, hold [A] and press FREEZE to step green, red, yellow, then green
 again; [A] shows the new bank's colour for half a second, the bank is saved
-(field 14) and FREEZE stays as it was. FREEZE alone still sustains.
-Granular, delay, spectral and the wavetable synth keep buffer trim on
-[A]+FREEZE.
+(record byte 23) and FREEZE stays as it was. FREEZE alone still sustains.
+Elsewhere [A]+FREEZE stays buffer trim; spectral and the wavetable synth
+have no recording to trim there, so it only releases a latched FREEZE.
 
 The step is fixed to [A]+FREEZE in Plaits synth play: it is the only way to
 reach two thirds of the models, so it does not depend on where a profile
 puts Buffer trim. Whatever a custom profile assigns to [A]+FREEZE keeps its
 meaning everywhere else; only Synth start, which can stop the synth, keeps
 [A]+FREEZE in Plaits play too, and then the bank stays at its start.
+
+Two placements are refused, by the firmware's profile check and by
+Hygrostat: Monophonic grains or Buffer trim on the [A] hold, which would
+leave a saved manual gain no way back to automatic gain (#291), and Synth
+start on Manual or Adjustable with no gesture, which would leave Manual
+nothing to start the synth (#292). The firmware treats such a profile as
+invalid: standard controls, no saving.
 
 Speech decodes a new word bank over several audio blocks, 32 frames per
 block, instead of all at once (#225): one bank took up to 1.7 blocks. While
@@ -489,15 +555,44 @@ green. A blank or stock settings sector, a SEED power-on reset or a saved
 value the firmware doesn't know starts on the profile's bank. More banks,
 such as Plaits Palette models (#194), would add values to this ID.
 
+### Synth output level
+
+Hygrostat feature ID 50 chooses Stock / Half / Quarter / Eighth (#51),
+reducing both synth audio outputs by 0, 6.02, 12.04 or 18.06 dB. This is a
+final output trim, after the synth's own effects and limiting; it does not
+change the saved input gain, grain levels, feedback or reverb tails. When
+OUT R carries triggers, its level stays stock. It applies to Beads, Plaits
+and Rings synths; granular, delay and spectral output stay stock. Chosen at
+power-on, Fixed only, with no panel slot or saved byte. Off and omitted
+entries keep the original audio callback.
+
 ### Mix law
 
-Hygrostat feature ID 32 chooses Stock / Gentle (#21). Stock DRY/WET brings
-the grains in quickly: at 9 o'clock they are only 2.5 dB under the dry.
+Hygrostat feature ID 32 chooses Stock / Gentle / Send (#21, #48). Stock
+DRY/WET brings the grains in quickly: at 9 o'clock they are only 2.5 dB under the dry.
 Gentle makes the wet side rise in a straight line, so at 9 o'clock the
 grains are 7.6 dB under the dry (Clouds: 8.8 dB) and at noon 3.5 dB quieter
 than stock. The dry level and both ends of the knob stay stock. DRY/WET CV
 follows the same law. Granular, delay and spectral; both synths keep their
-own DRY/WET. Chosen at power-on, with no panel slot or saved-state nibble.
+own DRY/WET. Chosen at power-on, with no panel slot or saved byte.
+
+Send (value 2) keeps dry at its fully dry level. DRY/WET sets each new
+grain's level, linearly; that grain keeps its level until it finishes.
+At zero no new grains start, but existing grains and reverb finish.
+Recording and feedback continue, so raising DRY/WET finds recent material.
+The reverb follows the grains before dry is added, regardless of Reverb
+input. Granular only; delay, spectral and synths retain their own mix.
+This adds a value to ID 32 without changing Stock or Gentle.
+
+### Grain trigger output
+
+Hygrostat feature ID 51 chooses Stock, /2, /4, /8 or /16 (#29). When OUT R
+carries grain triggers, it passes the first grain's gate, then every chosen
+number of grains; accepted gates keep their original width. It changes only
+OUT R, not the grain timing, recording or audio mix. The divider keeps its place between
+audio blocks while trigger output is on. Delay, spectral and synths keep
+the stock output. Chosen at power-on, Fixed only, with no panel slot or
+saved byte; Off and omitted entries select Stock.
 
 ### Reverb input
 
@@ -507,6 +602,319 @@ Grains sends only the grains, before the dry/wet mix, in Clouds' order: the
 dry stays dry and REVERB no longer turns it down. DRY/WET then sets the
 reverb with the grains, so fully dry has no reverb at all and turning
 DRY/WET down cuts the tail too, as on Clouds. In Scorched cassette the wow
-and flutter comes after the reverb, so the tail wobbles too. Granular, delay
-and spectral; both synths keep the stock routing. Chosen at power-on, with
-no panel slot or saved-state nibble.
+and flutter comes after the reverb, so the tail wobbles too. The reverb
+returns with the grains, so the granular/delay switch fades its tail out and
+back in with them. Granular, delay and spectral; both synths keep the stock
+routing. Chosen at power-on, with
+no panel slot or saved byte.
+
+### Reverb decay
+
+Hygrostat feature ID 54 offers Coupled (stock), Short, Medium and Long
+(#38). A fixed decay lets you use a long tail at a low mix or a short tail
+at a high mix. REVERB and its assigned CV keep their existing mix response.
+The choice applies to Stock, Clouds-style, Plate and Bloom in Granular,
+delay, Spectral and all three synths at every supported quality. It has no
+panel slot or saved byte. Off and omitted entries use the coupled response.
+Firmware without ID 54 uses its fallback profile if this entry is present.
+
+Short, Medium and Long set loop feedback to 0.30, 0.60 and 0.85. The
+resulting tail length depends on sample rate and reverb character. The
+existing mix limits are 0.90 for the processor and 0.80 for the synths.
+
+### TIME CV range
+
+Hygrostat feature ID 55 chooses Stock or Fine (1/8) (#39). Fine scales the
+calibrated TIME jack signal to one eighth of its stock value, in every mode
+that uses that jack. TIME and its attenurandomizer keep their existing
+roles and travel. Unpatched TIME behaves as before. A calibration save
+keeps its original units. The choice is Fixed only, with no panel slot
+or saved byte. Earlier firmware uses its fallback profile if ID 55 is present.
+
+### Grain stealing
+
+Hygrostat feature ID 34 chooses 2021/2024 (value 0, the default) or 2026
+(value 1) (#237). When all 32 grains are playing, a new grain takes over an
+old one. The 2021 and 2024 firmware Mutable Instruments shipped takes the next
+one in turn when grains arrive less than 5 ms apart; from 5 ms on it re-sorts
+the grains and takes the ones closest to their end. The published 2026 source
+takes the next one in turn up to 25 ms. With grains 5 to 25 ms apart and
+varying lengths, 2021/2024 gives a different take of the same texture, 0.3 to
+1.1 dB louder in desktop renders of dense random patches.
+
+Betas 1 to 3 used the 2026 stealing; Beta 4 returns to the shipped one. In our
+crackle test the 2026 source clicks less often than the 2021 and 2024
+firmware, but still clicks; Drizzlet's one-frame output delay (#1) addresses
+the click's cause. This is a scheduler change, not an optimization: on one
+module the 2021/2024 stealing added 3.4 to 3.6 points of peak load in Bright
+digital, Sunny tape and Scorched cassette ([CPU ceiling](TESTING.md#beta-3));
+Cold digital is not measured. Granular and the wavetable synth; delay,
+spectral and the Plaits synth have no grain stealing. Chosen at power-on, with
+no panel slot or saved byte. Value 0 always means 2021/2024, so
+profiles without ID 34, including all Beta 3 profiles, get it.
+
+### Delay feedback
+
+Hygrostat feature ID 35 chooses Stock / Unity notch (#10), for sound on
+sound in delay mode. Unity notch gives FEEDBACK a flat notch, 6% of its
+travel wide, near 3 o'clock where stock feedback reaches unity: there each
+repeat comes back at the level it went in, and new sound layers on top, as
+on a looper. Below the notch the repeats fade; above it they grow into the
+limiter, as in stock; both ends of the knob stay stock. FEEDBACK CV follows
+the same law. The loop's bass filter drops from 40 Hz to 10 Hz, so at
+100 Hz a repeat loses about 0.1 dB instead of 1.3 dB. Tape qualities still
+darken and saturate a little on each pass. Past noon on DENSITY the second
+tap joins: the notch then keeps the sum of both taps at unity, so the
+pattern does not grow but slowly fades, faster on Bright digital; a jump
+across noon can lift the loop above unity for part of one 0.25 ms block,
+once. During a Delay time crossfade the notch allows for the old and new
+delay times adding in phase, so the loop never rises above unity; other
+material loses up to 3 dB on the passage that fades. Mutable
+Instruments noted that grain levels vary too much for a fixed unity, so
+granular, spectral and both synths keep the stock feedback. Chosen at
+power-on, with no panel slot or saved byte.
+
+### Delay time
+
+Hygrostat feature ID 36 chooses Glide (stock) / Crossfade (#30). In delay
+mode with knob timing (SEED latched, nothing patched), stock glides the
+delay time when DENSITY moves, bending the pitch like tape. Crossfade
+keeps the old delay time while DENSITY moves; 50 ms after it stops, an
+equal-power crossfade (a clock's is linear) moves to the new time over
+half of it, between 20 and 250 ms. A turn of the knob
+gives one fade, after the turn. A fade runs to its end before the next one
+starts, and changes under 2% are ignored, so a slow DENSITY CV moves in
+steps rather than as a chorus or vibrato. A tone can still dip mid-fade
+when its two copies are out of phase. Delays under 10 ms still glide, for
+flanging. FREEZE slices keep stock's glide too: they replay at their own
+speed, so they never bend the pitch. A fade already running when FREEZE
+engages finishes first. Clocked and tapped timing and TIME are unchanged.
+Chosen at power-on, with no panel slot or saved byte.
+
+### Options page preview
+
+Hygrostat feature ID 37 chooses Each knob in turn / First setting only
+(#285). By default, whenever a page opens (releasing the opening hold, or
+tapping [M] to the next page), [A] shows each used knob's stored value in
+turn for 2048 ms, with that knob's mix LED steady, then the page's first
+setting. First setting only goes straight to that end state: the page's mix
+LEDs pulse at once and [A] shows the first used setting, its blink restarted.
+The 100 ms open flash, knob pickup, SEED scale taps, saving and the idle
+timeout are unchanged. Chosen at power-on, with no panel slot or saved
+byte; it runs only while the pages are open.
+
+### Options page on opening
+
+Hygrostat feature ID 38 chooses Last used / First page (#285). By default the
+pages reopen on the page last used, until power-off; the page is never saved.
+First page opens on the lowest page in use every time, including after the
+idle timeout closes the pages; on a custom layout whose page 1 is empty that
+is the first page with a setting. While the opening hold continues, [A]
+already shows that page's first setting and the open flash lights its LEDs.
+Tapping [M] still steps through the pages. Chosen at power-on, with no panel
+slot or saved byte; it runs only when the pages open.
+
+### Start in quality
+
+Hygrostat feature ID 39 chooses Keep current / Bright digital / Cold digital /
+Sunny tape / Scorched cassette (#287). Keep current, the default, never
+changes the saved quality. Any other value is the quality at start-up after
+the profile is installed, over stock, an older release or another profile, and
+after a settings reset (SEED held at power-up). Until something is saved, every
+start-up applies it again. The saved settings record which profile last saved
+them (the record's profile identity), so any save, even an unrelated one, accepts the
+profile; from then on a quality chosen on [A] wins. When a frozen granular
+recording is to be restored from flash, the module keeps that recording's
+quality instead; the check is that a restore is intended, so with an unreadable
+flash copy the old quality also stays. Chosen at power-on, with no panel slot
+or saved choice; the audio path is unchanged.
+
+### Resonator
+
+Options page 5 (FEEDBACK and REVERB LEDs) holds Hygrostat feature ID 41,
+Off (stock) / After the grains / Before the buffer / In the feedback /
+Chord (#88), on FEEDBACK in fifths. It adds Rings' modal resonator,
+24 modes in stereo (odd modes
+left, even modes right), computed in Plaits' batched form with its tuning
+and pickup position updated once per 0.25 ms block, so it is close to
+Rings' but not identical. After the grains, the grains strike it and its
+resonance joins them before DRY/WET; the recording and the dry signal are
+unchanged. Before the buffer, the input strikes it and the input plus its
+resonance is recorded, so the grains play the resonance; the dry stays dry
+and the feedback loop is not resonated. PITCH and its CV tune it (C3 at
+noon), not PITCH's randomness; Pitch scale snaps it, and with Recent notes
+it plays the newest note sent to PITCH. Attacks hits also strike it. While FREEZE is on, Snap and trigger hits
+still strike it but Snap hits do not, as they also leave no marks then.
+
+SEED strikes it too, in every Attacks mode. A hit and SEED strike it the
+same way, as Rings' strum does: a pulse through a low-pass that follows
+pitch and brightness, at Rings' level. From silence String peaks near
+-8 dBFS from C2 to C5, Wood and Glass at -7 to -13 dBFS, and Bell, the
+darkest, near -21 dBFS. Unlatched, the button and the jack make one gate, as the grains
+see them, and each rising edge strikes once; a press while the jack is high,
+or a gate while the button is held, does not. Latched, each rising edge at
+the jack strikes it (Sync and Add too; Ignore has no jack), and the press
+that unlatches SEED does not. In delay mode SEED is the clock and strikes
+nothing. Combos that take SEED ([A]+SEED, [M]+SEED, options pages) never
+reach it. A hit and SEED in the same 0.25 ms block strike once, at SEED's
+level. Turning the resonator on with SEED held does not strike it. Before
+the buffer a strike while frozen is not heard: the resonance would only
+be recorded.
+
+In the feedback (value 3) is After the grains, and the grains' feedback
+loop goes half through the resonator: the grains keep FEEDBACK x sqrt(1/2)
+of their own loop (half its gain, as the gain goes with FEEDBACK squared),
+and the resonance of the previous 0.25 ms block is added to the recording
+at the other half of the grains' loop gain (3 x FEEDBACK squared, 1.5 in
+delay mode), with the tape qualities' soft clip input gain taken out. While
+FEEDBACK moves, the resonance takes the lower of the block's two ends and
+the soft clip's gain the higher. On its way the resonance goes through the
+grains' own feedback high-pass (40 Hz, 10 Hz in the unity delay loop) and
+their low-pass, with the same time constant at the resonator's rate, so
+these pass no more of it than of the grains' feedback at any frequency the
+recording keeps (within 0.01 dB). It is divided by a bound on the bank's
+peak gain at any frequency: the largest mode peak (|level| x Q, from this
+block's damping and pitch, a Drum strike's glide included) plus the most
+the other modes add near it (|level| x sqrt(r) / |r - 1| for frequency
+ratio r), or the sum of all peaks where that is smaller. The parts that
+depend on the object are worked out off the audio path when it changes, and
+used only for the object they name. For fixed controls the loop's gain is
+then never above the grains' own feedback's at any frequency; on 720
+frequency responses (eight Materials, struck, four Ring times and both ends
+of damping, C0 to C8, three rates) none was above the bound. This bounds
+the gain, not the phase, and when damping, pitch or the object change the
+bound falls no faster than its slowest sounding mode decays at the current
+tuning (checked against every mode's poles, every semitone C0 to C8); how
+the loop behaves is therefore measured rather than proven. The loop's level is never set from
+its own output, so brightness and damping still shape it. Over 60 s of
+silence (30 s frozen) after 10 s of input, in every quality, granular and
+delay, every Material and Ring time, frozen or not and FEEDBACK from 0 to
+full, it never
+sustained where After the grains dies away; peaks were comparable
+(4,096 runs each). With damping and PITCH's CV jumping, Limiter Off, unity
+delay feedback and Evolving, it also never sustained where After dies away.
+At FEEDBACK 0 it is After the grains exactly; at 0.3 and 0.5 its output
+stays within 2 dB of After
+the grains' on the same renders. Frozen, nothing is recorded and it is
+After the grains. The recording's own input limiter is still the ceiling.
+
+Chord (value 4) gives each grain start a strike at the grain's pitch, including
+pitch quantization and Recent notes. Three voices share the 24 modes, with
+eight modes per voice. A grain within half a semitone strikes the existing
+voice. Otherwise, the quietest voice can retune once its level estimate has
+fallen at least 42 dB from its peak, leaving a 2 dB margin for the 40 dB
+retune rule. While all voices are ringing above that threshold, the grain
+strikes the nearest voice. SEED or an attack hit strikes the tuned voices.
+SEED remains the clock in delay mode.
+
+Material (ID 43, DRY/WET, eighths) sets structure and brightness: Wood
+(0.5, 0.3), String (0.25, 0.5), Glass (0.4, 0.5), Bell (0.8, 0.15). They
+were chosen from renders at C2 to C5: on grain-like noise each stays within
+about 2 dB of String on average, Wood about 0.7 octave darker, Glass about
+0.75 octave brighter with stretched partials, Bell strongly stretched.
+
+Marimba, Drum, Bowl and Gong (values 4 to 7) are Drizzlet's own objects,
+which Rings' stiffness curve can't make. Each has its own table of 12 mode
+pairs, one mode of a pair on the left and one on the right, with each mode's
+ring time relative to the fundamental's and its level; structure is unused
+and brightness shapes only the strike. Marimba is a tuned bar (partials 1,
+4 and 10, the upper ones dying 3 to 8 times faster; both sides alike, so
+centred). Drum is a membrane (partials 1, 1.59, 2.14, 2.30...); a strike
+raises its pitch 165 cents, falling back with a 0.125 s time constant.
+Bowl is a bowl or wine glass (1, 2.83, 5.40, 8.74...) whose pairs sit 0.8%
+apart, so each partial beats between left and right (0.5 Hz at C2, 4 Hz at
+C5). Gong is a free plate (1, 1.73, 2.33, 3.91...) with beating pairs; a
+strike lowers its pitch 107 cents, rising back with a 0.33 s time
+constant. Only a strike (SEED or a hit) bends the pitch, never the input's
+or the resonance's level, and each glide is held within its table's amount.
+On grain-like noise each is within 1.1 dB of String on average and within
+2.4 dB at any note from C2 to C5; strikes peak within 3.2 dB of String's and
+under the limiter's ceiling. Each table's ring times are at most the
+fundamental's, so no mode rings longer than Rings' own. An exact structure
+from Hygrostat selects Rings' curve instead of the object's table.
+
+Ring time (ID 44, REVERB,
+quarters) sets damping: Short 0.35, Medium 0.5, Long 0.65, Very long 0.8,
+each step ringing about four times longer (the fundamental about 0.6, 2.3,
+9 and 37 s at 48 kHz; Cold digital rings 1.5 times longer, the tapes twice).
+String and Medium are the fixed values of Beta 4's first resonator, so the
+factory sound is unchanged; both light yellow, second on their pages. Page 5 saves
+like the other pages, in options record bytes 24 (placement), 25
+(Material) and 26 (Ring time).
+
+Hygrostat can set exact values, IDs 45 to 49 (Fixed only, one byte):
+structure, brightness, damping and pickup position as byte / 256, and amount
+as byte / 128 (128 is unity). An exact value replaces the page's value for
+that control only; Material still sets whichever of structure and
+brightness is not exact, and the page still shows its own step. Hygrostat
+takes Material off the page when structure and brightness are both exact,
+and Ring time when damping is.
+
+With the resonator on, tapping [M] after REVERB (and width and diffusion,
+when they can be assigned) makes the CV input move its damping: FEEDBACK
+and REVERB pulse, and the CV adds to Ring time's or the exact damping,
+held between 0 and 1. The next tap returns to FEEDBACK. Turning the
+resonator off, or a synth starting, returns the CV to FEEDBACK. It is not
+saved yet: a power cycle starts at FEEDBACK. The controls are updated once
+a millisecond. While the CV moves damping the audio callback still adds it
+to FEEDBACK, as for destination 0; the resonator's block plays FEEDBACK at
+its knob value instead, so the paths without the resonator are unchanged.
+
+Its own limiter stages it before the mix: a full-scale sine
+tuned to the fundamental or the second mode, C3 to C7, peaks at -6.0 to
+-5.0 dBFS, and full-scale noise at -12.9 to -3.9 dBFS, at every rate.
+Spectral restarts it from silence; after the synths an old tail can
+resume. Granular and delay; spectral and both synths are unchanged. All 32
+grains still play: on the development
+board, 32 grains plus the resonator measured 77.1% at Bright digital, an
+estimated 88.9% on a module against the 90% limit then in force.
+
+### Abyss shimmer
+
+Abyss filters the feedback sent to upward pitch voices before shifting.
+The fifth and octave shimmer roll off as the shifted sound approaches the
+selected quality's Nyquist limit. The octave rolls off sooner, so very bright
+sounds can have less top-end shimmer. See [Abyss](ABYSS.md) for the control
+mapping.
+
+### [A] gestures in profiles
+
+A Hygrostat profile chooses what the [A] gestures do (#301). The factory
+layout keeps its existing gestures. [A]+SEED and [A]+FREEZE run once when
+both buttons register as pressed, then rearm after both are released.
+Options entry and exit also use debounced presses.
+
+- [A]+SEED and [A]+FREEZE can take Monophonic grains, Buffer trim, Synth
+  start, Processor, Reverb character, Frozen feedback, Synth or TIME
+  modulation. Synth goes on [A]+SEED and steps through the playable synths.
+  The [A] hold stays reserved for Synth start.
+- An assigned Processor gesture switches Granular, Oliverb or Abyss to
+  Spectral and back to the previous engine. After booting into Spectral,
+  it returns to Granular. The selection saves and the return engine lives
+  in RAM. After the handoff, [A] shows steady yellow for Spectral, green
+  for Granular, red for Oliverb or slow blinking red for Abyss, then
+  resumes the quality display. Two red flashes indicate a refusal while
+  FREEZE is held by latch or CV, options are open, calibration or service
+  is active, or a handoff is in progress. During Plaits or Rings play,
+  [A]+FREEZE still steps the bank or polyphony.
+- [A]+FEEDBACK, [A]+DRY/WET and [A]+REVERB can each take Manual gain,
+  Stereo width or Diffusion, one per knob. Hygrostat feature ID 40, Manual
+  gain knob, places the gain: Off keeps it on FEEDBACK; Fixed takes it off
+  the knobs. Releasing [A] saves the gain wherever it is. Holding [A] still
+  restarts automatic gain when it doesn't start the synth, and ID 27 still
+  chooses the power-on gain.
+
+Firmware before Beta 4 refuses these layouts. The format is in
+[SCALE-PROFILES.md](SCALE-PROFILES.md#a-gestures-beta-4).
+
+### Gain ceiling
+
+Hygrostat feature ID 52 limits automatic input gain to Stock (+32 dB),
++24 dB, +18 dB or +12 dB (#59). The gain driver multiplies samples
+digitally; the codec has no programmable gain steps. Stock keeps the
+original 40× limit. The lower limits are 15.849×, 7.943× and 3.981×.
+Manual gain and [A] hold restart keep their usual behaviour.
+
+A custom profile can assign this setting to a page knob, with green,
+yellow, red and slowly pulsing yellow indications. Changes preview immediately and save
+in options record byte 28. The factory pages stay unchanged and use Stock.

@@ -86,12 +86,12 @@ COLOURS = {
     "green": "#247443",
     "yellow": "#a87900",
     "red": "#bd3030",
-    "coral": "#ff4020",
-    "amber": "#ffa000",
-    "blue": "#2060ff",
-    "teal": "#00dca0",
-    "violet": "#a030ff",
-    "pink": "#ff2090",
+    "coral": "#ff595c",
+    "amber": "#ffd100",
+    "blue": "#5fdeff",
+    "teal": "#00fffd",
+    "violet": "#f000ff",
+    "pink": "#ff00aa",
     "meter": "#777",
     "unchanged": "#777",
 }
@@ -101,8 +101,8 @@ ATTRIBUTION = (
 )
 STEPS = [
     "Open: hold the CV-assign button [M] {hold}; all three mix LEDs pulse. Release.",
-    "Change page: tap [M]. Pages 1-4 pulse FEEDBACK, DRY/WET, REVERB, "
-    "then FEEDBACK and DRY/WET together.",
+    "Change page: tap [M]. Pages 1-5 pulse FEEDBACK, DRY/WET, REVERB, "
+    "FEEDBACK and DRY/WET, then FEEDBACK and REVERB.",
     "[A] shows each stored value in turn. Turn a mix knob (not a big "
     "knob) to change it.",
     "Close: hold [M] {hold} or press another button. On page 1 with Pitch "
@@ -114,12 +114,13 @@ NOTES = [
     "a tenth of its travel before it responds.",
 ]
 CUSTOM_PAGES = (
-    "Custom layouts can add pages 5-7: FEEDBACK and REVERB, DRY/WET and "
-    "REVERB, then all three. Taps skip empty pages."
+    "Custom layouts can add pages 6-7: DRY/WET and REVERB, then all "
+    "three. Taps skip empty pages."
 )
 PRINT_STEPS = [
     "Open: hold [M] {hold} (all mix LEDs pulse), release.",
-    "Tap [M] for pages 1-4: FEEDBACK, DRY/WET, REVERB, then FEEDBACK+DRY/WET.",
+    "Tap [M] for pages 1-5: FEEDBACK, DRY/WET, REVERB, FEEDBACK+DRY/WET, "
+    "then FEEDBACK+REVERB.",
     "[A] shows values; turn a mix knob to edit.",
     "Close: hold [M] {hold} or press another button; release before normal use. "
     "Page 1 Scale: SEED steps.",
@@ -133,13 +134,17 @@ SHORT = {
     "Width (wider →)": "wider →",
     "Beads (Stock)": "Beads",
     "Automatic (Stock)": "Auto",
+    "Off (stock)": "Off",
+    "After the grains": "After",
+    "Before the buffer": "Before",
 }
 # On the printable, with width's card on page 1: [A] gestures off the pages.
 PAGE_GESTURES = ("Manual gain",)
 OFF_PAGES = "Off the pages: "
 # A line under a setting's card in the guides.
 CARD_NOTES = {
-    "Processor": "Switching clears the recording.",
+    "Processor": "Granular ↔ Spectral resets the recording.",
+    "Resonator": "SEED and hits strike it.",
     "Random pitch steps": "Relative to PITCH; scale follows.",
 }
 # Stereo width is set with [A]+DRY/WET, outside the pages.
@@ -175,7 +180,7 @@ def read_tsv(data):
         pages.setdefault(row["page"], {}).setdefault(row["knob"], []).append(
             row
         )
-    assert list(pages) == ["1", "2", "3", "4"]
+    assert list(pages) == ["1", "2", "3", "4", "5"]
     assert all(set(page) == set(KNOBS) for page in pages.values())
     return rows, pages
 
@@ -196,7 +201,9 @@ def zone_bands(rows):
     if setting == "Stereo width":
         return [(CONSTANTS["kWidthStockThreshold"],
                  CONSTANTS["kWidthEnabledThreshold"])]
-    if setting in ("LED brightness", "SEED latch"):
+    # More than three values are always equal steps in the firmware.
+    if setting in ("LED brightness", "SEED latch") or (
+            len(rows) > 3 and setting != "Pitch scale"):
         count = len(rows)
         band = CONSTANTS["kOptionsProfileZoneBand"]
         return [(i / count - band, i / count + band)
@@ -234,9 +241,17 @@ DETAILS = [
     "When a page opens, the quality LED [A] shows each stored value in "
     "turn, left to right, for about two seconds each, with that knob's mix "
     "LED lit. Turning a knob, or tapping SEED to step the scale, ends this.",
+    "A Hygrostat profile can skip the stored values, so [A] shows the "
+    "page's first setting at once ([preview](FEATURES.md#options-page-preview)), "
+    "and always open on the first page instead of the last one used "
+    "([opening page](FEATURES.md#options-page-on-opening)).",
     "Move a knob more than a tenth of its travel to take it over; smaller "
-    "bumps are ignored. Pitch scale, Delay mode, Attacks, Limiter and LED "
-    "brightness use the knob's three thirds; SEED latch uses four quarters; "
+    "bumps are ignored. Pitch scale, Random pitch steps, Delay mode, Attacks "
+    "and Limiter use thirds. "
+    "LED brightness, Processor, Reverb character, SEED latch and "
+    "Resonator ring time use quarters; Resonator uses fifths and Resonator "
+    "material eighths. "
+    "Synth uses thirds with the Rings synth installed, halves without; "
     "the remaining settings use two halves. Near a boundary, "
     "turn a little past it to switch.",
     "Settings save by themselves about a second after you stop turning. "
@@ -247,7 +262,8 @@ DETAILS = [
     "and when a change is saved.",
     "After the stored values, [A] shows the page's first setting, then "
     "the last knob you took over. The first value of every setting is steady green. Other "
-    "values use yellow and red. The default scale bank uses warm major and "
+    "values use yellow and red, with a slow red blink for 15% brightness. "
+    "The factory scale bank uses warm major and "
     "cool minor colours, with slow blinks for pentatonics. Raag Shri is two "
     "pink pulses and a pause. Unused knobs "
     "leave the LED alone.",
@@ -259,21 +275,27 @@ DETAILS = [
     "wavetable oscillator and delay pitch keep their pitch. The root is "
     "the unshifted pitch, and +1 V is still one octave. Pelog and the "
     "raags are microtonal.",
-    "Hygrostat can replace the default scale bank, change its order and choose "
+    "Hygrostat can replace the factory scale bank, change its order and choose "
     "each scale's colour and blink pattern. Use the guide made with that "
-    "profile; this guide lists the default bank.",
+    "profile; this guide lists the factory bank.",
     "Random pitch steps: Fifths and octaves snaps counter-clockwise PITCH "
     "randomness relative to the PITCH setting. For a C note, this gives C/G "
     "across octaves; G below C is a downward fourth. Recent notes, with "
     "PITCH patched, gives each new grain one of the last notes sent to "
-    "PITCH, above the PITCH setting; turn further counter-clockwise to "
+    "PITCH, relative to the PITCH setting (a negative CV plays below it); "
+    "turn further counter-clockwise to "
     "choose from more of them (up to eight). Unpatched it plays as Free. "
     "Free and clockwise "
     "stay continuous before Pitch scale, which applies afterward and can "
     "change the interval. This affects granular playback and Beads wavetable "
-    "grains, not the continuous oscillator, Plaits or Spectral.",
-    "Attacks: Snap starts grains on the hits in the recording; Snap and "
-    "trigger also starts a grain on each hit.",
+    "grains, not the delay pitch, the continuous oscillator, Plaits or "
+    "Spectral; in the wavetable synth Recent notes plays as Free.",
+    "Attacks: Snap moves each new grain's start back to the nearest earlier "
+    "recorded hit within a tenth of a second, if there is one; TIME still "
+    "scans, so it does not slice "
+    "the buffer. Hits are found while recording, so turn Attacks on before "
+    "freezing. Snap and trigger also starts a grain on each hit, on top of "
+    "DENSITY's grains, frozen or not. Granular playback only.",
     "Delay mode: Auto (Stock) switches to delay with SIZE fully CW; "
     "Disabled stays granular. Wide/smooth filter keeps the switch and adds a "
     "neutral, unfiltered zone around the middle of the delay filter "
@@ -286,16 +308,66 @@ DETAILS = [
     "([Mix law](FEATURES.md#mix-law)) and reverb only the grains, before "
     "DRY/WET, as on Clouds ([Reverb input](FEATURES.md#reverb-input)); "
     "fully dry then has no reverb.",
-    "Frozen feedback Evolving runs frozen grains through a slowly moving "
-    "all-pass loop; FEEDBACK sets how far they drift.",
+    "Hygrostat can divide OUT R's grain gates by 2, 4, 8 or 16, keeping "
+    "the first gate and the original pulse width "
+    "([Grain trigger output](FEATURES.md#grain-trigger-output)). Grain "
+    "timing and audio stay unchanged; delay, spectral and synths keep "
+    "their stock output.",
+    "Hygrostat's Mix law Send keeps dry at its fully dry level. DRY/WET "
+    "sets each new grain's level; at zero no new grains start, while "
+    "existing grains and reverb finish. Recording continues. Granular "
+    "only ([Mix law](FEATURES.md#mix-law)).",
+    "A Hygrostat profile can trim synth audio to half, quarter or eighth "
+    "level, keeping input gain and OUT R triggers unchanged "
+    "([Synth output level](FEATURES.md#synth-output-level)). "
+    "There is no panel gesture.",
+    "Grain stealing follows the 2021 and 2024 firmware by default; a "
+    "Hygrostat profile can choose the 2026 source's instead "
+    "([Grain stealing](FEATURES.md#grain-stealing)).",
+    "In delay, a Hygrostat profile can give FEEDBACK a unity notch for "
+    "sound on sound ([Delay feedback](FEATURES.md#delay-feedback)) and make "
+    "DENSITY crossfade to a new delay time instead of bending the pitch "
+    "([Delay time](FEATURES.md#delay-time)).",
+    "On page 5, choose where the resonator sits in the signal path. In Chord, "
+    "each new grain strikes one of three voices at its own pitch "
+    "([Resonator](FEATURES.md#resonator)).",
+    "Frozen feedback Evolving runs frozen grains, or frozen delay slices in "
+    "delay mode, through a slowly moving all-pass loop; FEEDBACK sets how "
+    "far they drift.",
     "Processor Spectral: Clouds' spectral processing replaces the grains. "
     "TIME picks the stored spectrum, SIZE warps it, SHAPE quantizes it and "
     "PITCH shifts it (following the pitch scale). DENSITY sets how quickly "
     "the spectrum is renewed, and scrambles its phases towards either end. "
     "Holding SEED glitches it; FREEZE holds it. There is no grain "
-    "diffusion, delay mode or wavetable synth. A new processor takes over "
-    "when the page closes, clearing the recording; a frozen buffer saved "
-    "to flash comes back with Granular.",
+    "diffusion, stereo width, monophonic grains, Evolving, Attacks, Random "
+    "pitch steps, TIME Scan, delay mode, buffer trim, FREEZE autosave or "
+    "wavetable synth; the R gate follows the grain clock DENSITY would set. "
+    "The new processor takes over when the page closes and FREEZE is off. "
+    "A frozen buffer saved to flash comes back with Granular.",
+    "Processor Oliverb uses Clouds Parasites' pitch-shifting reverb. TIME sets "
+    "pre-delay, SIZE sets tank size, PITCH shifts the feedback by "
+    "up to two octaves each way. DENSITY and DENSITY CV set decay. SHAPE sweeps "
+    "from low-pass to high-pass through noon. The Diffusion setting and assigned Diffusion CV "
+    "set diffusion, with noon as the default. TIME, SIZE, PITCH and SHAPE "
+    "attenuverters set signed CV depth. Unpatched, the controls stay steady.",
+    "In Oliverb, DRY/WET crossfades, FEEDBACK sets modulation rate and "
+    "REVERB sets modulation depth. Assign CV can still reach those knobs. "
+    "FREEZE mutes the reverb input, sets loop gain to one and opens the "
+    "damping filters. Pitch shift and modulation continue. SEED has no audio "
+    "effect, and OUT R is silent in gate mode.",
+    "Oliverb runs at the quality's native codec rate. Release FREEZE to "
+    "change Processor or quality. The shared reverb tail resets at handoff. "
+    "Returning from Oliverb keeps a suspended recording when its engine, "
+    "quality and input channel count still match. See [Abyss](ABYSS.md) "
+    "for its controls.",
+    "If a Hygrostat profile assigns Processor to [A]+SEED or [A]+FREEZE, "
+    "hold [A] and press the assigned button to switch to Spectral. Repeat "
+    "to return to the previous engine. After booting into Spectral, the "
+    "shortcut returns to Granular. Each selection saves. Once the new "
+    "engine is ready, [A] shows its Processor colour, then returns to "
+    "quality. Two red flashes signal a refused switch, for example while "
+    "FREEZE is held or an engine is switching. During Plaits or Rings "
+    "play, [A]+FREEZE still steps the bank or polyphony.",
     "Synth Plaits plays six Plaits voices instead of the wavetable "
     "synth: FEEDBACK picks one of the eight models in the current bank, "
     "TIME, SIZE and SHAPE set "
@@ -304,10 +376,13 @@ DETAILS = [
     "noon and SEED unpatched the last voice drones until SEED plays a "
     "note. The models in each bank are listed in the README's \"Plaits "
     "synth\" section.",
+    "Synth Rings, with the Rings synth installed, plays Rings' resonator. "
+    "While it plays, hold [A] and press FREEZE to step its polyphony: one, "
+    "two or four voices ([A] flashes green, yellow or red).",
     "Synth start Manual: the synth never starts by itself. It needs both "
     "audio inputs unpatched and FREEZE off: hold the quality button [A] for "
-    "about a second and a half to start or stop it. Patching an input "
-    "stops it once FREEZE is off.",
+    "about a second and a half and release it to start or stop it. Patching "
+    "an input stops it once FREEZE is off.",
     "Limiter Off lets loud peaks clip.",
     "Stereo width is not on the pages: hold [A] and turn DRY/WET, then "
     "release [A] to save. Fully CCW is Stock; turn clockwise to spread the "
@@ -351,8 +426,8 @@ GESTURES = [
     (
         "Manual gain",
         "Hold [A] and turn FEEDBACK to set the input gain by hand; the [A] "
-        "LED shows it as a meter. With an input patched, a long press of [A] "
-        "returns to automatic gain.",
+        "LED shows it as a meter. With an input patched, holding [A] for "
+        "1.5 s and releasing it returns to automatic gain.",
         "Hold [A], turn FEEDBACK. With an input patched, a long [A] press "
         "returns to automatic.",
     ),
@@ -365,8 +440,9 @@ GESTURES = [
     (
         "Wavetable synth (Manual)",
         "With Synth start on Manual, both inputs unplugged and FREEZE off, "
-        "hold [A] for about a second and a half to start or stop it.",
-        "Synth start Manual, no inputs, FREEZE off: hold [A] 1.5 s.",
+        "hold [A] for about a second and a half and release it to start or "
+        "stop it.",
+        "Synth start Manual, no inputs, FREEZE off: hold [A] 1.5 s, release.",
     ),
 ]
 WARNING = (
@@ -753,7 +829,7 @@ class Drawing:
 SVG_HEADER = """<svg xmlns="http://www.w3.org/2000/svg" {physical}
  viewBox="0 0 {width} {height}" role="img" aria-labelledby="title desc">
 <title id="title">Drizzlet hidden options guide</title>
-<desc id="desc">Four pages of mix knob settings with quality LED [A] colour and blink
+<desc id="desc">Five pages of mix knob settings with quality LED [A] colour and blink
 indications. Full text version in OPTIONS.md.</desc>
 <metadata>Author: Insolent Construct</metadata>
 <rect width="100%" height="100%" fill="white"/>
@@ -794,7 +870,8 @@ def svg(pages, mobile=False):
                     d.text(width - margin, y, rows[0]["setting"] + ": " +
                            CARD_NOTES[rows[0]["setting"]].lower(), 15,
                            "bold", COLOURS["red"], "end")
-        y += 34
+        # Print pages sit a little closer to fit Letter.
+        y += 34 if mobile else 31
         if mobile:
             for knob in KNOBS:
                 y += (
@@ -826,7 +903,7 @@ def svg(pages, mobile=False):
                 heights[2] = d.warning(
                     margin + 660, y + heights[2] + 14, 315, 34
                 ) - y
-            y += max(heights) + 5
+            y += max(heights) + 1
     y -= 16
     for line in textwrap.wrap(
         "Author: Insolent Construct • Control sketch • " + ATTRIBUTION,
@@ -838,6 +915,13 @@ def svg(pages, mobile=False):
     if mobile:
         physical = f'width="390" height="{height}"'
     else:
+        # Scaled to fit one Letter page, centred.
+        if 190 * height / width >= 253.9:
+            fitted = math.ceil(height * 190 / 253.9)
+            shift = (fitted - width) // 2
+            d.items.insert(0, f'<g transform="translate({shift} 0)">')
+            d.items.append("</g>")
+            width = fitted
         print_height = 190 * height / width
         physical = f'width="190mm" height="{print_height:.2f}mm"'
     assert (

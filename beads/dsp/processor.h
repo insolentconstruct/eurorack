@@ -31,7 +31,10 @@
 
 #include "stmlib/stmlib.h"
 
+#include "stmlib/dsp/filter.h"
+
 #include "beads/dsp/granular_processor.h"
+#include "beads/dsp/modal_resonator.h"
 #include "beads/dsp/modulated_parameter.h"
 #include "beads/dsp/spectral_processor.h"
 #include "beads/dsp/time_scan.h"
@@ -57,6 +60,41 @@ const size_t kDelayBufferSizeBits = 768 * 1000 * 8;
 const float kDelayModeTransitionTime = 1.5f;  // seconds
 const float kDelayModeFadeTime = 0.75f;  // seconds
 
+// The grains' mono sum excites the resonator.
+const float kResonatorInputGain = 0.5f;
+// PITCH at noon tunes it to C3.
+const float kResonatorRootNote = 48.0f;
+
+enum ResonatorPlacement {
+  RESONATOR_OFF,
+  RESONATOR_AFTER_GRAINS,
+  RESONATOR_BEFORE_BUFFER,
+  // After the grains, and FEEDBACK records its resonance.
+  RESONATOR_FEEDBACK,
+  // After the grains, each grain striking one voice of a chord.
+  RESONATOR_CHORD
+};
+
+// 48 kHz at the 4 kHz block rate.
+const size_t kResonatorMaxBlockSize = 12;
+// In the feedback, the resonance takes half the grains' loop gain and the
+// grains keep the other half: FEEDBACK x sqrt(1/2), as gain goes squared.
+const float kResonatorLoopShare = 0.5f;
+const float kResonatorLoopDry = 0.70710678f;
+
+struct ResonatorControls {
+  float structure;
+  float brightness;
+  float damping;
+  float position;
+  float amount;
+  // While the CV moves damping, FEEDBACK is the knob alone.
+  float feedback;
+  bool hold_feedback;
+  const ResonatorModes* modes;
+  float chord_gain;
+};
+
 class Processor {
  public:
   Processor() { }
@@ -78,6 +116,7 @@ class Processor {
   
   void Init(uint8_t* buffers[], uint16_t* reverb_buffer);
   void SetCloudsStyle(bool clouds);
+  void SetReverbCharacter(uint8_t character);
   // Attacks (#58, #47); changing the mode forgets the marks.
   void SetAttacks(int mode, float threshold) {
     attack_input_.Configure(mode, threshold);
@@ -94,10 +133,31 @@ class Processor {
   inline void set_gentle_mix(bool gentle) {
     SetOption(OPTION_FLAG_GENTLE_MIX, gentle);
   }
+  void set_output_division(int division);
+  // New grains keep the send level they had at their start.
+  inline void set_send_mix(bool send) {
+    SetOption(OPTION_FLAG_SEND_MIX, send);
+  }
   // Reverb on the grains before the dry/wet mix, as in Clouds.
   inline void set_reverb_on_grains(bool grains) {
     SetOption(OPTION_FLAG_REVERB_ON_GRAINS, grains);
   }
+  // Delay mode: FEEDBACK has a unity notch and the loop keeps its bass.
+  inline void set_unity_feedback(bool unity) {
+    SetOption(OPTION_FLAG_UNITY_FEEDBACK, unity);
+    SetFeedbackCutoff(false);
+  }
+  // Delay mode: knob timing crossfades between delay times, as when clocked.
+  inline void set_delay_crossfade(bool crossfade) {
+    SetOption(OPTION_FLAG_DELAY_CROSSFADE, crossfade);
+  }
+  // Rings' modal resonator on the grains, or on the input before the buffer.
+  void set_resonator(int placement);
+  inline bool resonator_available() const {
+    return !spectral_ && (options_ & kResonatorFlags);
+  }
+  // Built in the main loop; until then the resonator keeps its controls.
+  void set_resonator_controls(const ResonatorControls& controls);
   // Configure turns it off; the main loop sets it again each pass.
   inline void set_seed_latch_fade(bool enabled) {
     delay_controller_.set_timing_fade(enabled);
@@ -107,11 +167,20 @@ class Processor {
     return delay_mode_transition_ > 0.0f && !spectral_;
   }
 
+  inline void ResetDelayTransition() {
+    delay_mode_transition_ = -kDelayModeTransitionTime;
+  }
+
   inline AttackInput* attack_input() { return &attack_input_; }
 
   // Attacks are marked only while granular playback records.
   inline bool attack_recording() const {
     return delay_mode_transition_ <= 0.0f && !spectral_;
+  }
+
+  // Snap and trigger: a hit this block adds a grain, as SEED latch Add does.
+  inline void set_attack_trigger(bool trigger) {
+    attack_trigger_ = trigger;
   }
 
   void SetAttackOnset(bool onset) {
@@ -139,13 +208,17 @@ class Processor {
   inline void set_spectral(bool spectral) { spectral_ = spectral; }
   inline bool spectral() const { return spectral_; }
 
+  inline void set_suspended(bool suspended) { suspended_ = suspended; }
+
   // Main loop: the spectral engine's frames.
   inline void Buffer() {
-    if (spectral_) {
+    if (spectral_ && !suspended_) {
       spectral_processor_.Buffer();
     }
   }
   
+  static float SampleRate(Media media);
+
   inline float sample_rate() const {
 #ifdef ENABLE_HARDWARE_24K
     float sr[4] = { 24000.0f, 48000.0f, 32000.0f, 48000.0f };
@@ -238,10 +311,55 @@ class Processor {
   
   void WasteCPUCycles(size_t size) {
     // The one with the most convoluted memory access!
-    processor_vintage_digital_.WasteCPUCycles(size);
+    if (!suspended_) {
+      processor_vintage_digital_.WasteCPUCycles(size);
+    }
   }
 
   void Process(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessFixedDecay(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessCharacter(
+      bool manual_delay, bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessManualDelay(
+      bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessManualDelayFixedDecay(
+      bool delay_requested,
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* seed_input,
       const bool* freeze,
@@ -264,8 +382,13 @@ class Processor {
     processor_dirty_tape_.set_delay_mode(mode);
   }
 
+  inline void ResetReverbCharacter() {
+    reverb_character_.Reset(sample_rate());
+  }
+
   // Clears the reverb's memory, which the synths share.
   inline void ClearReverb() {
+    ResetReverbCharacter();
     reverb_.Reset(sample_rate(), true);
   }
 
@@ -307,6 +430,14 @@ class Processor {
     processor_dirty_tape_.set_random_intervals(intervals);
   }
 
+  // Chosen at power-on: the grain stealing of the 2024 firmware.
+  inline void set_legacy_stealing(bool legacy) {
+    processor_digital_.set_legacy_stealing(legacy);
+    processor_vintage_digital_.set_legacy_stealing(legacy);
+    processor_clean_tape_.set_legacy_stealing(legacy);
+    processor_dirty_tape_.set_legacy_stealing(legacy);
+  }
+
 #ifdef DWT_CALIBRATION
   void PrepareCalibration(uint32_t block) {
     processor_digital_.PrepareCalibration(block);
@@ -317,13 +448,50 @@ class Processor {
   enum OptionFlags {
     OPTION_FLAG_TIME_SCAN = 1,
     OPTION_FLAG_GENTLE_MIX = 2,
-    OPTION_FLAG_REVERB_ON_GRAINS = 4
+    OPTION_FLAG_REVERB_ON_GRAINS = 4,
+    OPTION_FLAG_UNITY_FEEDBACK = 8,
+    OPTION_FLAG_DELAY_CROSSFADE = 16,
+    // State, not a choice: the unity loop's 10 Hz cutoff is in place.
+    OPTION_FLAG_LOW_CUTOFF = 32,
+    OPTION_FLAG_RESONATOR_GRAINS = 64,
+    OPTION_FLAG_RESONATOR_INPUT = 128,
+    OPTION_FLAG_OUTPUT_DIVISION = 256,
+    OPTION_FLAG_SEND_MIX = 512,
+    OPTION_FLAG_RESONATOR_CHORD = 1024,
+    kResonatorFlags = OPTION_FLAG_RESONATOR_GRAINS | OPTION_FLAG_RESONATOR_INPUT
   };
 
   inline void SetOption(OptionFlags flag, bool enabled) {
     options_ = enabled ? (options_ | flag) : (options_ & ~flag);
   }
 
+  void DivideOutput(const TriggerGenerator::Output* triggers,
+      bool* gate, size_t size);
+
+  template<bool manual_delay>
+  inline void ProcessBlock(
+      bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size) __attribute__((always_inline));
+  template<bool manual_delay>
+  inline void ProcessBlockFixedDecay(
+      bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size) __attribute__((always_inline));
   void ProcessWithOptions(
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* seed_input,
@@ -334,6 +502,75 @@ class Processor {
       const FloatFrame* in,
       FloatFrame* out,
       size_t size);
+  void ProcessWithOptionsFixedDecay(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessWithOptionsCharacter(
+      bool manual_delay, bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessManualDelayWithOptions(
+      bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessManualDelayWithOptionsFixedDecay(
+      bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessOptions(
+      bool manual_delay, bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  void ProcessOptionsFixedDecay(
+      bool manual_delay, bool delay_requested,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      const bool* freeze,
+      const ModulatedParameter& density,
+      const Parameters& parameters,
+      const MixParameters& mix_parameters,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size);
+  // A flat notch at unity loop gain; both ends of the knob stay stock.
+  static float UnityFeedback(float feedback, float tap_gain);
+  // 10 Hz in the unity delay loop, stock 40 Hz everywhere else.
+  void SetFeedbackCutoff(bool low);
   void MixDryWet(
       const FloatFrame* dry_signal,
       float dry,
@@ -341,7 +578,59 @@ class Processor {
       FloatFrame* out,
       size_t size);
   void ProcessReverb(float reverb, FloatFrame* out, size_t size);
+  void ProcessReverbFixedDecay(float reverb, FloatFrame* out, size_t size);
+  void ProcessReverbCharacter(float reverb, FloatFrame* out, size_t size);
   void QuantizeDrySignal(const FloatFrame* in, FloatFrame* out, size_t size);
+  // The page's controls, once the UI has set them.
+  void ApplyResonatorControls();
+  // Struck by input hits, tuned by PITCH; adds its resonance to the frames.
+  void ProcessResonator(
+      const RandomizedParameter& pitch,
+      bool strike,
+      FloatFrame* frames,
+      size_t size,
+      int num_modes = kNumResonatorModes);
+  // The same, and keeps it over the bank's bound for the next recording.
+  void ProcessResonatorLoop(
+      const RandomizedParameter& pitch,
+      bool strike,
+      FloatFrame* frames,
+      size_t size);
+  // The last block's resonance into the recording, at the grains' loop gain;
+  // returns the feedback left to the grains.
+  float RecordResonance(
+      float feedback,
+      bool delay_mode,
+      const FloatFrame* in,
+      FloatFrame* recorded,
+      size_t size);
+  // Each grain started in the block strikes one voice of the chord.
+  void ProcessChord(
+      bool strike,
+      const TriggerGenerator::Output* triggers,
+      FloatFrame* frames,
+      size_t size);
+  void StrikeChord(
+      const DelayGrain* grains,
+      size_t ratio,
+      const TriggerGenerator::Output* triggers,
+      float gain,
+      float* strikes,
+      size_t size);
+  // A hit marked for this block's grains, read before they take it.
+  bool AttackOnset() const;
+  // A rising SEED, button and jack merged as the grains see them.
+  bool SeedStrike(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* seed_input,
+      size_t size);
+  inline void AddAttackTrigger(TriggerGenerator::Output* triggers) {
+    if (attack_trigger_) {
+      triggers[0].trigger = true;
+      triggers[0].gate = true;
+      triggers[0].fractional_sample = 0.0f;
+    }
+  }
 
   GranularProcessor<
       RESOLUTION_16_BIT,
@@ -379,7 +668,7 @@ class Processor {
   
   float delay_mode_transition_;
   DelayMode delay_mode_;
-  uint8_t options_;
+  uint16_t options_;
   TimeScan time_scan_;
 
   float dry_;
@@ -397,7 +686,39 @@ class Processor {
   FeedbackDiffuser feedback_diffuser_;
   bool evolving_feedback_;
   AttackInput attack_input_;
+  bool attack_trigger_;
+  ModalResonator resonator_;
+  // It starts afresh at each new rate.
+  float resonator_sample_rate_;
+  ResonatorControls resonator_controls_;
+  bool resonator_controls_set_;
+  // In the feedback, the resonance kept for the next block, and the grains'
+  // feedback filters it goes through, as the grains' own feedback does.
+  FloatFrame resonator_loop_frames_[kResonatorMaxBlockSize];
+  stmlib::Svf resonator_loop_high_pass_[2];
+  FloatFrame resonator_loop_low_pass_;
+  // The bank's bound for the latest object, written to the slot the audio
+  // interrupt is not reading, then published by its index.
+  ResonatorBound resonator_bounds_[2];
+  volatile uint8_t resonator_bound_;
+  // FEEDBACK at the last block, for the loop's gain while it moves.
+  float resonator_loop_feedback_;
+  bool seed_gate_;
+  // SEED's pulse, low-passed as Rings' strum, while it still sounds.
+  stmlib::Svf strike_filter_;
+  bool strike_sounding_;
   
+  int output_division_;
+  int output_pulse_count_;
+  bool output_pulse_;
+  volatile bool resonator_reset_pending_;
+  bool suspended_;
+
+  Reverb::CharacterState reverb_character_;
+
+  // The grains' level, which a grain's strike in a chord follows.
+  float grain_level_;
+
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };
 

@@ -37,7 +37,13 @@
 
 #include "plaits/dsp/engine/engine.h"
 #include "plaits/dsp/envelope.h"
+#include "plaits/dsp/fm/patch.h"
 #include "plaits/dsp/fx/low_pass_gate.h"
+
+#ifdef PLAITS_BLOBS
+#include "beads/blob/plaits_libraries.h"
+#include "beads/blob/plaits_region.h"
+#endif  // PLAITS_BLOBS
 
 namespace beads {
 
@@ -45,7 +51,27 @@ const int kNumPlaitsModels = 24;
 
 // A voice's engines and the RAM they take turns in. The engines stay out of
 // this header: Plaits' and Beads' resources.h define clashing macros.
+#ifdef PLAITS_BLOBS
+// One blob slot, the largest state a version 2 blob may declare, and the
+// engines' shared buffer.
+const size_t kPlaitsVoiceRamSize = 21 * 1024;
+// The libraries' records and RAM (Speech's decoded word banks and the 6-op
+// banks among them).
+const size_t kPlaitsLibraryRamSize = 64 * 1024;
+#else
 const size_t kPlaitsVoiceRamSize = 28 * 1024;
+#endif  // PLAITS_BLOBS
+// Speech's five word banks, decoded once for all voices.
+const size_t kPlaitsSpeechRamSize = 36 * 1024;
+// The engines, word banks and 6-op banks are built in place: every ram
+// argument and fixed region starts on this boundary.
+const size_t kPlaitsRamAlignment = 8;
+
+// Plaits' three 6-op banks, unpacked once and shared by all voices.
+const int kNumPlaitsFmBanks = 3;
+const int kPlaitsFmBankSize = 32;
+const size_t kPlaitsFmBanksRamSize =
+    kNumPlaitsFmBanks * kPlaitsFmBankSize * sizeof(plaits::fm::Patch);
 
 struct PlaitsEngines;
 
@@ -62,8 +88,21 @@ class PlaitsVoice {
   PlaitsVoice() { }
   ~PlaitsVoice() { }
 
-  // Builds the engines in kPlaitsVoiceRamSize bytes of ram.
+#ifdef PLAITS_BLOBS
+  // Builds the blob slot in kPlaitsVoiceRamSize bytes of ram.
   void Init(uint8_t* ram);
+#else
+  // Decodes Speech's word banks into kPlaitsSpeechRamSize bytes of ram for
+  // all voices, with kPlaitsVoiceRamSize bytes of scratch.
+  static void DecodeSpeechBanks(uint8_t* ram, uint8_t* scratch);
+
+  // Unpacks the 6-op banks into kPlaitsFmBanksRamSize bytes of ram.
+  static const plaits::fm::Patch* UnpackFmBanks(uint8_t* ram);
+
+  // Builds the engines in kPlaitsVoiceRamSize bytes of ram; the 6-op models
+  // play the shared fm_banks.
+  void Init(uint8_t* ram, const plaits::fm::Patch* fm_banks);
+#endif  // PLAITS_BLOBS
 
   // trigger takes plaits::TriggerState flags; size is at most 24 samples.
   void Render(
@@ -77,11 +116,45 @@ class PlaitsVoice {
 
   inline int model() const { return model_; }
 
+#ifdef PLAITS_BLOBS
+  inline void set_region(const PlaitsRegion* region) { region_ = region; }
+  inline void set_libraries(const PlaitsLibraries* libraries) {
+    libraries_ = libraries;
+  }
+
+  // A model this build plays: a checked blob in region.
+  static inline bool Available(int model, const PlaitsRegion& region) {
+    return region.has_blob(model);
+  }
+
+  // Plaits may play when every model of every bank is available.
+  static inline bool Playable(
+      const uint8_t* models,
+      size_t count,
+      const PlaitsRegion& region) {
+    bool playable = true;
+    for (size_t i = 0; i < count; ++i) {
+      playable = playable && Available(models[i], region);
+    }
+    return playable;
+  }
+#endif  // PLAITS_BLOBS
+
  private:
   PlaitsEngines* engines_;
+#ifdef PLAITS_BLOBS
+  const PlaitsRegion* region_;
+  const PlaitsLibraries* libraries_;
+#else
+  const plaits::fm::Patch* fm_banks_;
+#endif  // PLAITS_BLOBS
   int model_;
 
   bool sustain_;
+  bool unpatched_;
+#ifndef PLAITS_BLOBS
+  bool chiptune_tail_;
+#endif  // PLAITS_BLOBS
   float sustain_level_;
   float level_;
   plaits::LPGEnvelope lpg_envelope_;

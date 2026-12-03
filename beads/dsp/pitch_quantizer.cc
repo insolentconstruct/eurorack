@@ -153,10 +153,10 @@ const size_t kNumRecentNotes = 8;
 const float kNoteTolerance = 0.1f;
 const float kNoteMinimumStep = 0.5f;
 const uint32_t kNoteSettleTime = 10;
-// After a glide (steps under a quarter semitone), the CV must hold for twice
-// its last step's duration, up to 200 ms.
+// A CV that drifted there (a glide), not jumped a quarter semitone, then holds
+// twice as long as its last drift took, up to a second.
 const float kNoteJump = 0.25f;
-const uint32_t kGlideSettleTime = 200;
+const uint32_t kGlideSettleTime = 1000;
 
 static volatile bool recent_notes_mode;
 // Volatile keeps the slot write ahead of its publication to the interrupt.
@@ -215,6 +215,13 @@ float RandomStep(float offset) {
   const size_t count = std::min(size_t(recent_notes_count), stored);
   const size_t age = ((stmlib::Random::GetWord() >> 16) * count) >> 16;
   return recent_notes[(newest_note + kNumRecentNotes - age) % kNumRecentNotes];
+}
+
+float NewestNote(float offset) {
+  if (!recent_notes_mode || !num_recent_notes) {
+    return offset;
+  }
+  return recent_notes[newest_note];
 }
 
 }  // namespace beads

@@ -31,11 +31,14 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <sys/mman.h>
 
+#include "beads/drivers/led_curve.h"
 #include "beads/test/test_checker.h"
 
 #define private public
+#include "beads/blob/synth_choice.h"
 #include "beads/settings.h"
 #include "beads/ui.h"
 #include "beads/normalization_detector.h"
@@ -55,16 +58,35 @@ uint32_t test_writes = 0;
 
 using namespace beads;
 
-// A dimmed quality LED channel (0 red, 1 green, 2 blue) at percent: red *
-// level^1.5; lit green and blue at the level plus 12 * (1 - level), rounded.
-int DimmedMedia(int channel, uint8_t c, int percent) {
-  const double p = percent / 100.0;
-  if (percent == 100) {
-    return c;
-  } else if (channel == 0) {
-    return int(c * pow(p, 1.5));
+// Every CV target the instrumented UI leaves between two of its calls.
+const Settings* watched_settings = NULL;
+uint32_t watched_targets = 0;
+
+extern "C" {
+
+void __cyg_profile_func_enter(void*, void*)
+    __attribute__((no_instrument_function));
+void __cyg_profile_func_exit(void*, void*)
+    __attribute__((no_instrument_function));
+
+void __cyg_profile_func_enter(void*, void*) {
+  if (watched_settings) {
+    watched_targets |= 1 << watched_settings->cv_target_;
   }
-  return c * percent / 100 + (c ? int(12.0 * (1.0 - p) + 0.5) : 0);
+}
+
+void __cyg_profile_func_exit(void*, void*) {
+  if (watched_settings) {
+    watched_targets |= 1 << watched_settings->cv_target_;
+  }
+}
+
+}  // extern "C"
+
+// The UI tests check that the requested level reaches the measured curve.
+int DimmedMedia(int channel, uint8_t c, int percent) {
+  const LedCurvePoint* curves[] = { led_curve_r, led_curve_g, led_curve_b };
+  return DimLed(curves[channel], c, percent / 100.0f);
 }
 
 STATIC_ASSERT(sizeof(State) == 24, stat_size);
@@ -76,15 +98,8 @@ STATIC_ASSERT(offsetof(State, gate_output_mode) == 6, gate);
 STATIC_ASSERT(offsetof(State, frozen) == 7, frozen);
 STATIC_ASSERT(offsetof(State, disable_autosave) == 8, autosave);
 STATIC_ASSERT(offsetof(State, monophonic_mode) == 9, mono);
-namespace state_layout_test {
-STATIC_ASSERT(offsetof(State, diffusion) == 17, diffusion);
-STATIC_ASSERT(offsetof(State, frozen_feedback) == 18, frozen_feedback);
-STATIC_ASSERT(offsetof(State, attacks) == 19, attacks);
-STATIC_ASSERT(offsetof(State, engine) == 20, engine);
-STATIC_ASSERT(offsetof(State, synth_engine) == 21, synth_engine);
-STATIC_ASSERT(offsetof(State, random_intervals) == 22, random_intervals);
-STATIC_ASSERT(offsetof(State, padding) == 23, padding);
-}  // namespace state_layout_test
+STATIC_ASSERT(offsetof(State, padding) == 10, padding);
+STATIC_ASSERT(sizeof(OptionsRecord) == 56, record_size);
 
 struct Rig {
   Settings settings;
@@ -102,6 +117,9 @@ struct Rig {
     test_down[SWITCH_ASSIGN] = startup_assign;
     memset(reinterpret_cast<void*>(0x081c0000), 255, 0x40000);
     settings.Init(false);
+    // A new module's first save also fills in its record; do it here so
+    // the tests count only their own writes.
+    settings.SaveOptions();
     ui.Init(&settings, &gain, &calibration, &backup);
     ui.LoadOptions();
     Tick(40, true);
@@ -157,12 +175,12 @@ void TestTrimGesture() {
     const uint8_t media = r.settings.state().media;
     r.Down(SWITCH_MEDIA);
     r.Down(SWITCH_FREEZE);
-    CHECK(r.ui.trim_flag_);
+    CHECK(r.ui.gestures_.trim_flag_);
     CHECK(!r.ui.freeze_button_state_);
     CHECK(r.ui.ignore_release_[SWITCH_MEDIA]);
     CHECK(r.ui.ignore_release_[SWITCH_FREEZE]);
     r.ui.ClearTrimFlag();
-    CHECK(!r.ui.trim_flag_);
+    CHECK(!r.ui.gestures_.trim_flag_);
     r.Up(order ? SWITCH_MEDIA : SWITCH_FREEZE);
     r.Up(order ? SWITCH_FREEZE : SWITCH_MEDIA);
     CHECK(!r.ui.freeze_button_state_);
@@ -172,7 +190,7 @@ void TestTrimGesture() {
   const uint8_t media = reverse.settings.state().media;
   reverse.Down(SWITCH_FREEZE);
   reverse.Down(SWITCH_MEDIA);
-  CHECK(!reverse.ui.trim_flag_);
+  CHECK(!reverse.ui.gestures_.trim_flag_);
   reverse.Up(SWITCH_FREEZE);
   reverse.Up(SWITCH_MEDIA);
   CHECK(reverse.ui.freeze_button_state_);
@@ -189,9 +207,45 @@ void TestTrimGesture() {
   page.ui.DoEvents();
   page.Up(SWITCH_FREEZE);
   page.Up(SWITCH_MEDIA);
-  CHECK(!page.ui.trim_flag_);
+  CHECK(!page.ui.gestures_.trim_flag_);
   CHECK(!page.ui.freeze_button_state_);
   CHECK(page.settings.state().media == page_media);
+}
+
+// An [A] knob edit is saved when an [A] gesture consumes the release.
+void TestAmountSavedByAction() {
+  test_checker.Start("TestAmountSavedByAction");
+  const Switch buttons[] = { SWITCH_FREEZE, SWITCH_SEED };
+  for (int b = 0; b < 2; ++b) {
+    for (int knob = 0; knob < 3; ++knob) {
+      Rig r(false);
+      const int before[] = {
+        r.settings.state().gain,
+        r.settings.stereo_width(),
+        r.settings.FeatureValue(FEATURE_DIFFUSION)
+      };
+      r.Down(SWITCH_MEDIA);
+      float* pots[] = { &r.feedback, &r.pot, &r.reverb };
+      *pots[knob] = 0.8f;
+      r.Tick(20, true);
+      r.Down(buttons[b]);
+      r.Up(buttons[b]);
+      r.Up(SWITCH_MEDIA);
+      CHECK(r.ui.ignore_release_[SWITCH_MEDIA]);
+      Settings loaded;
+      CHECK(loaded.Init(false));
+      CHECK(loaded.state().gain == r.settings.state().gain);
+      CHECK(loaded.stereo_width() == r.settings.stereo_width());
+      CHECK(loaded.FeatureValue(FEATURE_DIFFUSION) ==
+          r.settings.FeatureValue(FEATURE_DIFFUSION));
+      const int after[] = {
+        r.settings.state().gain,
+        r.settings.stereo_width(),
+        r.settings.FeatureValue(FEATURE_DIFFUSION)
+      };
+      CHECK(after[knob] != before[knob]);
+    }
+  }
 }
 
 void TestMonophonicGesture() {
@@ -226,13 +280,13 @@ void TestMonophonicGesture() {
         r.ui.set_overwrite_reserve(1.0f);
         r.Tick(1, true);
         Leds::Color color = r.ui.media_palette_[media];
-        const float brightness = toggle ? 1.0f : 0.5f;
+        const int brightness = toggle ? 100 : 50;
         CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
-            uint8_t(color.r * brightness * brightness));
+            DimmedMedia(0, color.r, brightness));
         CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] ==
-            uint8_t(color.g * brightness));
+            DimmedMedia(1, color.g, brightness));
         CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] ==
-            uint8_t(color.b * brightness));
+            DimmedMedia(2, color.b, brightness));
       }
     }
   }
@@ -254,6 +308,46 @@ void TestMonophonicGesture() {
   page.Up(SWITCH_SEED);
   page.Up(SWITCH_MEDIA);
   CHECK(!page.settings.state().monophonic_mode);
+}
+
+void TestSimultaneousMediaSeed() {
+  test_checker.Start("TestSimultaneousMediaSeed");
+  const int dispatch[] = { 7, 8, 18 };
+  for (size_t i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); ++i) {
+    for (int order = 0; order < 2; ++order) {
+      Rig r(false);
+      const uint8_t media = r.settings.state().media;
+      const uint32_t writes = test_writes;
+      const Switch first = order ? SWITCH_MEDIA : SWITCH_SEED;
+      const Switch second = order ? SWITCH_SEED : SWITCH_MEDIA;
+      test_down[SWITCH_MEDIA] = test_down[SWITCH_SEED] = true;
+      r.Tick(dispatch[i] < 10 ? dispatch[i] : 10, false);
+      if (dispatch[i] >= 10) {
+        test_down[first] = false;
+        r.Tick(dispatch[i] - 10, false);
+      }
+      r.ui.DoEvents();
+      r.Tick(2, true);
+      r.Up(first);
+      if (dispatch[i] != 8) {
+        r.Down(first);
+        r.Up(first);
+      }
+      r.Up(second);
+      CHECK(r.settings.state().media == media);
+      CHECK(r.settings.state().monophonic_mode);
+      CHECK(r.ui.seed_button_locked_);
+      CHECK(test_writes == writes + 1);
+      r.feedback = 0.9f;
+      r.Tick(25, true);
+      CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
+      CHECK(!r.ui.assignable_cv_pot_[0].editing_hidden_parameter());
+      r.Down(SWITCH_MEDIA);
+      r.Up(SWITCH_MEDIA);
+      CHECK(r.settings.state().media == (media + 3) % 4);
+      CHECK(test_writes == writes + 2);
+    }
+  }
 }
 
 static Rig* interrupted_rig;
@@ -349,21 +443,52 @@ void TestQueueRace() {
   puts("queue interrupt/pre-entry/normal dispatch: PASS");
 }
 
-struct LegacyState {
-  uint8_t media;
-  uint8_t assignable_cv_destination;
-  uint8_t assignable_cv_amount[3];
-  uint8_t gain;  // 0 for auto-gain
-  uint8_t gate_output_mode;
-  uint8_t frozen;
-  uint8_t disable_autosave;
-  uint8_t monophonic_mode;
-  uint8_t padding[14];
-  enum { tag = 0x54415453 };  // STAT
-};
+// An options record takes two flash words; a state takes one.
+const uint32_t kRecordWords = 2;
+
+// A feature's byte in the record held in RAM, and in the one last stored.
+uint8_t* RecordByte(Settings* s, ProfileFeature feature) {
+  return reinterpret_cast<uint8_t*>(&s->record_) + kRecordOffsets[feature];
+}
+
+uint8_t StoredByte(const Settings& s, ProfileFeature feature) {
+  return reinterpret_cast<const uint8_t*>(
+      &s.stored_record_)[kRecordOffsets[feature]];
+}
+
+// Appends a raw byte, as a damaged or later record may hold it.
+void SaveRaw(Settings* s, ProfileFeature feature, uint8_t raw) {
+  *RecordByte(s, feature) = raw;
+  CHECK(s->chunk_storage_.SaveRecord());
+}
+
+// A STAT as stock firmware writes it (padding zero), or with the bytes
+// 10-23 an older Drizzlet packed its options into.
+void SaveStockState(Settings* s, uint8_t padding) {
+  s->stored_state_ = s->state();
+  memset(s->stored_state_.padding, padding, sizeof(s->stored_state_.padding));
+  s->chunk_storage_.SaveState();
+}
+
+// Every raw byte of a saved feature: a value loads, a byte past them gives
+// the profile's default; the next save writes the value back.
+void CheckRecordByte(ProfileFeature feature, int values) {
+  Rig r(false);
+  const uint8_t fallback = r.settings.profile().entry(feature).value;
+  for (int raw = 0; raw < 256; ++raw) {
+    SaveRaw(&r.settings, feature, raw);
+    Settings loaded;
+    CHECK(loaded.Init(false));
+    const uint8_t expected = raw < values ? raw : fallback;
+    CHECK(loaded.FeatureValue(feature) == expected);
+    loaded.SaveState();
+    CHECK(StoredByte(loaded, feature) == expected);
+  }
+}
 
 void TestStorage() {
   test_checker.Start("TestStorage");
+  CheckRecordByte(FEATURE_LIMITER, 3);
   Settings s;
   memset(reinterpret_cast<void*>(0x081c0000), 255, 0x40000);
   CHECK(!s.Init(false));
@@ -371,11 +496,6 @@ void TestStorage() {
   Settings old_record;
   CHECK(old_record.Init(false));
   CHECK(old_record.output_limiter_mode() == OUTPUT_LIMITER_STOCK);
-  for (int i = 0; i < 256; ++i) {
-    s.mutable_state()->output_limiter_mode = i;
-    CHECK(s.output_limiter_mode() == (i == 0xa1 ? OUTPUT_LIMITER_FAST :
-        i == 0xa2 ? OUTPUT_LIMITER_OFF : OUTPUT_LIMITER_STOCK));
-  }
   for (int i = 0; i < 3; ++i) {
     s.set_output_limiter_mode(OutputLimiterMode(i));
     s.SaveState();
@@ -383,18 +503,24 @@ void TestStorage() {
     CHECK(loaded.Init(false));
     CHECK(loaded.output_limiter_mode() == i);
     CHECK(loaded.state().media == 3);
+    for (size_t j = 0; j < sizeof(loaded.stored_state_.padding); ++j) {
+      CHECK(loaded.stored_state_.padding[j] == 0);  // Written as stock.
+    }
   }
-  // The legacy layout reads the new record with the same tag and size.
-  LegacyState legacy_state = { };
-  PersistentData legacy_calibration = { };
-  stmlib::ChunkStorage<15, PersistentData, LegacyState> legacy;
-  CHECK(legacy.Init(&legacy_calibration, &legacy_state));
-  CHECK(legacy_state.media == 3 && legacy_state.padding[0] == 0);
-  memset(legacy_state.padding, 0, sizeof(legacy_state.padding));
-  legacy.SaveState();
-  Settings downgrade;
-  CHECK(downgrade.Init(false));
-  CHECK(downgrade.output_limiter_mode() == OUTPUT_LIMITER_STOCK);
+  // Stock or an older Drizzlet saves State only: the record keeps the
+  // options, and the bytes after monophonic mode are ignored, then zeroed.
+  for (int padding = 0; padding < 2; ++padding) {
+    Settings older;
+    CHECK(older.Init(false));
+    SaveStockState(&older, padding ? 0xa1 : 0);
+    Settings upgrade;
+    CHECK(upgrade.Init(false));
+    CHECK(upgrade.output_limiter_mode() == OUTPUT_LIMITER_OFF);
+    CHECK(upgrade.state().padding[0] == 0);
+    upgrade.mutable_state()->media = 1;
+    upgrade.SaveState();
+    CHECK(upgrade.stored_state_.padding[sizeof(State) - 11] == 0);
+  }
   puts("STAT persistence/compatibility: PASS");
 }
 
@@ -492,7 +618,7 @@ void TestStockAssignAmounts() {
     CHECK(r.settings.state().assignable_cv_amount[i] == expected[i]);
     CHECK(r.settings.state().assignable_cv_destination == 3);
     r.Up(SWITCH_ASSIGN);
-    CHECK(test_writes == writes + 1);
+    CHECK(test_writes == writes + kRecordWords + 1);
     Settings loaded;
     CHECK(loaded.Init(false));
     for (int j = 0; j < 3; ++j) {
@@ -569,16 +695,26 @@ void TestGainHoldThresholdAndReload() {
   r.settings.SaveState();
   uint32_t writes = test_writes;
   media = r.settings.state().media;
+  // The hold acts on release (#289): a release before 1.5 s is a tap.
   r.Down(SWITCH_MEDIA);
   uint32_t start = r.ui.press_time_[SWITCH_MEDIA];
-  while (stmlib::system_clock.milliseconds() - start < 1499) {
+  while (stmlib::system_clock.milliseconds() - start < 1480) {
+    r.Tick(1, true);
+  }
+  r.Up(SWITCH_MEDIA);
+  CHECK(r.settings.state().gain == 123 && test_writes == writes + 1);
+  CHECK(r.settings.state().media == (media + 3) % 4);
+  media = r.settings.state().media;
+  writes = test_writes;
+  r.Down(SWITCH_MEDIA);
+  start = r.ui.press_time_[SWITCH_MEDIA];
+  while (stmlib::system_clock.milliseconds() - start < 1495) {
     r.Tick(1, true);
   }
   CHECK(r.settings.state().gain == 123 && test_writes == writes);
-  r.Tick(1, true);
-  CHECK(r.settings.state().gain == 0 && test_writes == writes + 1);
   r.Up(SWITCH_MEDIA);
-  CHECK(r.settings.state().media == media && test_writes == writes + 1);
+  CHECK(r.settings.state().gain == 0 && test_writes == writes + 1);
+  CHECK(r.settings.state().media == media);
   Settings loaded;
   CHECK(loaded.Init(false));
   CHECK(loaded.state().gain == 0 && loaded.state().media == media);
@@ -880,13 +1016,13 @@ void TestOverwriteReserveDisplay() {
       r.ui.set_overwrite_reserve(reserve[i]);
       r.Tick(1, true);
       Leds::Color color = r.ui.media_palette_[media];
-      // LED conversion truncates; these binary fractions are exact.
+      const int percent = int(100 * reserve[i]);
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
-          uint8_t(color.r * reserve[i] * reserve[i]));
+          DimmedMedia(0, color.r, percent));
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] ==
-          uint8_t(color.g * reserve[i]));
+          DimmedMedia(1, color.g, percent));
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] ==
-          uint8_t(color.b * reserve[i]));
+          DimmedMedia(2, color.b, percent));
     }
   }
 }
@@ -923,34 +1059,16 @@ void TestCorruptCalibrationLocks() {
 void TestSelfPlayStorage() {
   test_checker.Start("TestSelfPlayStorage");
   Rig r(false);
-  for (int i = 0; i < 256; ++i) {
-    r.settings.mutable_state()->self_play = i;
-    CHECK(r.settings.self_play_on_request() == (i == 0xa1));
-    r.settings.SaveState();
-    Settings loaded;
-    CHECK(loaded.Init(false));
-    CHECK(loaded.self_play_on_request() == (i == 0xa1));
-    CHECK(loaded.state().self_play == (i == 0xa1 ? 0xa1 : 0));
-  }
+  CheckRecordByte(FEATURE_SYNTH_START, 2);
   r.settings.set_self_play_on_request(true);
   r.settings.set_output_limiter_mode(OUTPUT_LIMITER_OFF);
   r.settings.SaveState();
   Settings loaded;
   CHECK(loaded.Init(false) && loaded.self_play_on_request());
   CHECK(loaded.output_limiter_mode() == OUTPUT_LIMITER_OFF);
-  LegacyState legacy_state = { };
-  PersistentData calibration = { };
-  stmlib::ChunkStorage<15, PersistentData, LegacyState> legacy;
-  CHECK(legacy.Init(&calibration, &legacy_state));
-  memset(legacy_state.padding, 0, sizeof(legacy_state.padding));
-  legacy.SaveState();
-  CHECK(loaded.Init(false) && !loaded.self_play_on_request());
-  loaded.mutable_state()->self_play = 0xff;
-  loaded.stored_state_ = loaded.state_;
-  loaded.stored_state_.padding[0] = 0;
-  loaded.chunk_storage_.SaveState();
-  CHECK(loaded.Init(false));
-  CHECK(loaded.state().self_play == 0);
+  // A stock State save keeps the choice in the record.
+  SaveStockState(&loaded, 0);
+  CHECK(loaded.Init(false) && loaded.self_play_on_request());
 }
 
 void TestAttackStorage() {
@@ -958,25 +1076,7 @@ void TestAttackStorage() {
   // One threshold per Attack sensitivity value.
   CHECK(kFeatureDefinitions[FEATURE_ATTACK_SENSITIVITY].values ==
       sizeof(kAttackThresholds) / sizeof(kAttackThresholds[0]));
-  Rig r(false);
-  for (int value = 0; value < 256; ++value) {
-    r.settings.mutable_state()->attacks = value;
-    const AttackMode mode = value == 0xa1 ? ATTACK_MODE_SNAP
-        : value == 0xa2 ? ATTACK_MODE_SNAP_AND_TRIGGER : ATTACK_MODE_OFF;
-    CHECK(r.settings.attack_mode() == mode);
-    r.settings.SaveState();
-    Settings loaded;
-    CHECK(loaded.Init(false));
-    CHECK(loaded.attack_mode() == mode);
-    CHECK(loaded.state().attacks == (mode ? 0xa0 + mode : 0));
-    loaded.mutable_state()->attacks = value;
-    loaded.stored_state_ = loaded.state_;
-    loaded.stored_state_.padding[0] = 0;
-    loaded.chunk_storage_.SaveState();
-    CHECK(loaded.Init(false));
-    CHECK(loaded.state().attacks == 0);
-    CHECK(r.settings.Init(false));
-  }
+  CheckRecordByte(FEATURE_ATTACKS, 3);
   // Page 1, REVERB, in thirds.
   // Far enough from the entry position (0.5) to take over.
   const float positions[] = { 0.05f, 0.62f, 0.95f };
@@ -995,22 +1095,7 @@ void TestAttackStorage() {
 
 void TestFrozenFeedbackStorage() {
   test_checker.Start("TestFrozenFeedbackStorage");
-  Rig r(false);
-  for (int value = 0; value < 256; ++value) {
-    r.settings.mutable_state()->frozen_feedback = value;
-    CHECK(r.settings.evolving_feedback() == (value == 0xa1));
-    r.settings.SaveState();
-    Settings loaded;
-    CHECK(loaded.Init(false));
-    CHECK(loaded.state().frozen_feedback == (value == 0xa1 ? 0xa1 : 0));
-    loaded.mutable_state()->frozen_feedback = value;
-    loaded.stored_state_ = loaded.state_;
-    loaded.stored_state_.padding[0] = 0;
-    loaded.chunk_storage_.SaveState();
-    CHECK(loaded.Init(false));
-    CHECK(!loaded.evolving_feedback());
-    CHECK(r.settings.Init(false));
-  }
+  CheckRecordByte(FEATURE_FROZEN, 2);
   // Page 2, FEEDBACK: upper half is Evolving, saved when the page settles.
   Rig s(false);
   s.Enter();
@@ -1026,124 +1111,157 @@ void TestFrozenFeedbackStorage() {
 
 void TestCloudsStorage() {
   test_checker.Start("TestCloudsStorage");
+  CheckRecordByte(FEATURE_REVERB, 4);
+  // Its neighbour in the record is kept.
   Rig r(false);
-  for (int value = 0; value < 256; ++value) {
-    r.settings.mutable_state()->reverb_style = value;
-    CHECK(r.settings.clouds_style() == (value == 0xa2));
-    r.settings.mutable_state()->pitch_scale = 0xa7;
-    r.settings.mutable_state()->padding[0] = 0xff;
+  r.settings.set_pitch_scale(PITCH_SCALE_PELOG);
+  for (int value = 0; value < 2; ++value) {
+    r.settings.set_clouds_style(value);
     r.settings.SaveState();
     Settings loaded;
     CHECK(loaded.Init(false));
-    CHECK(loaded.clouds_style() == (value == 0xa2));
-    CHECK(loaded.state().reverb_style == (value == 0xa2 ? 0xa2 : 0));
-    CHECK(loaded.state().pitch_scale == 0xa7);
+    CHECK(loaded.clouds_style() == bool(value));
     CHECK(loaded.pitch_scale() == PITCH_SCALE_PELOG);
-    CHECK(loaded.state().padding[0] == 0);
-    CHECK(r.settings.Init(false));
   }
 }
 
 void TestSynthEngineStorage() {
   test_checker.Start("TestSynthEngineStorage");
   Rig r(false);
-  CHECK(!r.settings.plaits_synth() && !r.ui.plaits_synth());
-  for (int value = 0; value < 256; ++value) {
-    r.settings.mutable_state()->synth_engine = value;
-    CHECK(r.settings.plaits_synth() == (value == 0xa1));
-    r.settings.mutable_state()->random_intervals = 0xff;
-    r.settings.mutable_state()->padding[0] = 0xff;
-    r.settings.SaveState();
-    Settings loaded;
-    CHECK(loaded.Init(false));
-    CHECK(loaded.plaits_synth() == (value == 0xa1));
-    CHECK(loaded.state().synth_engine == (value == 0xa1 ? 0xa1 : 0));
-    CHECK(!loaded.state().random_intervals && !loaded.state().padding[0]);
-    // Bypass SaveState normalization to exercise load normalization too.
-    loaded.mutable_state()->synth_engine = value;
-    loaded.stored_state_ = loaded.state_;
-    loaded.stored_state_.padding[0] = 0;
-    loaded.chunk_storage_.SaveState();
-    CHECK(loaded.Init(false));
-    CHECK(loaded.state().synth_engine == 0);
-    CHECK(r.settings.Init(false));
-  }
+  CHECK(!r.settings.synth() && !r.ui.synth());
+  CheckRecordByte(FEATURE_SYNTH, 3);
   // Page 3, DRY/WET knob: two halves with a dead band, previewed live.
-  r.settings.set_plaits_synth(false);
+  r.settings.set_synth(SYNTH_BEADS);
   r.settings.SaveState();
   r.ui.LoadOptions();
   r.EnterPage(2);
   r.pot = .9f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.plaits_preview() && r.ui.plaits_synth());
-  CHECK(!r.settings.plaits_synth());
+  CHECK(r.ui.options_.Value(FEATURE_SYNTH) && r.ui.synth());
+  CHECK(!r.settings.synth());
   r.pot = .5f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.plaits_preview());
+  CHECK(r.ui.options_.Value(FEATURE_SYNTH));
   r.pot = .46f;
   r.Tick(1, true);
-  CHECK(!r.ui.options_.plaits_preview() && !r.ui.plaits_synth());
+  CHECK(!r.ui.options_.Value(FEATURE_SYNTH) && !r.ui.synth());
   r.pot = .54f;
   r.Tick(1001, true);
-  CHECK(r.settings.plaits_synth());
+  CHECK(r.settings.synth());
   Settings loaded;
-  CHECK(loaded.Init(false) && loaded.plaits_synth());
-  CHECK(loaded.state().synth_engine == 0xa1);
+  CHECK(loaded.Init(false) && loaded.synth());
+  CHECK(StoredByte(loaded, FEATURE_SYNTH) == 1);
 }
 
-// Byte 20 holds Spectral and byte 11 the synth start; each is its own
-// setting, and firmware without spectral reads byte 11 as before.
+// Synth edits select playable values in order, using three zones or two
+// halves; a lone value fills the knob. Unplayable saved values stay unedited.
+void TestSynthPlayableSets() {
+  test_checker.Start("TestSynthPlayableSets");
+  const uint8_t all = SynthMask(true, true, true);
+  struct Case {
+    uint8_t playable;
+    uint8_t low;
+    uint8_t middle;
+    uint8_t high;
+  } cases[] = {
+    { all, SYNTH_BEADS, SYNTH_PLAITS, SYNTH_RINGS },
+    { SynthMask(true, true, false), SYNTH_BEADS, SYNTH_PLAITS, SYNTH_PLAITS },
+    { SynthMask(true, false, true), SYNTH_BEADS, SYNTH_RINGS, SYNTH_RINGS },
+    { SynthMask(false, true, true), SYNTH_PLAITS, SYNTH_RINGS, SYNTH_RINGS },
+    { SynthMask(false, false, true), SYNTH_RINGS, SYNTH_RINGS, SYNTH_RINGS },
+    { SynthMask(true, false, false), SYNTH_BEADS, SYNTH_BEADS, SYNTH_BEADS },
+  };
+  for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+    Rig r(false);
+    r.ui.set_playable_synths(cases[c].playable);
+    r.EnterPage(2);
+    const uint32_t writes = test_writes;
+    // Low, then the middle third (a dead band for halves), then high.
+    r.pot = .1f;
+    r.Tick(1, true);
+    CHECK(r.ui.synth() == cases[c].low);
+    r.pot = .45f;
+    r.Tick(1, true);
+    r.pot = .5f;
+    r.Tick(1, true);
+    const bool halves = cases[c].middle == cases[c].high &&
+        cases[c].low != cases[c].high;
+    CHECK(r.ui.synth() == (halves ? cases[c].low : cases[c].middle));
+    r.pot = .9f;
+    r.Tick(1, true);
+    CHECK(r.ui.options_.Value(FEATURE_SYNTH) == cases[c].high);
+    CHECK(r.ui.synth() == cases[c].high);
+    CHECK(r.settings.synth() == SYNTH_BEADS);
+    r.Tick(1001, true);
+    CHECK(r.settings.synth() == cases[c].high);
+    // Saved Beads: only a new value writes.
+    CHECK((test_writes == writes) == (cases[c].high == SYNTH_BEADS));
+    // The indication is the value's colour: green, yellow, red.
+    const OptionValue& indication = r.ui.options_.indication();
+    CHECK(indication.setting == FEATURE_SYNTH);
+    CHECK(indication.value == cases[c].high);
+    CHECK(!memcmp(&indication.color, &kOptionColors[cases[c].high],
+        sizeof(Leds::Color)));
+    Settings loaded;
+    CHECK(loaded.Init(false) && loaded.synth() == cases[c].high);
+  }
+  // Saved Rings on a unit without it: kept through a page commit.
+  Rig r(false);
+  r.settings.set_synth(SYNTH_RINGS);
+  r.settings.SaveOptions();
+  r.ui.LoadOptions();
+  CHECK(r.ui.synth() == SYNTH_RINGS);
+  r.EnterPage(2);
+  r.feedback = .38f;
+  r.Tick(1001, true);
+  CHECK(r.settings.spectral());
+  CHECK(r.settings.synth() == SYNTH_RINGS);
+  CHECK(StoredByte(r.settings, FEATURE_SYNTH) == SYNTH_RINGS);
+  // With Plaits alone, the saved Rings stays until the knob selects Plaits.
+  r.ui.set_playable_synths(SynthMask(false, true, false));
+  r.Tick(1001, true);
+  CHECK(r.settings.synth() == SYNTH_RINGS);
+  r.pot = .1f;
+  r.Tick(1001, true);
+  CHECK(r.settings.synth() == SYNTH_PLAITS);
+}
+
+// Spectral and the synth start are separate record bytes.
 void TestEngineStorage() {
   test_checker.Start("TestEngineStorage");
+  CheckRecordByte(FEATURE_PROCESSOR, 4);
   Rig r(false);
-  for (int i = 0; i < 256; ++i) {
-    r.settings.mutable_state()->engine = i;
-    r.settings.mutable_state()->self_play = 0xa1;
-    CHECK(r.settings.spectral() == (i == 0xa1));
-    CHECK(r.settings.self_play_on_request());
+  for (int i = 0; i < 4; ++i) {
+    r.settings.set_spectral(i & 1);
+    r.settings.set_self_play_on_request(i & 2);
+    CHECK(r.settings.spectral() == bool(i & 1));
+    CHECK(r.settings.self_play_on_request() == bool(i & 2));
     r.settings.SaveState();
     Settings loaded;
     CHECK(loaded.Init(false));
-    CHECK(loaded.spectral() == (i == 0xa1));
-    CHECK(loaded.state().engine == (i == 0xa1 ? 0xa1 : 0));
-    CHECK(loaded.self_play_on_request());
+    CHECK(loaded.spectral() == bool(i & 1));
+    CHECK(loaded.self_play_on_request() == bool(i & 2));
+    CHECK(StoredByte(loaded, FEATURE_PROCESSOR) == (i & 1));
+    CHECK(StoredByte(loaded, FEATURE_SYNTH_START) == (i & 2) / 2);
   }
+  // Packed bytes an older Drizzlet left in State are ignored; a stock
+  // State save keeps Spectral.
   r.settings.set_spectral(true);
-  r.settings.set_self_play_on_request(false);
-  CHECK(r.settings.state().engine == 0xa1 && !r.settings.state().self_play);
-  r.settings.set_self_play_on_request(true);
-  CHECK(r.settings.state().engine == 0xa1);
-  CHECK(r.settings.state().self_play == 0xa1);
-  r.settings.set_spectral(false);
-  CHECK(!r.settings.state().engine && r.settings.state().self_play == 0xa1);
-  // Unknown legacy values read as Stock; the runtime view clears byte 23.
-  r.settings.set_spectral(true);
-  r.settings.mutable_state()->frozen_feedback = 0x12;
-  r.settings.mutable_state()->attacks = 0x34;
-  r.settings.mutable_state()->padding[0] = 0x56;
   r.settings.SaveState();
+  SaveStockState(&r.settings, 0x12);
   Settings loaded;
   CHECK(loaded.Init(false) && loaded.spectral());
-  CHECK(!loaded.state().frozen_feedback && !loaded.state().attacks);
-  CHECK(!loaded.state().padding[0]);
+  CHECK(!loaded.evolving_feedback() && !loaded.attack_mode());
   CHECK(loaded.self_play_on_request());
-  // A stock save clears the packed choices and selects Granular.
-  LegacyState legacy_state = { };
-  PersistentData calibration = { };
-  stmlib::ChunkStorage<15, PersistentData, LegacyState> legacy;
-  CHECK(legacy.Init(&calibration, &legacy_state));
-  // Byte 20: the Plaits bank (green) and an unset field 15.
-  CHECK(legacy_state.padding[10] == 0x90);
-  memset(legacy_state.padding, 0, sizeof(legacy_state.padding));
-  legacy.SaveState();
-  CHECK(loaded.Init(false) && !loaded.spectral());
+  SaveStockState(&loaded, 0);
+  CHECK(loaded.Init(false) && loaded.spectral());
 }
 
 // Page 3, FEEDBACK: Granular / Spectral. The saved processor reaches the
 // audio code only once the page has closed.
 void TestEngineOption() {
   test_checker.Start("TestEngineOption");
-  const float positions[2] = { 0.15f, 0.85f };
+  const float positions[2] = { 0.15f, 0.38f };
   for (int target = 0; target < 2; ++target) {
     Rig r(false);
     r.settings.set_spectral(!target);
@@ -1152,7 +1270,7 @@ void TestEngineOption() {
     const bool was_spectral = r.settings.spectral();
     r.EnterPage(2);
     CHECK(r.ui.options_.page() == 2);
-    CHECK(r.ui.options_.spectral_preview() == was_spectral);
+    CHECK(r.ui.options_.Value(FEATURE_PROCESSOR) == was_spectral);
     r.feedback = target ? 0.05f : 0.95f;
     r.Tick(50, true);
     for (int step = 0; step < 20; ++step) {
@@ -1160,9 +1278,9 @@ void TestEngineOption() {
       r.feedback = from + (positions[target] - from) * (step + 1) / 20.0f;
       r.Tick(10, true);
     }
-    CHECK(r.ui.options_.spectral_preview() == bool(target));
+    CHECK(r.ui.options_.Value(FEATURE_PROCESSOR) == bool(target));
     const OptionValue& v = r.ui.options_.indication();
-    CHECK(v.setting == OPTION_PROCESSOR && v.value == target);
+    CHECK(v.setting == FEATURE_PROCESSOR && v.value == target);
     CHECK(v.color.r == (target ? 255 : 0) && v.color.g == 255);
     CHECK(v.color.b == 0 && v.pulses == PULSE_STEADY);
     r.Tick(1100, true);
@@ -1181,31 +1299,10 @@ void TestEngineOption() {
   }
 }
 
-// Byte 22: Random intervals. Unknown values read as Free (Stock).
+// Random intervals. A byte past its values reads as Free (Stock).
 void TestIntervalsStorage() {
   test_checker.Start("TestIntervalsStorage");
-  Rig r(false);
-  for (int value = 0; value < 256; ++value) {
-    const RandomIntervals expected = value == 0xa1 ? RANDOM_INTERVALS_FIFTHS
-        : value == 0xa2 ? RANDOM_INTERVALS_RECENT_NOTES : RANDOM_INTERVALS_OFF;
-    const uint8_t canonical = value == 0xa1 || value == 0xa2 ? value : 0;
-    r.settings.mutable_state()->random_intervals = value;
-    CHECK(r.settings.random_intervals() == expected);
-    r.settings.mutable_state()->padding[0] = 0xff;
-    r.settings.SaveState();
-    Settings loaded;
-    CHECK(loaded.Init(false));
-    CHECK(loaded.random_intervals() == expected);
-    CHECK(loaded.state().random_intervals == canonical);
-    CHECK(loaded.state().padding[0] == 0);
-    loaded.mutable_state()->random_intervals = value;
-    loaded.stored_state_ = loaded.state_;
-    loaded.stored_state_.padding[0] = 0;
-    loaded.chunk_storage_.SaveState();
-    CHECK(loaded.Init(false));
-    CHECK(loaded.state().random_intervals == 0);
-    CHECK(r.settings.Init(false));
-  }
+  CheckRecordByte(FEATURE_INTERVALS, 3);
 }
 
 // Page 1, DRY/WET: Free / Fifths and octaves / Recent notes, independent of
@@ -1215,7 +1312,6 @@ void TestIntervalsOption() {
   const float positions[3] = { 0.05f, 0.5f, 0.95f };
   const uint8_t red[3] = { 0, 255, 255 };
   const uint8_t green[3] = { 255, 255, 0 };
-  const uint8_t tags[3] = { 0, 0xa1, 0xa2 };
   for (int target = 0; target < 3; ++target) {
     const RandomIntervals from = RandomIntervals((target + 1) % 3);
     Rig r(false);
@@ -1223,16 +1319,16 @@ void TestIntervalsOption() {
     r.settings.set_random_intervals(from);
     r.ui.LoadOptions();
     r.Enter();
-    CHECK(r.ui.options_.intervals_preview() == from);
+    CHECK(r.ui.options_.Value(FEATURE_INTERVALS) == from);
     r.pot = positions[from];
     r.Tick(50, true);
     r.pot = positions[target];
     r.Tick(50, true);
-    CHECK(r.ui.options_.intervals_preview() == target);
+    CHECK(r.ui.options_.Value(FEATURE_INTERVALS) == target);
     CHECK(r.ui.intervals_mode() == target);
     CHECK(r.ui.random_intervals() == (target != 0));
     const OptionValue& v = r.ui.options_.indication();
-    CHECK(v.setting == OPTION_INTERVALS && v.value == target);
+    CHECK(v.setting == FEATURE_INTERVALS && v.value == target);
     CHECK(v.color.r == red[target] && v.color.g == green[target]);
     r.Tick(1100, true);
     CHECK(r.settings.random_intervals() == target);
@@ -1240,7 +1336,7 @@ void TestIntervalsOption() {
     Settings loaded;
     CHECK(loaded.Init(false));
     CHECK(loaded.random_intervals() == target);
-    CHECK(loaded.state().random_intervals == tags[target]);
+    CHECK(StoredByte(loaded, FEATURE_INTERVALS) == target);
   }
 }
 
@@ -1254,21 +1350,21 @@ void TestSynthStartOption() {
     r.settings.set_self_play_on_request(!target);
     r.ui.LoadOptions();
     r.EnterPage(2);
-    CHECK(r.ui.options_.manual_start_preview() == !target);
+    CHECK(r.ui.options_.Value(FEATURE_SYNTH_START) == !target);
     r.reverb = target ? 0.05f : 0.95f;
     r.Tick(50, true);
     r.reverb = target ? 0.85f : 0.15f;
     r.Tick(50, true);
-    CHECK(r.ui.options_.manual_start_preview() == bool(target));
+    CHECK(r.ui.options_.Value(FEATURE_SYNTH_START) == bool(target));
     const OptionValue& v = r.ui.options_.indication();
-    CHECK(v.setting == OPTION_SYNTH_START && v.value == target);
+    CHECK(v.setting == FEATURE_SYNTH_START && v.value == target);
     r.Tick(1100, true);
     CHECK(r.settings.self_play_on_request() == bool(target));
     CHECK(r.settings.spectral());
     Settings loaded;
     CHECK(loaded.Init(false));
     CHECK(loaded.self_play_on_request() == bool(target));
-    CHECK(loaded.state().self_play == (target ? 0xa1 : 0));
+    CHECK(StoredByte(loaded, FEATURE_SYNTH_START) == target);
   }
 }
 
@@ -1287,21 +1383,21 @@ void TestSelfPlayHold() {
         // While frozen, the hold restarts automatic gain as in stock.
         const bool request = mode && no_input && !frozen;
         for (int hold = 0; hold < 2; ++hold) {
+          // The hold acts on release (#289), however long it lasts.
           r.Down(SWITCH_MEDIA);
           uint32_t start = r.ui.press_time_[SWITCH_MEDIA];
-          while (stmlib::system_clock.milliseconds() - start < 1499) {
+          while (stmlib::system_clock.milliseconds() - start < 1600) {
             r.Tick(1, true);
           }
           CHECK(!r.ui.self_play_requested());
-          r.Tick(1, true);
+          CHECK(r.gain.restarts == (request ? 0 : hold));
+          r.Up(SWITCH_MEDIA);
           CHECK(r.ui.self_play_requested() == request);
           CHECK(r.gain.restarts == (request ? 0 : hold + 1));
           if (request) {
             CHECK(r.settings.state().gain == 123 && test_writes == writes);
           }
           r.ui.ClearSelfPlayRequest();
-          CHECK(!r.ui.self_play_requested());
-          r.Up(SWITCH_MEDIA);
           CHECK(!r.ui.self_play_requested());
           CHECK(r.settings.state().media == media);
         }
@@ -1318,15 +1414,15 @@ const int kStateChunks = (0x20000 - kCalibrationChunk) / kStateChunk;
 
 void TestSettingsRollover() {
   test_checker.Start("TestSettingsRollover");
-  // Rolling save: erase, four calibration blocks, one state block.
+  // Rolling save: erase, four calibration blocks, one state block. The
+  // options live in the mirror sector, which the rollover leaves alone.
   for (int cut = 0; cut <= 6; ++cut) {
     Rig r(false);
     const State defaults = r.settings.state();
-    const PersistentData factory = r.settings.persistent_data();
     PersistentData* calibration = r.settings.mutable_persistent_data();
     for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
-      calibration->adc_calibration[i].scale = -2.5f - 0.125f * i;
-      calibration->adc_calibration[i].offset = 0.75f + 0.0625f * i;
+      calibration->adc_calibration[i].scale *= 1.1f;
+      calibration->adc_calibration[i].offset *= 0.9f;
     }
     r.settings.SavePersistentData();
     r.settings.set_output_limiter_mode(OUTPUT_LIMITER_FAST);
@@ -1339,16 +1435,22 @@ void TestSettingsRollover() {
     r.settings.SaveState();
     const PersistentData old_calibration = r.settings.persistent_data();
     r.EnterPage(1);
-    CHECK(!r.ui.options_.clouds_preview());
-    // Real settled saves: the REVERB knob alone flips the style each time.
+    CHECK(!r.ui.options_.Value(FEATURE_REVERB));
+    // Real settled saves: the REVERB knob alone flips the style each time,
+    // writing a record (two flash words) and no state.
     const uint32_t erases = TestFlashErases();
+    const uint16_t index = r.settings.chunk_storage_.next_state_chunk_index_;
     for (int i = 0; i < 2; ++i) {
       const uint32_t writes = test_writes;
-      r.reverb = i ? .1f : .9f;
+      r.reverb = i ? .1f : .38f;
       r.Tick(1100, true);
-      CHECK(test_writes == writes + 1);
+      CHECK(test_writes == writes + 2);
     }
     CHECK(!r.settings.clouds_style());
+    CHECK(r.settings.chunk_storage_.next_state_chunk_index_ == index);
+    r.reverb = .38f;
+    r.Tick(1100, true);
+    CHECK(r.settings.clouds_style());
     while (r.settings.chunk_storage_.next_state_chunk_index_ <=
         kStateChunks) {
       r.settings.SaveState();
@@ -1356,56 +1458,42 @@ void TestSettingsRollover() {
     CHECK(TestFlashErases() == erases);
     const State old_state = r.settings.state();
     State new_state = old_state;
-    new_state.reverb_style = kOptionTag + 2;
+    new_state.media = (old_state.media + 1) % 4;
 
     const uint32_t writes = test_writes;
     TestFlashBudget() = cut;
-    r.reverb = .9f;
-    r.Tick(1100, true);
+    r.settings.mutable_state()->media = new_state.media;
+    r.settings.SaveState();
     TestFlashBudget() = -1;
-    CHECK(r.settings.clouds_style());
     CHECK(TestFlashErases() == erases + (cut ? 1 : 0));
     CHECK(test_writes == writes + (cut > 1 ? cut - 1 : 0));
 
     Settings loaded;
-    // Never the factory test.
+    // Never the factory test, never locked.
     CHECK(loaded.Init(false));
+    CHECK(!loaded.write_locked());
     const State& state = loaded.state();
     const AdcCalibrationData* data = loaded.persistent_data().adc_calibration;
+    CHECK(!memcmp(data, old_calibration.adc_calibration,
+        sizeof(old_calibration.adc_calibration)));
     if (cut == 0) {
       // Power went before the erase: the previous record is untouched.
-      CHECK(!loaded.write_locked());
       CHECK(!memcmp(&state, &old_state, sizeof(State)));
-      CHECK(!memcmp(data, old_calibration.adc_calibration,
-          sizeof(old_calibration.adc_calibration)));
-    } else if (cut == 1 || cut == 5) {
-      // Erased, or the calibration written but no state: the calibration
-      // survives (from the mirror after the erase), the options reset.
-      CHECK(!loaded.write_locked());
+    } else if (cut <= 5) {
+      // Erased, or partly or wholly rewritten without a state: the
+      // calibration from the mirror, the state reset.
       CHECK(!memcmp(&state, &defaults, sizeof(State)));
-      CHECK(!memcmp(data, old_calibration.adc_calibration,
-          sizeof(old_calibration.adc_calibration)));
-    } else if (cut < 5) {
-      // Partly written: damaged until SEED repairs it. The mirror is over
-      // 25% from the factory values, so the factory values play.
-      CHECK(loaded.write_locked());
-      CHECK(!memcmp(&state, &defaults, sizeof(State)));
-      CHECK(!memcmp(data, factory.adc_calibration,
-          sizeof(factory.adc_calibration)));
     } else {
-      CHECK(!loaded.write_locked());
       CHECK(!memcmp(&state, &new_state, sizeof(State)));
-      CHECK(!memcmp(data, old_calibration.adc_calibration,
-          sizeof(old_calibration.adc_calibration)));
       CHECK(loaded.chunk_storage_.next_state_chunk_index_ == 2);
-      CHECK(loaded.output_limiter_mode() == OUTPUT_LIMITER_FAST);
-      CHECK(loaded.self_play_on_request());
-      CHECK(loaded.pitch_scale() == PITCH_SCALE_PENTATONIC_MAJOR);
-      CHECK(loaded.clouds_style());
-      CHECK(loaded.stereo_width() == 200);
-      CHECK(loaded.width_assigned());
-      CHECK(loaded.delay_mode() == DELAY_MODE_WIDE_DETENT);
     }
+    CHECK(loaded.output_limiter_mode() == OUTPUT_LIMITER_FAST);
+    CHECK(loaded.self_play_on_request());
+    CHECK(loaded.pitch_scale() == PITCH_SCALE_PENTATONIC_MAJOR);
+    CHECK(loaded.clouds_style());
+    CHECK(loaded.stereo_width() == 200);
+    CHECK(loaded.width_assigned());
+    CHECK(loaded.delay_mode() == DELAY_MODE_WIDE_DETENT);
     // Whatever came back is stable.
     Settings again;
     CHECK(again.Init(false));
@@ -1413,6 +1501,7 @@ void TestSettingsRollover() {
     CHECK(!memcmp(&again.state(), &state, sizeof(State)));
     CHECK(!memcmp(again.persistent_data().adc_calibration, data,
         sizeof(old_calibration.adc_calibration)));
+    CHECK(again.clouds_style());
   }
 }
 
@@ -1566,8 +1655,10 @@ void TestStorageMatchesStmlib() {
       calibration.adc_calibration[i].offset = 0.75f + 0.0625f * i;
     }
     if (pass == 0) {
-      ChunkStorage<15, 14, PersistentData, State> storage;
-      storage.Init(&calibration, &state);
+      OptionsRecord record;
+      memset(&record, 0, sizeof(record));
+      ChunkStorage<15, 14, PersistentData, State, OptionsRecord> storage;
+      storage.Init(&calibration, &state, &record, false);
       for (int i = 0; i < kStateChunks + 10; ++i) {
         state.media = i & 3;
         state.gain = uint8_t(i);
@@ -1591,23 +1682,16 @@ void TestStorageMatchesStmlib() {
 
 void TestPitchStorage() {
   test_checker.Start("TestPitchStorage");
+  // The factory profile's scales end at Raag Shri; IDs 10-15 are custom.
+  CheckRecordByte(FEATURE_PITCH, PITCH_SCALE_SHRI + 1);
   Rig r(false);
   r.settings.set_output_limiter_mode(OUTPUT_LIMITER_OFF);
   r.settings.set_self_play_on_request(true);
-  for (int i = 0; i < 256; ++i) {
-    const PitchScale expected = i >= 0xa1 && i <= 0xa9
-        ? PitchScale(i - 0xa0) : PITCH_SCALE_OFF;
-    r.settings.mutable_state()->pitch_scale = i;
-    CHECK(r.settings.pitch_scale() == expected);
+  for (int i = 0; i <= PITCH_SCALE_SHRI; ++i) {
+    r.settings.set_pitch_scale(PitchScale(i));
     r.settings.SaveState();
-    Settings loaded;
-    CHECK(loaded.Init(false));
-    CHECK(loaded.pitch_scale() == expected);
-    CHECK(loaded.state().pitch_scale == (expected ? i : 0));
-    loaded.mutable_state()->padding[0] = 0xff;
-    loaded.SaveState();
     CHECK(r.settings.Init(false));
-    CHECK(r.settings.pitch_scale() == expected);
+    CHECK(r.settings.pitch_scale() == i);
     CHECK(r.settings.output_limiter_mode() == OUTPUT_LIMITER_OFF);
     CHECK(r.settings.self_play_on_request());
     CHECK(r.settings.state().padding[0] == 0);
@@ -1616,11 +1700,17 @@ void TestPitchStorage() {
 
 void TestPlaybackStorage() {
   test_checker.Start("TestPlaybackStorage");
+  // Only a saved target of 1 assigns the width.
   for (int raw = 0; raw < 256; ++raw) {
     Rig r(false);
     r.settings.set_stereo_width(128);
-    r.settings.mutable_state()->width_assigned = raw;
-    CHECK(r.settings.width_assigned() == (raw == 1));
+    r.settings.SaveState();
+    r.settings.record_.cv_target = raw;
+    CHECK(r.settings.chunk_storage_.SaveRecord());
+    Settings loaded;
+    CHECK(loaded.Init(false));
+    CHECK(loaded.width_assigned() == (raw == 1));
+    CHECK(!loaded.diffusion_assigned());
   }
 
   Rig r(false);
@@ -1637,20 +1727,42 @@ void TestPlaybackStorage() {
       CHECK(loaded.stereo_width() == StereoWidth(width));
       CHECK(loaded.state().assignable_cv_destination == 0);
       CHECK(loaded.width_assigned() == (width != 0));
-      CHECK(loaded.state().width_assigned == (width ? 1 : 0));
-      State stock_view = loaded.state();
-      CONSTRAIN(stock_view.assignable_cv_destination, 0, 3);
-      CHECK(stock_view.assignable_cv_destination == 0);
+      CHECK(loaded.stored_record_.cv_target == (width ? 1 : 0));
       CHECK(loaded.delay_mode() == DelayMode(delay));
-      CHECK(loaded.state().pitch_scale == 0xa9);
-      CHECK(loaded.state().reverb_style == 0xa2);
-      CHECK(loaded.state().stereo_width == width);
-      CHECK(loaded.state().delay_mode == (delay ? 0xa0 + delay : 0));
-      for (int byte = 7; byte < 14; ++byte) {
-        CHECK(reinterpret_cast<const uint8_t*>(
-            &loaded.state())[byte + 10] == 0);
+      CHECK(StoredByte(loaded, FEATURE_PITCH) == PITCH_SCALE_SHRI);
+      CHECK(StoredByte(loaded, FEATURE_REVERB) == 1);
+      CHECK(StoredByte(loaded, FEATURE_WIDTH) == width);
+      CHECK(StoredByte(loaded, FEATURE_DELAY) == delay);
+      for (size_t byte = 0; byte < sizeof(State) - 10; ++byte) {
+        CHECK(loaded.state().padding[byte] == 0);
       }
     }
+  }
+}
+
+void TestAbyssSingleMixAssignment() {
+  test_checker.Start("TestAbyssSingleMixAssignment");
+  Rig r(false);
+  r.ui.ObserveProcessor(PROCESSOR_ABYSS, false);
+  r.settings.SetFeatureValue(FEATURE_BRIGHTNESS, 3);
+  State* state = r.settings.mutable_state();
+  state->assignable_cv_destination = 3;
+  state->assignable_cv_amount[0] = 255;
+  state->assignable_cv_amount[1] = 2;
+  state->assignable_cv_amount[2] = 0;
+  r.Tick(1, true);
+  CHECK(r.ui.leds_.intensity_[LED_ASSIGN_1] == 19);
+  CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_2]);
+  CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_3]);
+  for (int tap = 1; tap <= 4; ++tap) {
+    const uint32_t writes = test_writes;
+    r.Tap();
+    CHECK(state->assignable_cv_destination == tap % 3);
+    for (int knob = 0; knob < 3; ++knob) {
+      CHECK((r.ui.leds_.intensity_[LED_ASSIGN_1 + knob] > 0) ==
+          (knob == tap % 3));
+    }
+    CHECK(test_writes > writes);
   }
 }
 
@@ -1682,7 +1794,7 @@ void TestDiffusionGestureAndMeter() {
   Rig r(false);
   const uint8_t media = r.settings.state().media;
   const uint8_t gain = r.settings.state().gain;
-  CHECK(r.settings.state().diffusion == 0);
+  CHECK(r.settings.FeatureValue(FEATURE_DIFFUSION) == 0);
   CHECK(r.settings.diffusion() == 0.0f);
   uint32_t writes = test_writes;
   r.Down(SWITCH_MEDIA);
@@ -1690,7 +1802,7 @@ void TestDiffusionGestureAndMeter() {
   for (int i = 0; i < 3; ++i) {
     r.reverb = positions[i];
     r.Tick(20, true);
-    CHECK(r.settings.state().diffusion ==
+    CHECK(r.settings.FeatureValue(FEATURE_DIFFUSION) ==
         1 + int(positions[i] * 254.0f + 0.5f));
     CHECK(fabsf(r.settings.diffusion() - positions[i]) < 0.003f);
     CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_REVERB) == 0.5f);
@@ -1704,15 +1816,15 @@ void TestDiffusionGestureAndMeter() {
   r.Up(SWITCH_MEDIA);
   CHECK(r.settings.state().media == media);
   CHECK(r.settings.state().gain == gain);
-  CHECK(test_writes == writes + 1);
+  CHECK(test_writes == writes + kRecordWords + 1);
   Settings loaded;
   CHECK(loaded.Init(false));
-  CHECK(loaded.state().diffusion == 128);
+  CHECK(loaded.FeatureValue(FEATURE_DIFFUSION) == 128);
   // A quality tap without turning REVERB leaves the amount alone.
   r.Down(SWITCH_MEDIA);
   r.Up(SWITCH_MEDIA);
   CHECK(r.settings.state().media == (media + 3) % 4);
-  CHECK(r.settings.state().diffusion == 128);
+  CHECK(r.settings.FeatureValue(FEATURE_DIFFUSION) == 128);
 }
 
 void TestDiffusionStorage() {
@@ -1721,7 +1833,7 @@ void TestDiffusionStorage() {
     for (int raw = 0; raw < 256; ++raw) {
       Rig r(false);
       r.settings.set_clouds_style(clouds);
-      r.settings.mutable_state()->diffusion = raw;
+      r.settings.values_[FEATURE_DIFFUSION] = raw;
       const float expected = raw
           ? float(raw - 1) / 254.0f : (clouds ? kCloudsDiffusion : 0.0f);
       CHECK(r.settings.diffusion() == expected);
@@ -1733,7 +1845,7 @@ void TestDiffusionStorage() {
       r.settings.SaveState();
       Settings loaded;
       CHECK(loaded.Init(false));
-      CHECK(loaded.state().diffusion == raw);
+      CHECK(loaded.FeatureValue(FEATURE_DIFFUSION) == raw);
       CHECK(loaded.diffusion_assigned() == assignable);
       CHECK(!loaded.width_assigned());
       CHECK(loaded.state().assignable_cv_destination == (assignable ? 0 : 2));
@@ -1747,9 +1859,9 @@ void TestDiffusionStorage() {
   CHECK(r.settings.diffusion_assigned());
   r.settings.set_diffusion(0.0f);  // No diffusion left to modulate.
   CHECK(!r.settings.diffusion_assigned());
-  CHECK(r.settings.state().diffusion == 1);
+  CHECK(r.settings.FeatureValue(FEATURE_DIFFUSION) == 1);
   r.settings.set_diffusion(1.02f);  // A pot reading past the end.
-  CHECK(r.settings.state().diffusion == 255);
+  CHECK(r.settings.FeatureValue(FEATURE_DIFFUSION) == 255);
 }
 
 void TestDiffusionAssignCycle() {
@@ -1807,6 +1919,36 @@ void TestDiffusionAssignCycle() {
   CHECK(r.settings.state().assignable_cv_destination == 3);
 }
 
+// [M] moves the CV from width to diffusion in one store: the audio interrupt
+// never sees the target cleared in between.
+void TestWidthToDiffusionTarget() {
+  test_checker.Start("TestWidthToDiffusionTarget");
+  Rig r(false);
+  r.settings.set_stereo_width(128);
+  r.settings.set_diffusion(0.4f);
+  r.settings.mutable_state()->assignable_cv_destination = 2;
+  r.Tick(20, true);
+  r.Tap();
+  CHECK(r.settings.width_assigned());
+  watched_settings = &r.settings;
+  watched_targets = 0;
+  r.Tap();
+  watched_settings = NULL;
+  CHECK(r.settings.diffusion_assigned());
+  CHECK(watched_targets == ((1 << 1) | (1 << 2)));
+  // Without a diffusion amount, width hands over to FEEDBACK as before.
+  Rig none(false);
+  none.settings.set_stereo_width(128);
+  none.settings.mutable_state()->assignable_cv_destination = 2;
+  none.Tick(20, true);
+  none.Tap();
+  CHECK(none.settings.width_assigned());
+  none.Tap();
+  CHECK(!none.settings.width_assigned());
+  CHECK(!none.settings.diffusion_assigned());
+  CHECK(none.settings.state().assignable_cv_destination == 0);
+}
+
 // [A]+DRY/WET sets the stereo width as Beads' [A]+FEEDBACK sets the gain:
 // fully CCW is stock, and the amount saves when [A] is released.
 void TestWidthGestureAndMeter() {
@@ -1826,7 +1968,7 @@ void TestWidthGestureAndMeter() {
   CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] == 0);  // The meter, not quality.
   // Every code on Beads' meter, below its wrap at 1.0.
   for (int width = 0; width <= 255; ++width) {
-    r.settings.mutable_state()->stereo_width = width;
+    r.settings.values_[FEATURE_WIDTH] = width;
     r.ui.UpdateLeds();
     Leds meter;
     meter.Init();
@@ -1852,7 +1994,7 @@ void TestWidthGestureAndMeter() {
   r.Up(SWITCH_MEDIA);
   CHECK(r.settings.state().media == media);
   CHECK(r.gain.restarts == 0);
-  CHECK(test_writes == writes + 1);
+  CHECK(test_writes == writes + kRecordWords + 1);
   const StereoWidth width = r.settings.stereo_width();
   CHECK(width > 1);
   Settings loaded;
@@ -1867,7 +2009,7 @@ void TestWidthGestureAndMeter() {
   r.Enter();
   for (int page = 0; page < kNumOptionPages; ++page) {
     for (int knob = 0; knob < 3; ++knob) {
-      CHECK(kOptionPages[page].knobs[knob] != OPTION_RESERVED ||
+      CHECK(kOptionPages[page].knobs[knob] != FEATURE_NONE ||
           page == 0 || page >= 3);
     }
   }
@@ -1878,11 +2020,12 @@ void TestWidthGestureAndMeter() {
 
 void TestOptionsTablesAndLifetime() {
   test_checker.Start("TestOptionsTablesAndLifetime");
-  const OptionSetting expected[4][3] = {
-    { OPTION_PITCH, OPTION_INTERVALS, OPTION_ATTACKS },
-    { OPTION_FROZEN, OPTION_DELAY, OPTION_REVERB },
-    { OPTION_PROCESSOR, OPTION_SYNTH, OPTION_SYNTH_START },
-    { OPTION_BRIGHTNESS, OPTION_SEED_LATCH, OPTION_LIMITER }
+  const ProfileFeature expected[5][3] = {
+    { FEATURE_PITCH, FEATURE_INTERVALS, FEATURE_ATTACKS },
+    { FEATURE_FROZEN, FEATURE_DELAY, FEATURE_REVERB },
+    { FEATURE_PROCESSOR, FEATURE_SYNTH, FEATURE_SYNTH_START },
+    { FEATURE_BRIGHTNESS, FEATURE_SEED_LATCH, FEATURE_LIMITER },
+    { FEATURE_RESONATOR, FEATURE_RESONATOR_MATERIAL, FEATURE_RESONATOR_RING }
   };
   CHECK(kNumOptionPages == 7);
   // Pages 1-3 light one LED, then two together, then all three.
@@ -1890,13 +2033,13 @@ void TestOptionsTablesAndLifetime() {
   for (int page = 0; page < kNumOptionPages; ++page) {
     CHECK(kOptionPages[page].leds == masks[page]);
     for (int knob = 0; knob < 3; ++knob) {
-      CHECK((kOptionPages[page].knobs[knob] == OPTION_RESERVED) == (page >= 4));
+      CHECK((kOptionPages[page].knobs[knob] == FEATURE_NONE) == (page >= 5));
     }
   }
   Rig r(false);
   r.Enter();
   r.Tick(100, true);  // Entry confirmation has ended.
-  for (int page = 0; page < 4; ++page) {
+  for (int page = 0; page < 5; ++page) {
     CHECK(r.ui.options_.page() == page);
     const int preview = 0;
     CHECK(r.ui.options_.preview_knob() == preview);
@@ -1943,7 +2086,7 @@ void TestOptionsKnobsAndSettling() {
         r.Tap();
       }
       float* pot = knob == 0 ? &r.feedback : knob == 1 ? &r.pot : &r.reverb;
-      const OptionSetting setting = kOptionPages[page].knobs[knob];
+      const ProfileFeature setting = kOptionPages[page].knobs[knob];
       const State state = r.settings.state();
       const uint32_t writes = test_writes;
       *pot = 0.59f;
@@ -1952,7 +2095,7 @@ void TestOptionsKnobsAndSettling() {
       CHECK(test_writes == writes);
       *pot = 0.9f;
       r.Tick(100, true);
-      if (setting == OPTION_RESERVED) {
+      if (setting == FEATURE_NONE) {
         CHECK(!r.ui.options_.qualified_[knob]);
         CHECK(!memcmp(&state, &r.settings.state(), sizeof(state)));
         r.Tick(2000, true);
@@ -1969,24 +2112,24 @@ void TestOptionsKnobsAndSettling() {
       r.Tick(999, true);
       CHECK(test_writes == writes);
       r.Tick(2, true);
-      CHECK(test_writes == writes + 1);
+      CHECK(test_writes == writes + kRecordWords);
       CHECK(r.ui.options_.stage() == Options::STAGE_EDITING);
-      CHECK(r.ui.options_.Value(setting) == (setting == OPTION_PITCH
-          ? int(r.settings.pitch_scale()) : setting == OPTION_DELAY
-          ? int(r.settings.delay_mode()) : setting == OPTION_REVERB
-          ? r.settings.clouds_style() : setting == OPTION_PROCESSOR
-          ? r.settings.spectral() : setting == OPTION_SYNTH_START
-          ? r.settings.self_play_on_request() : setting == OPTION_INTERVALS
-          ? int(r.settings.random_intervals()) : setting == OPTION_FROZEN
-          ? r.settings.evolving_feedback() : setting == OPTION_SYNTH
-          ? r.settings.plaits_synth() : setting == OPTION_ATTACKS
-          ? int(r.settings.attack_mode()) : setting == OPTION_BRIGHTNESS
+      CHECK(r.ui.options_.Value(setting) == (setting == FEATURE_PITCH
+          ? int(r.settings.pitch_scale()) : setting == FEATURE_DELAY
+          ? int(r.settings.delay_mode()) : setting == FEATURE_REVERB
+          ? r.settings.reverb_character() : setting == FEATURE_PROCESSOR
+          ? r.settings.processor_mode() : setting == FEATURE_SYNTH_START
+          ? r.settings.self_play_on_request() : setting == FEATURE_INTERVALS
+          ? int(r.settings.random_intervals()) : setting == FEATURE_FROZEN
+          ? r.settings.evolving_feedback() : setting == FEATURE_SYNTH
+          ? r.settings.synth() : setting == FEATURE_ATTACKS
+          ? int(r.settings.attack_mode()) : setting == FEATURE_BRIGHTNESS
           ? r.settings.FeatureValue(FEATURE_BRIGHTNESS)
-          : setting == OPTION_SEED_LATCH
+          : setting == FEATURE_SEED_LATCH
           ? r.settings.FeatureValue(FEATURE_SEED_LATCH)
           : int(r.settings.output_limiter_mode())));
       r.Tick(5000, true);
-      CHECK(test_writes == writes + 1);
+      CHECK(test_writes == writes + kRecordWords);
       CHECK(r.ui.options_.active());
     }
   }
@@ -2006,7 +2149,7 @@ void TestOptionsKnobsAndSettling() {
     r.Tick(1000, true);
     CHECK(!r.ui.options_.active());
     CHECK(r.settings.attack_mode() == ATTACK_MODE_SNAP_AND_TRIGGER);
-    CHECK(test_writes == writes + 1);
+    CHECK(test_writes == writes + kRecordWords);
   }
 }
 
@@ -2017,13 +2160,13 @@ void TestOptionsSeed() {
   saved.Enter();
   saved.Down(SWITCH_SEED);
   saved.Up(SWITCH_SEED);
-  CHECK(saved.ui.options_.pitch_preview() == PITCH_SCALE_MAJOR);
+  CHECK(saved.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_MAJOR);
   CHECK(!saved.ui.options_.qualified_[0]);
   Rig r(false);
   r.Enter();
   r.feedback = .9f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_FIFTHS);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_FIFTHS);
   const bool seed_state = r.ui.seed_button_state_;
   const bool seed_locked = r.ui.seed_button_locked_;
   for (int i = 0; i < 8; ++i) {
@@ -2036,14 +2179,14 @@ void TestOptionsSeed() {
     r.ui.DoEvents();
     CHECK(r.ui.seed_button_state_ == seed_state);
     CHECK(r.ui.seed_button_locked_ == seed_locked);
-    CHECK(r.ui.options_.pitch_preview() ==
+    CHECK(r.ui.options_.Value(FEATURE_PITCH) ==
         PitchScale(PITCH_SCALE_FIFTHS + (i + 1) % 8));
     CHECK(r.ui.options_.active());
   }
   r.Down(SWITCH_SEED);
   r.Tick(600, true);
   r.Up(SWITCH_SEED);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_FIFTHS);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_FIFTHS);
   r.Tick(1001, true);
   CHECK(r.settings.pitch_scale() == PITCH_SCALE_FIFTHS);
 }
@@ -2055,49 +2198,49 @@ void TestOptionsZonesAndSaveBatch() {
   // Pitch thirds, including hysteresis around both boundaries.
   r.feedback = .1f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_OFF);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_OFF);
   r.feedback = .35f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_OFF);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_OFF);
   r.feedback = .38f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_CHROMATIC);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_CHROMATIC);
   r.feedback = .68f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_CHROMATIC);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_CHROMATIC);
   r.feedback = .71f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_FIFTHS);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_FIFTHS);
   r.feedback = .65f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_FIFTHS);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_FIFTHS);
   r.feedback = .62f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_CHROMATIC);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_CHROMATIC);
   r.feedback = .29f;
   r.Tick(1, true);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_OFF);
-  // Halves retain a value inside the midpoint dead band; two knobs
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_OFF);
+  // Quarters retain a value inside the first boundary dead band; two knobs
   // settle in one batch.
   {
-    Rig halves(false);
-    halves.EnterPage(1);
-    halves.reverb = .9f;
-    halves.Tick(1, true);
-    halves.reverb = .5f;
-    halves.Tick(1, true);
-    CHECK(halves.ui.options_.clouds_preview());
-    halves.reverb = .46f;
-    halves.Tick(1, true);
-    CHECK(!halves.ui.options_.clouds_preview());
-    halves.reverb = .54f;
-    halves.Tick(1, true);
+    Rig quarters(false);
+    quarters.EnterPage(1);
+    quarters.reverb = .38f;
+    quarters.Tick(1, true);
+    quarters.reverb = .25f;
+    quarters.Tick(1, true);
+    CHECK(quarters.ui.options_.Value(FEATURE_REVERB));
+    quarters.reverb = .20f;
+    quarters.Tick(1, true);
+    CHECK(!quarters.ui.options_.Value(FEATURE_REVERB));
+    quarters.reverb = .30f;
+    quarters.Tick(1, true);
     const uint32_t writes = test_writes;
-    halves.feedback = .9f;
-    halves.Tick(1001, true);
-    CHECK(test_writes == writes + 1);
-    CHECK(halves.settings.clouds_style());
-    CHECK(halves.settings.evolving_feedback());
+    quarters.feedback = .9f;
+    quarters.Tick(1001, true);
+    CHECK(test_writes == writes + kRecordWords);
+    CHECK(quarters.settings.clouds_style());
+    CHECK(quarters.settings.evolving_feedback());
     Settings loaded;
     loaded.Init(false);
     CHECK(loaded.clouds_style() && loaded.evolving_feedback());
@@ -2108,7 +2251,7 @@ void TestOptionsZonesAndSaveBatch() {
   CHECK(r.ui.options_.commit_requested());
   r.feedback = .1f;
   r.Tick(2000, false);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_FIFTHS);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_FIFTHS);
   // Exit remains responsive even if main is delayed by a flash operation.
   test_down[SWITCH_MEDIA] = true;
   r.Tick(8, false);
@@ -2123,20 +2266,50 @@ void TestOptionsZonesAndSaveBatch() {
 
 void TestOptionsPalette() {
   test_checker.Start("TestOptionsPalette");
-  for (size_t i = 1; i < kNumOptionValues; ++i) {
-    const OptionValue& v = kOptionValues[i];
+  const Leds::Color scale_colors[] = {
+    { 255, 89, 92 }, { 255, 209, 0 }, { 95, 222, 255 }, { 255, 209, 0 },
+    { 95, 222, 255 }, { 0, 255, 253 }, { 240, 0, 255 }, { 255, 0, 170 }
+  };
+  const int percent[] = { 100, 66, 33, 15 };
+  // Every page value lights, shared colours included; pitch up to Raag Shri.
+  OptionValue values[64];
+  size_t count = 0;
+  for (int i = 0; i < kNumPageFeatures; ++i) {
+    const ProfileFeature f = kPageFeatures[i];
+    const int n = f == FEATURE_PITCH
+        ? int(PITCH_SCALE_LAST) : int(kFeatureDefinitions[f].values);
+    for (int value = 0; value < n && count < 64; ++value) {
+      const OptionValue v = FindOptionValue(f, value);
+      CHECK(v.setting == f && v.value == value);
+      values[count++] = v;
+    }
+  }
+  CHECK(count > kNumOptionValues);
+  CHECK(FindOptionValue(FEATURE_PITCH, PITCH_SCALE_LAST).setting ==
+      FEATURE_NONE);
+  // Only page values light, and only the values a feature has.
+  CHECK(FindOptionValue(FEATURE_REVERB, 4).setting == FEATURE_NONE);
+  CHECK(FindOptionValue(FEATURE_FROZEN, 2).setting == FEATURE_NONE);
+  CHECK(FindOptionValue(FEATURE_ATTACK_SENSITIVITY, 0).setting ==
+      FEATURE_NONE);
+  for (size_t i = 0; i < count; ++i) {
+    const OptionValue& v = values[i];
     CHECK(v.color.r || v.color.g || v.color.b);
     if (v.value == 0) {
       CHECK(v.color.r == 0 && v.color.g == 255 &&
           v.color.b == 0 && v.pulses == 0);
     }
-    if (v.setting != OPTION_PITCH) {
+    if (v.setting == FEATURE_PITCH && v.value >= PITCH_SCALE_FIFTHS) {
+      const Leds::Color& color = scale_colors[v.value - PITCH_SCALE_FIFTHS];
+      CHECK(v.color.r == color.r && v.color.g == color.g &&
+          v.color.b == color.b);
+    } else {
       CHECK(v.color.b == 0);
       CHECK((v.color.r == 0 && v.color.g == 255) ||
           (v.color.r == 255 && (v.color.g == 0 || v.color.g == 255)));
     }
-    for (size_t j = i + 1; j < kNumOptionValues; ++j) {
-      const OptionValue& w = kOptionValues[j];
+    for (size_t j = i + 1; j < count; ++j) {
+      const OptionValue& w = values[j];
       if (v.setting == w.setting) {
         CHECK(v.color.r != w.color.r || v.color.g != w.color.g ||
             v.color.b != w.color.b || v.pulses != w.pulses);
@@ -2146,52 +2319,11 @@ void TestOptionsPalette() {
   // Renderer consumes the table at every phase of its pulse period.
   Rig r(false);
   r.Enter();
-  for (size_t i = 1; i < kNumOptionValues; ++i) {
-    const OptionValue& v = kOptionValues[i];
+  for (size_t i = 0; i < count; ++i) {
+    const OptionValue& v = values[i];
     r.ui.options_.selected_ = v.setting;
-    switch (v.setting) {
-      case OPTION_BRIGHTNESS:
-      case OPTION_SEED_LATCH:
-      case OPTION_TIME_SCAN:
-        r.ui.options_.profile_preview_[v.setting] = v.value;
-        break;
-      case OPTION_PITCH:
-        r.ui.options_.pitch_preview_ = PitchScale(v.value);
-        break;
-      case OPTION_REVERB:
-        r.ui.options_.clouds_preview_ = v.value;
-        break;
-      case OPTION_DELAY:
-        r.ui.options_.delay_preview_ = DelayMode(v.value);
-        break;
-      case OPTION_PROCESSOR:
-        r.ui.options_.spectral_preview_ = v.value;
-        break;
-      case OPTION_SYNTH_START:
-        r.ui.options_.manual_start_preview_ = v.value;
-        break;
-      case OPTION_INTERVALS:
-        r.ui.options_.intervals_preview_ = RandomIntervals(v.value);
-        break;
-      case OPTION_SYNTH:
-        r.ui.options_.plaits_preview_ = v.value;
-        break;
-      case OPTION_LIMITER:
-        r.ui.options_.limiter_preview_ = OutputLimiterMode(v.value);
-        break;
-      case OPTION_FROZEN:
-        r.ui.options_.evolving_preview_ = v.value;
-        break;
-      case OPTION_ATTACKS:
-        r.ui.options_.attack_preview_ = AttackMode(v.value);
-        break;
-      default:
-        break;
-    }
+    r.ui.options_.preview_[v.setting] = v.value;
     const OptionValue& indication = r.ui.options_.indication();
-    if (v.setting != OPTION_PITCH || v.value < PITCH_SCALE_FIFTHS) {
-      CHECK(&indication == &v);
-    }
     CHECK(indication.setting == v.setting && indication.value == v.value);
     CHECK(indication.color.r == v.color.r && indication.color.g == v.color.g &&
         indication.color.b == v.color.b && indication.pulses == v.pulses);
@@ -2206,15 +2338,100 @@ void TestOptionsPalette() {
           (v.pulses == 1 && now % 1024 < 512) ||
           (v.pulses == 2 && now % 256 < 128) ||
           (v.pulses == 3 && (phase < 128 || (phase >= 256 && phase < 384)));
-      const uint8_t level = r.ui.options_.Value(OPTION_BRIGHTNESS);
-      const int percent = level == 0 ? 100 : level == 1 ? 66 : 33;
+      const uint8_t level = r.ui.options_.Value(FEATURE_BRIGHTNESS);
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
-          (lit ? DimmedMedia(0, v.color.r, percent) : 0));
+          (lit ? DimmedMedia(0, v.color.r, percent[level]) : 0));
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] ==
-          (lit ? DimmedMedia(1, v.color.g, percent) : 0));
+          (lit ? DimmedMedia(1, v.color.g, percent[level]) : 0));
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] ==
-          (lit ? DimmedMedia(2, v.color.b, percent) : 0));
+          (lit ? DimmedMedia(2, v.color.b, percent[level]) : 0));
     }
+  }
+}
+
+void TestOptionsSaveRefusalAndRetry() {
+  test_checker.Start("TestOptionsSaveRefusalAndRetry");
+  Rig r(false);
+  r.EnterPage(3);
+  const uint32_t writes = test_writes;
+  const uint32_t entry = r.ui.options_flash_time_;
+  TestFlash().supply_low = true;
+  r.feedback = 0.99f;
+  r.Tick(1002, true);
+  CHECK(r.settings.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  CHECK(r.ui.options_flash_time_ == entry);
+  CHECK(test_writes == writes);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == DimmedMedia(0, 255, 15));
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_G]);
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_B]);
+  r.Tick(kOptionsSlowPeriod / 2, true);
+  CHECK(!r.ui.leds_.intensity_[LED_MEDIA_R]);
+
+  r.Down(SWITCH_FREEZE);
+  r.Up(SWITCH_FREEZE);
+  CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
+  const uint32_t exited = r.ui.options_flash_time_;
+  r.Tick(1100, true);
+  CHECK(test_writes == writes);
+  CHECK(r.ui.options_flash_time_ == exited);
+  TestFlash().supply_low = false;
+  r.Tick(2, true);
+  CHECK(r.ui.options_flash_time_ != exited);
+  CHECK(test_writes == writes + kRecordWords);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
+      DimmedMedia(0, r.ui.media_palette_[r.settings.state().media].r, 15));
+  const uint32_t saved = r.ui.options_flash_time_;
+  r.Tick(2200, true);
+  CHECK(test_writes == writes + kRecordWords);
+  CHECK(r.ui.options_flash_time_ == saved);
+  Settings rebooted;
+  CHECK(rebooted.Init(false));
+  CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+
+  // A newer edit settles before the retry writes the batch.
+  Rig latest(false);
+  latest.EnterPage(3);
+  const uint32_t latest_writes = test_writes;
+  TestFlash().supply_low = true;
+  latest.feedback = 0.99f;
+  latest.Tick(1020, true);
+  CHECK(latest.settings.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  latest.feedback = 0.65f;
+  TestFlash().supply_low = false;
+  latest.Tick(990, true);
+  CHECK(latest.ui.options_.Value(FEATURE_BRIGHTNESS) == 2);
+  CHECK(test_writes == latest_writes);
+  latest.Tick(20, true);
+  CHECK(test_writes == latest_writes + kRecordWords);
+  CHECK(rebooted.Init(false));
+  CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 2);
+}
+
+void TestOptionsSavedOutsidePage() {
+  test_checker.Start("TestOptionsSavedOutsidePage");
+  for (int path = 0; path < 2; ++path) {
+    Rig r(false);
+    r.EnterPage(3);
+    TestFlash().supply_low = true;
+    r.feedback = 0.99f;
+    r.Tick(1020, true);
+    CHECK(r.ui.options_save_refused_);
+    r.Down(SWITCH_FREEZE);
+    r.Up(SWITCH_FREEZE);
+    const uint32_t exited = r.ui.options_flash_time_;
+    const uint32_t writes = test_writes;
+    TestFlash().supply_low = false;
+    CHECK(path ? r.settings.SaveState() : r.settings.SaveOptions());
+    r.Tick(2, true);
+    CHECK(!r.ui.options_save_refused_);
+    const uint32_t saved = test_writes;
+    CHECK(saved >= writes + kRecordWords);
+    r.Tick(2200, true);
+    CHECK(test_writes == saved);
+    CHECK(r.ui.options_flash_time_ == exited);
+    Settings rebooted;
+    CHECK(rebooted.Init(false));
+    CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 3);
   }
 }
 
@@ -2228,7 +2445,7 @@ void TestOptionsConfirmations() {
   r.reverb = .9f;  // Ends the preview.
   r.Tick(1010, true);
   CHECK(r.ui.options_.preview_knob() == -1);
-  CHECK(test_writes == writes + 1);
+  CHECK(test_writes == writes + kRecordWords);
   CHECK(r.ui.options_flash_time_ != entry);
   CHECK(r.ui.leds_.intensity_[LED_ASSIGN_1] == 255);
   const uint32_t saved = r.ui.options_flash_time_;
@@ -2264,7 +2481,9 @@ void TestOptionsPreview() {
   r.settings.set_evolving_feedback(false);
   r.ui.LoadOptions();
   r.EnterPage(1);
-  const OptionSetting order[3] = { OPTION_FROZEN, OPTION_DELAY, OPTION_REVERB };
+  const ProfileFeature order[3] = {
+    FEATURE_FROZEN, FEATURE_DELAY, FEATURE_REVERB
+  };
   const int values[3] = { 0, DELAY_MODE_WIDE_DETENT, 1 };
   for (int knob = 0; knob < 3; ++knob) {
     CHECK(r.ui.options_.preview_knob() == knob);
@@ -2275,12 +2494,14 @@ void TestOptionsPreview() {
     r.Tick(2048 - 1, true);
   }
   CHECK(r.ui.options_.preview_knob() == -1);
-  CHECK(r.ui.options_.indication().setting == OPTION_FROZEN);
+  CHECK(r.ui.options_.indication().setting == FEATURE_FROZEN);
   // Page four previews brightness, latch and limiter; a knob ends preview.
   r.Tap();
   r.Tap();
   CHECK(r.ui.options_.page() == 3);
   CHECK(r.ui.options_.preview_knob() == 0);
+  r.Tap();
+  CHECK(r.ui.options_.page() == 4);
   r.Tap();
   CHECK(r.ui.options_.page() == 0);
   CHECK(r.ui.options_.preview_knob() == 0);
@@ -2289,10 +2510,10 @@ void TestOptionsPreview() {
   r.reverb = .9f;
   r.Tick(1, true);
   CHECK(r.ui.options_.preview_knob() == -1);
-  CHECK(r.ui.options_.indication().setting == OPTION_ATTACKS);
+  CHECK(r.ui.options_.indication().setting == FEATURE_ATTACKS);
   const uint32_t writes = test_writes;
   r.Tick(1100, true);
-  CHECK(test_writes == writes + 1);
+  CHECK(test_writes == writes + kRecordWords);
   // Each shown value starts its blink pattern, even on the same setting.
   Rig phase(false);
   phase.Enter();
@@ -2321,6 +2542,35 @@ void TestCommitPublication() {
   CHECK(IsVolatile(&r.ui.options_.commit_));
 }
 
+void TestPendingSeedAcrossPages() {
+  test_checker.Start("TestPendingSeedAcrossPages");
+  Rig r(false);
+  r.settings.set_pitch_scale(PITCH_SCALE_FIFTHS);
+  r.Enter();
+  r.reverb = .9f;
+  r.Tick(1001, false);
+  CHECK(r.ui.options_.commit_requested());
+  test_down[SWITCH_SEED] = true;
+  r.Tick(20, false);
+  test_down[SWITCH_SEED] = false;
+  r.Tick(20, false);
+  test_down[SWITCH_ASSIGN] = true;
+  r.Tick(20, false);
+  test_down[SWITCH_ASSIGN] = false;
+  r.Tick(20, false);
+  CHECK(r.ui.options_.page() == 1);
+  const ProfileFeature selected = r.ui.options_.selected_;
+  const int preview_knob = r.ui.options_.preview_knob_;
+  CHECK(preview_knob >= 0);
+  r.ui.DoEvents();
+  r.Tick(1, true);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_MAJOR);
+  CHECK(r.ui.options_.selected_ == selected);
+  CHECK(r.ui.options_.preview_knob_ == preview_knob);
+  r.Tick(1001, true);
+  CHECK(r.settings.pitch_scale() == PITCH_SCALE_MAJOR);
+}
+
 void TestPendingSeed() {
   test_checker.Start("TestPendingSeed");
   for (int hold = 0; hold < 3; ++hold) {
@@ -2337,10 +2587,10 @@ void TestPendingSeed() {
     }
     test_down[SWITCH_SEED] = false;
     r.Tick(20, false);
-    CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_FIFTHS);
+    CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_FIFTHS);
     r.ui.DoEvents();
     r.Tick(1, true);
-    CHECK(r.ui.options_.pitch_preview() ==
+    CHECK(r.ui.options_.Value(FEATURE_PITCH) ==
         (hold ? PITCH_SCALE_FIFTHS : PITCH_SCALE_MAJOR));
     r.Tick(1001, true);
     CHECK(r.settings.pitch_scale() ==
@@ -2360,9 +2610,29 @@ void TestPendingSeed() {
   before.Tick(620, false);
   before.ui.DoEvents();
   before.Tick(1, true);
-  CHECK(before.ui.options_.pitch_preview() == PITCH_SCALE_MAJOR);
+  CHECK(before.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_MAJOR);
   before.Tick(1001, true);
   CHECK(before.settings.pitch_scale() == PITCH_SCALE_MAJOR);
+}
+
+// A brightness chosen just before the pages close holds until it is saved.
+void TestBrightnessHoldsAfterClose() {
+  test_checker.Start("TestBrightnessHoldsAfterClose");
+  Rig r(false);
+  r.EnterPage(3);
+  r.feedback = 0.65f;  // 33%.
+  r.Tick(40, true);
+  CHECK(r.ui.options_.Value(FEATURE_BRIGHTNESS) == 2);
+  r.Down(SWITCH_FREEZE);
+  r.Up(SWITCH_FREEZE);
+  CHECK(!r.ui.options_.active());
+  r.ui.set_freeze_led_state(true);
+  for (int t = 0; t < 1100; ++t) {
+    r.Tick(1, true);
+    CHECK(r.ui.leds_.intensity_[LED_FREEZE] == 255 * 33 / 100);
+  }
+  CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
+  CHECK(r.settings.FeatureValue(FEATURE_BRIGHTNESS) == 2);
 }
 
 void TestPendingExitButtons() {
@@ -2387,7 +2657,7 @@ void TestPendingExitButtons() {
   CHECK(r.ui.freeze_button_state_ != frozen);
   r.Tick(1001, true);
   CHECK(r.settings.attack_mode() == ATTACK_MODE_SNAP_AND_TRIGGER);
-  CHECK(test_writes == writes + 1);
+  CHECK(test_writes == writes + kRecordWords);
 }
 
 void CustomProfile(uint8_t* b, int id, int page, int amount, int action) {
@@ -2417,11 +2687,11 @@ void ApplyCustomProfile(Rig* r, const uint8_t* b) {
   r->Tick(40, true);
 }
 
-// Appends an idle timeout entry to a profile without scales.
-void AppendIdleTimeout(uint8_t* b, int state, int value) {
+// Appends an entry with no slots to a profile without scales.
+void AppendEntry(uint8_t* b, ProfileFeature feature, int state, int value) {
   CHECK(!b[13]);
   uint8_t* entry = b + 16 + 6 * b[5];
-  entry[0] = FEATURE_IDLE_TIMEOUT;
+  entry[0] = feature;
   entry[1] = state;
   entry[2] = value;
   entry[3] = entry[4] = entry[5] = 0;
@@ -2435,6 +2705,10 @@ void AppendIdleTimeout(uint8_t* b, int state, int value) {
   }
 }
 
+void AppendIdleTimeout(uint8_t* b, int state, int value) {
+  AppendEntry(b, FEATURE_IDLE_TIMEOUT, state, value);
+}
+
 void IdleProfile(uint8_t* b, int state, int value) {
   for (size_t i = 0; i < kProfileSize; ++i) {
     b[i] = kProfileBlock[i];
@@ -2445,6 +2719,49 @@ void IdleProfile(uint8_t* b, int state, int value) {
 bool Idle(Rig* r, int ticks) {
   r->Tick(ticks, true);
   return r->ui.options_.stage() == Options::STAGE_EDITING;
+}
+
+void TestOptionsDebouncedExitAndEntry() {
+  test_checker.Start("TestOptionsDebouncedExitAndEntry");
+  uint8_t profile[kProfileSize];
+  IdleProfile(profile, PROFILE_FIXED, 1);
+  for (int ticks = 1; ticks <= 6; ticks += 5) {
+    Rig r(false);
+    ApplyCustomProfile(&r, profile);
+    const uint32_t writes = test_writes;
+    r.Enter();
+    r.Tick(4900, true);
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(ticks, true);
+    CHECK(r.ui.options_.active());
+    CHECK(!r.ui.switches_.pressed(SWITCH_FREEZE));
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.options_.active());
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.ui.options_.stage() == Options::STAGE_DRAIN);
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
+    CHECK(!r.ui.freeze_button_state());
+    CHECK(test_writes == writes);
+  }
+
+  for (int ticks = 1; ticks <= 7; ticks += 6) {
+    Rig r(false);
+    const uint32_t writes = test_writes;
+    r.Down(SWITCH_ASSIGN);
+    r.Tick(2950, true);
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(ticks, true);
+    r.Up(SWITCH_FREEZE);
+    r.Tick(130, true);
+    CHECK(r.ui.options_.active() == (ticks == 1));
+    r.Up(SWITCH_ASSIGN);
+    if (ticks == 1) {
+      CHECK(r.ui.options_.stage() == Options::STAGE_EDITING);
+      CHECK(r.settings.state().assignable_cv_destination == 0);
+      CHECK(test_writes == writes);
+    }
+  }
 }
 
 void TestOptionsIdleTimeout() {
@@ -2603,7 +2920,7 @@ void TestOptionsIdleTimeout() {
     r.Up(SWITCH_SEED);
     CHECK(Idle(&r, 4900));
     CHECK(!Idle(&r, 120));
-    CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_FIFTHS);
+    CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_FIFTHS);
   }
   {
     Rig r(false);
@@ -2629,9 +2946,9 @@ void TestOptionsIdleTimeout() {
     r.Tick(100, true);
     CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
     CHECK(r.settings.attack_mode() != mode);
-    CHECK(test_writes == writes + 1);
+    CHECK(test_writes == writes + kRecordWords);
     r.Tick(60000, true);
-    CHECK(test_writes == writes + 1);
+    CHECK(test_writes == writes + kRecordWords);
   }
 }
 
@@ -2671,11 +2988,12 @@ void TestPageTwoKnobRoutingAndSavedMeaning() {
       CHECK(r.settings.FeatureValue(feature) == value);
     }
     CHECK(r.settings.evolving_feedback());
-    CHECK(r.settings.clouds_style());
+    CHECK(r.settings.reverb_character() == REVERB_BLOOM);
     CHECK(r.settings.delay_mode() == DELAY_MODE_WIDE_DETENT);
     Settings loaded;
     CHECK(loaded.Init(false));
-    CHECK(loaded.evolving_feedback() && loaded.clouds_style());
+    CHECK(loaded.evolving_feedback());
+    CHECK(loaded.reverb_character() == REVERB_BLOOM);
     CHECK(loaded.delay_mode() == DELAY_MODE_WIDE_DETENT);
     CHECK(loaded.profile().Page(4) == FEATURE_FROZEN);
   }
@@ -2750,10 +3068,7 @@ void TestCustomScalePersistenceAndLeds() {
   r.settings.set_pitch_scale(PitchScale(15));
   r.settings.SaveState();
   CHECK(r.settings.pitch_scale() == 15);
-  CHECK(r.settings.state().pitch_scale == 0xaf);
-  CHECK((reinterpret_cast<const uint8_t*>(&r.settings.stored_state_)[10] & 15)
-      == 15);
-  CHECK(r.settings.stored_state_.padding[0] == kSettingsFormat);
+  CHECK(StoredByte(r.settings, FEATURE_PITCH) == 15);  // A plain byte.
   // Cycle order is independent of the permanent saved ID.
   uint8_t record[kScaleRecordSize];
   memcpy(record, b + 22, sizeof(record));
@@ -2766,7 +3081,7 @@ void TestCustomScalePersistenceAndLeds() {
   r.Enter();
   r.Down(SWITCH_SEED);
   r.Up(SWITCH_SEED);
-  CHECK(r.ui.options_.pitch_preview() == PITCH_SCALE_MAJOR);
+  CHECK(r.ui.options_.Value(FEATURE_PITCH) == PITCH_SCALE_MAJOR);
   const OptionValue& indication = r.ui.options_.indication();
   CHECK(indication.value == 3 && indication.color.r == 17);
   CHECK(indication.color.g == 83 && indication.color.b == 199);
@@ -2801,15 +3116,17 @@ void TestProfilePages() {
     }
     for (int slot = 1; slot < kNumPageSlots; ++slot) {
       Rig r(false);
-      CustomProfile(b, id, slot, 0, 0);
+      // Synth start needs its gesture (#292).
+      CustomProfile(b, id, slot, 0,
+          id == FEATURE_SYNTH_START ? ACTION_HOLD : ACTION_NONE);
       ApplyCustomProfile(&r, b);
       r.Enter();
       CHECK(r.ui.options_.page() == (slot - 1) / 3);
       CHECK(r.ui.options_.preview_knob() == (slot - 1) % 3);
-      CHECK(r.ui.options_.selected_ == OptionSetting(id));
+      CHECK(r.ui.options_.selected_ == ProfileFeature(id));
       r.Tap();
       CHECK(r.ui.options_.page() == (slot - 1) / 3);
-      r.ui.options_.pitch_preview_ = PITCH_SCALE_FIFTHS;
+      r.ui.options_.preview_[FEATURE_PITCH] = PITCH_SCALE_FIFTHS;
       CHECK(r.ui.options_.seed_allowed() == (id == FEATURE_PITCH));
     }
   }
@@ -2838,8 +3155,10 @@ void PagesProfile(uint8_t* b, const uint8_t (*placed)[2], int count) {
     uint8_t* entry = b + 16 + 6 * i;
     entry[0] = placed[i][0];
     entry[1] = PROFILE_ADJUSTABLE;
-    entry[2] = entry[4] = entry[5] = 0;
+    entry[2] = entry[4] = 0;
     entry[3] = placed[i][1];
+    // Synth start needs its gesture (#292).
+    entry[5] = entry[0] == FEATURE_SYNTH_START ? ACTION_HOLD : ACTION_NONE;
   }
   const size_t size = 16 + b[6];
   const uint32_t crc = Profile::Crc32(b, size);
@@ -2887,8 +3206,8 @@ void TestOptionalPages() {
   r.Enter();
   const int order[] = { 0, 4, 6, 0, 4 };
   const int knob[] = { 0, 1, 2, 0, 1 };
-  const OptionSetting setting[] = {
-    OPTION_PITCH, OPTION_DELAY, OPTION_LIMITER, OPTION_PITCH, OPTION_DELAY
+  const ProfileFeature setting[] = {
+    FEATURE_PITCH, FEATURE_DELAY, FEATURE_LIMITER, FEATURE_PITCH, FEATURE_DELAY
   };
   for (int i = 0; i < 5; ++i) {
     if (i) {
@@ -2943,9 +3262,9 @@ void TestOptionalPages() {
     { FEATURE_BRIGHTNESS, 19 }, { FEATURE_SEED_LATCH, 20 },
     { FEATURE_TIME_SCAN, 21 }, { FEATURE_SYNTH_START, 11 }
   };
-  const OptionSetting first[] = {
-    OPTION_PITCH, OPTION_REVERB, OPTION_DELAY, OPTION_PROCESSOR,
-    OPTION_FROZEN, OPTION_ATTACKS, OPTION_BRIGHTNESS
+  const ProfileFeature first[] = {
+    FEATURE_PITCH, FEATURE_REVERB, FEATURE_DELAY, FEATURE_PROCESSOR,
+    FEATURE_FROZEN, FEATURE_ATTACKS, FEATURE_BRIGHTNESS
   };
   Rig all(false);
   PagesProfile(b, full, 13);
@@ -3001,8 +3320,8 @@ void TestOptionalPages() {
   locked.ui.LoadOptions();
   locked.Tick(40, true);
   locked.Enter();
-  for (int page = 0; page < 5; ++page) {
-    CHECK(locked.ui.options_.page() == page % 4);
+  for (int page = 0; page < 6; ++page) {
+    CHECK(locked.ui.options_.page() == page % 5);
     locked.Tap();
   }
 
@@ -3036,6 +3355,57 @@ void TestOptionalPages() {
   CHECK(idle.ui.options_.page() == 6);
 }
 
+void TestOptionsPendingProfileGesture() {
+  test_checker.Start("TestOptionsPendingProfileGesture");
+  for (int same = 0; same < 2; ++same) {
+    uint8_t b[kProfileSize];
+    CustomProfile(b, FEATURE_REVERB, same ? 3 : 4, 0, ACTION_SEED);
+    if (!same) {
+      AppendEntry(b, FEATURE_ATTACKS, PROFILE_ADJUSTABLE, 0);
+      b[25] = 3;  // REVERB knob on page one.
+      ScaleChecksum(b);
+    }
+    Rig r(false);
+    ApplyCustomProfile(&r, b);
+    r.Enter();
+    r.reverb = 0.9f;
+    r.Tick(20, true);
+    CHECK(r.ui.options_.Value(same ? FEATURE_REVERB : FEATURE_ATTACKS) != 0);
+    r.Down(SWITCH_FREEZE);
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.options_.stage() == Options::STAGE_PENDING);
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_SEED);
+    r.Up(SWITCH_SEED);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.clouds_style() == !same);
+    CHECK(r.ui.options_.Value(FEATURE_REVERB) == !same);
+    r.Tick(1100, true);
+    CHECK(r.settings.clouds_style() == !same);
+    if (!same) {
+      CHECK(r.settings.attack_mode() == ATTACK_MODE_SNAP_AND_TRIGGER);
+    }
+  }
+}
+
+void TestCommitKeepsUneditedOption() {
+  test_checker.Start("TestCommitKeepsUneditedOption");
+  Rig r(false);
+  r.Enter();
+  r.reverb = 0.9f;
+  r.Tick(20, true);
+  r.Down(SWITCH_FREEZE);
+  r.Up(SWITCH_FREEZE);
+  CHECK(r.ui.options_.stage() == Options::STAGE_PENDING);
+  // An unedited preview can still hold the value read when the page opened.
+  r.settings.set_clouds_style(true);
+  r.settings.SaveOptions();
+  CHECK(r.ui.options_.Value(FEATURE_REVERB) == 0);
+  r.Tick(1100, true);
+  CHECK(r.settings.clouds_style());
+  CHECK(r.settings.attack_mode() == ATTACK_MODE_SNAP_AND_TRIGGER);
+}
+
 void TestProfileActions() {
   test_checker.Start("TestProfileActions");
   uint8_t b[kProfileSize];
@@ -3047,6 +3417,12 @@ void TestProfileActions() {
       for (int patched = 0; patched < 2; ++patched) {
         Rig r(false);
         CustomProfile(b, features[i], 0, 0, slot);
+        // Only Synth start takes the [A] hold (#291).
+        if (slot == ACTION_HOLD && features[i] != FEATURE_SYNTH_START) {
+          r.settings.Init(false, b);
+          CHECK(r.settings.profile_locked());
+          continue;
+        }
         ApplyCustomProfile(&r, b);
         r.settings.set_self_play_on_request(true);
         r.ui.set_no_input(!patched);
@@ -3054,6 +3430,7 @@ void TestProfileActions() {
         r.Down(SWITCH_MEDIA);
         if (slot == 3) {
           r.Tick(1510, true);
+          r.Up(SWITCH_MEDIA);
         } else {
           r.Down(slot == 1 ? SWITCH_SEED : SWITCH_FREEZE);
         }
@@ -3062,7 +3439,7 @@ void TestProfileActions() {
         if (features[i] == FEATURE_MONOPHONIC) {
           CHECK(r.settings.state().monophonic_mode);
         } else if (features[i] == FEATURE_TRIM) {
-          CHECK(r.ui.trim_flag_);
+          CHECK(r.ui.gestures_.trim_flag_);
         } else {
           CHECK(r.ui.self_play_requested() == !patched);
         }
@@ -3080,7 +3457,7 @@ void TestProfileActions() {
   CHECK(!off.settings.state().monophonic_mode);
   off.Up(SWITCH_SEED);
   off.Down(SWITCH_FREEZE);
-  CHECK(!off.ui.trim_flag_);
+  CHECK(!off.ui.gestures_.trim_flag_);
 }
 
 // The factory profile with the Plaits bank starting elsewhere.
@@ -3088,8 +3465,11 @@ void PlaitsBankProfile(uint8_t* b, int value) {
   for (size_t i = 0; i < kProfileSize; ++i) {
     b[i] = kProfileBlock[i];
   }
-  uint8_t* entry = b + 16 + 6 * (b[5] - 1);
-  CHECK(entry[0] == FEATURE_PLAITS_BANK && entry[1] == PROFILE_ADJUSTABLE);
+  uint8_t* entry = b + 16;
+  while (entry[0] != FEATURE_PLAITS_BANK) {
+    entry += 6;
+  }
+  CHECK(entry[1] == PROFILE_ADJUSTABLE);
   entry[2] = value;
   const size_t size = 16 + 6 * b[5];
   const uint32_t crc = Profile::Crc32(b, size);
@@ -3100,13 +3480,14 @@ void PlaitsBankProfile(uint8_t* b, int value) {
 
 // Plays the Plaits (or wavetable) synth with FREEZE latched.
 void PlaySynth(Rig* r, bool synth_mode, bool plaits) {
-  r->settings.set_plaits_synth(plaits);
+  r->settings.set_synth(plaits ? SYNTH_PLAITS : SYNTH_BEADS);
   r->ui.set_no_input(synth_mode);
   r->ui.set_synth_mode(synth_mode);
+  r->ui.set_playing_synth(plaits ? SYNTH_PLAITS : SYNTH_BEADS);
   r->Down(SWITCH_FREEZE);
   r->Up(SWITCH_FREEZE);
   CHECK(r->ui.freeze_button_state_);
-  CHECK(r->ui.plaits_synth() == plaits);
+  CHECK(r->ui.synth() == plaits);
 }
 
 // [A]+FREEZE steps the Plaits bank in Plaits synth play (#190), keeping
@@ -3128,10 +3509,10 @@ void TestPlaitsBankGesture() {
       r.Down(SWITCH_MEDIA);
       r.Down(SWITCH_FREEZE);
       CHECK(r.settings.FeatureValue(FEATURE_PLAITS_BANK) == banks[i]);
-      CHECK(test_writes == writes + 1);
-      CHECK(!r.ui.trim_flag_);
+      CHECK(test_writes == writes + kRecordWords);
+      CHECK(!r.ui.gestures_.trim_flag_);
       CHECK(r.ui.freeze_button_state_);
-      const Leds::Color color = r.ui.plaits_bank_cues_[banks[i]].color;
+      const Leds::Color color = r.ui.gestures_.plaits_bank_cues_[banks[i]].color;
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == color.r);
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == color.g);
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] == color.b);
@@ -3142,11 +3523,10 @@ void TestPlaitsBankGesture() {
       Settings loaded;
       CHECK(loaded.Init(false));
       CHECK(loaded.FeatureValue(FEATURE_PLAITS_BANK) == banks[i]);
-      // Field 14 is byte 20's low nibble; field 15 stays unset.
-      CHECK(loaded.stored_state_.engine == (0x90 | banks[i]));
+      CHECK(StoredByte(loaded, FEATURE_PLAITS_BANK) == banks[i]);
     }
     // Each bank has its own colour; the cue lasts half a second.
-    const Ui::BankCue* cues = r.ui.plaits_bank_cues_;
+    const GestureController::BankCue* cues = r.ui.gestures_.plaits_bank_cues_;
     for (int i = 0; i < kNumPlaitsBanks; ++i) {
       CHECK(cues[i].color.r || cues[i].color.g || cues[i].color.b);
       for (int j = 0; j < i; ++j) {
@@ -3200,7 +3580,7 @@ void TestPlaitsBankGesture() {
     PlaySynth(&r, c == 1, c == 0);
     r.Down(SWITCH_MEDIA);
     r.Down(SWITCH_FREEZE);
-    CHECK(r.ui.trim_flag_);
+    CHECK(r.ui.gestures_.trim_flag_);
     CHECK(!r.ui.freeze_button_state_);
     CHECK(r.settings.FeatureValue(FEATURE_PLAITS_BANK) == 0);
     r.Up(SWITCH_FREEZE);
@@ -3234,6 +3614,114 @@ void TestPlaitsBankGesture() {
   }
 }
 
+// Rings' [A]+FREEZE cycles 1/2/4 voices with colours, preserving FREEZE.
+// Plaits keeps bank stepping; a profile's Synth start keeps [A]+FREEZE.
+void TestRingsPolyphonyGesture() {
+  test_checker.Start("TestRingsPolyphonyGesture");
+  {
+    Rig r(false);
+    r.ui.set_playable_synths(SynthMask(true, true, true));
+    CHECK(r.settings.profile().adjustable(FEATURE_RINGS_POLYPHONY));
+    PlaySynth(&r, true, false);
+    r.settings.set_synth(SYNTH_RINGS);
+    r.ui.set_playing_synth(SYNTH_RINGS);
+    r.Tick(1, true);
+    CHECK(r.ui.synth() == SYNTH_RINGS);
+    const uint8_t media = r.settings.state().media;
+    const uint8_t steps[] = { 1, 2, 0, 1, 2 };
+    const uint8_t voices[] = { 1, 2, 4 };
+    for (int i = 0; i < 5; ++i) {
+      const uint32_t writes = test_writes;
+      r.Down(SWITCH_MEDIA);
+      r.Down(SWITCH_FREEZE);
+      CHECK(r.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == steps[i]);
+      CHECK(r.settings.rings_polyphony() == voices[steps[i]]);
+      CHECK(test_writes == writes + kRecordWords);
+      CHECK(!r.ui.gestures_.trim_flag_ && r.ui.freeze_button_state_);
+      // Rings: red for four voices or more, green for two or fewer.
+      const int poly = voices[steps[i]];
+      CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == (poly >= 2 ? 255 : 0));
+      CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == (poly <= 2 ? 255 : 0));
+      CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] == 0);
+      r.Up(SWITCH_FREEZE);
+      r.Up(SWITCH_MEDIA);
+      CHECK(r.settings.state().media == media);
+      CHECK(r.settings.FeatureValue(FEATURE_PLAITS_BANK) == 0);
+      Settings loaded;
+      CHECK(loaded.Init(false));
+      CHECK(loaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == steps[i]);
+    }
+    r.Tick(600, true);
+    const Leds::Color quality = r.ui.media_palette_[media];
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == quality.g);
+    // Rings not playing (a fallback plays): buffer trim, no step.
+    r.ui.set_playing_synth(SYNTH_BEADS);
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.ui.gestures_.trim_flag_);
+    CHECK(r.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 2);
+  }
+  // Plaits playing: the bank steps, the polyphony stays.
+  {
+    Rig r(false);
+    r.ui.set_playable_synths(SynthMask(true, true, true));
+    PlaySynth(&r, true, true);
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.settings.FeatureValue(FEATURE_PLAITS_BANK) == 1);
+    CHECK(r.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 0);
+  }
+  // Synth start on [A]+FREEZE keeps it, to stop the synth.
+  {
+    uint8_t b[kProfileSize];
+    CustomProfile(b, FEATURE_SYNTH_START, 0, 0, ACTION_FREEZE);
+    Rig r(false);
+    ApplyCustomProfile(&r, b);
+    CHECK(r.settings.profile().adjustable(FEATURE_RINGS_POLYPHONY));
+    r.settings.set_self_play_on_request(true);
+    PlaySynth(&r, true, false);
+    r.ui.set_playing_synth(SYNTH_RINGS);
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.ui.self_play_requested());
+    CHECK(r.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 0);
+  }
+}
+
+// A Synth action steps through the playable synths only.
+void TestSynthActionSteps() {
+  test_checker.Start("TestSynthActionSteps");
+  struct Case {
+    uint8_t playable;
+    uint8_t steps[3];
+  } cases[] = {
+    { SynthMask(true, true, true), { 1, 2, 0 } },
+    { SynthMask(true, false, true), { 2, 0, 2 } },
+    { SynthMask(false, true, true), { 1, 2, 1 } },
+    { SynthMask(true, true, false), { 1, 0, 1 } },
+    { SynthMask(false, false, true), { 2, 2, 2 } },
+  };
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_SYNTH, 0, 0, ACTION_SEED);
+  for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+    Rig r(false);
+    ApplyCustomProfile(&r, b);
+    r.ui.set_playable_synths(cases[c].playable);
+    for (int i = 0; i < 3; ++i) {
+      const uint8_t value = cases[c].steps[i];
+      r.Down(SWITCH_MEDIA);
+      r.Down(SWITCH_SEED);
+      CHECK(r.settings.synth() == value && r.ui.synth() == value);
+      CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == kOptionColors[value].r);
+      CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == kOptionColors[value].g);
+      r.Up(SWITCH_SEED);
+      r.Up(SWITCH_MEDIA);
+      Settings loaded;
+      CHECK(loaded.Init(false, b) && loaded.synth() == value);
+    }
+  }
+}
+
 void TestProfileAmounts() {
   test_checker.Start("TestProfileAmounts");
   uint8_t b[kProfileSize];
@@ -3253,7 +3741,7 @@ void TestProfileAmounts() {
         CHECK(r.settings.stereo_width() == 255);
         CHECK(r.settings.diffusion() == 0.0f);
       } else {
-        CHECK(r.settings.state().diffusion == 255);
+        CHECK(r.settings.FeatureValue(FEATURE_DIFFUSION) == 255);
         CHECK(r.settings.stereo_width() == 0);
       }
       // The knob without an amount keeps its stock role during the hold.
@@ -3280,6 +3768,304 @@ void TestProfileAmounts() {
   CHECK(none.ui.mix_parameter(Ui::MIX_PARAMETER_REVERB) == 0.0f);
   none.Up(SWITCH_MEDIA);
   CHECK(none.settings.state().media == (media + 3) % 4);
+}
+
+// A profile of six-byte entries, without scales.
+void EntriesProfile(uint8_t* b, const uint8_t (*entries)[6], int count) {
+  for (size_t i = 0; i < kProfileSize; ++i) {
+    b[i] = kProfileBlock[i];
+  }
+  b[5] = 0;
+  b[6] = b[7] = 0;
+  b[12] = b[13] = 0;
+  for (int i = 0; i < count; ++i) {
+    memcpy(b + 16 + 6 * i, entries[i], 6);
+  }
+  b[5] = count;
+  b[6] = 6 * count;
+  const size_t size = 16 + 6 * count;
+  const uint32_t crc = Profile::Crc32(b, size);
+  for (int i = 0; i < 4; ++i) {
+    b[size + i] = crc >> (8 * i);
+  }
+}
+
+uint8_t SawToggleValue(Rig* r, ProfileFeature feature) {
+  switch (feature) {
+    case FEATURE_REVERB:
+      return r->ui.reverb_character();
+    case FEATURE_FROZEN:
+      return r->ui.evolving_feedback();
+    case FEATURE_SYNTH:
+      return r->ui.synth();
+    default:
+      return r->settings.FeatureValue(feature);
+  }
+}
+
+// [A]+SEED and [A]+FREEZE advance a gesture setting, save it and show the
+// colour its options page gives the new value for half a second.
+void TestProfileToggles() {
+  test_checker.Start("TestProfileToggles");
+  const ProfileFeature toggles[] = {
+    FEATURE_REVERB, FEATURE_FROZEN, FEATURE_SYNTH,
+    FEATURE_TIME_SCAN
+  };
+  uint8_t b[kProfileSize];
+  for (size_t t = 0; t < sizeof(toggles) / sizeof(toggles[0]); ++t) {
+    const ProfileFeature feature = toggles[t];
+    CHECK(kFeatureDefinitions[feature].action);
+    CHECK(kFeatureDefinitions[feature].values ==
+        (feature == FEATURE_REVERB ? 4
+            : feature == FEATURE_SYNTH ? 3 : 2));
+    CHECK(kFeatureDefinitions[feature].field != kNoField);
+    for (int slot = ACTION_SEED; slot <= ACTION_FREEZE; ++slot) {
+      const Switch button = slot == ACTION_SEED ? SWITCH_SEED : SWITCH_FREEZE;
+      Rig r(false);
+      CustomProfile(b, feature, 0, 0, slot);
+      // The Synth toggle goes on [A]+SEED only.
+      if (feature == FEATURE_SYNTH && slot == ACTION_FREEZE) {
+        r.settings.Init(false, b);
+        CHECK(r.settings.profile_locked());
+        continue;
+      }
+      ApplyCustomProfile(&r, b);
+      CHECK(r.settings.profile().Action(slot) == feature);
+      const uint8_t media = r.settings.state().media;
+      const int steps = 2;
+      for (int flip = 0; flip < steps; ++flip) {
+        const uint8_t value = (flip + 1) % steps;
+        const uint32_t writes = test_writes;
+        r.Down(SWITCH_MEDIA);
+        r.Down(button);
+        CHECK(r.settings.FeatureValue(feature) == value);
+        CHECK(SawToggleValue(&r, feature) == value);
+        CHECK(test_writes == writes + kRecordWords);
+        const OptionValue& cue = FindOptionValue(feature, value);
+        CHECK(cue.setting == feature && cue.value == value);
+        CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == cue.color.r);
+        CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == cue.color.g);
+        CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] == cue.color.b);
+        r.Up(button);
+        r.Up(SWITCH_MEDIA);
+        CHECK(test_writes == writes + kRecordWords);
+        CHECK(r.settings.state().media == media);
+        CHECK(!r.ui.freeze_button_state_ && !r.ui.gestures_.trim_flag_);
+        CHECK(!r.settings.state().monophonic_mode);
+        Settings loaded;
+        CHECK(loaded.Init(false, b));
+        CHECK(loaded.FeatureValue(feature) == value);
+        r.Tick(600, true);
+        const Leds::Color quality = r.ui.media_palette_[media];
+        CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == quality.r);
+        CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == quality.g);
+      }
+    }
+  }
+}
+
+// In Plaits synth play [A]+FREEZE still steps the bank, so a toggle there
+// waits for the synth to stop; [A]+SEED toggles at once.
+void TestTogglesInPlaitsPlay() {
+  test_checker.Start("TestTogglesInPlaitsPlay");
+  uint8_t b[kProfileSize];
+  const ProfileFeature toggles[] = { FEATURE_REVERB, FEATURE_SYNTH };
+  for (int t = 0; t < 2; ++t) {
+    for (int slot = ACTION_SEED; slot <= ACTION_FREEZE; ++slot) {
+      if (toggles[t] == FEATURE_SYNTH && slot == ACTION_FREEZE) {
+        continue;
+      }
+      for (int synth = 0; synth < 2; ++synth) {
+        Rig r(false);
+        CustomProfile(b, toggles[t], 0, 0, slot);
+        ApplyCustomProfile(&r, b);
+        PlaySynth(&r, synth, true);
+        const uint8_t before = r.settings.FeatureValue(toggles[t]);
+        r.Down(SWITCH_MEDIA);
+        r.Down(slot == ACTION_SEED ? SWITCH_SEED : SWITCH_FREEZE);
+        const bool stepped = synth && slot == ACTION_FREEZE;
+        CHECK((r.settings.FeatureValue(toggles[t]) == before) == stepped);
+        CHECK(r.settings.FeatureValue(FEATURE_PLAITS_BANK) == stepped);
+        CHECK(r.ui.freeze_button_state_);
+      }
+    }
+  }
+}
+
+void TestSimultaneousMediaFreeze() {
+  test_checker.Start("TestSimultaneousMediaFreeze");
+  const int dispatch[] = { 7, 8, 18 };
+  for (size_t i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); ++i) {
+    for (int scenario = 0; scenario < 8; ++scenario) {
+      const bool spectral = scenario >= 4;
+      const int order = scenario % 4;
+      Rig r(false);
+      if (spectral) {
+        uint8_t b[kProfileSize];
+        CustomProfile(b, FEATURE_PROCESSOR, 0, 0, ACTION_FREEZE);
+        ApplyCustomProfile(&r, b);
+      }
+      const uint8_t media = r.settings.state().media;
+      const uint32_t writes = test_writes;
+      const Switch first = order % 2 ? SWITCH_MEDIA : SWITCH_FREEZE;
+      const Switch second = order % 2 ? SWITCH_FREEZE : SWITCH_MEDIA;
+      test_down[first] = true;
+      if (order >= 2) {
+        r.Tick(3, true);
+      }
+      test_down[second] = true;
+      if (order >= 2) {
+        r.Tick(4, true);
+      }
+      const int before_release = dispatch[i] < 10 ? dispatch[i] : 10;
+      r.Tick(before_release - (order >= 2 ? 4 : 0), false);
+      if (dispatch[i] >= 10) {
+        test_down[first] = false;
+        r.Tick(dispatch[i] - 10, false);
+      }
+      r.ui.DoEvents();
+      if (spectral) {
+        CHECK(r.settings.processor_mode() == PROCESSOR_SPECTRAL);
+      } else {
+        CHECK(r.ui.gestures_.trim_flag_);
+      }
+      r.Up(first);
+      r.Down(first);
+      r.Up(first);
+      r.Up(second);
+      CHECK(!r.ui.freeze_button_state_);
+      CHECK(r.settings.state().media == media);
+      CHECK(test_writes == writes + (spectral ? kRecordWords : 0));
+      r.feedback = 0.9f;
+      r.Tick(25, true);
+      CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
+    }
+  }
+}
+
+void TestSpectralSynthPrecedence() {
+  test_checker.Start("TestSpectralSynthPrecedence");
+  const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
+  const ProfileFeature actions[] = {
+    FEATURE_PLAITS_BANK, FEATURE_RINGS_POLYPHONY
+  };
+  for (size_t i = 0; i < sizeof(synths) / sizeof(synths[0]); ++i) {
+    Rig r(false);
+    uint8_t b[kProfileSize];
+    CustomProfile(b, FEATURE_PROCESSOR, 0, 0, ACTION_FREEZE);
+    ApplyCustomProfile(&r, b);
+    r.ui.set_synth_mode(true);
+    r.ui.set_playing_synth(synths[i]);
+    const uint8_t before = r.settings.FeatureValue(actions[i]);
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.settings.FeatureValue(actions[i]) == before + 1);
+    CHECK(r.settings.processor_mode() == PROCESSOR_GRANULAR);
+    CHECK(!r.ui.processor_cue_pending_);
+    r.Up(SWITCH_FREEZE);
+    r.Up(SWITCH_MEDIA);
+  }
+}
+
+// Gain, width and diffusion on each arrangement of FEEDBACK, DRY/WET and
+// REVERB; a profile without a gain entry keeps the gain on FEEDBACK.
+void TestFeedbackAmountSlot() {
+  test_checker.Start("TestFeedbackAmountSlot");
+  uint8_t b[kProfileSize];
+  const uint8_t orders[][3] = {
+    { 3, 1, 2 }, { 3, 2, 1 }, { 1, 3, 2 }, { 1, 2, 3 }, { 2, 3, 1 },
+    { 2, 1, 3 }
+  };
+  const Ui::MixParameter knobs[] = {
+    Ui::MIX_PARAMETER_FEEDBACK, Ui::MIX_PARAMETER_DRY_WET,
+    Ui::MIX_PARAMETER_REVERB
+  };
+  for (int o = 0; o < 6; ++o) {
+    // FEEDBACK is amount slot 3; DRY/WET and REVERB keep 1 and 2.
+    int knob[3];
+    for (int k = 0; k < 3; ++k) {
+      knob[k] = orders[o][k] == AMOUNT_FEEDBACK ? 0 : orders[o][k];
+    }
+    const uint8_t entries[][6] = {
+      { FEATURE_GAIN_KNOB, PROFILE_ADJUSTABLE, 0, 0, orders[o][0], 0 },
+      { FEATURE_WIDTH, PROFILE_ADJUSTABLE, 0, 0, orders[o][1], 0 },
+      { FEATURE_DIFFUSION, PROFILE_ADJUSTABLE, 0, 0, orders[o][2], 0 },
+    };
+    // The stock arrangement is also the factory one, without the gain entry.
+    for (int implicit = 0; implicit < (o == 0 ? 2 : 1); ++implicit) {
+      Rig r(false);
+      EntriesProfile(b, implicit ? entries + 1 : entries, implicit ? 2 : 3);
+      ApplyCustomProfile(&r, b);
+      CHECK(r.ui.gestures_.amount_feature_[knob[0]] == FEATURE_GAIN_KNOB);
+      CHECK(r.ui.gestures_.amount_feature_[knob[1]] == FEATURE_WIDTH);
+      CHECK(r.ui.gestures_.amount_feature_[knob[2]] == FEATURE_DIFFUSION);
+      r.settings.mutable_state()->gain = 77;
+      const uint8_t media = r.settings.state().media;
+      float* pots[] = { &r.feedback, &r.pot, &r.reverb };
+      const float targets[] = { 0.75f, 1.0f, 1.0f };
+      for (int k = 0; k < 3; ++k) {
+        const uint32_t writes = test_writes;
+        r.Down(SWITCH_MEDIA);
+        // Two seconds in, each edit keeps the hold from restarting the gain.
+        r.Tick(2000, true);
+        *pots[knob[k]] = targets[k];
+        r.Tick(20, true);
+        CHECK(uint32_t(stmlib::system_clock.milliseconds() -
+            r.ui.press_time_[SWITCH_MEDIA]) <= 1);
+        if (k == 0) {
+          CHECK(r.settings.state().gain == 192);
+          CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == 255);
+          CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == 121);
+        } else if (k == 1) {
+          CHECK(r.settings.stereo_width() == 255);
+        } else {
+          CHECK(r.settings.FeatureValue(FEATURE_DIFFUSION) == 255);
+        }
+        CHECK(r.ui.mix_parameter(knobs[knob[k]]) == 0.5f);
+        CHECK(test_writes == writes);
+        r.Up(SWITCH_MEDIA);
+        // The gain's save also records the new profile's identity.
+        CHECK(test_writes == writes + kRecordWords + 1);
+        CHECK(r.gain.restarts == 0);
+        CHECK(r.settings.state().media == media);
+      }
+      Settings loaded;
+      CHECK(loaded.Init(false, b));
+      CHECK(loaded.state().gain == 192);
+      CHECK(loaded.stereo_width() == 255);
+      CHECK(loaded.FeatureValue(FEATURE_DIFFUSION) == 255);
+      // A hold alone still restarts automatic gain.
+      r.Down(SWITCH_MEDIA);
+      r.Tick(1600, true);
+      r.Up(SWITCH_MEDIA);
+      CHECK(r.gain.restarts == 1);
+      CHECK(r.settings.state().gain == 0);
+    }
+  }
+  // Gain fixed: FEEDBACK can hold width; the hold still restarts the gain.
+  const uint8_t fixed[][6] = {
+    { FEATURE_GAIN_KNOB, PROFILE_FIXED, 0, 0, 0, 0 },
+    { FEATURE_WIDTH, PROFILE_ADJUSTABLE, 0, 0, AMOUNT_FEEDBACK, 0 },
+  };
+  Rig r(false);
+  EntriesProfile(b, fixed, 2);
+  ApplyCustomProfile(&r, b);
+  CHECK(r.ui.gestures_.amount_feature_[0] == FEATURE_WIDTH);
+  CHECK(r.ui.gestures_.amount_feature_[1] == FEATURE_NONE);
+  CHECK(r.ui.gestures_.amount_feature_[2] == FEATURE_NONE);
+  r.settings.mutable_state()->gain = 77;
+  r.Down(SWITCH_MEDIA);
+  r.feedback = 1.0f;
+  r.pot = 1.0f;
+  r.Tick(40, true);
+  CHECK(r.settings.stereo_width() == 255);
+  CHECK(r.settings.state().gain == 77);
+  CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_DRY_WET) == 1.0f);
+  r.Up(SWITCH_MEDIA);
+  r.Down(SWITCH_MEDIA);
+  r.Tick(1600, true);
+  r.Up(SWITCH_MEDIA);
+  CHECK(r.gain.restarts == 1 && r.settings.state().gain == 0);
 }
 
 void SetFixed(Rig* r, ProfileFeature feature, uint8_t value) {
@@ -3349,9 +4135,11 @@ void TestBetaOptionsLeds() {
   Rig version(false);
   SetFixed(&version, FEATURE_VERSION, 1);
   CHECK(version.ui.leds_.intensity_[LED_MEDIA_B] == 255);
-  CHECK(version.ui.leds_.intensity_[LED_MEDIA_G] == 128);
+  CHECK(version.ui.leds_.intensity_[LED_MEDIA_G] == 211);
   CHECK(version.ui.leds_.intensity_[LED_MEDIA_R] == 0);
   version.Tick(100, true);
+  CHECK(version.ui.leds_.intensity_[LED_MEDIA_R] == 0);
+  CHECK(version.ui.leds_.intensity_[LED_MEDIA_G] == 0);
   CHECK(version.ui.leds_.intensity_[LED_MEDIA_B] == 0);
   version.Tick(100, true);
   CHECK(version.ui.leds_.intensity_[LED_MEDIA_B] == 255);
@@ -3429,8 +4217,8 @@ void TestBetaOptionsLeds() {
   freeze.Tick(1, true);
   CHECK(freeze.ui.leds_.intensity_[LED_FREEZE] == 255);
 
-  const int percentages[] = { 100, 66, 33 };
-  for (int level = 0; level < 3; ++level) {
+  const int percentages[] = { 100, 66, 33, 15 };
+  for (int level = 0; level < 4; ++level) {
     Rig full(false);
     SetFixed(&full, FEATURE_BRIGHTNESS, level);
     full.settings.mutable_state()->media = 3;
@@ -3438,9 +4226,9 @@ void TestBetaOptionsLeds() {
     full.Tick(1, true);
     CHECK(full.ui.leds_.intensity_[LED_FREEZE] ==
           255 * percentages[level] / 100);
-    // Bright digital white {192, 192, 208}, as judged on the module.
-    const uint8_t white[3][3] = {
-      { 192, 192, 208 }, { 102, 130, 141 }, { 36, 71, 76 }
+    // White quality colour, including the table inverse at 15%.
+    const uint8_t white[4][3] = {
+      { 192, 192, 208 }, { 131, 151, 156 }, { 72, 107, 104 }, { 39, 78, 72 }
     };
     for (int i = LED_MEDIA_R; i <= LED_MEDIA_B; ++i) {
       CHECK(full.ui.leds_.intensity_[i] == white[level][i - LED_MEDIA_R]);
@@ -3464,11 +4252,11 @@ void TestBetaOptionsLeds() {
     full.ui.UpdateLeds();
     CHECK(full.ui.leds_.intensity_[LED_FREEZE] ==
           255 * percentages[level] / 100);
-    const uint8_t warning_red[3] = { 255, 136, 48 };
+    const uint8_t warning_red[] = { 255, 181, 97, 51 };
     CHECK(full.ui.leds_.intensity_[LED_MEDIA_R] == warning_red[level]);
   }
-  // Red over every intensity at both levels, as the float rule truncates.
-  for (int level = 1; level < 3; ++level) {
+  // Red over every intensity at all dim levels.
+  for (int level = 1; level < 4; ++level) {
     for (int value = 0; value < 256; ++value) {
       Leds leds;
       leds.Clear();
@@ -3496,14 +4284,14 @@ void TestBetaOptionsLeds() {
   CustomProfile(b, FEATURE_BRIGHTNESS, 2, 0, 0);
   ApplyCustomProfile(&preview, b);
   preview.Enter();
-  const int preview_values[] = { 2, 1, 0 };
-  for (int i = 0; i < 3; ++i) {
+  const int preview_values[] = { 3, 2, 1, 0 };
+  for (int i = 0; i < 4; ++i) {
     const int level = preview_values[i];
-    preview.pot = (float(level) + 0.5f) / 3.0f;
+    preview.pot = (float(level) + 0.5f) / 4.0f;
     preview.Tick(40, true);
     CHECK(preview.settings.FeatureValue(FEATURE_BRIGHTNESS) ==
           (i ? preview_values[i - 1] : 0));
-    CHECK(preview.ui.options_.Value(OPTION_BRIGHTNESS) == level);
+    CHECK(preview.ui.options_.Value(FEATURE_BRIGHTNESS) == level);
     CHECK(preview.ui.leds_.intensity_[LED_ASSIGN_1] ==
           255 * percentages[level] / 100);
     preview.Tick(1002, true);
@@ -3535,7 +4323,7 @@ void TestBetaOptionPages() {
         r.reverb = 1.0f;
       }
       r.Tick(1002, true);
-      const uint8_t expected = f == 1 ? 3 : f == 0 ? 2 : 1;
+      const uint8_t expected = f < 2 ? 3 : 1;
       CHECK(r.settings.FeatureValue(features[f]) == expected);
       Settings loaded;
       CHECK(loaded.Init(false, b));
@@ -3563,8 +4351,8 @@ void TestBetaOptionPages() {
         }
         r.Tick(40, true);
         if (f == 0) {
-          CHECK(r.ui.options_.Value(OPTION_BRIGHTNESS) == value);
-          const int percent[] = { 100, 66, 33 };
+          CHECK(r.ui.options_.Value(FEATURE_BRIGHTNESS) == value);
+          const int percent[] = { 100, 66, 33, 15 };
           CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
               DimmedMedia(0, value ? 255 : 0, percent[value]));
           CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] ==
@@ -3579,15 +4367,534 @@ void TestBetaOptionPages() {
   }
 }
 
+// Factory layout with the page preview and first page choices.
+void EntryProfile(uint8_t* b, int preview, int first_page) {
+  for (size_t i = 0; i < kProfileSize; ++i) {
+    b[i] = kProfileBlock[i];
+  }
+  AppendEntry(b, FEATURE_PAGE_PREVIEW, PROFILE_FIXED, preview);
+  AppendEntry(b, FEATURE_FIRST_PAGE, PROFILE_FIXED, first_page);
+}
+
+void Close(Rig* r) {
+  r->Down(SWITCH_ASSIGN);
+  r->Tick(3000, true);
+  r->Up(SWITCH_ASSIGN);
+  r->Tick(100, true);
+  CHECK(r->ui.options_.stage() == Options::STAGE_INACTIVE);
+}
+
+void TestOptionsEntryChoices() {
+  test_checker.Start("TestOptionsEntryChoices");
+  const ProfileFeature features[] = { FEATURE_PAGE_PREVIEW, FEATURE_FIRST_PAGE };
+  uint8_t b[kProfileSize];
+  CHECK(FEATURE_PAGE_PREVIEW == 37 && FEATURE_FIRST_PAGE == 38);
+  for (int i = 0; i < 2; ++i) {
+    const FeatureDefinition& d = kFeatureDefinitions[features[i]];
+    CHECK(d.values == 2 && d.field == kNoField);
+    CHECK(!d.page && !d.amount && !d.action && !d.stateless);
+    // Power-on only: nothing on the panel can change them.
+    for (int state = PROFILE_OFF; state <= PROFILE_ADJUSTABLE; ++state) {
+      for (int value = 0; value < 3; ++value) {
+        IdleProfile(b, PROFILE_OFF, 0);
+        AppendEntry(b, features[i], state, value);
+        Profile profile;
+        CHECK(profile.Init(b) == (state != PROFILE_ADJUSTABLE && value < 2));
+      }
+    }
+  }
+  for (int state = PROFILE_OFF; state <= PROFILE_FIXED; ++state) {
+    for (int value = 0; value < 2; ++value) {
+      Rig r(false);
+      for (size_t i = 0; i < kProfileSize; ++i) {
+        b[i] = kProfileBlock[i];
+      }
+      AppendEntry(b, FEATURE_PAGE_PREVIEW, state, value);
+      AppendEntry(b, FEATURE_FIRST_PAGE, state, 1 - value);
+      ApplyCustomProfile(&r, b);
+      const bool fixed = state == PROFILE_FIXED;
+      CHECK(r.ui.options_.first_preview_knob_ ==
+          (fixed && value ? MIX_PARAMETER_LAST : 0));
+      CHECK(r.ui.options_.first_page_ == (fixed && !value));
+    }
+  }
+
+  // Absent and Fixed 0 keep the walk and the last page.
+  for (int kind = 0; kind < 2; ++kind) {
+    Rig r(false);
+    if (kind) {
+      EntryProfile(b, 0, 0);
+      ApplyCustomProfile(&r, b);
+    }
+    r.EnterPage(2);
+    CHECK(r.ui.options_.preview_knob() == 0);
+    r.Tick(2048, true);
+    CHECK(r.ui.options_.preview_knob() == 1);
+    Close(&r);
+    r.Enter();
+    CHECK(r.ui.options_.page() == 2);
+    CHECK(r.ui.options_flash_page_ == 2);
+    CHECK(r.ui.options_.preview_knob() == 0);
+  }
+
+  // First setting only: the state the walk ends in, at once, on every page.
+  {
+    Rig r(false);
+    EntryProfile(b, 1, 0);
+    ApplyCustomProfile(&r, b);
+    r.Enter();
+    // The factory layout has five pages.
+    for (int page = 0; page < 6; ++page) {
+      if (page) {
+        r.Tap();
+      }
+      CHECK(r.ui.options_.page() == page % 5);
+      CHECK(r.ui.options_.preview_knob() == -1);
+      CHECK(r.ui.options_.indication().setting ==
+          kOptionPages[page % 5].knobs[0]);
+      CHECK(stmlib::system_clock.milliseconds() -
+          r.ui.options_.indication_time() <= 8);
+      CheckPageLeds(&r, page % 5);
+    }
+    // Knobs still take over and save.
+    const uint32_t writes = test_writes;
+    const AttackMode mode = r.settings.attack_mode();
+    r.reverb = 0.9f;
+    r.Tick(1, true);
+    CHECK(r.ui.options_.indication().setting == FEATURE_ATTACKS);
+    r.Tick(1100, true);
+    CHECK(test_writes == writes + kRecordWords);
+    CHECK(r.settings.attack_mode() != mode);
+    Close(&r);
+    r.Enter();
+    CHECK(r.ui.options_.page() == 0);
+    CHECK(r.ui.options_.preview_knob() == -1);
+  }
+  {
+    // Page two's FEEDBACK LED is dark at once, not lit for its stored value.
+    Rig walk(false);
+    Rig quiet(false);
+    EntryProfile(b, 1, 0);
+    ApplyCustomProfile(&quiet, b);
+    walk.EnterPage(1);
+    walk.Tick(150, true);
+    CHECK(walk.ui.leds_.intensity_[LED_ASSIGN_1] == 255);
+    quiet.EnterPage(1);
+    quiet.Tick(150, true);
+    CHECK(quiet.ui.leds_.intensity_[LED_ASSIGN_1] == 0);
+  }
+
+  // First page: reopens on page 1 from any page, already while held.
+  {
+    Rig r(false);
+    EntryProfile(b, 0, 1);
+    ApplyCustomProfile(&r, b);
+    r.settings.set_pitch_scale(PITCH_SCALE_FIFTHS);
+    r.EnterPage(3);
+    CHECK(r.ui.options_.page() == 3);
+    Close(&r);
+    r.Down(SWITCH_ASSIGN);
+    r.Tick(2999, true);
+    CHECK(r.ui.options_.stage() == Options::STAGE_WAIT_RELEASE);
+    CHECK(r.ui.options_.page() == 0);
+    CHECK(r.ui.options_flash_page_ == 0);
+    CHECK(r.ui.options_.indication().setting == FEATURE_PITCH);
+    r.Up(SWITCH_ASSIGN);
+    CHECK(r.ui.options_.page() == 0);
+    CHECK(r.ui.options_.preview_knob() == 0);
+    CHECK(r.ui.options_.seed_allowed());
+    r.Tap();
+    CHECK(r.ui.options_.page() == 1);
+  }
+
+  // Both on, after the idle timeout; without First page it keeps page 2.
+  for (int first = 0; first < 2; ++first) {
+    Rig r(false);
+    EntryProfile(b, 1, first);
+    AppendIdleTimeout(b, PROFILE_FIXED, 1);
+    ApplyCustomProfile(&r, b);
+    r.EnterPage(1);
+    r.Tick(kOptionsIdleTimeouts[1] + 100, true);
+    CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
+    r.Enter();
+    CHECK(r.ui.options_.page() == (first ? 0 : 1));
+    CHECK(r.ui.options_.preview_knob() == -1);
+  }
+
+  // Custom layout with page 1 empty: the first page used, its first used knob.
+  {
+    const uint8_t sparse[][2] = {
+      { FEATURE_DELAY, 14 }, { FEATURE_LIMITER, 21 }
+    };
+    Rig r(false);
+    PagesProfile(b, sparse, 2);
+    AppendEntry(b, FEATURE_PAGE_PREVIEW, PROFILE_FIXED, 1);
+    AppendEntry(b, FEATURE_FIRST_PAGE, PROFILE_FIXED, 1);
+    ApplyCustomProfile(&r, b);
+    r.Enter();
+    CHECK(r.ui.options_.page() == 4);
+    CHECK(r.ui.options_.preview_knob() == -1);
+    CHECK(r.ui.options_.indication().setting == FEATURE_DELAY);
+    CheckPageLeds(&r, 4);
+    r.Tap();
+    CHECK(r.ui.options_.page() == 6);
+    CHECK(r.ui.options_.indication().setting == FEATURE_LIMITER);
+    Close(&r);
+    r.Enter();
+    CHECK(r.ui.options_.page() == 4);
+  }
+
+  // The same edit writes the same settings with the choices on or off; only
+  // the profile identity names the other profile.
+  OptionsRecord saved[2];
+  for (int on = 0; on < 2; ++on) {
+    Rig r(false);
+    if (on) {
+      EntryProfile(b, 1, 1);
+      ApplyCustomProfile(&r, b);
+    }
+    const uint32_t writes = test_writes;
+    const AttackMode mode = r.settings.attack_mode();
+    r.Enter();
+    r.reverb = 0.9f;
+    r.Tick(1100, true);
+    Close(&r);
+    CHECK(test_writes == writes + 2);  // One record, no state.
+    CHECK(r.settings.attack_mode() != mode);
+    saved[on] = r.settings.stored_record_;
+    saved[on].profile_identity = 0;
+  }
+  CHECK(!memcmp(&saved[0], &saved[1], sizeof(OptionsRecord)));
+}
+
+// Characterization of the gestures before Drizzlet's resolution moves out of
+// Ui: each step's outcome, as one line of the Ui and settings state.
+std::string GestureState(Rig* r) {
+  const State& s = r->settings.state();
+  char line[128];
+  snprintf(line, sizeof(line),
+      "q%d g%d r%d o%d a%d m%d t%d f%d l%d s%d d%d b%d y%d p%d n%d k%d c%d",
+      s.media, s.gain, r->gain.restarts, s.gate_output_mode,
+      s.disable_autosave, r->ui.mode_, r->ui.gestures_.trim_flag_,
+      r->ui.freeze_button_state_, r->ui.seed_button_locked_,
+      r->ui.seed_button_state_, s.assignable_cv_destination,
+      r->settings.FeatureValue(FEATURE_PLAITS_BANK),
+      r->ui.gestures_.self_play_requested_, r->ui.options_.stage(),
+      r->ui.options_.page(), s.monophonic_mode,
+      r->calibration.starts);
+  return line;
+}
+
+// Steps: D or U and a switch (F, S, M, A; 8 ms each), K (FEEDBACK turned,
+// 50 ms) or T and milliseconds. Returns the state after each step.
+std::string RunGesture(Rig* r, const char* steps) {
+  std::string out;
+  const char* names = "FSMA";
+  while (*steps) {
+    const char op = *steps++;
+    if (op == 'K') {
+      // FEEDBACK turned to the other side of noon.
+      r->feedback = r->feedback > 0.5f ? 0.2f : 0.8f;
+      r->Tick(50, true);
+    } else if (op == 'T') {
+      r->Tick(atoi(steps), true);
+      while (*steps >= '0' && *steps <= '9') {
+        ++steps;
+      }
+    } else {
+      const Switch s = Switch(strchr(names, *steps++) - names);
+      if (op == 'D') {
+        r->Down(s);
+      } else {
+        r->Up(s);
+      }
+    }
+    while (*steps == ' ') {
+      ++steps;
+    }
+    out += GestureState(r);
+    out += '\n';
+  }
+  return out;
+}
+
+bool SameGesture(const char* name, const std::string& got,
+    const char* expected) {
+  if (got != expected) {
+    printf("Gesture %s:\n%s  expected:\n%s", name, got.c_str(), expected);
+    return false;
+  }
+  return true;
+}
+
+// The first hold, in ms from the registered press to the release, that a
+// release takes as a hold: after the tap boundary, the outcome changes.
+uint32_t HoldBoundary(Switch s, uint32_t from, uint32_t to,
+    std::string (*outcome)(Rig*)) {
+  std::string tap;
+  for (uint32_t held = from; held <= to; ++held) {
+    Rig r(false);
+    test_down[s] = true;
+    while (!r.ui.switches_.pressed(s)) {
+      r.Tick(1, true);
+    }
+    const uint32_t start = r.ui.press_time_[s];
+    while (stmlib::system_clock.milliseconds() - start < held) {
+      r.Tick(1, true);
+    }
+    r.Up(s);
+    r.Tick(20, true);
+    const std::string result = outcome(&r);
+    if (held == from) {
+      tap = result;
+    } else if (result != tap) {
+      printf("Hold boundary of switch %d: %u ms\n", s, held);
+      return held;
+    }
+  }
+  return 0;
+}
+
+std::string MediaOutcome(Rig* r) {
+  return GestureState(r);
+}
+
+std::string OptionsOutcome(Rig* r) {
+  return r->ui.options_.stage() == Options::STAGE_INACTIVE ? "closed" : "open";
+}
+
+void TestGestureCharacterization() {
+  test_checker.Start("TestGestureCharacterization");
+  // The [A] hold acts from a 1492 ms press: the release registers 8 ms
+  // later, at kSelfPlayHoldTime. ASSIGN opens options at kOptionsHoldTime.
+  CHECK(HoldBoundary(SWITCH_MEDIA, 1450, 1550, &MediaOutcome) == 1492);
+  CHECK(HoldBoundary(SWITCH_ASSIGN, 2950, 3050, &OptionsOutcome) == 3000);
+
+  struct Script {
+    const char* name;
+    int synth;  // 0 granular, 1 wavetable synth, 2 Plaits.
+    const char* steps;
+    const char* expected;
+  };
+  const Script scripts[] = {
+    { "tap", 0, "DM UM",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q2 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "hold", 0, "DM T3000 UM",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g0 r1 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "hold and knob", 0, "DM T200 K T200 UM",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g205 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g205 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g205 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "[A]+FREEZE", 0, "DM DF UF UM T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "[A]+SEED", 0, "DM DS US UM T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k1 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k1 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k1 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k1 c0\n" },
+    { "[A]+FREEZE slow", 0, "DM T2000 DF UF T100 UM T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "ASSIGN tap", 0, "DA UA",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d1 b0 y0 p0 n0 k0 c0\n" },
+    { "ASSIGN+SEED", 0, "DA DS US UA T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o1 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o1 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o1 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o1 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "ASSIGN+FREEZE", 0, "DA DF UF UA T1100",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a1 m5 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a1 m5 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a1 m5 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a1 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "ASSIGN+MEDIA", 0, "DA DM UM UA T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m1 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c1\n"
+        "q3 g100 r0 o0 a0 m1 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c1\n"
+        "q3 g100 r0 o0 a0 m1 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c1\n"
+        "q3 g100 r0 o0 a0 m1 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c1\n" },
+    { "SEED+FREEZE", 0, "DS DF UF US T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l0 s1 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "SEED hold", 0, "DS T4000 US",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l0 s1 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "ASSIGN almost to options", 0, "DA T2984 UA T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d1 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d1 b0 y0 p0 n0 k0 c0\n" },
+    { "options", 0, "DA T3000 UA T100 DA T3000 UA T200",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p1 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p2 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p2 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p2 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p3 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "options with FREEZE held", 0, "DA T3000 DF UA T100 UF T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p1 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p3 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p3 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p3 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "options with MEDIA held", 0, "DA T3000 DM UA T100 UM T20",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p1 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p3 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p3 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p3 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "options with a knob", 0, "DA T3000 UA K T100 DA T3000 UA T200",
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p1 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p2 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p2 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p2 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p2 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p3 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "synth [A]+FREEZE", 1, "DM DF UF UM T20",
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t1 f0 l1 s0 d0 b0 y0 p0 n0 k0 c0\n" },
+    { "Plaits [A]+FREEZE", 2, "DM DF UF UM T20 DM DF UF UM T600",
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b2 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b2 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b2 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b2 y0 p0 n0 k0 c0\n" },
+    { "Plaits slow [A]+FREEZE", 2, "DM T2000 DF UF UM T20",
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b0 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n"
+        "q3 g100 r0 o0 a0 m0 t0 f1 l1 s0 d0 b1 y0 p0 n0 k0 c0\n" },
+  };
+  for (size_t i = 0; i < sizeof(scripts) / sizeof(scripts[0]); ++i) {
+    Rig r(false);
+    r.settings.mutable_state()->gain = 100;
+    if (scripts[i].synth) {
+      PlaySynth(&r, true, scripts[i].synth == 2);
+    }
+    const std::string got = RunGesture(&r, scripts[i].steps);
+    CHECK(SameGesture(scripts[i].name, got, scripts[i].expected));
+  }
+}
+
+void TestSynthFaultCue() {
+  test_checker.Start("TestSynthFaultCue");
+  Rig r(false);
+  r.settings.values_[FEATURE_BRIGHTNESS] = 0;
+  const State state = r.settings.state();
+  const uint32_t writes = test_writes;
+  for (int synth = 0; synth < 2; ++synth) {
+    r.ui.set_synth_mode(synth);
+    for (int i = 0; i < 750; ++i) {
+      r.ui.set_synth_fault(false);
+      CHECK(!r.ui.synth_fault_);
+      r.ui.UpdateLeds();
+      uint8_t normal[3];
+      for (int j = 0; j < 3; ++j) {
+        normal[j] = r.ui.leds_.intensity_[LED_ASSIGN_1 + j];
+      }
+      r.ui.set_synth_fault(true);
+      r.ui.UpdateLeds();
+      const bool on = stmlib::system_clock.milliseconds() % 250 < 125;
+      for (int j = 0; j < 3; ++j) {
+        CHECK(r.ui.leds_.intensity_[LED_ASSIGN_1 + j] ==
+            (synth ? (on ? 255 : 0) : normal[j]));
+      }
+      r.ui.set_synth_fault(false);
+      CHECK(!r.ui.synth_fault_);
+      r.ui.UpdateLeds();
+      for (int j = 0; j < 3; ++j) {
+        CHECK(r.ui.leds_.intensity_[LED_ASSIGN_1 + j] == normal[j]);
+      }
+      stmlib::system_clock.Tick();
+    }
+  }
+  CHECK(!memcmp(&state, &r.settings.state(), sizeof(state)));
+  CHECK(test_writes == writes);
+}
+
+void TestGainCeilingPage() {
+  test_checker.Start("TestGainCeilingPage");
+  for (int slot = 1; slot < kNumPageSlots; ++slot) {
+    Rig r(false);
+    uint8_t b[kProfileSize];
+    CustomProfile(b, FEATURE_GAIN_CEILING, slot, 0, 0);
+    ApplyCustomProfile(&r, b);
+    r.Enter();
+    const int knob = (slot - 1) % 3;
+    for (int value = 0; value < 4; ++value) {
+      const float pot = (float(value) + 0.5f) / 4.0f;
+      if (knob == 0) {
+        r.feedback = pot;
+      } else if (knob == 1) {
+        r.pot = pot;
+      } else {
+        r.reverb = pot;
+      }
+      r.Tick(40, true);
+      CHECK(r.ui.options_.Value(FEATURE_GAIN_CEILING) == value);
+      CHECK(r.ui.gain_ceiling() == value);
+      r.Tick(1002, true);
+      CHECK(r.settings.FeatureValue(FEATURE_GAIN_CEILING) == value);
+      Settings loaded;
+      CHECK(loaded.Init(false, b));
+      CHECK(loaded.FeatureValue(FEATURE_GAIN_CEILING) == value);
+    }
+  }
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
       -1, 0) == reinterpret_cast<void*>(0x08100000))) {
     return 1;
   }
+  TestGainCeilingPage();
   TestCommitPublication();
+  TestPendingSeedAcrossPages();
   TestPendingSeed();
   TestPendingExitButtons();
+  TestBrightnessHoldsAfterClose();
   TestOptionsTablesAndLifetime();
   TestOptionsKnobsAndSettling();
   TestOptionsSeed();
@@ -3595,18 +4902,23 @@ int main() {
   TestDefaultPageFourControls();
   TestOptionsPreview();
   TestOptionsPalette();
+  TestOptionsSaveRefusalAndRetry();
+  TestOptionsSavedOutsidePage();
   TestOptionsConfirmations();
   TestOptionsZonesAndSaveBatch();
   TestWidthAssignCycle();
+  TestAbyssSingleMixAssignment();
   TestWidthGestureAndMeter();
   TestDiffusionGestureAndMeter();
   TestDiffusionStorage();
   TestDiffusionAssignCycle();
+  TestWidthToDiffusionTarget();
   TestPlaybackStorage();
   TestCloudsStorage();
   TestFrozenFeedbackStorage();
   TestAttackStorage();
   TestSynthEngineStorage();
+  TestSynthPlayableSets();
   TestPitchStorage();
   TestSelfPlayStorage();
   TestEngineStorage();
@@ -3617,6 +4929,9 @@ int main() {
   TestSelfPlayHold();
   TestTrimGesture();
   TestMonophonicGesture();
+  TestSimultaneousMediaSeed();
+  TestSimultaneousMediaFreeze();
+  TestAmountSavedByAction();
   TestAudioPatchDetection();
   TestFrozenStateChangeGuard();
   TestGateOutputChordPersistence();
@@ -3648,11 +4963,23 @@ int main() {
   TestOptionalPages();
   TestCustomScalePersistenceAndLeds();
   TestDefaultLedIdentity();
+  TestSynthFaultCue();
   TestBetaOptionsLeds();
   TestBetaOptionPages();
+  TestOptionsPendingProfileGesture();
+  TestCommitKeepsUneditedOption();
   TestProfileActions();
   TestPlaitsBankGesture();
+  TestRingsPolyphonyGesture();
+  TestSynthActionSteps();
   TestProfileAmounts();
+  TestProfileToggles();
+  TestTogglesInPlaitsPlay();
+  TestSpectralSynthPrecedence();
+  TestFeedbackAmountSlot();
+  TestOptionsDebouncedExitAndEntry();
   TestOptionsIdleTimeout();
+  TestOptionsEntryChoices();
+  TestGestureCharacterization();
   return test_checker.failures() ? 1 : 0;
 }

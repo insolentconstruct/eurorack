@@ -33,6 +33,9 @@
 
 #include "stmlib/utils/buffer_allocator.h"
 
+#ifdef PLAITS_BLOBS
+#include "beads/blob/plaits_blob_engine.h"
+#else
 #include "plaits/dsp/engine/additive_engine.h"
 #include "plaits/dsp/engine/bass_drum_engine.h"
 #include "plaits/dsp/engine/chord_engine.h"
@@ -55,7 +58,9 @@
 #include "plaits/dsp/engine2/string_machine_engine.h"
 #include "plaits/dsp/engine2/virtual_analog_vcf_engine.h"
 #include "plaits/dsp/engine2/wave_terrain_engine.h"
+#include "plaits/dsp/speech/lpc_speech_synth_words.h"
 #include "plaits/resources.h"
+#endif  // PLAITS_BLOBS
 
 namespace beads {
 
@@ -63,6 +68,14 @@ using namespace plaits;
 using namespace std;
 using namespace stmlib;
 
+#ifdef PLAITS_BLOBS
+// Every model is a blob, built in the slot when a voice selects it.
+struct PlaitsEngines {
+  PlaitsBlobEngine blob_engine;
+
+  float aux[kMaxBlockSize];
+};
+#else
 struct PlaitsEngines {
   VirtualAnalogEngine virtual_analog_engine;
   WaveshapingEngine waveshaping_engine;
@@ -93,6 +106,7 @@ struct PlaitsEngines {
 
   float aux[kMaxBlockSize];
 };
+#endif  // PLAITS_BLOBS
 
 // As Plaits' shared buffer; the particle engine's diffuser is the largest
 // user.
@@ -101,11 +115,60 @@ const size_t kEngineRamSize = 16384;
 STATIC_ASSERT(
     sizeof(PlaitsEngines) + kEngineRamSize <= kPlaitsVoiceRamSize,
     plaits_voice_ram);
+// The engines' shared RAM follows them, aligned as their own members.
+STATIC_ASSERT(
+    __alignof__(PlaitsEngines) <= kPlaitsRamAlignment,
+    plaits_engines_alignment);
+STATIC_ASSERT(
+    kPlaitsVoiceRamSize % kPlaitsRamAlignment == 0 &&
+    kPlaitsSpeechRamSize % kPlaitsRamAlignment == 0,
+    plaits_regions_alignment);
+#ifdef PLAITS_BLOBS
+// The libraries follow the voices: records, then each library's RAM on 32
+// bytes, then the 6-op banks, all on the same boundary.
+STATIC_ASSERT(
+    kPlaitsLibraryRamAlignment % kPlaitsRamAlignment == 0 &&
+    kPlaitsLibraryRamSize % kPlaitsLibraryRamAlignment == 0 &&
+    __alignof__(PlaitsBlobLibrary) <= kPlaitsRamAlignment,
+    plaits_library_alignment);
+#else
+STATIC_ASSERT(
+    __alignof__(LPCSpeechSynthWordBank) <= kPlaitsRamAlignment &&
+    __alignof__(fm::Patch) <= kPlaitsRamAlignment,
+    plaits_banks_alignment);
+#endif  // PLAITS_BLOBS
 
 // Plaits' default LPG colour.
 const float kLpgColour = 0.5f;
 
+#ifdef PLAITS_BLOBS
 void PlaitsVoice::Init(uint8_t* ram) {
+  // A blob's state starts zeroed in its slot, as Plaits' .bss.
+  fill(&ram[0], &ram[kPlaitsVoiceRamSize], 0);
+  engines_ = new(ram) PlaitsEngines;
+  model_ = -1;
+  sustain_ = false;
+  unpatched_ = false;
+  sustain_level_ = 0.0f;
+  level_ = 0.0f;
+  lpg_envelope_.Init();
+  lpg_.Init();
+  limiter_.Init();
+}
+#else
+/* static */
+const fm::Patch* PlaitsVoice::UnpackFmBanks(uint8_t* ram) {
+  fm::Patch* patches = reinterpret_cast<fm::Patch*>(ram);
+  for (int i = 0; i < kNumPlaitsFmBanks; ++i) {
+    for (int j = 0; j < kPlaitsFmBankSize; ++j) {
+      patches[i * kPlaitsFmBankSize + j].Unpack(
+          fm_patches_table[i] + j * fm::Patch::SYX_SIZE);
+    }
+  }
+  return patches;
+}
+
+void PlaitsVoice::Init(uint8_t* ram, const fm::Patch* fm_banks) {
   // Plaits' engines leave some state to its zeroed .bss.
   fill(&ram[0], &ram[kPlaitsVoiceRamSize], 0);
   engines_ = new(ram) PlaitsEngines;
@@ -147,14 +210,19 @@ void PlaitsVoice::Init(uint8_t* ram) {
     r.get(i)->Init(&allocator);
   }
 
+  fm_banks_ = fm_banks;
   model_ = -1;
   sustain_ = false;
+  unpatched_ = false;
+  chiptune_tail_ = false;
   sustain_level_ = 0.0f;
   level_ = 0.0f;
   lpg_envelope_.Init();
   lpg_.Init();
   limiter_.Init();
 }
+
+#endif  // PLAITS_BLOBS
 
 void PlaitsVoice::Render(
     const PlaitsPatch& patch,
@@ -164,15 +232,41 @@ void PlaitsVoice::Render(
     int bit_shift,
     float* out,
     size_t size) {
-  Engine* e = engines_->registry.get(patch.model);
+#ifdef PLAITS_BLOBS
+  if (!region_ || !region_->has_blob(patch.model)) {
+    // Not reached: the synth is locked when a bank's model is missing.
+    fill(&out[0], &out[size], 0.0f);
+    return;
+  }
+  PlaitsBlobEngine* e = &engines_->blob_engine;
   if (patch.model != model_) {
-    e->LoadUserData(patch.model >= 2 && patch.model <= 4
-        ? fm_patches_table[patch.model - 2]
-        : NULL);
+    // A blob is built in its zeroed slot on every switch; reset loads the
+    // 6-op bank.
+    e->Bind(
+        region_->blob(patch.model), &plaits_blob_services, patch.model,
+        libraries_);
+    BufferAllocator allocator(
+        reinterpret_cast<uint8_t*>(engines_) + sizeof(PlaitsEngines),
+        kEngineRamSize);
+    e->Init(&allocator);
     e->Reset();
     limiter_.Init();
     model_ = patch.model;
   }
+#else
+  Engine* e = engines_->registry.get(patch.model);
+  if (patch.model != model_) {
+    if (patch.model >= 2 && patch.model <= 4) {
+      engines_->six_op_engine.LoadUnpackedBank(
+          &fm_banks_[(patch.model - 2) * kPlaitsFmBankSize]);
+    } else {
+      e->LoadUserData(NULL);
+    }
+    e->Reset();
+    limiter_.Init();
+    model_ = patch.model;
+  }
+#endif  // PLAITS_BLOBS
 
   // FREEZE holds the gate at its level; a note started meanwhile opens it.
   const bool unpatched = trigger & TRIGGER_UNPATCHED;
@@ -187,15 +281,26 @@ void PlaitsVoice::Render(
   }
   sustain_ = sustain;
 
+#ifndef PLAITS_BLOBS
+  // Keep Chiptune's drone voicing until its next note takes over.
   if (patch.model == 7) {
+    chiptune_tail_ = !unpatched && !(trigger & TRIGGER_RISING_EDGE) &&
+        (unpatched_ || chiptune_tail_);
     // Plaits' chiptune envelope, with the TIMBRE attenuverter at noon.
-    engines_->chiptune_engine.set_envelope_shape(unpatched
-        ? ChiptuneEngine::NO_ENVELOPE
-        : 0.0f);
+    engines_->chiptune_engine.set_envelope_shape(
+        unpatched || chiptune_tail_ ? ChiptuneEngine::NO_ENVELOPE : 0.0f);
+  } else {
+    chiptune_tail_ = false;
   }
+#endif  // PLAITS_BLOBS
 
   EngineParameters p;
   p.trigger = trigger;
+#ifndef PLAITS_BLOBS
+  if (chiptune_tail_) {
+    p.trigger = TRIGGER_UNPATCHED;
+  }
+#endif  // PLAITS_BLOBS
   p.note = patch.note;
   p.harmonics = patch.harmonics;
   p.timbre = patch.timbre;
@@ -206,14 +311,18 @@ void PlaitsVoice::Render(
   bool already_enveloped = pp_s.already_enveloped;
   e->Render(p, out, engines_->aux, size, &already_enveloped);
 
-  // Resolution, as for the wavetable synth grains.
+  // Resolution, as for the wavetable synth grains; engine output stays far
+  // below 2^(31 - bit_shift), as Plaits' own int32_t conversion assumes.
   const float scale_up = float(1 << bit_shift);
   const float scale_down = 1.0f / scale_up;
   for (size_t i = 0; i < size; ++i) {
-    out[i] = float(int(out[i] * scale_up)) * scale_down;
+    out[i] = float(int32_t(out[i] * scale_up)) * scale_down;
   }
 
   const bool lpg_bypass = already_enveloped || unpatched;
+  // A drone ends as a note at its peak, decaying through the gate.
+  const bool drone_end = unpatched_ && !lpg_bypass;
+  unpatched_ = unpatched;
 
   // Compute LPG parameters.
   if (!lpg_bypass) {
@@ -222,6 +331,11 @@ void PlaitsVoice::Render(
         SemitonesToRatio(-96.0f * decay);
     const float decay_tail = (20.0f * kBlockSize) / kSampleRate *
         SemitonesToRatio(-72.0f * decay + 12.0f * hf) - short_decay;
+    if (drone_end) {
+      // Fully open, with no decay yet.
+      lpg_envelope_.Trigger();
+      lpg_envelope_.ProcessPing(1.0f, 0.0f, 0.0f, hf);
+    }
 
     if (sustain) {
       lpg_envelope_.ProcessLP(sustain_level_, short_decay, decay_tail, hf);
@@ -240,6 +354,19 @@ void PlaitsVoice::Render(
     limiter_.Process(-gain, out, size);
     gain = 1.0f;
   }
+  if (drone_end) {
+    // The open gate settles on the drone's level before it takes over.
+    float settle[kMaxBlockSize];
+    for (int pass = 0; pass < 2; ++pass) {
+      fill(&settle[0], &settle[size], out[0]);
+      lpg_.Process(
+          gain,
+          lpg_envelope_.frequency(),
+          lpg_envelope_.hf_bleed(),
+          settle,
+          size);
+    }
+  }
   if (!lpg_bypass) {
     lpg_.Process(
         gain * lpg_envelope_.gain(),
@@ -253,5 +380,24 @@ void PlaitsVoice::Render(
     }
   }
 }
+
+#ifndef PLAITS_BLOBS
+/* static */
+void PlaitsVoice::DecodeSpeechBanks(uint8_t* ram, uint8_t* scratch) {
+  BufferAllocator allocator(ram, kPlaitsSpeechRamSize);
+  LPCSpeechSynthWordBank* banks = allocator.Allocate<LPCSpeechSynthWordBank>(
+      LPC_SPEECH_SYNTH_NUM_WORD_BANKS);
+  LPCSpeechSynthWordBank::set_decoded_banks(NULL);
+  for (int i = 0; i < LPC_SPEECH_SYNTH_NUM_WORD_BANKS; ++i) {
+    BufferAllocator scratch_allocator(scratch, kPlaitsVoiceRamSize);
+    banks[i].Init(
+        word_banks_,
+        LPC_SPEECH_SYNTH_NUM_WORD_BANKS,
+        &scratch_allocator);
+    banks[i].Decode(i, &allocator);
+  }
+  LPCSpeechSynthWordBank::set_decoded_banks(banks);
+}
+#endif  // PLAITS_BLOBS
 
 }  // namespace beads

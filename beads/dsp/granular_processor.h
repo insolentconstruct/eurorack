@@ -84,6 +84,7 @@ class GranularProcessor {
   
   inline void SetAttacks(int mode) { attacks_.Configure(mode); }
   inline void SetAttackOnset(bool onset) { attacks_.SetOnset(onset); }
+  inline bool attack_onset() const { return attacks_.pending(); }
 
   inline void Reset() {
     attacks_.Reset();
@@ -227,9 +228,28 @@ class GranularProcessor {
       }
     }
   }
+
+  // Defined with the optional path to preserve stock code generation.
+  void ProcessSend(
+      const TriggerGenerator::Output* triggers,
+      const DelayController::Output* taps,
+      const bool* freeze,
+      const Parameters& parameters,
+      const float feedback,
+      const bool mono,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size, float gain);
   
   inline void set_delay_mode(DelayMode mode) {
     filter_mode_.wide_detent = mode == DELAY_MODE_WIDE_DETENT;
+  }
+
+  // Cutoff of the feedback path's bass filter, relative to the sample rate.
+  inline void set_feedback_cutoff(float frequency) {
+    for (size_t i = 0; i < 2; ++i) {
+      dc_blocker_[i].template set_f_q<stmlib::FREQUENCY_FAST>(frequency, 0.5f);
+    }
   }
 
   inline void set_stereo_width(float width, bool enabled) {
@@ -240,8 +260,22 @@ class GranularProcessor {
     granular_player_.set_pitch_scale(scale);
   }
 
+  inline PitchScale pitch_scale() const {
+    return granular_player_.pitch_scale();
+  }
+
+  // Grains run at the sample rate over ratio.
+  inline int ratio_to_grains() const { return ratio; }
+  inline const DelayGrain& grain(int i) const {
+    return granular_player_.grain(i);
+  }
+
   inline void set_random_intervals(bool intervals) {
     granular_player_.set_random_intervals(intervals);
+  }
+
+  inline void set_legacy_stealing(bool legacy) {
+    granular_player_.set_legacy_stealing(legacy);
   }
 
 #ifdef DWT_CALIBRATION
@@ -471,6 +505,28 @@ class GranularProcessor {
     }
   }
       
+  void ProcessSendInternal(
+      const TriggerGenerator::Output* grain_triggers,
+      const DelayController::Output* taps,
+      const bool* freeze,
+      const Parameters& grain_parameters,
+      const float feedback,
+      const bool mono,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size, float gain);
+
+  template<bool mono>
+  void ProcessSendInternal(
+      const TriggerGenerator::Output* grain_triggers,
+      const DelayController::Output* taps,
+      const bool* freeze,
+      const Parameters& grain_parameters,
+      const float feedback,
+      const FloatFrame* in,
+      FloatFrame* out,
+      size_t size, float gain);
+
   DelayGranularPlayer dummy_granular_player_;
   DelayGranularPlayer granular_player_;
   MultitapDelay multitap_delay_;

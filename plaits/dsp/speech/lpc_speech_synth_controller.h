@@ -71,15 +71,14 @@ class BitStream {
 
  private:
   inline uint8_t Reverse(uint8_t b) const {
-    b = (b >> 4) | (b << 4);
-  	b = ((b & 0xcc) >> 2) | ((b & 0x33) << 2);
-  	b = ((b & 0xaa) >> 1) | ((b & 0x55) << 1);
-    return b;
+    return reverse_lut_[b];
   }
 
   const uint8_t* p_;
   int available_;
   uint16_t bits_;
+
+  static const uint8_t reverse_lut_[256];
 
   DISALLOW_COPY_AND_ASSIGN(BitStream);
 };
@@ -111,6 +110,22 @@ class LPCSpeechSynthWordBank {
   
   bool Load(int index);
   void Reset();
+
+  // Decodes a whole bank into memory sized to it, from the allocator.
+  void Decode(int bank, stmlib::BufferAllocator* allocator);
+
+  // All word banks copy frames from these decoded banks instead of decoding.
+#ifdef PLAITS_BLOB
+  // A blob has no writable statics: each bank keeps the library's.
+  inline void set_decoded_banks(const LPCSpeechSynthWordBank* decoded_banks) {
+    decoded_banks_ = decoded_banks;
+  }
+#else
+  static inline void set_decoded_banks(
+      const LPCSpeechSynthWordBank* decoded_banks) {
+    decoded_banks_ = decoded_banks;
+  }
+#endif  // PLAITS_BLOB
   
   inline bool loading() const { return loading_bank_ != loaded_bank_; }
   inline int loading_bank() const { return loading_bank_; }
@@ -161,6 +176,12 @@ class LPCSpeechSynthWordBank {
   static const int8_t k7_lut_[8];
   static const int8_t k8_lut_[8];
   static const int8_t k9_lut_[8];
+
+#ifdef PLAITS_BLOB
+  const LPCSpeechSynthWordBank* decoded_banks_;
+#else
+  static const LPCSpeechSynthWordBank* decoded_banks_;
+#endif  // PLAITS_BLOB
 };
 
 class LPCSpeechSynthController {
@@ -195,6 +216,7 @@ class LPCSpeechSynthController {
   int last_playback_frame_;
   size_t remaining_frame_samples_;
   bool pending_trigger_;
+  int playback_bank_;
 
   LPCSpeechSynthWordBank* word_bank_;
   

@@ -38,61 +38,141 @@ const char* const kPageNames[] = {
   "none", "FEEDBACK", "DRY/WET", "FEEDBACK and DRY/WET", "REVERB",
   "FEEDBACK and REVERB", "DRY/WET and REVERB", "all three"
 };
+// Names come from beads/resources/features.json (build/tools/features.py).
 const char* const kOptionNames[] = {
-  "Not used yet", "Pitch scale", "Reverb character", "Delay mode",
-  "Processor", "Limiter", "Frozen feedback", "Synth", "Attacks",
-  "Synth start", "Random pitch steps",
-  "Stereo width", "Diffusion", "Monophonic grains", "Buffer trim",
-  "Version at boot", "Input attenuation", "Delay cue", "LED brightness",
-  "Live assignment", "Save FREEZE", "SEED latch", "Pitch notch", "TIME scan",
-  "Synth reverb tail", "Options page idle timeout", "Delay SEED latch fade",
-  "Input gain at power-on", "Attack sensitivity", "SEED at power-on",
-  "PITCH knob", "Plaits bank", "Mix law", "Reverb input"
+  "Not used yet",
+  "Pitch scale",
+  "Reverb character",
+  "Delay mode",
+  "Processor",
+  "Limiter",
+  "Frozen feedback",
+  "Synth",
+  "Attacks",
+  "Synth start",
+  "Random pitch steps",
+  "Stereo width",
+  "Diffusion",
+  "Monophonic grains",
+  "Buffer trim",
+  "Version at boot",
+  "Input attenuation",
+  "Delay cue",
+  "LED brightness",
+  "Live assignment",
+  "Save FREEZE",
+  "SEED latch",
+  "Pitch notch",
+  "TIME scan",
+  "Synth reverb tail",
+  "Options page idle timeout",
+  "Delay SEED latch fade",
+  "Input gain at power-on",
+  "Attack sensitivity",
+  "SEED at power-on",
+  "PITCH knob",
+  "Plaits bank",
+  "Mix law",
+  "Reverb input",
+  "Grain stealing",
+  "Delay feedback",
+  "Delay time",
+  "Options page preview",
+  "Options page on opening",
+  "Start in quality",
+  "Manual gain knob",
+  "Resonator",
+  "Rings polyphony",
+  "Resonator material",
+  "Resonator ring time",
+  "Resonator structure",
+  "Resonator brightness",
+  "Resonator damping",
+  "Resonator position",
+  "Resonator amount",
+  "Synth output level",
+  "Grain output division",
+  "Gain ceiling",
+  "Manual delay toggle",
+  "Reverb decay",
+  "TIME CV range",
 };
 const char* const kOptionKnobNames[] = { "FEEDBACK", "DRY/WET", "REVERB" };
-const char* const kValueNames[] = {
-  "Not used yet",
-  "Off",
-  "Chromatic",
-  "Fifths",
-  "Major",
-  "Minor",
-  "Pentatonic major",
-  "Pentatonic minor",
-  "Pelog",
-  "Raag Bhairav",
-  "Raag Shri",
-  "Stock",
-  "Clouds-style",
-  "Auto (Stock)",
-  "Disabled",
-  "Wide/smooth filter",
-  "Granular (Stock)",
-  "Spectral",
-  "Stock",
-  "Fast release",
-  "Off",
-  "Stock",
-  "Evolving",
-  "Beads (Stock)",
-  "Plaits",
-  "Off",
-  "Snap",
-  "Snap and trigger",
-  "Automatic (Stock)",
-  "Manual",
-  "Free (Stock)",
-  "Fifths and octaves",
-  "Recent notes",
-  "100%",
-  "66%",
-  "33%",
-  "Off",
-  "Ignore",
-  "Sync",
-  "Add",
-  "Random",
-  "Scan",
+// Each indicated page value, in page order.
+struct NamedValue {
+  beads::ProfileFeature feature;
+  uint8_t value;
+  const char* name;
+};
+const NamedValue kValueNames[] = {
+  { beads::FEATURE_PITCH, 0, "Off" },
+  { beads::FEATURE_PITCH, 1, "Chromatic" },
+  { beads::FEATURE_PITCH, 2, "Fifths" },
+  { beads::FEATURE_PITCH, 3, "Major" },
+  { beads::FEATURE_PITCH, 4, "Minor" },
+  { beads::FEATURE_PITCH, 5, "Pentatonic major" },
+  { beads::FEATURE_PITCH, 6, "Pentatonic minor" },
+  { beads::FEATURE_PITCH, 7, "Pelog" },
+  { beads::FEATURE_PITCH, 8, "Raag Bhairav" },
+  { beads::FEATURE_PITCH, 9, "Raag Shri" },
+  { beads::FEATURE_REVERB, 0, "Stock" },
+  { beads::FEATURE_REVERB, 1, "Clouds-style" },
+  { beads::FEATURE_REVERB, 2, "Plate" },
+  { beads::FEATURE_REVERB, 3, "Bloom" },
+  { beads::FEATURE_DELAY, 0, "Auto (Stock)" },
+  { beads::FEATURE_DELAY, 1, "Disabled" },
+  { beads::FEATURE_DELAY, 2, "Wide/smooth filter" },
+  { beads::FEATURE_PROCESSOR, 0, "Granular (Stock)" },
+  { beads::FEATURE_PROCESSOR, 1, "Spectral" },
+  { beads::FEATURE_PROCESSOR, 2, "Oliverb" },
+  { beads::FEATURE_PROCESSOR, 3, "Abyss" },
+  { beads::FEATURE_LIMITER, 0, "Stock" },
+  { beads::FEATURE_LIMITER, 1, "Fast release" },
+  { beads::FEATURE_LIMITER, 2, "Off" },
+  { beads::FEATURE_FROZEN, 0, "Stock" },
+  { beads::FEATURE_FROZEN, 1, "Evolving" },
+  { beads::FEATURE_SYNTH, 0, "Beads (Stock)" },
+  { beads::FEATURE_SYNTH, 1, "Plaits" },
+  { beads::FEATURE_SYNTH, 2, "Rings" },
+  { beads::FEATURE_ATTACKS, 0, "Off" },
+  { beads::FEATURE_ATTACKS, 1, "Snap" },
+  { beads::FEATURE_ATTACKS, 2, "Snap and trigger" },
+  { beads::FEATURE_SYNTH_START, 0, "Automatic (Stock)" },
+  { beads::FEATURE_SYNTH_START, 1, "Manual" },
+  { beads::FEATURE_INTERVALS, 0, "Free (Stock)" },
+  { beads::FEATURE_INTERVALS, 1, "Fifths and octaves" },
+  { beads::FEATURE_INTERVALS, 2, "Recent notes" },
+  { beads::FEATURE_BRIGHTNESS, 0, "100%" },
+  { beads::FEATURE_BRIGHTNESS, 1, "66%" },
+  { beads::FEATURE_BRIGHTNESS, 2, "33%" },
+  { beads::FEATURE_BRIGHTNESS, 3, "15%" },
+  { beads::FEATURE_SEED_LATCH, 0, "Off" },
+  { beads::FEATURE_SEED_LATCH, 1, "Ignore" },
+  { beads::FEATURE_SEED_LATCH, 2, "Sync" },
+  { beads::FEATURE_SEED_LATCH, 3, "Add" },
+  { beads::FEATURE_TIME_SCAN, 0, "Random" },
+  { beads::FEATURE_TIME_SCAN, 1, "Scan" },
+  { beads::FEATURE_RESONATOR, 0, "Off (stock)" },
+  { beads::FEATURE_RESONATOR, 1, "After the grains" },
+  { beads::FEATURE_RESONATOR, 2, "Before the buffer" },
+  { beads::FEATURE_RESONATOR, 3, "In the feedback" },
+  { beads::FEATURE_RESONATOR, 4, "Chord" },
+  { beads::FEATURE_RESONATOR_MATERIAL, 0, "Wood" },
+  { beads::FEATURE_RESONATOR_MATERIAL, 1, "String" },
+  { beads::FEATURE_RESONATOR_MATERIAL, 2, "Glass" },
+  { beads::FEATURE_RESONATOR_MATERIAL, 3, "Bell" },
+  { beads::FEATURE_RESONATOR_MATERIAL, 4, "Marimba" },
+  { beads::FEATURE_RESONATOR_MATERIAL, 5, "Drum" },
+  { beads::FEATURE_RESONATOR_MATERIAL, 6, "Bowl" },
+  { beads::FEATURE_RESONATOR_MATERIAL, 7, "Gong" },
+  { beads::FEATURE_RESONATOR_RING, 0, "Short" },
+  { beads::FEATURE_RESONATOR_RING, 1, "Medium" },
+  { beads::FEATURE_RESONATOR_RING, 2, "Long" },
+  { beads::FEATURE_RESONATOR_RING, 3, "Very long" },
+  { beads::FEATURE_GAIN_CEILING, 0, "Stock (+32 dB)" },
+  { beads::FEATURE_GAIN_CEILING, 1, "+24 dB" },
+  { beads::FEATURE_GAIN_CEILING, 2, "+18 dB" },
+  { beads::FEATURE_GAIN_CEILING, 3, "+12 dB" },
 };
 
 const char* ColorName(const beads::Leds::Color& color) {
@@ -105,12 +185,12 @@ const char* ColorName(const beads::Leds::Color& color) {
     { { 0, 255, 0 }, "green" },
     { { 255, 255, 0 }, "yellow" },
     { { 255, 0, 0 }, "red" },
-    { { 255, 64, 32 }, "coral" },
-    { { 255, 160, 0 }, "amber" },
-    { { 32, 96, 255 }, "blue" },
-    { { 0, 220, 160 }, "teal" },
-    { { 160, 48, 255 }, "violet" },
-    { { 255, 32, 144 }, "pink" },
+    { { 255, 89, 92 }, "coral" },
+    { { 255, 209, 0 }, "amber" },
+    { { 95, 222, 255 }, "blue" },
+    { { 0, 255, 253 }, "teal" },
+    { { 240, 0, 255 }, "violet" },
+    { { 255, 0, 170 }, "pink" },
   };
   for (size_t i = 0; i < sizeof(colors) / sizeof(colors[0]); ++i) {
     const beads::Leds::Color& candidate = colors[i].color;
@@ -127,25 +207,31 @@ const char* ColorName(const beads::Leds::Color& color) {
 int main(int argc, char** argv) {
   using namespace beads;
   if (argc > 1) {
+    Profile factory;
+    factory.Defaults();
     for (int id = FEATURE_PITCH; id < FEATURE_LAST; ++id) {
       const FeatureDefinition& d = kFeatureDefinitions[id];
-      printf("%d\t%s\t%d\t%d\t%d\t%d\t%d\t%d\n", id, kOptionNames[id],
-          d.values, d.field, d.page, d.amount, d.action, d.stateless);
+      const ProfileEntry& e = factory.entry(ProfileFeature(id));
+      printf("%d\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", id,
+          kOptionNames[id], d.values, d.field, d.page, d.amount, d.action,
+          d.stateless, e.state, e.value);
     }
     return 0;
   }
   puts("page\tLED\tknob\tsetting\tvalue\tcolour\tpulse");
   for (int page = 0; page < kNumOptionPages; ++page) {
     for (int knob = 0; knob < 3; ++knob) {
-      const OptionSetting setting = kOptionPages[page].knobs[knob];
-      if (setting == OPTION_RESERVED) {
+      const ProfileFeature setting = kOptionPages[page].knobs[knob];
+      if (setting == FEATURE_NONE) {
         continue;
       }
-      for (size_t i = 0; i < kNumOptionValues; ++i) {
-        const OptionValue& value = kOptionValues[i];
-        if (value.setting != setting) {
+      for (size_t i = 0; i < sizeof(kValueNames) / sizeof(kValueNames[0]);
+           ++i) {
+        if (kValueNames[i].feature != setting) {
           continue;
         }
+        const OptionValue value = FindOptionValue(
+            setting, kValueNames[i].value);
         char pulse[64];
         if (!value.pulses) {
           snprintf(pulse, sizeof(pulse), "steady");
@@ -160,7 +246,7 @@ int main(int argc, char** argv) {
         }
         printf("%d\t%s\t%s\t%s\t%s\t%s\t%s\n", page + 1,
             kPageNames[kOptionPages[page].leds], kOptionKnobNames[knob],
-            kOptionNames[setting], kValueNames[i],
+            kOptionNames[setting], kValueNames[i].name,
             ColorName(value.color), pulse);
       }
     }

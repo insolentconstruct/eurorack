@@ -28,179 +28,12 @@
 // mirror, the write lock and the repair made by holding SEED at power-up.
 
 #include <cmath>
-#include <cstdio>
-#include <cstring>
-#include <sys/mman.h>
-#include <unistd.h>
 
-#include "beads/test/test_checker.h"
-
-#define private public
-#include "beads/settings.h"
-#undef private
-
-bool test_down[4];
-uint32_t test_writes;
-
-using namespace beads;
-
-const uint32_t kSector = 0x081e0000;
-const uint32_t kMirror = 0x081c0000;
-const uint32_t kSectorSize = 0x20000;
-const uint32_t kCalibrationChunk = (8 + sizeof(PersistentData) + 31) & ~31u;
-const uint32_t kStateChunk = (8 + sizeof(State) + 31) & ~31u;
-const int kStateChunks = (kSectorSize - kCalibrationChunk) / kStateChunk;
-
-uint32_t StateChunk(int index) {
-  return kSector + kCalibrationChunk + kStateChunk * (index - 1);
-}
-
-// Plain copies of bank 2, made with the damaged pages readable.
-void Peek(void* destination, uint32_t address, size_t size) {
-  TestFlashExpose(true);
-  memcpy(destination, reinterpret_cast<const void*>(address), size);
-  TestFlashExpose(false);
-}
-
-void Poke(uint32_t address, const void* source, size_t size) {
-  TestFlashExpose(true);
-  memcpy(reinterpret_cast<void*>(address), source, size);
-  TestFlashExpose(false);
-}
-
-void Wipe() {
-  TestFlashRepairAll();
-  memset(reinterpret_cast<void*>(0x08100000), 255, 0x100000);
-  TestFlashBudget() = -1;
-  TestFlashFailures() = 0;
-  TestFlashStuckErases() = 0;
-  TestFlashErrors() = 0;
-}
-
-struct Snapshot {
-  uint8_t sector[kSectorSize];
-  uint8_t mirror[kSectorSize];
-  uint32_t writes;
-  uint32_t erases;
-};
-
-void Take(Snapshot* s) {
-  Peek(s->sector, kSector, kSectorSize);
-  Peek(s->mirror, kMirror, kSectorSize);
-  s->writes = test_writes;
-  s->erases = TestFlashErases();
-}
-
-// Nothing erased or programmed since the snapshot.
-bool Unchanged(const Snapshot& s) {
-  static uint8_t now[kSectorSize];
-  bool same = test_writes == s.writes && TestFlashErases() == s.erases;
-  Peek(now, kSector, kSectorSize);
-  same = same && !memcmp(now, s.sector, kSectorSize);
-  Peek(now, kMirror, kSectorSize);
-  return same && !memcmp(now, s.mirror, kSectorSize);
-}
-
-static Snapshot snapshot;
-
-// As Settings::Init sets them.
-PersistentData Factory() {
-  PersistentData data;
-  memset(&data, 0, sizeof(data));
-  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
-    const bool cv = i == CV_ADC_CHANNEL_ASSIGN || i == CV_ADC_CHANNEL_DENSITY;
-    const bool pitch = i == CV_ADC_CHANNEL_PITCH;
-    data.adc_calibration[i].scale = pitch ? -120.0f : (cv ? -2.0f : -3.2f);
-    data.adc_calibration[i].offset = pitch ? 60.0f : (cv ? 1.0f : 1.6f);
-  }
-  return data;
-}
-
-// A calibration of the module's own, within 25% of the factory values.
-PersistentData Calibration(float detune) {
-  PersistentData data = Factory();
-  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
-    data.adc_calibration[i].scale *= 1.0f + detune + 0.01f * i;
-    data.adc_calibration[i].offset *= 1.0f - detune;
-  }
-  return data;
-}
-
-State Defaults() {
-  Settings s;
-  Wipe();
-  s.Init(false);
-  return s.state();
-}
-
-bool SameCalibration(const Settings& s, const PersistentData& data) {
-  return !memcmp(s.persistent_data().adc_calibration, data.adc_calibration,
-      sizeof(data.adc_calibration));
-}
-
-// A packed record, decoded with the default profile.
-State Decoded(const State& record) {
-  Settings decoded;
-  decoded.profile_.Defaults();
-  decoded.stored_state_ = decoded.state_ = record;
-  decoded.LoadOptions();
-  decoded.state_.padding[0] = 0;
-  return decoded.state_;
-}
-
-bool SameState(const Settings& s, const State& state) {
-  if (state.padding[0] == kSettingsFormat) {
-    const State decoded = Decoded(state);
-    return !memcmp(&s.state(), &decoded, sizeof(State));
-  }
-  return !memcmp(&s.state(), &state, sizeof(State));
-}
-
-// A module in use: its calibration, then a few saves. Returns the last
-// state; the terminator is chunk saves + 2.
-State Setup(const PersistentData& calibration, int saves) {
-  Wipe();
-  Settings s;
-  s.Init(false);
-  memcpy(s.mutable_persistent_data()->adc_calibration,
-      calibration.adc_calibration, sizeof(calibration.adc_calibration));
-  s.SavePersistentData();
-  for (int i = 0; i < saves; ++i) {
-    s.mutable_state()->media = i & 3;
-    s.mutable_state()->gain = uint8_t(i + 1);
-    s.set_output_limiter_mode(OUTPUT_LIMITER_FAST);
-    s.SaveState();
-  }
-  return s.state();
-}
-
-// The sector as stock firmware loads it.
-bool StockLoads(const PersistentData& calibration, const State& state) {
-  PersistentData data;
-  State loaded;
-  memset(&data, 0, sizeof(data));
-  memset(&loaded, 0, sizeof(loaded));
-  stmlib::ChunkStorage<15, PersistentData, State> stock;
-  if (!stock.Init(&data, &loaded)) {
-    return false;
-  }
-  // Stock bytes verbatim; the packed bytes must decode to the saved state.
-  const State decoded = Decoded(loaded);
-  return !memcmp(data.adc_calibration, calibration.adc_calibration,
-          sizeof(calibration.adc_calibration)) && \
-      !memcmp(&loaded, &state, 10) &&
-      loaded.padding[0] == kSettingsFormat &&
-      !memcmp(&decoded, &state, sizeof(State));
-}
-
-bool MirrorHolds(const PersistentData& calibration) {
-  uint8_t chunk[kCalibrationChunk];
-  Peek(chunk, kMirror, sizeof(chunk));
-  const PersistentData* data = reinterpret_cast<const PersistentData*>(
-      chunk + 8);
-  return !memcmp(data->adc_calibration, calibration.adc_calibration,
-      sizeof(calibration.adc_calibration));
-}
+#include "beads/blob/synth_choice.h"
+#include "beads/test/storage_fixtures.h"
+#ifdef PLAITS_BLOBS
+#include "beads/test/profile_v3.h"
+#endif  // PLAITS_BLOBS
 
 void TestMaskedReader() {
   test_checker.Start("TestMaskedReader");
@@ -261,6 +94,24 @@ void TestMaskedReader() {
   CHECK(TestFlash().violations == 0);
 }
 
+// Reads copy bytes, so the destination may be any record at any address.
+void TestReadIntoRecords() {
+  test_checker.Start("TestReadIntoRecords");
+  Wipe();
+  const uint32_t base = 0x08100000 + 0x1000;
+  const PersistentData calibration = Calibration(0.1f);
+  Poke(base, &calibration, sizeof(calibration));
+  PersistentData data;
+  CHECK(Flash::Read(base, &data, sizeof(data)));
+  CHECK(!memcmp(&data, &calibration, sizeof(data)));
+  uint8_t bytes[sizeof(calibration) + 1];
+  bytes[0] = 0x5a;
+  CHECK(Flash::Read(base, &bytes[1], sizeof(calibration)));
+  CHECK(bytes[0] == 0x5a);
+  CHECK(!memcmp(&bytes[1], &calibration, sizeof(calibration)));
+  CHECK(TestFlash().violations == 0);
+}
+
 // Both copies of the calibration lost, as only damage can leave them.
 void LoseCalibration(int damage) {
   if (damage == 0) {
@@ -275,12 +126,13 @@ void LoseCalibration(int damage) {
 
 void TestCalibrationFromMirror() {
   test_checker.Start("TestCalibrationFromMirror");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.1f);
   // Each unreadable calibration word, or a clean but invalid calibration, is
-  // restored from the mirror byte for byte, keeping loaded states, unlocked.
+  // restored from the mirror byte for byte, keeping loaded states and the
+  // options, unlocked.
   for (int damage = 0; damage < 7; ++damage) {
-    const State saved = Setup(calibration, 5);
+    const Saved saved = Setup(calibration, 5);
     uint8_t mirror[kCalibrationChunk];
     Peek(mirror, kMirror, sizeof(mirror));
     if (damage < 4) {
@@ -292,18 +144,37 @@ void TestCalibrationFromMirror() {
       Poke(kSector, header, sizeof(header));
     }
     Settings s;
+    Keep(calibration, calibration);
     CHECK(s.Init(false));  // No factory test.
+    CHECK(Release());
     CHECK(!s.write_locked());
     CHECK(s.repair() == STORAGE_REPAIR_NONE);
     CHECK(SameState(s, saved));
+    CHECK(SameOptions(s, saved));
     CHECK(SameCalibration(s, calibration));
     CHECK(TestFlash().num_damaged == 0);
     uint8_t stored[kCalibrationChunk];
     Peek(stored, kSector, sizeof(stored));
     CHECK(!memcmp(stored, mirror, sizeof(stored)));
-    CHECK(StockLoads(calibration, saved));
+    CHECK(StockLoads(calibration, saved.state));
   }
-  // SEED held as well: the state resets, as stock.
+  // The factory values in both copies, as on a new or repaired module: a
+  // header that fails its checks is still restored from the mirror.
+  for (int damage = 0; damage < 3; ++damage) {
+    Wipe();
+    Settings fresh;
+    fresh.Init(false);
+    fresh.SaveState();
+    uint8_t header[8];
+    Peek(header, kSector, sizeof(header));
+    header[damage == 0 ? 0 : (damage == 1 ? 4 : 6)] ^= 1;
+    Poke(kSector, header, sizeof(header));
+    Settings s;
+    CHECK(s.Init(false) && !s.write_locked());
+    CHECK(SameCalibration(s, Factory()));
+    CHECK(HoldsCalibration(kSector, Factory()));
+  }
+  // SEED held as well: the state and the options reset.
   {
     Setup(calibration, 5);
     TestFlashDamage(kSector);
@@ -311,29 +182,32 @@ void TestCalibrationFromMirror() {
     CHECK(s.Init(true));
     CHECK(s.repair() == STORAGE_REPAIR_NONE);
     CHECK(SameState(s, defaults));
+    CHECK(SameOptions(s, defaults));
     CHECK(SameCalibration(s, calibration));
+    Settings loaded;
+    CHECK(loaded.Init(false) && SameOptions(loaded, defaults));
   }
   // An intact calibration out of range, and a mirror that isn't: the
   // mirror's.
   {
     PersistentData wild = calibration;
     wild.adc_calibration[CV_ADC_CHANNEL_PITCH].scale *= 1.5f;
-    Setup(wild, 1);
-    uint8_t chunk[kCalibrationChunk];
-    Peek(chunk, kSector, sizeof(chunk));
-    const State saved = Setup(calibration, 5);
-    Poke(kSector, chunk, sizeof(chunk));
+    const Saved saved = Setup(calibration, 5);
+    PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
     Settings s;
     CHECK(s.Init(false) && !s.write_locked());
     CHECK(SameCalibration(s, calibration));
     CHECK(SameState(s, saved));
-    CHECK(StockLoads(calibration, saved));
-    // Out of range in both copies: loaded as stock loads it.
-    Setup(wild, 5);
+    CHECK(SameOptions(s, saved));
+    CHECK(StockLoads(calibration, saved.state));
+    // Out of range in both copies: use RAM defaults and leave flash alone.
+    Setup(calibration, 5);
+    PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
+    PokeChunk(kMirror, PersistentData::tag, &wild, sizeof(wild));
     Take(&snapshot);
     Settings both;
-    CHECK(both.Init(false) && !both.write_locked());
-    CHECK(SameCalibration(both, wild));
+    CHECK(both.Init(false) && both.write_locked());
+    CHECK(SameCalibration(both, Factory()));
     CHECK(Unchanged(snapshot));
   }
 }
@@ -342,16 +216,13 @@ void TestCalibrationFromMirror() {
 // the mirror's calibration is chosen before anything is written.
 void TestRestoredCalibrationChoice() {
   test_checker.Start("TestRestoredCalibrationChoice");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.1f);
   PersistentData wild = calibration;
   wild.adc_calibration[CV_ADC_CHANNEL_PITCH].scale *= 1.5f;
   for (int unreadable = 0; unreadable < 2; ++unreadable) {
-    Setup(wild, 1);
-    uint8_t chunk[kCalibrationChunk];
-    Peek(chunk, kSector, sizeof(chunk));
-    Setup(calibration, 5);
-    Poke(kSector, chunk, sizeof(chunk));
+    const Saved saved = Setup(calibration, 5);
+    PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
     if (unreadable) {
       TestFlashDamage(StateChunk(1));
     } else {
@@ -364,18 +235,20 @@ void TestRestoredCalibrationChoice() {
     CHECK(s.Init(false) && !s.write_locked());
     CHECK(SameCalibration(s, calibration));
     CHECK(SameState(s, defaults));
+    CHECK(SameOptions(s, saved));  // The options are in the mirror sector.
     static uint8_t now[kSectorSize];
     Peek(now, kMirror, kSectorSize);
     CHECK(!memcmp(now, mirror, kSectorSize));
+    uint8_t chunk[kCalibrationChunk];
     Peek(chunk, kSector, sizeof(chunk));
     CHECK(!memcmp(chunk, mirror, sizeof(chunk)));
-    CHECK(StockLoads(calibration, defaults));
+    CHECK(StockLoads(calibration, defaults.state));
   }
 }
 
 void TestCalibrationLost() {
   test_checker.Start("TestCalibrationLost");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.1f);
   // The calibration unreadable or invalid, and the mirror unreadable,
   // invalid, out of range or blank: the guarded state.
@@ -383,7 +256,11 @@ void TestCalibrationLost() {
     for (int damage = 0; damage < 2; ++damage) {
       PersistentData wild = calibration;
       wild.adc_calibration[CV_ADC_CHANNEL_SHAPE].scale *= 1.5f;
-      Setup(mirror == 2 ? wild : calibration, 5);
+      Setup(calibration, 5);
+      if (mirror == 2) {
+        PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
+        PokeChunk(kMirror, PersistentData::tag, &wild, sizeof(wild));
+      }
       if (damage == 0) {
         TestFlashDamage(kSector + 96);
       } else {
@@ -406,15 +283,150 @@ void TestCalibrationLost() {
       CHECK(s.write_locked());
       CHECK(s.repair() == STORAGE_REPAIR_NONE);
       CHECK(SameState(s, defaults));
+      CHECK(SameOptions(s, defaults));
       CHECK(SameCalibration(s, Factory()));
       CHECK(Unchanged(snapshot));
     }
   }
 }
 
+void TestImplausibleCalibrationWithoutMirror() {
+  test_checker.Start("TestImplausibleCalibrationWithoutMirror");
+  const Saved defaults = Defaults();
+  for (int nan = 0; nan < 2; ++nan) {
+    PersistentData wild = Factory();
+    wild.adc_calibration[CV_ADC_CHANNEL_PITCH].offset =
+        nan ? __builtin_nanf("") : 84.0f;
+    for (int mirror = 0; mirror < 2; ++mirror) {
+      Setup(Calibration(0.1f), 5);
+      PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
+      PokeChunk(kMirror, PersistentData::tag, &wild, sizeof(wild));
+      if (!mirror) {
+        static uint8_t blank[kSectorSize];
+        memset(blank, 255, sizeof(blank));
+        Poke(kMirror, blank, sizeof(blank));
+      }
+      Take(&snapshot);
+      Settings s;
+      CHECK(s.Init(false) && s.write_locked());
+      CHECK(SameState(s, defaults));
+      CHECK(SameOptions(s, defaults));
+      CHECK(SameCalibration(s, Factory()));
+      s.SaveState();
+      CHECK(Unchanged(snapshot));
+
+      Settings repair;
+      CHECK(repair.Init(true) && !repair.write_locked());
+      CHECK(repair.repair() == STORAGE_REPAIR_CALIBRATION_RESET);
+      CHECK(StockLoads(Factory(), defaults.state));
+    }
+  }
+}
+
+void TestFactoryPrimaryInterruptedRecalibration() {
+  test_checker.Start("TestFactoryPrimaryInterruptedRecalibration");
+  const Saved defaults = Defaults();
+  const PersistentData factory = Factory();
+  const PersistentData old_calibration = Calibration(0.1f);
+  const PersistentData new_calibration = Calibration(-0.1f);
+  for (int cut = 0; cut <= 24; ++cut) {
+    Setup(old_calibration, 5);
+    PokeChunk(kSector, PersistentData::tag, &factory, sizeof(factory));
+    TestFlashBudget() = 0;
+    Settings s;
+    CHECK(s.Init(false) && SameCalibration(s, old_calibration));
+    *s.mutable_persistent_data() = new_calibration;
+    TestFlashBudget() = cut;
+    const bool saved = s.SavePersistentData();
+    TestFlashBudget() = -1;
+
+    if (cut >= 1 && cut <= 4) {
+      // Stock rebuilds the torn primary with factory values.
+      PersistentData stock_calibration = factory;
+      State stock_state = defaults.state;
+      StockStorage stock;
+      const int wide_sectors = TestFlash().wide_sectors;
+      CHECK(!stock.Init(&stock_calibration, &stock_state));
+      TestFlash().wide_sectors = wide_sectors;
+      CHECK(stock_calibration.SameCalibration(factory));
+      CHECK(MirrorHolds(old_calibration));
+    }
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    CHECK(SameCalibration(
+        loaded, cut <= 12 ? old_calibration : new_calibration));
+    if (cut == 24) {
+      CHECK(saved);
+    }
+  }
+}
+
+void TestAppendAfterBlankGap() {
+  test_checker.Start("TestAppendAfterBlankGap");
+  const PersistentData calibration = Calibration(0.1f);
+  Setup(calibration, 3);
+  uint8_t blank[kStateChunk];
+  memset(blank, 255, sizeof(blank));
+  Poke(StateChunk(3), blank, sizeof(blank));
+
+  Settings s;
+  CHECK(s.Init(false) && !s.write_locked());
+  CHECK(s.state().gain == 1);
+  s.mutable_state()->gain = 99;
+  s.SaveState();
+  CHECK(StockLoads(calibration, s.state()));
+}
+
+void TestRefusedRecalibrationPreservesMeasuredMirror() {
+  test_checker.Start("TestRefusedRecalibrationPreservesMeasuredMirror");
+  const PersistentData factory = Factory();
+  const PersistentData measured = Calibration(0.1f);
+  Setup(measured, 5);
+  PokeChunk(kSector, PersistentData::tag, &factory, sizeof(factory));
+  TestFlashBudget() = 0;
+  Settings s;
+  CHECK(s.Init(false) && SameCalibration(s, measured));
+  TestFlashBudget() = -1;
+  Take(&snapshot);
+  s.mutable_persistent_data()->adc_calibration[CV_ADC_CHANNEL_PITCH].offset =
+      84.0f;
+  CHECK(!s.SavePersistentData());
+  CHECK(SameCalibration(s, measured));
+  CHECK(Unchanged(snapshot));
+}
+
+void TestAppendBeforeUnreadableState() {
+  test_checker.Start("TestAppendBeforeUnreadableState");
+  const PersistentData calibration = Calibration(0.1f);
+  Setup(calibration, 2);
+  Blank(StateChunk(2), kStateChunk);
+  TestFlashDamage(StateChunk(3));
+  Settings s;
+  CHECK(s.Init(false) && !s.write_locked());
+  s.mutable_state()->gain = 99;
+  s.SaveState();
+  CHECK(TestFlash().num_damaged == 0);
+  if (!TestFlash().num_damaged) {
+    CHECK(StockLoads(calibration, s.state()));
+  }
+}
+
+void TestRetryIncompleteErase() {
+  test_checker.Start("TestRetryIncompleteErase");
+  const PersistentData calibration = Calibration(0.1f);
+  Setup(calibration, 5);
+  Settings s;
+  CHECK(s.Init(false));
+  const uint32_t erases = TestFlashErases();
+  TestFlashStuckErases() = 1;
+  CHECK(s.SavePersistentData());
+  CHECK(TestFlashErases() == erases + 2);
+  CHECK(StockLoads(calibration, s.state()));
+}
+
 void TestStateTerminator() {
   test_checker.Start("TestStateTerminator");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(-0.1f);
   // An unreadable record ends the states, as a torn one does: what an
   // interrupted append leaves. After none, one or many valid records.
@@ -422,8 +434,8 @@ void TestStateTerminator() {
   const int damaged[] = { 1, 2, 12, 6 };
   for (int i = 0; i < 4; ++i) {
     Setup(calibration, saves[i]);
-    State last;
-    Peek(&last, StateChunk(damaged[i] - 1) + 8, sizeof(last));
+    Saved last = defaults;
+    Peek(&last.state, StateChunk(damaged[i] - 1) + 8, sizeof(last.state));
     TestFlashDamage(StateChunk(damaged[i]));
     Settings s;
     CHECK(s.Init(false));
@@ -440,13 +452,13 @@ void TestStateTerminator() {
         (damaged[i] == 1 ? 3 : 2));
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
-    CHECK(SameState(loaded, s.state()));
+    CHECK(SameState(loaded, Of(s)));
     CHECK(StockLoads(calibration, s.state()));
   }
   // Past the terminator nothing is read at boot.
   const int unread[] = { 13, 14, 40, kStateChunks };
   for (size_t i = 0; i < sizeof(unread) / sizeof(unread[0]); ++i) {
-    const State saved = Setup(calibration, 10);
+    const Saved saved = Setup(calibration, 10);
     TestFlashDamage(StateChunk(unread[i]));
     Take(&snapshot);
     Settings s;
@@ -455,8 +467,8 @@ void TestStateTerminator() {
     CHECK(SameState(s, saved));
     CHECK(SameCalibration(s, calibration));
     CHECK(Unchanged(snapshot));
-    // Saves append up to the damaged word, then start the sector over.
-    for (int j = 0; j < unread[i] - 11; ++j) {
+    // Rewrite before the next save would expose the damaged word to stock.
+    for (int j = 0; j < unread[i] - 12; ++j) {
       s.mutable_state()->gain = uint8_t(100 + j);
       s.SaveState();
     }
@@ -464,7 +476,7 @@ void TestStateTerminator() {
     CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
-    CHECK(SameState(loaded, s.state()));
+    CHECK(SameState(loaded, Of(s)));
   }
 }
 
@@ -473,7 +485,7 @@ void TestInterruptedAppend() {
   const PersistentData calibration = Calibration(0.05f);
   // Power lost before the program: the previous state loads.
   {
-    const State saved = Setup(calibration, 4);
+    const Saved saved = Setup(calibration, 4);
     Settings s;
     CHECK(s.Init(false));
     s.mutable_state()->gain = 77;
@@ -486,7 +498,7 @@ void TestInterruptedAppend() {
   }
   // A torn record, clean but failing its checksum, after valid ones: loads
   // as stock does, and the next save starts the sector over.
-  const State saved = Setup(calibration, 4);
+  const Saved saved = Setup(calibration, 4);
   uint8_t torn[32];
   Peek(torn, StateChunk(5), sizeof(torn));
   torn[12] = 0x00;
@@ -501,36 +513,38 @@ void TestInterruptedAppend() {
   CHECK(TestFlashErases() == erases + 1);
   CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
   Settings loaded;
-  CHECK(loaded.Init(false) && SameState(loaded, s.state()));
+  CHECK(loaded.Init(false) && SameState(loaded, Of(s)));
   CHECK(StockLoads(calibration, s.state()));
 }
 
 void TestInterruptedRewrite() {
   test_checker.Start("TestInterruptedRewrite");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData old_calibration = Calibration(0.1f);
   const PersistentData new_calibration = Calibration(-0.1f);
-  // A calibration save: mirror erase, four mirror words, sector erase, four
-  // calibration words, the state.
-  for (int cut = 0; cut <= 11; ++cut) {
-    const State saved = Setup(old_calibration, 6);
+  // A calibration save: mirror erase, four mirror words, the two words of the
+  // record put back, sector erase, four calibration words, the state.
+  for (int cut = 0; cut <= 13; ++cut) {
+    const Saved saved = Setup(old_calibration, 6);
     Settings s;
     CHECK(s.Init(false));
     memcpy(s.mutable_persistent_data()->adc_calibration,
         new_calibration.adc_calibration,
         sizeof(new_calibration.adc_calibration));
+    Keep(old_calibration, new_calibration);
     TestFlashBudget() = cut;
     s.SavePersistentData();
     TestFlashBudget() = -1;
+    CHECK(Release());
 
     Settings loaded;
     CHECK(loaded.Init(false));  // Never the factory test.
     CHECK(!loaded.write_locked());
-    if (cut <= 5) {
+    if (cut <= 7) {
       // The settings sector wasn't touched.
       CHECK(SameState(loaded, saved));
       CHECK(SameCalibration(loaded, old_calibration));
-    } else if (cut <= 10) {
+    } else if (cut <= 12) {
       // Erased, the calibration partly or wholly written: from the mirror.
       CHECK(SameState(loaded, defaults));
       CHECK(SameCalibration(loaded, new_calibration));
@@ -538,17 +552,63 @@ void TestInterruptedRewrite() {
       CHECK(SameState(loaded, saved));
       CHECK(SameCalibration(loaded, new_calibration));
     }
+    // A cut inside the mirror sector before its record is back resets the
+    // options; past it they come back from that sector. Page 5 and Rings'
+    // polyphony sit in the record's second word, so both words complete it.
+    CHECK(SameOptions(loaded, cut >= 1 && cut <= 6 ? defaults : saved));
     // Whatever came back is stable.
     Settings again;
     CHECK(again.Init(false) && !again.write_locked());
-    CHECK(SameState(again, loaded.state()));
+    CHECK(SameState(again, Of(loaded)));
+    CHECK(SameOptions(again, Of(loaded)));
+    CHECK(SameCalibration(again, loaded.persistent_data()));
+  }
+}
+
+// #317: a restore that failed at power-up leaves the calibration in the
+// mirror only. A recalibration copies it back to the settings sector before
+// the mirror is erased, so a cut at any point keeps a calibration.
+void TestMirrorOnlyCopy() {
+  test_checker.Start("TestMirrorOnlyCopy");
+  const Saved defaults = Defaults();
+  const PersistentData old_calibration = Calibration(0.1f);
+  const PersistentData new_calibration = Calibration(-0.1f);
+  // Sector erase, four copied words, mirror erase, four mirror words, the
+  // record, sector erase, four calibration words, the state.
+  for (int cut = 0; cut <= 18; ++cut) {
+    const Saved saved = Setup(old_calibration, 6);
+    Blank(kSector, kSectorSize);
+    Settings s;
+    TestFlashBudget() = 0;  // The restore fails.
+    CHECK(s.Init(false));
+    TestFlashBudget() = -1;
+    CHECK(SameCalibration(s, old_calibration));
+    CHECK(SameOptions(s, saved));
+    CHECK(Flash::IsBlank(kSector, kSectorSize));
+    memcpy(s.mutable_persistent_data()->adc_calibration,
+        new_calibration.adc_calibration,
+        sizeof(new_calibration.adc_calibration));
+    Keep(old_calibration, new_calibration);
+    TestFlashBudget() = cut;
+    s.SavePersistentData();
+    TestFlashBudget() = -1;
+    CHECK(Release());
+
+    Settings loaded;
+    CHECK(loaded.Init(false));
+    CHECK(!loaded.write_locked());
+    CHECK(SameCalibration(
+        loaded, cut <= 12 ? old_calibration : new_calibration));
+    CHECK(SameOptions(loaded, cut >= 6 && cut <= 11 ? defaults : saved));
+    Settings again;
+    CHECK(again.Init(false) && !again.write_locked());
     CHECK(SameCalibration(again, loaded.persistent_data()));
   }
 }
 
 void TestCalibrationWithoutState() {
   test_checker.Start("TestCalibrationWithoutState");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.08f);
   Setup(calibration, 3);
   static uint8_t blank[kSectorSize];
@@ -560,12 +620,12 @@ void TestCalibrationWithoutState() {
   CHECK(SameState(s, defaults));
   CHECK(SameCalibration(s, calibration));
   CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
-  CHECK(StockLoads(calibration, defaults));
+  CHECK(StockLoads(calibration, defaults.state));
 }
 
 void TestBlankSector() {
   test_checker.Start("TestBlankSector");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.12f);
   static uint8_t blank[kSectorSize];
   memset(blank, 255, sizeof(blank));
@@ -576,21 +636,23 @@ void TestBlankSector() {
     CHECK(!s.Init(false));
     CHECK(!s.write_locked());
     CHECK(MirrorHolds(Factory()));
-    CHECK(StockLoads(Factory(), defaults));
+    CHECK(StockLoads(Factory(), defaults.state));
     Wipe();
     Settings seed;
     CHECK(seed.Init(true));  // SEED held: no factory test, as stock.
   }
-  // Erased, then the power went: the mirror's calibration comes back.
+  // Erased, then the power went: the mirror's calibration and the options
+  // come back.
   {
-    Setup(calibration, 3);
+    const Saved saved = Setup(calibration, 3);
     Poke(kSector, blank, kSectorSize);
     Settings s;
     CHECK(s.Init(false));
     CHECK(!s.write_locked());
     CHECK(SameState(s, defaults));
+    CHECK(SameOptions(s, saved));
     CHECK(SameCalibration(s, calibration));
-    CHECK(StockLoads(calibration, defaults));
+    CHECK(StockLoads(calibration, defaults.state));
   }
   // A mirror that isn't blank but doesn't hold a calibration: damaged.
   for (int damage = 0; damage < 3; ++damage) {
@@ -612,9 +674,10 @@ void TestBlankSector() {
     CHECK(SameCalibration(s, Factory()));
     CHECK(Unchanged(snapshot));
   }
-  // With a readable sector, a damaged mirror is ignored, then rewritten.
+  // With a readable sector, a damaged mirror is ignored, with the options
+  // after it, then rewritten.
   for (int damage = 0; damage < 2; ++damage) {
-    const State saved = Setup(calibration, 3);
+    const Saved saved = Setup(calibration, 3);
     if (damage) {
       TestFlashDamage(kMirror + 64);
     } else {
@@ -626,6 +689,7 @@ void TestBlankSector() {
     CHECK(s.Init(false));
     CHECK(!s.write_locked());
     CHECK(SameState(s, saved));
+    CHECK(SameOptions(s, defaults));
     CHECK(Unchanged(snapshot));
     const uint32_t erases = TestFlashErases();
     s.SavePersistentData();
@@ -655,7 +719,10 @@ void TestWriteLock() {
   s.SavePersistentData();
   CHECK(s.clouds_style());
   CHECK(s.persistent_data().adc_calibration[0].offset == 0.8f);
+  s.SaveOptions();
   // Every way in to the flash.
+  CHECK(!s.chunk_storage_.SaveRecord());
+  CHECK(!s.chunk_storage_.CompactMirror());
   CHECK(!s.chunk_storage_.MirrorPersistentData());
   s.chunk_storage_.Recover(&s.persistent_data_, &s.state_);
   CHECK(!s.chunk_storage_.EraseSector(15, kSector));
@@ -670,7 +737,7 @@ void TestWriteLock() {
 
 void TestRepair() {
   test_checker.Start("TestRepair");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.1f);
   // Both copies lost: the factory values, mirrored first.
   for (int damage = 0; damage < 2; ++damage) {
@@ -683,26 +750,37 @@ void TestRepair() {
     CHECK(TestFlash().num_damaged == 0);
     CHECK(SameCalibration(s, Factory()));
     CHECK(SameState(s, defaults));
+    CHECK(SameOptions(s, defaults));
     CHECK(MirrorHolds(Factory()));
-    CHECK(StockLoads(Factory(), defaults));
+    CHECK(StockLoads(Factory(), defaults.state));
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
     CHECK(loaded.repair() == STORAGE_REPAIR_NONE);
+    CHECK(SameOptions(loaded, defaults));
     // Saves work again.
     loaded.mutable_state()->media = 1;
     loaded.SaveState();
     CHECK(loaded.chunk_storage_.next_state_chunk_index_ == 3);
     CHECK(TestFlash().wide_sectors == 0);
   }
-  // A healthy sector: as stock, the calibration stays and the state resets.
+  // A healthy sector: as stock, the calibration stays and the state resets;
+  // the options reset too, appended without erasing the mirror sector.
   {
     Setup(calibration, 5);
+    const uint32_t erases = TestFlashErases();
     Settings s;
+    Keep(calibration, calibration);
     CHECK(s.Init(true));
+    CHECK(Release());
+    CHECK(TestFlashErases() == erases + 1);
     CHECK(s.repair() == STORAGE_REPAIR_NONE);
     CHECK(SameCalibration(s, calibration));
     CHECK(SameState(s, defaults));
-    CHECK(StockLoads(calibration, defaults));
+    CHECK(SameOptions(s, defaults));
+    CHECK(MirrorHolds(calibration));
+    CHECK(StockLoads(calibration, defaults.state));
+    Settings loaded;
+    CHECK(loaded.Init(false) && SameOptions(loaded, defaults));
   }
 }
 
@@ -762,37 +840,40 @@ void TestRepairFailures() {
 
 void TestRepairPowerLoss() {
   test_checker.Start("TestRepairPowerLoss");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.1f);
-  // A cut after each repair step. Once the mirror holds the factory values,
+  // A cut after each repair step: mirror erase, four words, the record, sector
+  // erase, four words, the state. Once the mirror holds the factory values,
   // every boot restores them; before that the module stays guarded.
-  for (int cut = 0; cut <= 11; ++cut) {
-    const State saved = Setup(calibration, 5);
+  for (int cut = 0; cut <= 13; ++cut) {
+    const Saved saved = Setup(calibration, 5);
     LoseCalibration(0);
     TestFlashBudget() = cut;
     Settings s;
     CHECK(s.Init(true));
     TestFlashBudget() = -1;
-    CHECK(s.repair() == (cut == 11
+    CHECK(s.repair() == (cut == 13
         ? STORAGE_REPAIR_CALIBRATION_RESET
         : STORAGE_REPAIR_FAILED));
     Settings loaded;
     CHECK(loaded.Init(false));  // Never the factory test.
     CHECK(loaded.write_locked() == (cut < 5));
     CHECK(SameCalibration(loaded, Factory()));
-    CHECK(SameState(loaded, cut == 5 ? saved : defaults));
+    CHECK(SameState(loaded, cut >= 5 && cut <= 7 ? saved : defaults));
+    CHECK(SameOptions(loaded, defaults));
     // Another try always succeeds.
     Settings again;
     CHECK(again.Init(true));
     CHECK(!again.write_locked());
-    CHECK(StockLoads(Factory(), defaults));
+    CHECK(StockLoads(Factory(), defaults.state));
   }
 }
 
 void TestMirrorWrites() {
   test_checker.Start("TestMirrorWrites");
   const PersistentData calibration = Calibration(0.1f);
-  // A module updated from a firmware without the mirror loads as before.
+  // A module updated from a firmware without the mirror loads as before, with
+  // the options at their defaults.
   Setup(calibration, 5);
   static uint8_t blank[kSectorSize];
   memset(blank, 255, sizeof(blank));
@@ -802,12 +883,14 @@ void TestMirrorWrites() {
   CHECK(s.Init(false));
   CHECK(!s.write_locked());
   CHECK(Unchanged(snapshot));
-  // Its next rewrite writes the mirror once.
+  // Its first save writes the mirror with the options; its next rewrite
+  // finds it in place.
   uint32_t erases = TestFlashErases();
   while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
     s.SaveState();
   }
-  CHECK(TestFlashErases() == erases);
+  CHECK(TestFlashErases() == erases + 1);
+  CHECK(MirrorHolds(calibration));
   s.SaveState();
   CHECK(TestFlashErases() == erases + 2);
   CHECK(MirrorHolds(calibration));
@@ -852,7 +935,7 @@ void TestMirrorWrites() {
   Settings current;
   CHECK(current.Init(false) && !current.write_locked());
   CHECK(SameCalibration(current, calibration));
-  TestFlashBudget() = 6;
+  TestFlashBudget() = 8;
   current.SavePersistentData();
   TestFlashBudget() = -1;
   CHECK(MirrorHolds(calibration));
@@ -904,13 +987,13 @@ void TestLowSupply() {
     CHECK(TestFlashErases() == snapshot.erases);
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
-    CHECK(SameState(loaded, s.state()));
+    CHECK(SameState(loaded, Of(s)));
     CHECK(StockLoads(calibration, s.state()));
   }
   // A calibration save refused before the mirror erase: nothing written,
   // and the next save once the supply is back rewrites the sector.
   {
-    const State saved = Setup(calibration, 4);
+    const Saved saved = Setup(calibration, 4);
     Settings s;
     CHECK(s.Init(false));
     memcpy(s.mutable_persistent_data()->adc_calibration,
@@ -929,21 +1012,21 @@ void TestLowSupply() {
     CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
     Settings again;
     CHECK(again.Init(false) && SameCalibration(again, new_calibration));
-    CHECK(SameState(again, s.state()));
+    CHECK(SameState(again, Of(s)));
   }
   CHECK(TestFlash().low_supply_writes == 0);
 }
 
 void TestSupplyDrop() {
   test_checker.Start("TestSupplyDrop");
-  const State defaults = Defaults();
+  const Saved defaults = Defaults();
   const PersistentData old_calibration = Calibration(0.1f);
   const PersistentData new_calibration = Calibration(-0.1f);
   TestFlashPowerUp();
   // A supply drop after each step of a calibration save reads back as a
   // power cut at the same point.
-  for (int drop = 1; drop <= 10; ++drop) {
-    const State saved = Setup(old_calibration, 6);
+  for (int drop = 1; drop <= 12; ++drop) {
+    const Saved saved = Setup(old_calibration, 6);
     Settings s;
     CHECK(s.Init(false));
     memcpy(s.mutable_persistent_data()->adc_calibration,
@@ -959,20 +1042,25 @@ void TestSupplyDrop() {
     Settings loaded;
     CHECK(loaded.Init(false));  // Never the factory test.
     CHECK(!loaded.write_locked());
-    if (drop <= 5) {
+    if (drop <= 7) {
       CHECK(SameState(loaded, saved));
       CHECK(SameCalibration(loaded, old_calibration));
     } else {
       CHECK(SameState(loaded, defaults));
       CHECK(SameCalibration(loaded, new_calibration));
     }
-    // The interrupted save completes on the next one.
+    // Page 5 and Rings' polyphony sit in the record's second word: both words complete it.
+    CHECK(SameOptions(loaded, drop <= 6 ? defaults : saved));
+    // The interrupted save completes on the next one, the options with the
+    // next save after it at the latest.
     s.SaveState();
     CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
+    s.SaveState();
     Settings again;
     CHECK(again.Init(false) && !again.write_locked());
     CHECK(SameCalibration(again, new_calibration));
-    CHECK(SameState(again, s.state()));
+    CHECK(SameState(again, Of(s)));
+    CHECK(SameOptions(again, saved));
     CHECK(StockLoads(new_calibration, s.state()));
   }
   // A repair with the supply low fails without writing, and stays guarded;
@@ -994,20 +1082,6 @@ void TestSupplyDrop() {
     CHECK(!again.write_locked());
   }
   CHECK(TestFlash().low_supply_writes == 0);
-}
-
-void ProfileTemplate(uint8_t* b) {
-  for (size_t i = 0; i < kProfileSize; ++i) {
-    b[i] = kProfileBlock[i];
-  }
-}
-
-void ProfileChecksum(uint8_t* b) {
-  const size_t size = 16 + uint16_t(b[6]) + (uint16_t(b[7]) << 8);
-  const uint32_t crc = Profile::Crc32(b, size);
-  for (int i = 0; i < 4; ++i) {
-    b[size + i] = crc >> (8 * i);
-  }
 }
 
 void TestProfileLocks() {
@@ -1046,11 +1120,8 @@ void TestProfileLocks() {
         if (storage == 7) {
           PersistentData wild = calibration;
           wild.adc_calibration[0].scale = 0.0f;
-          Setup(wild, 2);
-          uint8_t chunk[kCalibrationChunk];
-          Peek(chunk, kSector, sizeof(chunk));
           Setup(calibration, 2);
-          Poke(kSector, chunk, sizeof(chunk));
+          PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
         }
         Take(&snapshot);
         TestFlashFailures() = fail ? 1000 : 0;
@@ -1081,11 +1152,46 @@ void TestProfileLocks() {
             &locked.persistent_data_, &locked.stored_state_);
         CHECK(Unchanged(snapshot));
         locked.set_pitch_scale(PITCH_SCALE_SHRI);
+        locked.SaveOptions();
         locked.SaveState();
         locked.SavePersistentData();
         CHECK(Unchanged(snapshot));
         CHECK(locked.profile_locked());
       }
+    }
+  }
+}
+
+// #347: with writes locked by a refused profile or by damage, a
+// recalibration reports its refusal, nothing is written, and the stored
+// calibration loads again.
+void TestLockedCalibrationRefused() {
+  test_checker.Start("TestLockedCalibrationRefused");
+  const PersistentData calibration = Calibration(0.07f);
+  const PersistentData fresh = Calibration(0.03f);
+  uint8_t bad[kProfileSize];
+  memset(bad, 0, sizeof(bad));
+  for (int damaged = 0; damaged < 2; ++damaged) {
+    Setup(calibration, 5);
+    if (damaged) {
+      LoseCalibration(0);
+    }
+    Take(&snapshot);
+    Settings s;
+    if (damaged) {
+      s.Init(false);
+    } else {
+      s.Init(false, bad);
+    }
+    CHECK(s.profile_locked() == !damaged && s.write_locked());
+    CHECK(s.chunk_storage_.storage_damaged() == (damaged == 1));
+    memcpy(s.mutable_persistent_data()->adc_calibration, fresh.adc_calibration,
+        sizeof(fresh.adc_calibration));
+    CHECK(!s.SavePersistentData());
+    CHECK(Unchanged(snapshot));
+    if (!damaged) {
+      Settings loaded;
+      CHECK(loaded.Init(false) && SameCalibration(loaded, calibration));
     }
   }
 }
@@ -1103,7 +1209,7 @@ void TestProfileSettings() {
   Settings s;
   CHECK(!s.Init(false, b));
   CHECK(s.pitch_scale() == PITCH_SCALE_SHRI);
-  CHECK(s.stereo_width() == 127 && s.state().diffusion == 200);
+  CHECK(s.stereo_width() == 127 && s.FeatureValue(FEATURE_DIFFUSION) == 200);
   CHECK(s.output_limiter_mode() == OUTPUT_LIMITER_FAST);
   s.set_pitch_scale(PITCH_SCALE_CHROMATIC);
   s.SaveState();
@@ -1114,39 +1220,53 @@ void TestProfileSettings() {
   CHECK(loaded.Init(true, b));
   CHECK(loaded.pitch_scale() == PITCH_SCALE_SHRI);
   CHECK(SameCalibration(loaded, calibration));
+  // State as stock writes it: zero after monophonic mode.
   State wire;
   Peek(&wire, StateChunk(1) + 8, sizeof(wire));
-  CHECK(wire.padding[0] == kSettingsFormat);
-  // Unsupported markers select profile defaults, never legacy tags.
-  for (int marker = 1; marker < 256; ++marker) {
-    if (marker == kSettingsFormat) {
-      continue;
-    }
-    loaded.stored_state_.output_limiter_mode = 0;
-    loaded.stored_state_.pitch_scale = kOptionTag + 1;
-    loaded.stored_state_.padding[0] = marker;
-    loaded.chunk_storage_.SaveState();
-    Settings unknown;
-    CHECK(unknown.Init(false, b));
-    CHECK(unknown.pitch_scale() == PITCH_SCALE_SHRI);
-    CHECK(unknown.stereo_width() == 127);
+  for (size_t i = 0; i < sizeof(wire.padding); ++i) {
+    CHECK(wire.padding[i] == 0);
   }
 }
 
-void TestPackedSettings() {
-  test_checker.Start("TestPackedSettings");
+// Each saved option has a byte of its own in the record, at an offset frozen
+// for the record's version; State keeps stock's bytes only.
+void TestSavedFeatures() {
+  test_checker.Start("TestSavedFeatures");
+  CHECK(kOptionsRecordVersion == 1);
+  CHECK(kRecordOffsets[FEATURE_PITCH] == 8);
+  CHECK(kRecordOffsets[FEATURE_INTERVALS] == 17);
+  CHECK(kRecordOffsets[FEATURE_WIDTH] == 18);
+  CHECK(kRecordOffsets[FEATURE_DIFFUSION] == 19);
+  CHECK(kRecordOffsets[FEATURE_BRIGHTNESS] == 20);
+  CHECK(kRecordOffsets[FEATURE_SEED_LATCH] == 21);
+  CHECK(kRecordOffsets[FEATURE_TIME_SCAN] == 22);
+  CHECK(kRecordOffsets[FEATURE_PLAITS_BANK] == 23);
+  CHECK(kRecordOffsets[FEATURE_RINGS_POLYPHONY] == 27);
+  CHECK(!kRecordOffsets[FEATURE_MONOPHONIC]);
+  CHECK(kRecordOffsets[FEATURE_RESONATOR] == 24);
+  CHECK(kRecordOffsets[FEATURE_RESONATOR_MATERIAL] == 25);
+  CHECK(kRecordOffsets[FEATURE_RESONATOR_RING] == 26);
+  for (int i = 1; i < FEATURE_LAST; ++i) {
+    // Saved: the options a user changes, Monophonic aside (stock State).
+    const bool second_word = i == FEATURE_RESONATOR ||
+        i == FEATURE_RESONATOR_MATERIAL || i == FEATURE_RESONATOR_RING ||
+        i == FEATURE_RINGS_POLYPHONY || i == FEATURE_GAIN_CEILING;
+    const bool unsaved = kFeatureDefinitions[i].field == kNoField ||
+        kFeatureDefinitions[i].field == kReservedField;
+    CHECK(!kRecordOffsets[i] == (unsaved &&
+        i != FEATURE_WIDTH && i != FEATURE_DIFFUSION && !second_word));
+  }
   uint8_t b[kProfileSize];
   ProfileTemplate(b);
   Wipe();
   Settings s;
   s.Init(false);
-  const uint8_t offsets[10] = { 10, 11, 12, 13, 15, 18, 19, 20, 21, 22 };
   for (int pitch = 0; pitch < 10; ++pitch) {
     s.set_pitch_scale(PitchScale(pitch));
     s.set_clouds_style(true);
     s.set_output_limiter_mode(OUTPUT_LIMITER_OFF);
     s.set_self_play_on_request(true);
-    s.set_plaits_synth(true);
+    s.set_synth(SYNTH_PLAITS);
     s.set_attack_mode(ATTACK_MODE_SNAP_AND_TRIGGER);
     s.set_evolving_feedback(true);
     s.set_delay_mode(DELAY_MODE_WIDE_DETENT);
@@ -1156,20 +1276,27 @@ void TestPackedSettings() {
     Settings loaded;
     CHECK(loaded.Init(false));
     CHECK(loaded.pitch_scale() == pitch);
-    CHECK(loaded.clouds_style() && loaded.plaits_synth() && loaded.spectral());
+    CHECK(loaded.clouds_style() && loaded.synth() && loaded.spectral());
     CHECK(loaded.output_limiter_mode() == OUTPUT_LIMITER_OFF);
     CHECK(loaded.self_play_on_request() && loaded.random_intervals());
     CHECK(loaded.attack_mode() == ATTACK_MODE_SNAP_AND_TRIGGER);
     const uint8_t* raw =
-        reinterpret_cast<const uint8_t*>(&loaded.stored_state_);
-    CHECK(raw[10] == (0x10 | pitch));
-    CHECK(raw[11] == 0x12 && raw[12] == 0x12);
-    CHECK(raw[13] == 0x21 && raw[15] == 0x11);
-    for (int i = 0; i < 10; ++i) {
-      CHECK(raw[offsets[i]] < 0xa0 || raw[offsets[i]] > 0xaf);
+        reinterpret_cast<const uint8_t*>(&loaded.stored_record_);
+    CHECK(raw[0] == kOptionsRecordVersion);
+    CHECK(raw[8] == pitch && raw[9] == 1 && raw[10] == DELAY_MODE_WIDE_DETENT);
+    CHECK(raw[11] == 1 && raw[12] == OUTPUT_LIMITER_OFF && raw[13] == 1);
+    CHECK(raw[14] == 1 && raw[15] == ATTACK_MODE_SNAP_AND_TRIGGER);
+    CHECK(raw[16] == 1 && raw[17] == RANDOM_INTERVALS_FIFTHS);
+    // Page 5 at the factory values: Off, String, Medium; one voice.
+    CHECK(raw[24] == 0 && raw[25] == 1 && raw[26] == 1 && raw[27] == 0);
+    for (size_t i = 28; i < sizeof(OptionsRecord); ++i) {
+      CHECK(raw[i] == 0xff);
+    }
+    for (size_t i = 0; i < sizeof(State().padding); ++i) {
+      CHECK(loaded.stored_state_.padding[i] == 0);
     }
   }
-  // Removing and fixing a feature preserves its permanent field.
+  // Removing and fixing a feature keeps its saved byte.
   b[17] = PROFILE_OFF;
   b[19] = 0;
   ProfileChecksum(b);
@@ -1188,48 +1315,114 @@ void TestPackedSettings() {
   off.SaveState();
   CHECK(restored.Init(false));
   CHECK(restored.pitch_scale() == PITCH_SCALE_SHRI);
-  // Base nibble 15 remains not-set; the invalid high field also defaults.
-  restored.stored_state_.output_limiter_mode = 0x9f;
-  restored.chunk_storage_.SaveState();
+  // A byte past the feature's values is not set: the profile's default.
   ProfileTemplate(b);
-  b[18] = PITCH_SCALE_CHROMATIC;
-  b[24] = 0;
+  b[42] = OUTPUT_LIMITER_FAST;
   ProfileChecksum(b);
-  CHECK(restored.Init(false, b));
-  CHECK(restored.pitch_scale() == PITCH_SCALE_CHROMATIC);
-  CHECK(!restored.clouds_style());
-  CHECK((restored.stored_state_.output_limiter_mode & 15) == 15);
-  // Availability of ID15 alone cannot reinterpret the old not-set sentinel.
-  const size_t scale_offset = 16 + 6 * b[5];
-  const size_t payload = 6 * b[5] + kScaleRecordSize;
-  b[6] = payload & 255;
-  b[7] = payload >> 8;
-  b[12] = b[13] = 1;
-  uint8_t* scale = b + scale_offset;
-  memset(scale, 0, kScaleRecordSize);
-  scale[0] = 15;
-  scale[1] = 2;
-  memcpy(scale + 12, "Saved ID", 8);
-  const float period = 12.0f;
-  const float fifth = 7.0f;
-  memcpy(scale + 8, &period, 4);
-  memcpy(scale + 48, &fifth, 4);
+  const uint8_t unset[] = { 3, 0x80, 0xff };
+  for (size_t i = 0; i < sizeof(unset); ++i) {
+    uint8_t* bytes = reinterpret_cast<uint8_t*>(&restored.record_);
+    bytes[kRecordOffsets[FEATURE_LIMITER]] = unset[i];
+    CHECK(restored.chunk_storage_.SaveRecord());
+    CHECK(restored.Init(false, b));
+    CHECK(restored.output_limiter_mode() == OUTPUT_LIMITER_FAST);
+    CHECK(restored.clouds_style());
+  }
+}
+
+// Rings is Synth value 2 and its polyphony a byte of its own; a byte past
+// either's values is not set, as Rings' 2 is for a build without it.
+void TestRingsSettings() {
+  test_checker.Start("TestRingsSettings");
+  CHECK(kFeatureDefinitions[FEATURE_SYNTH].values == SYNTH_LAST);
+  Wipe();
+  Settings s;
+  s.Init(false);
+  CHECK(s.synth() == SYNTH_BEADS && s.rings_polyphony() == 1);
+  const uint8_t voices[] = { 1, 2, 4 };
+  for (int poly = 0; poly < 3; ++poly) {
+    s.set_synth(SYNTH_RINGS);
+    s.SetFeatureValue(FEATURE_RINGS_POLYPHONY, poly);
+    CHECK(s.rings_polyphony() == voices[poly]);
+    s.SaveOptions();
+    Settings loaded;
+    CHECK(loaded.Init(false));
+    CHECK(loaded.synth() == SYNTH_RINGS);
+    CHECK(loaded.rings_polyphony() == voices[poly]);
+    const uint8_t* raw =
+        reinterpret_cast<const uint8_t*>(&loaded.stored_record_);
+    CHECK(raw[kRecordOffsets[FEATURE_SYNTH]] == SYNTH_RINGS);
+    CHECK(raw[kRecordOffsets[FEATURE_RINGS_POLYPHONY]] == poly);
+  }
+  // Past the values, each takes the profile's start: Plaits, four voices.
+  uint8_t b[kProfileSize];
+  ProfileTemplate(b);
+  uint8_t* synth = b + 16 + 6 * (FEATURE_SYNTH - 1);
+  uint8_t* poly = b + 16;
+  while (poly[0] != FEATURE_RINGS_POLYPHONY) {
+    poly += 6;
+  }
+  CHECK(synth[0] == FEATURE_SYNTH && poly[0] == FEATURE_RINGS_POLYPHONY);
+  synth[2] = SYNTH_PLAITS;
+  poly[2] = 2;
   ProfileChecksum(b);
-  CHECK(restored.Init(false, b));
-  CHECK(restored.pitch_scale() == PITCH_SCALE_CHROMATIC);
-  restored.set_pitch_scale(PitchScale(15));
-  restored.SaveState();
-  CHECK(restored.Init(false, b));
-  CHECK(restored.pitch_scale() == 15);
-  CHECK((restored.stored_state_.output_limiter_mode & 15) == 15);
-  CHECK((restored.stored_state_.attacks >> 4) == kPitchExtensionValue);
-  CHECK(restored.Init(false));
-  CHECK(restored.pitch_scale() == PITCH_SCALE_OFF);
-  restored.stored_state_.random_intervals = 0xa5;
-  restored.chunk_storage_.SaveState();
-  CHECK(restored.Init(false));
-  restored.SaveState();
-  CHECK(restored.stored_state_.random_intervals == 0x95);
+  const uint8_t unset[] = { 3, 0x80, 0xff };
+  for (size_t i = 0; i < sizeof(unset); ++i) {
+    uint8_t* bytes = reinterpret_cast<uint8_t*>(&s.record_);
+    bytes[kRecordOffsets[FEATURE_SYNTH]] = unset[i];
+    bytes[kRecordOffsets[FEATURE_RINGS_POLYPHONY]] = unset[i];
+    CHECK(s.chunk_storage_.SaveRecord());
+    CHECK(s.Init(false, b));
+    CHECK(s.synth() == SYNTH_PLAITS && s.rings_polyphony() == 4);
+  }
+  // Fixed or off, the profile's Synth holds and the saved byte stays.
+  s.set_synth(SYNTH_RINGS);
+  s.SaveOptions();
+  synth[1] = PROFILE_FIXED;
+  synth[3] = 0;  // A fixed setting has no page.
+  ProfileChecksum(b);
+  CHECK(s.Init(false, b) && s.synth() == SYNTH_PLAITS);
+  s.SaveOptions();
+  Settings restored;
+  CHECK(restored.Init(false) && restored.synth() == SYNTH_RINGS);
+}
+
+// Page 5 saves its three settings; exact values and the CV target do not.
+void TestResonatorSaved() {
+  test_checker.Start("TestResonatorSaved");
+  Wipe();
+  Settings s;
+  s.Init(false);
+  for (int placement = 0; placement < 5; ++placement) {
+    for (int value = 0; value < 8; ++value) {
+      s.SetFeatureValue(FEATURE_RESONATOR, placement);
+      s.SetFeatureValue(FEATURE_RESONATOR_MATERIAL, value);
+      s.SetFeatureValue(FEATURE_RESONATOR_RING, 3 - value % 4);
+      s.SaveOptions();
+      Settings loaded;
+      CHECK(loaded.Init(false));
+      CHECK(loaded.FeatureValue(FEATURE_RESONATOR) == placement);
+      CHECK(loaded.FeatureValue(FEATURE_RESONATOR_MATERIAL) == value);
+      CHECK(loaded.FeatureValue(FEATURE_RESONATOR_RING) == 3 - value % 4);
+      const uint8_t* raw =
+          reinterpret_cast<const uint8_t*>(&loaded.stored_record_);
+      CHECK(raw[24] == placement && raw[25] == value &&
+          raw[26] == 3 - value % 4);
+    }
+  }
+  // A byte past the values is not set: the profile's default.
+  const uint8_t bad[3][2] = { { 5, 8 }, { 0x80, 0x80 }, { 0xff, 0xff } };
+  for (int i = 0; i < 3; ++i) {
+    uint8_t* bytes = reinterpret_cast<uint8_t*>(&s.record_);
+    bytes[24] = bytes[26] = bad[i][0];
+    bytes[25] = bad[i][1];
+    CHECK(s.chunk_storage_.SaveRecord());
+    Settings loaded;
+    CHECK(loaded.Init(false));
+    CHECK(loaded.FeatureValue(FEATURE_RESONATOR) == 0);
+    CHECK(loaded.FeatureValue(FEATURE_RESONATOR_MATERIAL) == 1);
+    CHECK(loaded.FeatureValue(FEATURE_RESONATOR_RING) == 1);
+  }
 }
 
 void Pitch15Profile(uint8_t* block, uint8_t value) {
@@ -1252,8 +1445,19 @@ void Pitch15Profile(uint8_t* block, uint8_t value) {
   ProfileChecksum(block);
 }
 
-void TestPackedFeaturePairs() {
-  test_checker.Start("TestPackedFeaturePairs");
+// The values a saved feature takes under this test's stock-bank profile:
+// development builds size the Plaits bank by the profile.
+uint8_t FieldValues(ProfileFeature feature) {
+#ifdef PLAITS_BLOBS
+  if (feature == FEATURE_PLAITS_BANK) {
+    return kNumStockPlaitsBanks;
+  }
+#endif  // PLAITS_BLOBS
+  return kFeatureDefinitions[feature].values;
+}
+
+void TestSavedFeaturePairs() {
+  test_checker.Start("TestSavedFeaturePairs");
   ProfileFeature features[FEATURE_LAST];
   size_t count = 0;
   uint8_t block[kProfileSize];
@@ -1261,7 +1465,8 @@ void TestPackedFeaturePairs() {
   uint8_t scale[kScaleRecordSize];
   memcpy(scale, block + 16 + 6 * block[5], sizeof(scale));
   for (int id = 1; id < FEATURE_LAST; ++id) {
-    if (kFeatureDefinitions[id].field == kNoField) {
+    if (kFeatureDefinitions[id].field == kNoField ||
+        kFeatureDefinitions[id].field == kReservedField) {
       continue;
     }
     features[count] = ProfileFeature(id);
@@ -1269,6 +1474,8 @@ void TestPackedFeaturePairs() {
     memset(entry, 0, 6);
     entry[0] = id;
     entry[1] = PROFILE_ADJUSTABLE;
+    // Synth start needs its gesture.
+    entry[5] = id == FEATURE_SYNTH_START ? ACTION_HOLD : ACTION_NONE;
   }
   CHECK(count == 14);
   block[5] = count;
@@ -1283,24 +1490,24 @@ void TestPackedFeaturePairs() {
   CHECK(!dense.profile_locked());
   for (size_t i = 0; i < count; ++i) {
     dense.SetFeatureValue(
-        features[i], kFeatureDefinitions[features[i]].values - 1);
+        features[i], FieldValues(features[i]) - 1);
   }
   dense.SaveState();
   for (size_t changed = 0; changed < count; ++changed) {
     CHECK(dense.Init(false, block));
     for (size_t i = 0; i < count; ++i) {
       CHECK(dense.FeatureValue(features[i]) ==
-          kFeatureDefinitions[features[i]].values - 1);
+          FieldValues(features[i]) - 1);
     }
     dense.SetFeatureValue(features[changed], 0);
     dense.SaveState();
     CHECK(dense.Init(false, block));
     for (size_t i = 0; i < count; ++i) {
       CHECK(dense.FeatureValue(features[i]) ==
-          (i == changed ? 0 : kFeatureDefinitions[features[i]].values - 1));
+          (i == changed ? 0 : FieldValues(features[i]) - 1));
     }
     dense.SetFeatureValue(
-        features[changed], kFeatureDefinitions[features[changed]].values - 1);
+        features[changed], FieldValues(features[changed]) - 1);
     dense.SaveState();
   }
   size_t pairs = 0;
@@ -1318,28 +1525,29 @@ void TestPackedFeaturePairs() {
         Settings both;
         CHECK(both.Init(false, block));
         both.SetFeatureValue(
-            features[a], kFeatureDefinitions[features[a]].values - 1);
+            features[a], FieldValues(features[a]) - 1);
         both.SetFeatureValue(
-            features[b], kFeatureDefinitions[features[b]].values - 1);
-        both.SaveState();
+            features[b], FieldValues(features[b]) - 1);
+        both.SaveOptions();
         Settings loaded;
         CHECK(loaded.Init(false, block));
         for (size_t i = 0; i < count; ++i) {
           CHECK(loaded.FeatureValue(features[i]) ==
               (i == a || i == b
-                  ? kFeatureDefinitions[features[i]].values - 1 : 0));
+                  ? FieldValues(features[i]) - 1 : 0));
         }
         uint8_t dormant[kProfileSize];
         memcpy(dormant, block, sizeof(dormant));
         dormant[16 + 6 * a + 1] = state;
+        dormant[16 + 6 * a + 5] = ACTION_NONE;
         ProfileChecksum(dormant);
         CHECK(loaded.Init(false, dormant));
         CHECK(loaded.FeatureValue(features[a]) == 0);
         loaded.SetFeatureValue(features[b], 0);
-        loaded.SaveState();
+        loaded.SaveOptions();
         CHECK(loaded.Init(false, block));
         CHECK(loaded.FeatureValue(features[a]) ==
-            kFeatureDefinitions[features[a]].values - 1);
+            FieldValues(features[a]) - 1);
         CHECK(loaded.FeatureValue(features[b]) == 0);
         CHECK(loaded.state().gain == 137);
         CHECK(loaded.state().assignable_cv_amount[1] == 173);
@@ -1349,68 +1557,55 @@ void TestPackedFeaturePairs() {
   CHECK(pairs == 91);
 }
 
-void TestPitchExtensionSentinel() {
-  test_checker.Start("TestPitchExtensionSentinel");
-  CHECK(kPitchExtensionField == 13 && kPitchExtensionScale == 15);
-  CHECK(kPitchExtensionValue == 1);
-  uint8_t fixed[kProfileSize];
+// Custom scale 15 is a plain value of the pitch byte.
+void TestPitchScale15() {
+  test_checker.Start("TestPitchScale15");
   uint8_t custom[kProfileSize];
-  for (int first = PROFILE_OFF; first <= PROFILE_FIXED; ++first) {
+  uint8_t plain[kProfileSize];
+  ProfileTemplate(plain);
+  for (int value = 0; value < 2; ++value) {
     Wipe();
-    ProfileTemplate(fixed);
-    fixed[17] = first;
-    fixed[18] = first ? PITCH_SCALE_CHROMATIC : PITCH_SCALE_OFF;
-    fixed[19] = 0;
-    ProfileChecksum(fixed);
-    Settings never;
-    never.Init(false, fixed);
-    never.SaveState();
-    CHECK((never.stored_state_.output_limiter_mode & 15) == 15);
-    CHECK((never.stored_state_.attacks >> 4) == 9);
-    for (int value = 0; value < 2; ++value) {
-      Pitch15Profile(custom, value);
-      Settings available;
-      CHECK(available.Init(false, custom));
-      CHECK(available.pitch_scale() == value);
-    }
-    Pitch15Profile(custom, 0);
-    Settings selected;
-    CHECK(selected.Init(false, custom));
-    selected.set_pitch_scale(PitchScale(15));
-    selected.SaveState();
-    CHECK((selected.stored_state_.output_limiter_mode & 15) == 15);
-    CHECK((selected.stored_state_.attacks >> 4) == 1);
-    CHECK(selected.Init(false, custom));
-    CHECK(selected.pitch_scale() == 15);
-    // Fixed/Off profiles keep both dormant pieces of the extended selection.
-    Settings dormant;
-    CHECK(dormant.Init(false, fixed));
-    CHECK(dormant.pitch_scale() == (first ? PITCH_SCALE_CHROMATIC : 0));
-    dormant.SaveState();
-    CHECK((dormant.stored_state_.output_limiter_mode & 15) == 15);
-    CHECK((dormant.stored_state_.attacks >> 4) == 1);
-    CHECK(selected.Init(false, custom));
-    CHECK(selected.pitch_scale() == 15);
-    // A normal selection clears the extension rather than leaving it stale.
-    selected.set_pitch_scale(PITCH_SCALE_CHROMATIC);
-    selected.SaveState();
-    CHECK((selected.stored_state_.output_limiter_mode & 15) == 1);
-    CHECK((selected.stored_state_.attacks >> 4) == 0);
-    CHECK(selected.Init(false, custom));
-    CHECK(selected.pitch_scale() == PITCH_SCALE_CHROMATIC);
-    // Unknown/legacy extension values are unset, never implicit custom ID15.
-    const uint8_t unset[] = { 0, 2, 8, 9, 15 };
-    for (size_t i = 0; i < sizeof(unset); ++i) {
-      selected.stored_state_.output_limiter_mode = 15;
-      selected.stored_state_.attacks = (unset[i] << 4) | 15;
-      selected.chunk_storage_.SaveState();
-      Pitch15Profile(custom, 1);
-      CHECK(selected.Init(false, custom));
-      CHECK(selected.pitch_scale() == PITCH_SCALE_CHROMATIC);
-    }
+    Pitch15Profile(custom, value);
+    Settings available;
+    available.Init(false, custom);
+    CHECK(available.pitch_scale() == value);
+  }
+  Wipe();
+  Pitch15Profile(custom, 0);
+  Settings s;
+  s.Init(false, custom);
+  s.set_pitch_scale(PitchScale(15));
+  CHECK(s.pitch_scale() == 15);
+  s.SaveOptions();
+  CHECK(s.stored_record_.values[0] == 15);
+  CHECK(s.Init(false, custom) && s.pitch_scale() == 15);
+  // A profile without it plays Off.
+  CHECK(s.Init(false, plain) && s.pitch_scale() == PITCH_SCALE_OFF);
+  // Fixed or Off profiles keep the selection dormant.
+  uint8_t fixed[kProfileSize];
+  ProfileTemplate(fixed);
+  fixed[17] = PROFILE_FIXED;
+  fixed[18] = PITCH_SCALE_CHROMATIC;
+  fixed[19] = 0;
+  ProfileChecksum(fixed);
+  CHECK(s.Init(false, custom) && s.pitch_scale() == 15);
+  CHECK(s.Init(false, fixed) && s.pitch_scale() == PITCH_SCALE_CHROMATIC);
+  s.SaveState();
+  CHECK(s.Init(false, custom) && s.pitch_scale() == 15);
+  // Past the scale IDs: not set, the profile's default.
+  Pitch15Profile(custom, 1);
+  const uint8_t unset[] = { 16, 0x9f, 0xff };
+  for (size_t i = 0; i < sizeof(unset); ++i) {
+    s.record_.values[0] = unset[i];
+    CHECK(s.chunk_storage_.SaveRecord());
+    CHECK(s.Init(false, custom));
+    CHECK(s.pitch_scale() == PITCH_SCALE_CHROMATIC);
   }
 }
 
+// Stock bytes 0-9 carry over from any earlier firmware; what Beta 1 tagged
+// or Beta 2 and 3 packed after them is ignored, so their options start at
+// the profile's defaults, and the first save writes zero there as stock.
 void TestStockSettingsCarryOver() {
   test_checker.Start("TestStockSettingsCarryOver");
   uint8_t b[kProfileSize];
@@ -1424,15 +1619,17 @@ void TestStockSettingsCarryOver() {
       b[84] = 200;
       ProfileChecksum(b);
     }
-    for (int beta1 = 0; beta1 < 2; ++beta1) {
+    for (int earlier = 0; earlier < 3; ++earlier) {
       for (int destination = 0; destination < 4; ++destination) {
         Wipe();
         Settings stock;
         stock.Init(false, b);
-        const State defaults = stock.state();
+        const Saved defaults = Of(stock);
         const PersistentData calibration = Calibration(0.05f);
         stock.persistent_data_ = calibration;
         stock.SavePersistentData();
+        // No record yet, as after an upgrade.
+        Blank(RecordChunk(1), kSectorSize - kCalibrationChunk);
         State& saved = stock.stored_state_;
         memset(&saved, 0, sizeof(saved));
         saved.media = 2;
@@ -1445,63 +1642,40 @@ void TestStockSettingsCarryOver() {
         saved.frozen = 1;
         saved.disable_autosave = 1;
         saved.monophonic_mode = 1;
-        if (beta1) {
-          saved.output_limiter_mode = 0xa1;
-          saved.self_play = 0xa1;
-          saved.pitch_scale = 0xa9;
-          saved.reverb_style = 0xa2;
-          saved.stereo_width = 200;
-          saved.delay_mode = 0xa2;
-          saved.width_assigned = 1;
+        uint8_t* bytes = reinterpret_cast<uint8_t*>(&saved);
+        if (earlier == 1) {
+          // Beta 1: tags from 0xa0, width 200, width assigned.
+          const uint8_t beta1[] = { 0xa1, 0xa1, 0xa9, 0xa2, 200, 0xa2, 1 };
+          memcpy(bytes + 10, beta1, sizeof(beta1));
+        } else if (earlier == 2) {
+          // Beta 2 and 3: nibbles, width 200, Clouds-style, the 0xc1 marker.
+          const uint8_t beta3[] = { 0x93, 0x91, 0x12, 0x21, 200, 0x91,
+              1, 180, 0x91, 0x92, 0x9e, 0x95, 0x93, 0xc1 };
+          memcpy(bytes + 10, beta3, sizeof(beta3));
         }
-        State expected = defaults;
-        memcpy(&expected, &saved, offsetof(State, output_limiter_mode));
+        Saved expected = defaults;
+        memset(&expected.state, 0, sizeof(State));
+        memcpy(&expected.state, &saved, offsetof(State, padding));
         stock.chunk_storage_.SaveState();
         Settings loaded;
         CHECK(loaded.Init(false, b));
-        CHECK(!memcmp(&loaded.state(), &expected, sizeof(State)));
+        CHECK(SameState(loaded, expected));
+        CHECK(SameOptions(loaded, defaults));
         CHECK(SameCalibration(loaded, calibration));
         CHECK(!loaded.width_assigned() && !loaded.diffusion_assigned());
-        // The first save commits the new meanings and remains stock-safe.
+        // The profile's own width and diffusion, not older bytes.
+        CHECK(loaded.stereo_width() == (custom ? 127 : 0));
+        CHECK(loaded.FeatureValue(FEATURE_DIFFUSION) == (custom ? 200 : 0));
+        // The first save writes stock's bytes, then the record.
         loaded.SaveState();
-        CHECK(loaded.stored_state_.padding[0] == kSettingsFormat);
-        const uint8_t* bytes =
-            reinterpret_cast<const uint8_t*>(&loaded.stored_state_);
-        for (int i = 10; i < 23; ++i) {
-          CHECK(bytes[i] < 0xa0 || bytes[i] > 0xaf);
-        }
+        CHECK(!memcmp(&loaded.stored_state_, &expected.state, sizeof(State)));
+        CHECK(StockLoads(calibration, expected.state));
         CHECK(loaded.Init(false, b));
-        CHECK(!memcmp(&loaded.state(), &expected, sizeof(State)));
+        CHECK(SameState(loaded, expected));
+        CHECK(SameOptions(loaded, defaults));
         CHECK(SameCalibration(loaded, calibration));
       }
     }
-  }
-  for (int fixed = 0; fixed < 2; ++fixed) {
-    ProfileTemplate(b);
-    for (int i = 10; i <= 11; ++i) {
-      b[16 + 6 * i + 1] = fixed ? PROFILE_FIXED : PROFILE_OFF;
-      b[16 + 6 * i + 4] = b[16 + 6 * i + 5] = 0;
-    }
-    b[78] = fixed ? 127 : 0;
-    b[84] = fixed ? 200 : 0;
-    ProfileChecksum(b);
-    Wipe();
-    Settings old;
-    old.Init(false);
-    memset(&old.stored_state_, 0, sizeof(State));
-    old.stored_state_.stereo_width = 111;
-    old.stored_state_.diffusion = 123;
-    old.stored_state_.width_assigned = 1;
-    old.chunk_storage_.SaveState();
-    CHECK(old.Init(false, b));
-    old.SaveState();
-    CHECK(old.stored_state_.stereo_width == b[78]);
-    CHECK(old.stored_state_.diffusion == b[84]);
-    CHECK(!old.stored_state_.width_assigned);
-    CHECK(old.Init(false));
-    CHECK(old.stereo_width() == b[78]);
-    CHECK(old.state().diffusion == b[84]);
-    CHECK(!old.width_assigned() && !old.diffusion_assigned());
   }
 }
 
@@ -1530,7 +1704,7 @@ void TestProfileNewAssignment() {
       CHECK(p.diffusion_assigned());
     }
     p.SaveState();
-    CHECK(p.stored_state_.width_assigned == (choice ? 0 : 2));
+    CHECK(p.stored_record_.cv_target == (choice ? 0 : 2));
     CHECK(s.Init(false));
     CHECK(!s.width_assigned());
     CHECK(choice ? s.state().assignable_cv_destination == 2
@@ -1556,7 +1730,7 @@ void TestProfileDormantAmounts() {
       s.set_diffusion_assigned(true);
     }
     s.SaveState();
-    const uint8_t diffusion = s.state().diffusion;
+    const uint8_t diffusion = s.FeatureValue(FEATURE_DIFFUSION);
     ProfileTemplate(b);
     for (int i = 10; i <= 12; ++i) {
       b[16 + 6 * i + 1] = fixed ? PROFILE_FIXED : PROFILE_OFF;
@@ -1569,34 +1743,42 @@ void TestProfileDormantAmounts() {
     Settings dormant;
     CHECK(dormant.Init(false, b));
     CHECK(dormant.stereo_width() == (fixed ? 111 : 0));
-    CHECK(dormant.state().diffusion == (fixed ? 112 : 1));
+    CHECK(dormant.FeatureValue(FEATURE_DIFFUSION) == (fixed ? 112 : 1));
     CHECK(!dormant.state().monophonic_mode);
     CHECK(!dormant.width_assigned() && !dormant.diffusion_assigned());
     dormant.SaveState();
-    CHECK(dormant.stored_state_.stereo_width == 129);
-    CHECK(dormant.stored_state_.diffusion == diffusion);
+    const uint8_t* record =
+        reinterpret_cast<const uint8_t*>(&dormant.stored_record_);
+    CHECK(record[kRecordOffsets[FEATURE_WIDTH]] == 129);
+    CHECK(record[kRecordOffsets[FEATURE_DIFFUSION]] == diffusion);
     CHECK(dormant.stored_state_.monophonic_mode == 1);
-    CHECK(dormant.stored_state_.width_assigned == destination);
+    CHECK(dormant.stored_record_.cv_target == destination);
     CHECK(s.Init(false));
-    CHECK(s.stereo_width() == 129 && s.state().diffusion == diffusion);
+    CHECK(s.stereo_width() == 129);
+    CHECK(s.FeatureValue(FEATURE_DIFFUSION) == diffusion);
     CHECK(s.state().monophonic_mode);
     CHECK(destination == 1 ? s.width_assigned() : s.diffusion_assigned());
-    uint8_t* bytes = reinterpret_cast<uint8_t*>(&s.stored_state_);
-    const uint8_t unused[] = { 18, 19, 20, 21, 22 };
-    for (size_t i = 0; i < sizeof(unused); ++i) {
-      bytes[unused[i]] = 0x8e;
-    }
-    s.chunk_storage_.SaveState();
+    // Bytes past their values read as not set and are saved valid again;
+    // the reserved bytes stay erased.
+    uint8_t* bytes = reinterpret_cast<uint8_t*>(&s.record_);
+    bytes[kRecordOffsets[FEATURE_BRIGHTNESS]] = 0x8e;
+    bytes[kRecordOffsets[FEATURE_SEED_LATCH]] = 0x8e;
+    CHECK(s.chunk_storage_.SaveRecord());
     CHECK(s.Init(false));
-    s.SaveState();
-    for (size_t i = 0; i < sizeof(unused); ++i) {
-      // Brightness/latch reject invalid nibbles; field 13 is pitch extension;
-      // field 14 saves the Plaits bank. Other dormant fields keep their bits.
-      CHECK(bytes[unused[i]] == (unused[i] == 18 ? 0 :
-          unused[i] == 19 ? 0x0e : unused[i] == 20 ? 0x80 : 0x8e));
-    }
     CHECK(s.FeatureValue(FEATURE_BRIGHTNESS) == 0);
     CHECK(s.FeatureValue(FEATURE_SEED_LATCH) == 0);
+    s.SaveState();
+    const uint8_t* saved =
+        reinterpret_cast<const uint8_t*>(&s.stored_record_);
+    CHECK(saved[kRecordOffsets[FEATURE_BRIGHTNESS]] == 0);
+    CHECK(saved[kRecordOffsets[FEATURE_SEED_LATCH]] == 0);
+    CHECK(saved[2] == 0xff && saved[3] == 0xff);
+    CHECK(saved[28] == 0xff);  // Gain ceiling is off in this profile.
+    CHECK(saved[29] == (OptionsRecord::WIDTH_OVERRIDE |
+        OptionsRecord::DIFFUSION_OVERRIDE));
+    for (size_t i = 30; i < sizeof(OptionsRecord); ++i) {
+      CHECK(saved[i] == 0xff);
+    }
   }
 }
 
@@ -1616,31 +1798,210 @@ void TestProfileDiffusionOff() {
   CHECK(s.clouds_style());
   CHECK(s.diffusion_set() && s.diffusion() == 0.0f);
   s.SaveState();
-  CHECK(s.stored_state_.diffusion == 0);
+  CHECK(s.stored_record_.values[kRecordOffsets[FEATURE_DIFFUSION] - 8] == 0);
 }
 
-void OnUnmaskedRead(int) {
-  printf("ERROR: %s: unmasked read of a damaged flash word\n",
-      test_checker.test());
-  fflush(stdout);
-  _exit(1);
+// Start in quality (#287): a newly installed profile starts in its quality
+// once; the saved identity keeps the user's later choice.
+void TestStartQualityOptionsSave() {
+  test_checker.Start("TestStartQualityOptionsSave");
+  uint8_t profile[kProfileSize];
+  ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  for (int cut = 0; cut <= 3; ++cut) {
+    Wipe();
+    Settings s;
+    s.Init(false);
+    s.mutable_state()->media = 2;
+    s.SaveState();
+    CHECK(s.Init(false, profile) && s.state().media == 0);
+    s.set_pitch_scale(PITCH_SCALE_MINOR);
+    TestFlashBudget() = cut;
+    s.SaveOptions();
+    TestFlashBudget() = -1;
+
+    Settings loaded;
+    CHECK(loaded.Init(false, profile) && loaded.state().media == 0);
+    if (cut == 3) {
+      CHECK(loaded.pitch_scale() == PITCH_SCALE_MINOR);
+    }
+    CHECK(s.Init(false));
+    CHECK(s.state().media == (cut ? 0 : 2));
+  }
 }
+
+void TestStartQualityCalibrationCut() {
+  test_checker.Start("TestStartQualityCalibrationCut");
+  uint8_t profile[kProfileSize];
+  ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  Wipe();
+  Settings s;
+  s.Init(false);
+  s.persistent_data_ = Calibration(0.03f);
+  CHECK(s.SavePersistentData());
+  s.mutable_state()->media = 2;
+  CHECK(s.SaveState());
+
+  CHECK(s.Init(false, profile) && s.state().media == 0);
+  s.persistent_data_ = Calibration(0.07f);
+  TestFlashBudget() = 7;  // Mirror and record written, primary still intact.
+  CHECK(!s.SavePersistentData());
+  TestFlashBudget() = -1;
+
+  Settings loaded;
+  CHECK(loaded.Init(false) && loaded.state().media == 2);
+  CHECK(loaded.Init(false, profile) && loaded.state().media == 0);
+}
+
+void TestStartQuality() {
+  test_checker.Start("TestStartQuality");
+  CHECK(FEATURE_START_QUALITY == 39);
+  CHECK(kFeatureDefinitions[FEATURE_START_QUALITY].values == 5);
+  uint8_t factory[kProfileSize];
+  uint8_t scorched[kProfileSize];
+  uint8_t sunny[kProfileSize];
+  uint8_t keep[kProfileSize];
+  uint8_t off[kProfileSize];
+  ProfileTemplate(factory);
+  ProfileWithEntry(scorched, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  ProfileWithEntry(sunny, FEATURE_START_QUALITY, PROFILE_FIXED, 3);
+  ProfileWithEntry(keep, FEATURE_START_QUALITY, PROFILE_FIXED, 0);
+  ProfileWithEntry(off, FEATURE_START_QUALITY, PROFILE_OFF, 4);
+  Profile p;
+  CHECK(p.Init(scorched) && p.Init(sunny) && p.Init(keep) && p.Init(off));
+  // The identity is the profile's whole CRC.
+  Profile a, b;
+  a.Init(scorched);
+  b.Init(sunny);
+  const size_t size = 16 + (scorched[6] | scorched[7] << 8);
+  CHECK(a.identity() == Profile::Crc32(scorched, size));
+  CHECK(a.identity() != b.identity());
+  // Adjustable has no page or saved field to change it.
+  uint8_t adjustable[kProfileSize];
+  ProfileWithEntry(adjustable, FEATURE_START_QUALITY, PROFILE_ADJUSTABLE, 1);
+  CHECK(!p.Init(adjustable));
+
+  // A module in use on the standard profile, in Cold digital.
+  Wipe();
+  Settings s;
+  s.Init(false, factory);
+  CHECK(s.state().media == 3);
+  s.mutable_state()->media = 2;
+  s.SaveState();
+  // Keep current, or an Off entry, never changes it.
+  CHECK(s.Init(false, keep) && s.state().media == 2);
+  CHECK(s.Init(false, off) && s.state().media == 2);
+  // A new profile starts in its quality, at every start until a save.
+  CHECK(s.Init(false, scorched) && s.state().media == 0);
+  CHECK(s.Init(false, scorched) && s.state().media == 0);
+  // The user's quality, once saved, wins on the same profile.
+  s.mutable_state()->media = 1;
+  s.SaveState();
+  CHECK(s.stored_record_.profile_identity == a.identity());
+  CHECK(s.Init(false, scorched) && s.state().media == 1);
+  // Another profile applies its own quality once more.
+  CHECK(s.Init(false, sunny) && s.state().media == 1);
+  s.mutable_state()->media = 3;
+  s.SaveState();
+  CHECK(s.Init(false, sunny) && s.state().media == 3);
+  CHECK(s.Init(false, scorched) && s.state().media == 0);
+
+  // No record, as after an upgrade, or another version's: a new profile.
+  for (int version = 0; version < 2; ++version) {
+    s.Init(false, scorched);
+    s.mutable_state()->media = 2;
+    s.SaveState();
+    if (version) {
+      s.record_.version = kOptionsRecordVersion + 1;
+      CHECK(s.chunk_storage_.SaveRecord());
+    } else {
+      Blank(RecordChunk(1), kSectorSize - kCalibrationChunk);
+    }
+    CHECK(s.Init(false, scorched) && s.state().media == 0);
+  }
+
+  // A settings reset starts in the profile's quality.
+  s.mutable_state()->media = 2;
+  s.SaveState();
+  CHECK(s.Init(true, scorched) && s.state().media == 0);
+  CHECK(s.Init(true, keep) && s.state().media == 3);
+
+  // A frozen granular recording that returns from flash keeps its quality;
+  // without autosave or in spectral nothing returns.
+  for (int variant = 0; variant < 3; ++variant) {
+    s.Init(false, factory);
+    s.mutable_state()->media = 2;
+    s.mutable_state()->frozen = 1;
+    s.mutable_state()->disable_autosave = variant == 1;
+    s.set_spectral(variant == 2);
+    s.SaveState();
+    CHECK(s.Init(false, scorched));
+    CHECK(s.state().media == (variant ? 0 : 2));
+  }
+
+  // A new module starts in it too.
+  Wipe();
+  Settings fresh;
+  fresh.Init(false, sunny);
+  CHECK(fresh.state().media == 1);
+}
+
+#ifdef PLAITS_BLOBS
+// The saved bank is kept while the profile has that many banks; past them it
+// takes the profile's start bank.
+void TestPlaitsBanks() {
+  test_checker.Start("TestPlaitsBanks");
+  uint8_t banks[5 * 8];
+  for (int i = 0; i < 5 * 8; ++i) {
+    banks[i] = i % 24;
+  }
+  uint8_t b[kProfileSize];
+  Wipe();
+  ProfileV3(b, banks, 5, NULL, 0, 1);
+  Settings s;
+  s.Init(false, b);
+  CHECK(s.FeatureValue(FEATURE_PLAITS_BANK) == 1);
+  s.SetFeatureValue(FEATURE_PLAITS_BANK, 4);
+  s.SaveOptions();
+  Settings five;
+  five.Init(false, b);
+  CHECK(five.FeatureValue(FEATURE_PLAITS_BANK) == 4);
+  ProfileV3(b, banks, 3, NULL, 0, 2);
+  Settings three;
+  three.Init(false, b);
+  CHECK(three.FeatureValue(FEATURE_PLAITS_BANK) == 2);
+  ProfileV3(b, banks, 0, NULL, 0, 0);
+  Settings stock;
+  stock.Init(false, b);
+  CHECK(stock.FeatureValue(FEATURE_PLAITS_BANK) == 0);
+  // The same saved bank within a smaller table is kept.
+  stock.SetFeatureValue(FEATURE_PLAITS_BANK, 2);
+  stock.SaveOptions();
+  ProfileV3(b, banks, 5, NULL, 0, 0);
+  Settings again;
+  again.Init(false, b);
+  CHECK(again.FeatureValue(FEATURE_PLAITS_BANK) == 2);
+}
+#endif  // PLAITS_BLOBS
 
 int main() {
-  setbuf(stdout, NULL);
-  void* bank_2 = reinterpret_cast<void*>(0x08100000);
-  if (!CHECK(mmap(bank_2, 0x100000, PROT_READ | PROT_WRITE,
-      MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == bank_2)) {
+  if (!CHECK(MapBank2())) {
     return 1;
   }
-  TestFlashGuard(&OnUnmaskedRead);
   TestMaskedReader();
+  TestReadIntoRecords();
   TestCalibrationFromMirror();
   TestRestoredCalibrationChoice();
   TestCalibrationLost();
+  TestImplausibleCalibrationWithoutMirror();
+  TestFactoryPrimaryInterruptedRecalibration();
+  TestAppendAfterBlankGap();
+  TestRefusedRecalibrationPreservesMeasuredMirror();
+  TestAppendBeforeUnreadableState();
+  TestRetryIncompleteErase();
   TestStateTerminator();
   TestInterruptedAppend();
   TestInterruptedRewrite();
+  TestMirrorOnlyCopy();
   TestCalibrationWithoutState();
   TestBlankSector();
   TestWriteLock();
@@ -1651,14 +2012,23 @@ int main() {
   TestLowSupply();
   TestSupplyDrop();
   TestProfileLocks();
+  TestLockedCalibrationRefused();
   TestProfileSettings();
-  TestPackedSettings();
-  TestPackedFeaturePairs();
-  TestPitchExtensionSentinel();
+  TestSavedFeatures();
+  TestRingsSettings();
+  TestResonatorSaved();
+  TestSavedFeaturePairs();
+  TestPitchScale15();
   TestStockSettingsCarryOver();
   TestProfileDormantAmounts();
   TestProfileNewAssignment();
   TestProfileDiffusionOff();
+  TestStartQualityOptionsSave();
+  TestStartQualityCalibrationCut();
+  TestStartQuality();
+#ifdef PLAITS_BLOBS
+  TestPlaitsBanks();
+#endif  // PLAITS_BLOBS
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   CHECK(TestFlash().wide_sectors == 0);

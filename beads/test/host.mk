@@ -16,6 +16,11 @@ HOST_FLAGS += -fsanitize=address,undefined,integer-divide-by-zero \
 HOST_LDFLAGS += -fsanitize=address,undefined,integer-divide-by-zero -no-pie
 endif
 
+# The modal resonator in the processor's options block reads Rings' tables.
+ifneq ($(filter processor_options.cc,$(CC_FILES)),)
+CC_FILES += processor_resonator.cc modal_resonator.cc rings_resources.cc
+endif
+
 ifneq ($(filter settings.cc,$(CC_FILES)),)
 CC_FILES += profile.cc
 ifeq ($(filter pitch_quantizer.cc,$(CC_FILES)),)
@@ -24,6 +29,10 @@ endif
 ifeq ($(filter random.cc,$(CC_FILES)),)
 CC_FILES += random.cc
 endif
+endif
+
+ifneq ($(filter ui.cc,$(CC_FILES)),)
+CC_FILES += led_curve.cc
 endif
 
 OBJ_FILES = $(CC_FILES:.cc=.o)
@@ -37,10 +46,10 @@ all: $(TARGET)
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(BUILD_DIR)%.o: %.cc
+$(BUILD_DIR)%.o: %.cc | $(BUILD_DIR)
 	g++ -c $(HOST_FLAGS) $(EXTRA_FLAGS) $< -o $@
 
-$(BUILD_DIR)%.d: %.cc
+$(BUILD_DIR)%.d: %.cc | $(BUILD_DIR)
 	g++ -MM -MP $(HOST_FLAGS) $(EXTRA_FLAGS) $< -MF $@ -MT $(@:.d=.o)
 
 $(TARGET): $(OBJS)
@@ -49,7 +58,7 @@ $(TARGET): $(OBJS)
 depends: $(DEPS)
 	cat $(DEPS) > $(DEP_FILE)
 
-$(DEP_FILE): $(BUILD_DIR) $(DEPS)
+$(DEP_FILE): $(DEPS) | $(BUILD_DIR)
 	cat $(DEPS) > $(DEP_FILE)
 
 .PHONY: test depends

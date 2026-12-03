@@ -26,6 +26,7 @@
 
 """Keep the plain-text Options page's reference table tied to firmware."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -132,7 +133,7 @@ user_sections.append(
 )
 # Brightness percentages are the owner-selected public level names.
 for text in user_sections:
-    text = re.sub(r"(?<![0-9])(100|66|33)%", "", text)
+    text = re.sub(r"(?<![0-9])(100|66|33|15)%", "", text)
     for banned in STYLE_BANNED:
         assert banned not in text, banned
 rich_width = markdown_readme.split("## Stereo width\n", 1)[1].split("\n## ", 1)[0]
@@ -182,20 +183,28 @@ for row in rows:
     assert (color, pulse) not in seen, (setting, value)
     seen.add((color, pulse))
 assert len(values["Pitch scale"]) == 10
-for setting in ("Delay mode", "Attacks", "Limiter", "Random pitch steps"):
+for setting in ("Delay mode", "Attacks", "Limiter", "Random pitch steps",
+                "Synth"):
     assert len(values[setting]) == 3, setting
-for setting in ("Reverb character", "Frozen feedback", "Processor", "Synth",
-                "Synth start"):
+for setting in ("Frozen feedback", "Synth start"):
     assert len(values[setting]) == 2, setting
-assert len(values["LED brightness"]) == 3
+for setting in ("Reverb character", "Processor"):
+    assert len(values[setting]) == 4, setting
+assert values["LED brightness"] == {
+    ("green", "steady"), ("yellow", "steady"), ("red", "steady"),
+    ("red", "slow (0.98 Hz)"),
+}
 assert len(values["SEED latch"]) == 4
-assert len(values) == 12 and "Stereo width" not in values
+assert len(values["Resonator"]) == 5
+assert len(values["Resonator material"]) == 8
+assert len(values["Resonator ring time"]) == 4
+assert len(values) == 15 and "Stereo width" not in values
 # [A]+DRY/WET width keeps its meter on the guides.
 assert [indication(row) for row in WIDTH_ROWS] == [
     "green; steady", "green → yellow → red"
 ]
 page_numbers = sorted({row.split("\t")[0] for row in rows})
-assert page_numbers == ["1", "2", "3", "4"]
+assert page_numbers == ["1", "2", "3", "4", "5"]
 
 print("Options page map and TSV match firmware tables: PASS")
 
@@ -273,7 +282,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
                 f"{' / '.join(indications)} |"
             ) in page_text
     # User-facing prose carries no exact numbers; those live in FEATURES.md.
-    prose = re.sub(r"(?<![0-9])(100|66|33)%", "", markdown)
+    prose = re.sub(r"(?<![0-9])(100|66|33|15)%", "", markdown)
     for banned in STYLE_BANNED:
         assert banned not in prose, ("OPTIONS.md", banned)
     for phrase in ("Wide/smooth filter", "Raag Shri", "about a second and a half",
@@ -287,7 +296,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
     for phrase in ("Monophonic grains", "Buffer trim", "Plaits banks",
                    "Manual gain",
                    "Wavetable synth (Manual)", "FREEZE [B]",
-                   "Switching clears the recording."):
+                   "Granular ↔ Spectral resets the recording."):
         assert phrase in markdown.split("## Details")[0], phrase
     assert "erase" not in markdown.lower()
     for name in ("options-guide.svg", "options-guide-mobile.svg"):
@@ -307,9 +316,9 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
         else:
             assert labels.count("[A] + DRY/WET: Stereo width") == 1
             assert labels.count("Manual gain") == 1
-        assert labels.count("Processor: switching clears the recording."
+        assert labels.count("Processor: granular ↔ spectral resets the recording."
                             if printable
-                            else "Switching clears the recording.") == 1
+                            else "Granular ↔ Spectral resets the recording.") == 1
         assert ("hold [A] 1.5 s" if printable
                 else "about a second and a half") in " ".join(labels)
         assert labels.count("READ THE [A] LED") == 1
@@ -330,7 +339,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
         assert "Scale (tap SEED to step through):" in labels
         assert all(float(node.attrib["font-size"]) >= 15 for node in texts)
         flat = " ".join(labels)
-        flat = re.sub(r"(?<![0-9])(100|66|33)%", "", flat)
+        flat = re.sub(r"(?<![0-9])(100|66|33|15)%", "", flat)
         for phrase in STYLE_BANNED:
             assert phrase not in flat, (name, phrase)
         assert {"[A]", "CV assign", "[M]"} <= set(labels)
@@ -342,7 +351,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
     # Check the non-TSV zone descriptions against the shipped reference too.
     for phrase in (
         "Three zones",
-        "Lower half selects",
+        "in quarters",
         "each stored value in turn",
         "about two seconds",
         "three seconds",
@@ -350,7 +359,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
     ):
         assert phrase in section, phrase
     _, pages = read_tsv(export)
-    for knob, count in (("FEEDBACK", 3), ("DRY/WET", 4)):
+    for knob, count in (("FEEDBACK", 4), ("DRY/WET", 4)):
         bands = zone_bands(pages["4"][knob])
         assert len(bands) == count - 1
         for index, (low, high) in enumerate(bands, 1):
@@ -456,8 +465,7 @@ with tempfile.TemporaryDirectory(prefix="options-package-") as directory:
     out = Path(directory)
     for name in ("test.wav", "combo.bin", "NOTICE.txt"):
         (out / name).write_bytes(b"fixture")
-    (out / "objects/beads").mkdir(parents=True)
-    combo_hex = out / "objects/beads/beads_bootloader_combo.hex"
+    combo_hex = out / "combo.hex"
     for wrong in (WRONG_CONTENT, WRONG_ADDRESS):
         combo_hex.write_text(wrong)
         try:
@@ -495,7 +503,11 @@ with tempfile.TemporaryDirectory(prefix="options-package-") as directory:
     for guide in ("OPTIONS.md", "options-guide.svg", "options-guide-mobile.svg"):
         assert guide in listed, guide
         assert (out / guide).read_bytes() == Path("beads/build/docs", guide).read_bytes()
-print("Release ZIPs include the generated guides and the combo HEX; wrong HEX rejected: PASS")
+    assert "profile-features.json" in listed
+    assert (out / "profile-features.json").read_bytes() == Path(
+        "beads/build/profile-features.json").read_bytes()
+print("Release ZIPs include the generated guides and the combo HEX; wrong HEX "
+      "rejected; the catalogue is a release asset: PASS")
 
 
 # The profile page consumes permanent IDs and placements, never source enums.
@@ -503,27 +515,82 @@ print("Release ZIPs include the generated guides and the combo HEX; wrong HEX re
 catalog = json.loads(Path("beads/build/profile-features.json").read_text())
 exported = subprocess.check_output(["build/options_tables", "--profile"],
                                   text=True).splitlines()
-assert len(catalog["features"]) == len(exported) == 33
+# Reserved IDs have a placeholder definition and no catalogue row.
+reserved = [row for row in exported if row.split("\t")[1] == "Reserved"]
+assert [int(row.split("\t")[0]) for row in reserved] == []
+exported = [row for row in exported if row not in reserved]
+assert len(catalog["features"]) == len(exported) == 55
+decay, time_cv = catalog["features"][-2:]
+assert decay["id"] == 54 and decay["values"] == [
+    "Coupled (stock)", "Short", "Medium", "Long"]
+assert decay["states"] == ["Off", "Fixed"] and decay["saved"] is None
+assert time_cv["id"] == 55 and time_cv["values"] == ["Stock", "Fine (1/8)"]
+assert time_cv["states"] == ["Off", "Fixed"] and time_cv["saved"] is None
 assert next(f for f in catalog["features"] if f["id"] == 18)["values"] == [
-    "100%", "66%", "33%"]
-for feature, row in zip(catalog["features"], exported):
-    identity, name, count, field, page, amount, action, stateless = (
-        int(x) if x.isdigit() else x for x in row.split("\t"))
-    assert feature["id"] == identity
-    if identity in (1, 10):
-        assert feature["name"] == name
+    "100%", "66%", "33%", "15%"]
+manifest = json.loads(Path("beads/resources/features.json").read_text())
+states = ["Off", "Fixed", "Adjustable"]
+for feature, row, source in zip(catalog["features"], exported,
+                                manifest["features"]):
+    (identity, name, count, field, page, amount, action, stateless, state,
+     default) = (int(x) if x.isdigit() else x for x in row.split("\t"))
+    assert feature["id"] == identity == source["id"]
+    assert feature["name"] == source["name"]
+    assert name == source.get("label", source["name"]), identity
+    # The firmware's fallback defaults are the catalogue's.
+    assert (feature["default_state"], feature["default"]) == (
+        states[state], default), identity
     assert len(feature["values"] or []) == count
-    assert feature["field"] == (None if field == 255 else field)
+    assert feature["saved"] == source.get("saved"), identity
+    # A feature the firmware saves has a record byte.
+    assert field == 255 or feature["saved"] is not None, identity
     assert feature["page_slots"] == (list(range(1, 22)) if page else [])
-    assert bool(feature["amount_slots"]) == bool(amount)
+    assert feature["amount_slots"] == ([1, 2, 3] if amount else [])
     assert bool(feature["actions"]) == bool(action)
+    # Saved two-value toggles never take the [A] hold; Synth only [A]+SEED.
+    if action and field != 255 and not stateless:
+        assert feature["actions"] == ([1] if identity == 7 else [1, 2])
     assert feature.get("stateless", False) == bool(stateless)
-    # The Plaits bank is Adjustable through its saved field, not a page.
-    gesture = identity == 31 and field == 14 and not page
+    # The Plaits bank and Rings polyphony are Adjustable through gestures.
+    gesture = (identity == 31 and field == 14 or identity == 42) and not page
+    # Manual delay is assigned in the profile and toggles only a RAM target.
+    adjustable_action = action and identity != 53
     assert ("Adjustable" in feature["states"]) == bool(
-        page or amount or action or gesture)
-    if identity in (18, 21, 31):
-        assert feature["default_state"] == "Adjustable" and feature["default"] == 0
-    elif identity >= 15:
-        assert feature["default_state"] == "Off" and feature["default"] == 0
+        page or amount or adjustable_action or gesture), identity
+# Every value label the firmware shows on a page is the catalogue's.
+shown = {}
+for row in rows:
+    _, _, _, setting, value, _, _ = row.split("\t")
+    if setting != "Not used yet":
+        shown.setdefault(setting, []).append(value)
+for setting, labels in shown.items():
+    source = next(f for f in manifest["features"]
+                  if f.get("label", f["name"]) == setting)
+    feature = next(f for f in catalog["features"] if f["id"] == source["id"])
+    assert feature["values"][:len(labels)] == labels, setting
 print("Profile page catalogue: PASS")
+
+
+# Plaits model and library IDs are permanent: profiles and regions store them.
+# Entries may be added; frozen ones (models below 100, libraries 1-6) never change.
+models = catalog["plaits_models"]
+libraries = catalog["plaits_libraries"]
+model_ids = [m["id"] for m in models]
+library_ids = [lib["id"] for lib in libraries]
+assert model_ids == sorted(set(model_ids))
+assert library_ids == sorted(set(library_ids)) and library_ids[0] >= 1
+assert model_ids[:24] == list(range(24))
+assert not set(model_ids) & {24, 25, 26, 27, 255}
+assert max(model_ids) < 255 and max(library_ids) < 255
+assert len({m["palette"] for m in models}) == len(models)
+for m in models:
+    assert set(m["libraries"]) <= set(library_ids), m["name"]
+frozen = "".join(
+    "%d %s\n" % (m["id"], m["palette"]) for m in models if m["id"] < 100)
+assert hashlib.sha256(frozen.encode()).hexdigest() == (
+    "cb44e2e5a8899943be4cbe2661b2ede814ef59d5d3a49cad479a7342dceb5ef6")
+frozen = "".join(
+    "%d %s\n" % (lib["id"], lib["name"]) for lib in libraries if lib["id"] <= 6)
+assert hashlib.sha256(frozen.encode()).hexdigest() == (
+    "e74da01e14d4223418bf753ad8e962c8cd654d0fecba81efb836dc68d369516d")
+print("Plaits model and library IDs: PASS")

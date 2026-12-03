@@ -24,7 +24,7 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Profile validation. Byte reads also support patched flash images.
+// Profile validation. Byte reads support patched images; see features.json.
 
 #include "beads/profile.h"
 
@@ -35,12 +35,12 @@ namespace beads {
 const FeatureDefinition kFeatureDefinitions[FEATURE_LAST] = {
   { 0, kNoField, false, false, false, false },  // None.
   { 16, 0, true, false, false, false },  // Pitch.
-  { 2, 1, true, false, false, false },  // Reverb.
+  { 4, 1, true, false, true, false },  // Reverb.
   { 3, 2, true, false, false, false },  // Delay.
-  { 2, 3, true, false, false, false },  // Processor.
+  { 4, 3, true, false, true, false },  // Processor.
   { 3, 4, true, false, false, false },  // Limiter.
-  { 2, 5, true, false, false, false },  // Frozen.
-  { 2, 6, true, false, false, false },  // Synth.
+  { 2, 5, true, false, true, false },  // Frozen.
+  { 3, 6, true, false, true, false },  // Synth.
   { 3, 7, true, false, false, false },  // Attacks.
   { 2, 8, true, false, true, true },  // Synth start.
   { 3, 9, true, false, false, false },  // Intervals.
@@ -51,27 +51,54 @@ const FeatureDefinition kFeatureDefinitions[FEATURE_LAST] = {
   { 2, kNoField, false, false, false, false },  // Version.
   { 2, kNoField, false, false, false, false },  // Attenuation.
   { 2, kNoField, false, false, false, false },  // Delay cue.
-  { 3, 10, true, false, false, false },  // Brightness.
-  { 2, kNoField, false, false, false, false },  // Live assignment.
+  { 4, 10, true, false, false, false },  // Brightness.
+  { 2, kNoField, false, false, false, false },  // Live assign.
   { 2, kNoField, false, false, false, false },  // Save freeze.
   { 4, 11, true, false, false, false },  // Seed latch.
   { 2, kNoField, false, false, false, false },  // Pitch notch.
-  { 2, 12, true, false, false, false },  // Time scan.
-  { 2, kNoField, false, false, false, false },  // Synth reverb tail.
+  { 2, 12, true, false, true, false },  // Time scan.
+  { 2, kNoField, false, false, false, false },  // Synth tail.
   { 5, kNoField, false, false, false, false },  // Idle timeout.
   { 2, kNoField, false, false, false, false },  // Seed latch fade.
   { 2, kNoField, false, false, false, false },  // Manual gain.
   { 3, kNoField, false, false, false, false },  // Attack sensitivity.
   { 2, kNoField, false, false, false, false },  // Seed start.
   { 2, kNoField, false, false, false, false },  // Pitch law.
+#ifdef PLAITS_BLOBS
+  // Up to 15 banks, the field's width; Parse checks the profile's count.
+  { kMaxProfileBanks, 14, false, false, false, false },  // Plaits bank.
+#else
   { 3, 14, false, false, false, false },  // Plaits bank.
-  { 2, kNoField, false, false, false, false },  // Mix law.
+#endif  // PLAITS_BLOBS
+  { 3, kNoField, false, false, false, false },  // Mix law.
   { 2, kNoField, false, false, false, false },  // Reverb input.
+  { 2, kNoField, false, false, false, false },  // Grain stealing.
+  { 2, kNoField, false, false, false, false },  // Unity feedback.
+  { 2, kNoField, false, false, false, false },  // Delay crossfade.
+  { 2, kNoField, false, false, false, false },  // Page preview.
+  { 2, kNoField, false, false, false, false },  // First page.
+  { 5, kNoField, false, false, false, false },  // Start quality.
+  { 1, kNoField, false, true, false, false },  // Gain knob.
+  { 5, kNoField, true, false, false, false },  // Resonator.
+  { 3, kNoField, false, false, false, false },  // Rings polyphony.
+  { 8, kNoField, true, false, false, false },  // Resonator material.
+  { 4, kNoField, true, false, false, false },  // Resonator ring.
+  { 0, kNoField, false, false, false, false },  // Resonator structure.
+  { 0, kNoField, false, false, false, false },  // Resonator brightness.
+  { 0, kNoField, false, false, false, false },  // Resonator damping.
+  { 0, kNoField, false, false, false, false },  // Resonator position.
+  { 0, kNoField, false, false, false, false },  // Resonator amount.
+  { 4, kNoField, false, false, false, false },  // Synth level.
+  { 5, kNoField, false, false, false, false },  // Output division.
+  { 4, kNoField, true, false, false, false },  // Gain ceiling.
+  { 2, kNoField, false, false, true, true },  // Manual delay.
+  { 4, kNoField, false, false, false, false },  // Reverb decay.
+  { 2, kNoField, false, false, false, false },  // Time cv range.
 };
 
 const volatile uint8_t kProfileBlock[kProfileSize]
     __attribute__((section(".profile"), used, aligned(32))) = {
-  0x44, 0x5a, 0x50, 0x46, 0x02, 0x11, 0x66, 0x00,
+  0x44, 0x5a, 0x50, 0x46, 0x02, 0x15, 0x7e, 0x00,
   0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   0x01, 0x02, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02,
   0x00, 0x06, 0x00, 0x00, 0x03, 0x02, 0x00, 0x05,
@@ -85,11 +112,11 @@ const volatile uint8_t kProfileBlock[kProfileSize]
   0x0d, 0x02, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x01,
   0x01, 0x00, 0x00, 0x02, 0x12, 0x02, 0x00, 0x0a,
   0x00, 0x00, 0x15, 0x02, 0x00, 0x0b, 0x00, 0x00,
-  0x1f, 0x02, 0x00, 0x00, 0x00, 0x00, 0x27, 0x5a,
-  0x14, 0x94, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+  0x1f, 0x02, 0x00, 0x00, 0x00, 0x00, 0x29, 0x02,
+  0x00, 0x0d, 0x00, 0x00, 0x2a, 0x02, 0x00, 0x00,
+  0x00, 0x00, 0x2b, 0x02, 0x01, 0x0e, 0x00, 0x00,
+  0x2c, 0x02, 0x01, 0x0f, 0x00, 0x00, 0xbc, 0x29,
+  0x03, 0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
   0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
   0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
   0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
@@ -662,21 +689,21 @@ static bool ScaleName(const volatile uint8_t* p) {
 
 void Profile::FactoryScales() {
   const PitchScaleDefinition factory[] = {
-    { 2, 2, { 255, 64, 32 }, 0, 12.0f, "Fifths",
+    { 2, 2, { 255, 89, 92 }, 0, 12.0f, "Fifths",
       { 0.0f, 7.0f } },
-    { 3, 7, { 255, 160, 0 }, 0, 12.0f, "Major",
+    { 3, 7, { 255, 209, 0 }, 0, 12.0f, "Major",
       { 0.0f, 2.0004f, 3.9996f, 5.0004f, 6.9996f, 9.0f, 11.0004f } },
-    { 4, 7, { 32, 96, 255 }, 0, 12.0f, "Minor",
+    { 4, 7, { 95, 222, 255 }, 0, 12.0f, "Minor",
       { 0.0f, 2.0004f, 3.0f, 5.0004f, 6.9996f, 8.0004f, 9.9996f } },
-    { 5, 5, { 255, 160, 0 }, 1, 12.0f, "Pentatonic major",
+    { 5, 5, { 255, 209, 0 }, 1, 12.0f, "Pentatonic major",
       { 0.0f, 2.0004f, 3.9996f, 6.9996f, 9.0f } },
-    { 6, 5, { 32, 96, 255 }, 1, 12.0f, "Pentatonic minor",
+    { 6, 5, { 95, 222, 255 }, 1, 12.0f, "Pentatonic minor",
       { 0.0f, 3.0f, 5.0004f, 6.9996f, 9.9996f } },
-    { 7, 4, { 0, 220, 160 }, 0, 12.0f, "Pelog",
+    { 7, 4, { 0, 255, 253 }, 0, 12.0f, "Pelog",
       { 0.0f, 1.53f, 7.0596f, 8.4804f } },
-    { 8, 7, { 160, 48, 255 }, 0, 12.0f, "Raag Bhairav",
+    { 8, 7, { 240, 0, 255 }, 0, 12.0f, "Raag Bhairav",
       { 0.0f, 0.9024f, 3.8628f, 4.98f, 7.02f, 7.9212f, 10.8828f } },
-    { 9, 7, { 255, 32, 144 }, 3, 12.0f, "Raag Shri",
+    { 9, 7, { 255, 0, 170 }, 3, 12.0f, "Raag Shri",
       { 0.0f, 2.0388f, 3.156f, 4.98f, 7.02f, 9.0588f, 10.1748f } },
   };
   scale_count_ = sizeof(factory) / sizeof(factory[0]);
@@ -758,7 +785,11 @@ PitchScale Profile::NextScale(PitchScale current) const {
 
 void Profile::Defaults() {
   custom_bank_ = false;
+  identity_ = 0;
   FactoryScales();
+#ifdef PLAITS_BLOBS
+  StockBanks();
+#endif  // PLAITS_BLOBS
   memset(entries_, 0, sizeof(entries_));
   const ProfileEntry defaults[] = {
     { FEATURE_PITCH, PROFILE_ADJUSTABLE, 0, 1,
@@ -791,9 +822,17 @@ void Profile::Defaults() {
     { FEATURE_BRIGHTNESS, PROFILE_ADJUSTABLE, 0, 10,
       AMOUNT_NONE, ACTION_NONE },  // Brightness.
     { FEATURE_SEED_LATCH, PROFILE_ADJUSTABLE, 0, 11,
-      AMOUNT_NONE, ACTION_NONE },  // SEED latch.
+      AMOUNT_NONE, ACTION_NONE },  // Seed latch.
     { FEATURE_PLAITS_BANK, PROFILE_ADJUSTABLE, 0, 0,
       AMOUNT_NONE, ACTION_NONE },  // Plaits bank.
+    { FEATURE_RESONATOR, PROFILE_ADJUSTABLE, 0, 13,
+      AMOUNT_NONE, ACTION_NONE },  // Resonator.
+    { FEATURE_RINGS_POLYPHONY, PROFILE_ADJUSTABLE, 0, 0,
+      AMOUNT_NONE, ACTION_NONE },  // Rings polyphony.
+    { FEATURE_RESONATOR_MATERIAL, PROFILE_ADJUSTABLE, 1, 14,
+      AMOUNT_NONE, ACTION_NONE },  // Resonator material.
+    { FEATURE_RESONATOR_RING, PROFILE_ADJUSTABLE, 1, 15,
+      AMOUNT_NONE, ACTION_NONE },  // Resonator ring.
   };
   for (size_t i = 0; i < sizeof(defaults) / sizeof(defaults[0]); ++i) {
     entries_[defaults[i].feature] = defaults[i];
@@ -809,7 +848,18 @@ bool Profile::Init(const volatile uint8_t* block) {
 }
 
 bool Profile::Parse(const volatile uint8_t* b) {
+#ifdef PLAITS_BLOBS
+  // Version 3 is version 2 plus the banks and the directory.
+  const bool blobs = b[4] == kProfileVersionBlobs;
+  const uint8_t version = blobs ? 2 : b[4];
+  const uint8_t bank_count = blobs ? b[14] : 0;
+  const uint8_t section_count = blobs ? b[15] : 0;
+#else
+  const bool blobs = false;
   const uint8_t version = b[4];
+  const uint8_t bank_count = 0;
+  const uint8_t section_count = 0;
+#endif  // PLAITS_BLOBS
   if (version != 1 && version != 2) {
     return false;
   }
@@ -818,22 +868,33 @@ bool Profile::Parse(const volatile uint8_t* b) {
   const uint8_t scale_count = version == 2 ? b[13] : 0;
   const size_t limit = version == 1 ? 512 : kProfileSize;
   if (count > kMaxProfileEntries || scale_count > kMaxCustomScales ||
-      bytes != 6 * count + kScaleRecordSize * scale_count ||
+      bank_count > kMaxProfileBanks || section_count > kMaxProfileSections ||
+      bytes != 6 * count + kScaleRecordSize * scale_count +
+          kProfileBankSize * bank_count + 16 * section_count ||
       size_t(16 + bytes + 4) > limit) {
     return false;
   }
   if (Read32(b) != kProfileMagic || Read32(b + 8) != kProfileFormat ||
       (version == 1 && Read32(b + 12) != 0) ||
       (version == 2 && (b[12] > 1 || (!b[12] && scale_count) ||
-          b[14] || b[15])) ||
+          (!blobs && (b[14] || b[15])))) ||
       Crc32(b, 16 + bytes) != Read32(b + 16 + bytes)) {
     return false;
   }
   custom_bank_ = version == 2 && b[12];
+  identity_ = Read32(b + 16 + bytes);
   scale_count_ = 0;
   if (!ParseScales(b + 16 + 6 * count, scale_count)) {
     return false;
   }
+#ifdef PLAITS_BLOBS
+  const volatile uint8_t* banks = b + 16 + 6 * count +
+      kScaleRecordSize * scale_count;
+  if (!ParseBanks(banks, bank_count)) {
+    return false;
+  }
+  ParseDirectory(banks + 8 * bank_count, section_count);
+#endif  // PLAITS_BLOBS
   memset(entries_, 0, sizeof(entries_));
   bool seen[FEATURE_LAST] = { false };
   bool pages[kNumPageSlots] = { false };
@@ -842,7 +903,8 @@ bool Profile::Parse(const volatile uint8_t* b) {
   for (size_t i = 0; i < count; ++i) {
     const volatile uint8_t* p = b + 16 + 6 * i;
     const uint8_t id = p[0];
-    if (!id || id >= FEATURE_LAST || seen[id]) {
+    if (!id || id >= FEATURE_LAST || seen[id] ||
+        kFeatureDefinitions[id].field == kReservedField) {
       return false;
     }
     seen[id] = true;
@@ -853,15 +915,24 @@ bool Profile::Parse(const volatile uint8_t* b) {
         e.action >= ACTION_LAST) {
       return false;
     }
-    // Adjustable needs a page, or a saved field a gesture changes.
+    // Adjustable needs a page, a knob, or a saved field a gesture changes.
     if (id >= FEATURE_VERSION && e.state == PROFILE_ADJUSTABLE &&
-        !d.page && d.field == kNoField) {
+        !d.page && d.field == kNoField && !e.amount_slot &&
+        id != FEATURE_RINGS_POLYPHONY) {
       return false;
     }
-    // The Plaits bank is always stepped on the panel; only its start varies.
-    if (id == FEATURE_PLAITS_BANK && e.state != PROFILE_ADJUSTABLE) {
+    // The Plaits bank and Rings' polyphony are always stepped on the panel;
+    // only their start varies.
+    if ((id == FEATURE_PLAITS_BANK || id == FEATURE_RINGS_POLYPHONY) &&
+        e.state != PROFILE_ADJUSTABLE) {
       return false;
     }
+#ifdef PLAITS_BLOBS
+    // The start bank is one of this profile's banks.
+    if (id == FEATURE_PLAITS_BANK && e.value >= num_plaits_banks_) {
+      return false;
+    }
+#endif  // PLAITS_BLOBS
     if ((e.page_slot && (!d.page || e.state != PROFILE_ADJUSTABLE)) ||
         (e.amount_slot && (!d.amount || e.state != PROFILE_ADJUSTABLE)) ||
         (e.action && (!d.action || e.state == PROFILE_OFF ||
@@ -873,14 +944,36 @@ bool Profile::Parse(const volatile uint8_t* b) {
         (e.action && actions[e.action])) {
       return false;
     }
-    if (id == FEATURE_SYNTH_START && e.state == PROFILE_FIXED &&
+    // Manual synth start needs its gesture, and the [A] hold restarts
+    // automatic gain unless it starts the synth.
+    if ((id == FEATURE_SYNTH_START && !e.action &&
+            (e.state == PROFILE_ADJUSTABLE ||
+                (e.state == PROFILE_FIXED && e.value))) ||
+        (e.action == ACTION_HOLD && id != FEATURE_SYNTH_START)) {
+      return false;
+    }
+    if (id == FEATURE_MANUAL_DELAY && e.state == PROFILE_FIXED &&
         e.value && !e.action) {
+      return false;
+    }
+    // Plaits play keeps [A]+FREEZE for its bank, so Synth goes on [A]+SEED.
+    if (id == FEATURE_SYNTH && e.action == ACTION_FREEZE) {
       return false;
     }
     pages[e.page_slot] = amounts[e.amount_slot] = actions[e.action] = true;
     entries_[id] = e;
   }
-  if (!HasScale(entries_[FEATURE_PITCH].value)) {
+  // Plaits and Rings need [A]+FREEZE for their bank or polyphony.
+  const ProfileEntry& synth = entries_[FEATURE_SYNTH];
+  if (entries_[FEATURE_SYNTH_START].action == ACTION_FREEZE &&
+      (synth.state == PROFILE_ADJUSTABLE ||
+          (synth.state == PROFILE_FIXED && synth.value))) {
+    return false;
+  }
+  // Another FEEDBACK amount needs manual gain moved or fixed.
+  if (!HasScale(entries_[FEATURE_PITCH].value) ||
+      (amounts[AMOUNT_FEEDBACK] &&
+          entries_[FEATURE_GAIN_KNOB].state == PROFILE_OFF)) {
     return false;
   }
   // Profiles from before the banks start on the first one.
@@ -888,8 +981,66 @@ bool Profile::Parse(const volatile uint8_t* b) {
     entries_[FEATURE_PLAITS_BANK].feature = FEATURE_PLAITS_BANK;
     entries_[FEATURE_PLAITS_BANK].state = PROFILE_ADJUSTABLE;
   }
+  // And profiles from before Rings start with one voice.
+  if (!seen[FEATURE_RINGS_POLYPHONY]) {
+    entries_[FEATURE_RINGS_POLYPHONY].feature = FEATURE_RINGS_POLYPHONY;
+    entries_[FEATURE_RINGS_POLYPHONY].state = PROFILE_ADJUSTABLE;
+  }
   return true;
 }
+
+#ifdef PLAITS_BLOBS
+uint8_t Profile::Values(ProfileFeature feature) const {
+  return feature == FEATURE_PLAITS_BANK
+      ? num_plaits_banks_ : kFeatureDefinitions[feature].values;
+}
+
+/* static */
+bool Profile::KnownModel(uint8_t id) {
+  // profile-features.json: 0-23 stock, 28-99 Palette; 24-27 never assigned.
+  return id < 24 || (id >= 28 && id <= 99);
+}
+
+// Plaits' order: green from Virtual analog, red from Swarm, yellow first.
+void Profile::StockBanks() {
+  const uint8_t first[kNumStockPlaitsBanks] = { 8, 16, 0 };
+  num_plaits_banks_ = kNumStockPlaitsBanks;
+  for (uint8_t i = 0; i < kNumStockPlaitsBanks; ++i) {
+    for (uint8_t j = 0; j < kProfileBankSize; ++j) {
+      plaits_banks_[i][j] = first[i] + j;
+    }
+  }
+  num_sections_ = 0;
+}
+
+bool Profile::ParseBanks(const volatile uint8_t* b, uint8_t count) {
+  StockBanks();
+  for (uint8_t i = 0; i < count; ++i) {
+    for (uint8_t j = 0; j < kProfileBankSize; ++j) {
+      const uint8_t id = b[i * kProfileBankSize + j];
+      if (!KnownModel(id)) {
+        return false;
+      }
+      plaits_banks_[i][j] = id;
+    }
+  }
+  if (count) {
+    num_plaits_banks_ = count;
+  }
+  return true;
+}
+
+// The region reader checks each entry's kind, place and order.
+void Profile::ParseDirectory(const volatile uint8_t* b, uint8_t count) {
+  num_sections_ = count;
+  for (uint8_t i = 0; i < count; ++i, b += 16) {
+    directory_[i].kind = Read32(b);
+    directory_[i].offset = Read32(b + 4);
+    directory_[i].size = Read32(b + 8);
+    directory_[i].crc = Read32(b + 12);
+  }
+}
+#endif  // PLAITS_BLOBS
 
 ProfileFeature Profile::Page(uint8_t slot) const {
   for (int i = 1; i < FEATURE_LAST; ++i) {
@@ -905,6 +1056,11 @@ ProfileFeature Profile::Amount(uint8_t slot) const {
     if (slot && entries_[i].amount_slot == slot) {
       return ProfileFeature(i);
     }
+  }
+  // Off leaves manual gain on FEEDBACK, as stock.
+  if (slot == AMOUNT_FEEDBACK &&
+      entries_[FEATURE_GAIN_KNOB].state == PROFILE_OFF) {
+    return FEATURE_GAIN_KNOB;
   }
   return FEATURE_NONE;
 }

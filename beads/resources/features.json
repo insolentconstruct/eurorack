@@ -1,0 +1,2227 @@
+{
+  "record_version": 1,
+  "features": [
+    {
+      "id": 1,
+      "symbol": "PITCH",
+      "name": "Pitch scale",
+      "values": [
+        {"name": "Off", "led": [0, 255, 0]},
+        {"name": "Chromatic", "led": [255, 255, 0]},
+        {"name": "Fifths", "led": [255, 89, 92]},
+        {"name": "Major", "led": [255, 209, 0]},
+        {"name": "Minor", "led": [95, 222, 255]},
+        {"name": "Pentatonic major", "led": [255, 209, 0], "pulse": "slow"},
+        {"name": "Pentatonic minor", "led": [95, 222, 255], "pulse": "slow"},
+        {"name": "Pelog", "led": [0, 255, 253]},
+        {"name": "Raag Bhairav", "led": [240, 0, 255]},
+        {"name": "Raag Shri", "led": [255, 0, 170], "pulse": "double"},
+        {"name": "User scale 10"},
+        {"name": "User scale 11"},
+        {"name": "User scale 12"},
+        {"name": "User scale 13"},
+        {"name": "User scale 14"},
+        {"name": "User scale 15"}
+      ],
+      "field": 0,
+      "saved": 8,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "scale",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 1,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 2,
+      "symbol": "REVERB",
+      "name": "Reverb character",
+      "values": [
+        {"name": "Stock", "led": [0, 255, 0]},
+        {"name": "Clouds-style", "led": [255, 255, 0]},
+        {"name": "Plate", "led": [255, 0, 0]},
+        {"name": "Bloom", "led": [0, 255, 0], "pulse": "slow"}
+      ],
+      "field": 1,
+      "saved": 9,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "steps",
+      "amount": false,
+      "actions": [1, 2],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 6,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 3,
+      "symbol": "DELAY",
+      "name": "Delay mode",
+      "values": [
+        {"name": "Auto (Stock)", "led": [0, 255, 0]},
+        {"name": "Disabled", "led": [255, 255, 0]},
+        {"name": "Wide/smooth filter", "led": [255, 0, 0]}
+      ],
+      "field": 2,
+      "saved": 10,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "zones",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 5,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 4,
+      "symbol": "PROCESSOR",
+      "name": "Processor",
+      "values": [
+        {"name": "Granular (Stock)", "led": [0, 255, 0]},
+        {"name": "Spectral", "led": [255, 255, 0]},
+        {"name": "Oliverb", "led": [255, 0, 0]},
+        {"name": "Abyss", "led": [255, 0, 0], "pulse": "slow"}
+      ],
+      "field": 3,
+      "saved": 11,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "steps",
+      "amount": false,
+      "actions": [1, 2],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 7,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 5,
+      "symbol": "LIMITER",
+      "name": "Limiter",
+      "values": [
+        {"name": "Stock", "led": [0, 255, 0]},
+        {"name": "Fast release", "led": [255, 255, 0]},
+        {"name": "Off", "led": [255, 0, 0]}
+      ],
+      "field": 4,
+      "saved": 12,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "zones",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 12,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 6,
+      "symbol": "FROZEN",
+      "name": "Frozen feedback",
+      "values": [
+        {"name": "Stock", "led": [0, 255, 0]},
+        {"name": "Evolving", "led": [255, 255, 0]}
+      ],
+      "field": 5,
+      "saved": 13,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "halves",
+      "amount": false,
+      "actions": [1, 2],
+      "stateless": false,
+      "touches_synth": false,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 4,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 7,
+      "symbol": "SYNTH",
+      "name": "Synth",
+      "values": [
+        {"name": "Beads (Stock)", "led": [0, 255, 0]},
+        {"name": "Plaits", "led": [255, 255, 0]},
+        {"name": "Rings", "led": [255, 0, 0]}
+      ],
+      "field": 6,
+      "saved": 14,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "zones",
+      "amount": false,
+      "actions": [1],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 8,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 8,
+      "symbol": "ATTACKS",
+      "name": "Attacks",
+      "values": [
+        {"name": "Off", "led": [0, 255, 0]},
+        {"name": "Snap", "led": [255, 255, 0]},
+        {"name": "Snap and trigger", "led": [255, 0, 0]}
+      ],
+      "field": 7,
+      "saved": 15,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "zones",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 3,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 9,
+      "symbol": "SYNTH_START",
+      "name": "Synth start",
+      "values": [
+        {"name": "Automatic (Stock)", "led": [0, 255, 0]},
+        {"name": "Manual", "led": [255, 255, 0]}
+      ],
+      "field": 8,
+      "saved": 16,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "halves",
+      "amount": false,
+      "actions": [1, 2, 3],
+      "stateless": true,
+      "touches_synth": false,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 9,
+        "amount_slot": 0,
+        "action": 3
+      }
+    },
+    {
+      "id": 10,
+      "symbol": "INTERVALS",
+      "name": "Random pitch steps",
+      "values": [
+        {"name": "Free (Stock)", "led": [0, 255, 0]},
+        {"name": "Fifths and octaves", "led": [255, 255, 0]},
+        {"name": "Recent notes", "led": [255, 0, 0]}
+      ],
+      "field": 9,
+      "saved": 17,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "zones",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 2,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 11,
+      "symbol": "WIDTH",
+      "name": "Stereo width",
+      "values": null,
+      "field": null,
+      "saved": 18,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": false,
+      "amount": true,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 0,
+        "amount_slot": 1,
+        "action": 0
+      }
+    },
+    {
+      "id": 12,
+      "symbol": "DIFFUSION",
+      "name": "Diffusion",
+      "values": null,
+      "field": null,
+      "saved": 19,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": false,
+      "amount": true,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 0,
+        "amount_slot": 2,
+        "action": 0
+      }
+    },
+    {
+      "id": 13,
+      "symbol": "MONOPHONIC",
+      "name": "Monophonic grains",
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": false,
+      "amount": false,
+      "actions": [1, 2, 3],
+      "stateless": false,
+      "touches_synth": false,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 0,
+        "amount_slot": 0,
+        "action": 1
+      }
+    },
+    {
+      "id": 14,
+      "symbol": "TRIM",
+      "name": "Buffer trim",
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": false,
+      "amount": false,
+      "actions": [1, 2, 3],
+      "stateless": true,
+      "touches_synth": false,
+      "factory": {
+        "state": "Fixed",
+        "value": 1,
+        "page_slot": 0,
+        "amount_slot": 0,
+        "action": 2
+      }
+    },
+    {
+      "id": 15,
+      "symbol": "VERSION",
+      "name": "Version at boot",
+      "issue": 54,
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 16,
+      "symbol": "ATTENUATION",
+      "name": "Input attenuation",
+      "issue": 44,
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 17,
+      "symbol": "DELAY_CUE",
+      "name": "Delay indication",
+      "label": "Delay cue",
+      "issue": 42,
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 18,
+      "symbol": "BRIGHTNESS",
+      "name": "LED brightness",
+      "issue": 40,
+      "values": [
+        {"name": "100%", "led": [0, 255, 0]},
+        {"name": "66%", "led": [255, 255, 0]},
+        {"name": "33%", "led": [255, 0, 0]},
+        {"name": "15%", "led": [255, 0, 0], "pulse": "slow"}
+      ],
+      "field": 10,
+      "saved": 20,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "steps",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 10,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 19,
+      "symbol": "LIVE_ASSIGN",
+      "name": "Live assignment LEDs",
+      "label": "Live assignment",
+      "issue": 27,
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 20,
+      "symbol": "SAVE_FREEZE",
+      "name": "FREEZE during saves",
+      "label": "Save FREEZE",
+      "issue": 25,
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 21,
+      "symbol": "SEED_LATCH",
+      "name": "SEED latch",
+      "issue": 13,
+      "values": [
+        {"name": "Off", "led": [0, 255, 0]},
+        {"name": "Ignore", "led": [255, 255, 0]},
+        {"name": "Sync", "led": [255, 0, 0]},
+        {"name": "Add", "led": [0, 255, 0], "pulse": "slow"}
+      ],
+      "field": 11,
+      "saved": 21,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "steps",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 11,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 22,
+      "symbol": "PITCH_NOTCH",
+      "name": "Pitch notch indication",
+      "label": "Pitch notch",
+      "issue": 7,
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 23,
+      "symbol": "TIME_SCAN",
+      "name": "TIME modulation",
+      "label": "TIME scan",
+      "issue": 141,
+      "values": [
+        {"name": "Random", "led": [0, 255, 0]},
+        {"name": "Scan", "led": [255, 255, 0]}
+      ],
+      "field": 12,
+      "saved": 22,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "halves",
+      "amount": false,
+      "actions": [1, 2],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 24,
+      "symbol": "SYNTH_TAIL",
+      "name": "Synth reverb tail",
+      "issue": 192,
+      "values": [{"name": "Keep (stock)"}, {"name": "Clear"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 25,
+      "symbol": "IDLE_TIMEOUT",
+      "name": "Options page idle timeout",
+      "issue": 202,
+      "values": [
+        {"name": "Off (stay open)"},
+        {"name": "5 s"},
+        {"name": "10 s"},
+        {"name": "20 s"},
+        {"name": "30 s"}
+      ],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 26,
+      "symbol": "SEED_LATCH_FADE",
+      "name": "Delay SEED latch fade",
+      "issue": 183,
+      "values": [{"name": "Switch at once (stock)"}, {"name": "Fade"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 27,
+      "symbol": "MANUAL_GAIN",
+      "name": "Input gain at power-on",
+      "issue": 19,
+      "values": [{"name": "Automatic (stock)"}, {"name": "Manual"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 28,
+      "symbol": "ATTACK_SENSITIVITY",
+      "name": "Attack sensitivity",
+      "issue": 58,
+      "values": [
+        {"name": "Normal (default)"},
+        {"name": "Low"},
+        {"name": "High"}
+      ],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 29,
+      "symbol": "SEED_START",
+      "name": "SEED at power-on",
+      "issue": 41,
+      "values": [{"name": "Latched (stock)"}, {"name": "Unlatched"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 30,
+      "symbol": "PITCH_LAW",
+      "name": "PITCH knob",
+      "issue": 43,
+      "values": [{"name": "Notches (stock)"}, {"name": "Smooth"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 31,
+      "symbol": "PLAITS_BANK",
+      "name": "Plaits bank",
+      "issue": 190,
+      "values": [{"name": "Green"}, {"name": "Red"}, {"name": "Yellow"}],
+      "values_from": "banks",
+      "field": 14,
+      "saved": 23,
+      "states": ["Adjustable"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 0,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 32,
+      "symbol": "MIX_LAW",
+      "name": "Mix law",
+      "issue": 21,
+      "values": [{"name": "Stock"}, {"name": "Gentle"}, {"name": "Send"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 33,
+      "symbol": "REVERB_INPUT",
+      "name": "Reverb input",
+      "issue": 20,
+      "values": [{"name": "Mix (stock)"}, {"name": "Grains"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 34,
+      "symbol": "GRAIN_STEALING",
+      "name": "Grain stealing",
+      "issue": 237,
+      "values": [{"name": "2021/2024 (default)"}, {"name": "2026"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 35,
+      "symbol": "UNITY_FEEDBACK",
+      "name": "Delay feedback",
+      "issue": 10,
+      "values": [{"name": "Stock"}, {"name": "Unity notch"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 36,
+      "symbol": "DELAY_CROSSFADE",
+      "name": "Delay time",
+      "issue": 30,
+      "values": [{"name": "Glide (stock)"}, {"name": "Crossfade"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 37,
+      "symbol": "PAGE_PREVIEW",
+      "name": "Options page preview",
+      "issue": 285,
+      "values": [
+        {"name": "Each knob in turn"},
+        {"name": "First setting only"}
+      ],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 38,
+      "symbol": "FIRST_PAGE",
+      "name": "Options page on opening",
+      "issue": 285,
+      "values": [{"name": "Last used"}, {"name": "First page"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 39,
+      "symbol": "START_QUALITY",
+      "name": "Start in quality",
+      "issue": 287,
+      "values": [
+        {"name": "Keep current"},
+        {"name": "Bright digital"},
+        {"name": "Cold digital"},
+        {"name": "Sunny tape"},
+        {"name": "Scorched cassette"}
+      ],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 40,
+      "symbol": "GAIN_KNOB",
+      "name": "Manual gain knob",
+      "issue": 301,
+      "values": [{"name": "Not on a knob"}],
+      "field": null,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": false,
+      "amount": true,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 41,
+      "symbol": "RESONATOR",
+      "name": "Resonator",
+      "issue": 88,
+      "values": [
+        {"name": "Off (stock)", "led": [0, 255, 0]},
+        {"name": "After the grains", "led": [255, 255, 0]},
+        {"name": "Before the buffer", "led": [255, 0, 0]},
+        {"name": "In the feedback", "led": [255, 255, 0], "pulse": "slow"},
+        {"name": "Chord", "led": [0, 255, 0], "pulse": "slow"}
+      ],
+      "field": null,
+      "saved": 24,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "steps",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 13,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 42,
+      "symbol": "RINGS_POLYPHONY",
+      "name": "Rings polyphony",
+      "values": [{"name": "1"}, {"name": "2"}, {"name": "4"}],
+      "field": null,
+      "saved": 27,
+      "states": ["Adjustable"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true,
+      "factory": {
+        "state": "Adjustable",
+        "value": 0,
+        "page_slot": 0,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 43,
+      "symbol": "RESONATOR_MATERIAL",
+      "name": "Resonator material",
+      "issue": 88,
+      "values": [
+        {"name": "Wood", "led": [0, 255, 0]},
+        {"name": "String", "led": [255, 255, 0]},
+        {"name": "Glass", "led": [255, 0, 0]},
+        {"name": "Bell", "led": [0, 255, 0], "pulse": "slow"},
+        {"name": "Marimba", "led": [255, 255, 0], "pulse": "slow"},
+        {"name": "Drum", "led": [255, 0, 0], "pulse": "slow"},
+        {"name": "Bowl", "led": [0, 255, 0], "pulse": "fast"},
+        {"name": "Gong", "led": [255, 255, 0], "pulse": "fast"}
+      ],
+      "field": null,
+      "saved": 25,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "steps",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false,
+      "factory": {
+        "state": "Adjustable",
+        "value": 1,
+        "page_slot": 14,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 44,
+      "symbol": "RESONATOR_RING",
+      "name": "Resonator ring time",
+      "issue": 88,
+      "values": [
+        {"name": "Short", "led": [0, 255, 0]},
+        {"name": "Medium", "led": [255, 255, 0]},
+        {"name": "Long", "led": [255, 0, 0]},
+        {"name": "Very long", "led": [0, 255, 0], "pulse": "slow"}
+      ],
+      "field": null,
+      "saved": 26,
+      "states": ["Off", "Fixed", "Adjustable"],
+      "page": true,
+      "page_control": "steps",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false,
+      "factory": {
+        "state": "Adjustable",
+        "value": 1,
+        "page_slot": 15,
+        "amount_slot": 0,
+        "action": 0
+      }
+    },
+    {
+      "id": 45,
+      "symbol": "RESONATOR_STRUCTURE",
+      "name": "Resonator structure",
+      "issue": 88,
+      "values": null,
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 46,
+      "symbol": "RESONATOR_BRIGHTNESS",
+      "name": "Resonator brightness",
+      "issue": 88,
+      "values": null,
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 47,
+      "symbol": "RESONATOR_DAMPING",
+      "name": "Resonator damping",
+      "issue": 88,
+      "values": null,
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 48,
+      "symbol": "RESONATOR_POSITION",
+      "name": "Resonator position",
+      "issue": 88,
+      "values": null,
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 49,
+      "symbol": "RESONATOR_AMOUNT",
+      "name": "Resonator amount",
+      "issue": 88,
+      "values": null,
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 50,
+      "symbol": "SYNTH_LEVEL",
+      "name": "Synth output level",
+      "issue": 51,
+      "values": [
+        {
+          "name": "Stock"
+        },
+        {
+          "name": "Half"
+        },
+        {
+          "name": "Quarter"
+        },
+        {
+          "name": "Eighth"
+        }
+      ],
+      "field": null,
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 51,
+      "symbol": "OUTPUT_DIVISION",
+      "name": "Grain output division",
+      "issue": 29,
+      "values": [
+        {
+          "name": "Stock"
+        },
+        {
+          "name": "/2"
+        },
+        {
+          "name": "/4"
+        },
+        {
+          "name": "/8"
+        },
+        {
+          "name": "/16"
+        }
+      ],
+      "field": null,
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 52,
+      "symbol": "GAIN_CEILING",
+      "name": "Gain ceiling",
+      "issue": 59,
+      "values": [
+        {
+          "name": "Stock (+32 dB)",
+          "led": [
+            0,
+            255,
+            0
+          ]
+        },
+        {
+          "name": "+24 dB",
+          "led": [
+            255,
+            255,
+            0
+          ]
+        },
+        {
+          "name": "+18 dB",
+          "led": [
+            255,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "+12 dB",
+          "led": [
+            255,
+            255,
+            0
+          ],
+          "pulse": "slow"
+        }
+      ],
+      "field": null,
+      "saved": 28,
+      "states": [
+        "Off",
+        "Fixed",
+        "Adjustable"
+      ],
+      "page": true,
+      "page_control": "steps",
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
+      "id": 53,
+      "symbol": "MANUAL_DELAY",
+      "name": "Manual delay toggle",
+      "values": [{"name": "Off"}, {"name": "On"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [1, 2],
+      "stateless": true,
+      "touches_synth": false
+    },
+    {
+      "id": 54,
+      "symbol": "REVERB_DECAY",
+      "name": "Reverb decay",
+      "issue": 38,
+      "values": [
+        {"name": "Coupled (stock)"},
+        {"name": "Short"},
+        {"name": "Medium"},
+        {"name": "Long"}
+      ],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 55,
+      "symbol": "TIME_CV_RANGE",
+      "name": "TIME CV range",
+      "issue": 39,
+      "values": [{"name": "Stock"}, {"name": "Fine (1/8)"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    }
+  ],
+  "plaits_models": [
+    {
+      "id": 0,
+      "name": "VA + VCF",
+      "palette": "virtual-analog-vcf",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 1,
+      "name": "Phase Distortion",
+      "palette": "phase-distortion",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 2,
+      "name": "6-Op FM Bank A",
+      "palette": "dx7-bank-a",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [4]
+    },
+    {
+      "id": 3,
+      "name": "6-Op FM Bank B",
+      "palette": "dx7-bank-b",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [4]
+    },
+    {
+      "id": 4,
+      "name": "6-Op FM Bank C",
+      "palette": "dx7-bank-c",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [4]
+    },
+    {
+      "id": 5,
+      "name": "Wave Terrain",
+      "palette": "wave-terrain",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [1]
+    },
+    {
+      "id": 6,
+      "name": "String Machine",
+      "palette": "string-machine",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [2]
+    },
+    {
+      "id": 7,
+      "name": "Chiptune",
+      "palette": "chiptune",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [2]
+    },
+    {
+      "id": 8,
+      "name": "Virtual Analog",
+      "palette": "virtual-analog",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 9,
+      "name": "Waveshaping",
+      "palette": "waveshaping",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 10,
+      "name": "Two-op FM",
+      "palette": "two-op-fm",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 11,
+      "name": "Granular Formant",
+      "palette": "granular-formant",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 12,
+      "name": "Harmonic Oscillator",
+      "palette": "harmonic",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 13,
+      "name": "Wavetable",
+      "palette": "wavetable",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [1]
+    },
+    {
+      "id": 14,
+      "name": "Chords",
+      "palette": "chords",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [1, 2]
+    },
+    {
+      "id": 15,
+      "name": "Speech",
+      "palette": "speech",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [3]
+    },
+    {
+      "id": 16,
+      "name": "Swarm",
+      "palette": "swarm",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 17,
+      "name": "Filtered Noise",
+      "palette": "filtered-noise",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 18,
+      "name": "Particle Noise",
+      "palette": "particle-noise",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 19,
+      "name": "Inharmonic String",
+      "palette": "inharmonic-string",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 20,
+      "name": "Modal Resonator",
+      "palette": "modal-resonator",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 21,
+      "name": "Analog Bass Drum",
+      "palette": "analog-bass-drum",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 22,
+      "name": "Analog Snare",
+      "palette": "analog-snare",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 23,
+      "name": "Analog Hi-hat",
+      "palette": "analog-hi-hat",
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 28,
+      "name": "Natural Speech",
+      "palette": "natural-speech",
+      "family": "Vocal",
+      "blob_size": 22132,
+      "state_size": 860,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "notice": "Voice data rendered with Kokoro-82M (Apache-2.0), voice af_heart.",
+      "libraries": []
+    },
+    {
+      "id": 29,
+      "name": "Glisson",
+      "palette": "glisson",
+      "family": "Granular",
+      "blob_size": 2416,
+      "state_size": 128,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 30,
+      "name": "GENDY",
+      "palette": "gendy",
+      "family": "Stochastic",
+      "blob_size": 3140,
+      "state_size": 156,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 31,
+      "name": "Scanned",
+      "palette": "scanned",
+      "family": "Physical",
+      "blob_size": 3808,
+      "state_size": 404,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 32,
+      "name": "Pulsar",
+      "palette": "pulsar",
+      "family": "Microsound",
+      "blob_size": 1344,
+      "state_size": 20,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 33,
+      "name": "Loopback",
+      "palette": "loopback",
+      "family": "Feedback",
+      "blob_size": 1068,
+      "state_size": 32,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 34,
+      "name": "Lockstep",
+      "palette": "lockstep",
+      "family": "PLL",
+      "blob_size": 1700,
+      "state_size": 20,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 35,
+      "name": "Tapfield",
+      "palette": "tapfield",
+      "family": "Bitwise",
+      "blob_size": 1816,
+      "state_size": 44,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 36,
+      "name": "Phase Weave",
+      "palette": "phase-weave",
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 37,
+      "name": "Sideband Bank",
+      "palette": "sideband-bank",
+      "family": "Additive",
+      "blob_size": 2756,
+      "state_size": 8,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 38,
+      "name": "Attractor",
+      "palette": "attractor",
+      "family": "Chaos",
+      "blob_size": 1508,
+      "state_size": 28,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 39,
+      "name": "Undertow",
+      "palette": "undertow",
+      "family": "Subharmonic",
+      "blob_size": 4696,
+      "state_size": 160,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 40,
+      "name": "Reed Pipe",
+      "palette": "reed-pipe",
+      "family": "Physical",
+      "blob_size": 2304,
+      "state_size": 72,
+      "arena_size": 8192,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 41,
+      "name": "Phase Flock",
+      "palette": "phase-flock",
+      "family": "Coupled",
+      "blob_size": 3676,
+      "state_size": 64,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 42,
+      "name": "Rulefield",
+      "palette": "rulefield",
+      "family": "Cellular",
+      "blob_size": 1368,
+      "state_size": 44,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 43,
+      "name": "Spectral Spiral",
+      "palette": "spectral-spiral",
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 44,
+      "name": "Z Filter",
+      "palette": "z-filter",
+      "family": "Subtractive",
+      "blob_size": 1788,
+      "state_size": 56,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 45,
+      "name": "Toy",
+      "palette": "toy",
+      "family": "Bitwise",
+      "blob_size": 1528,
+      "state_size": 48,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 46,
+      "name": "CSaw",
+      "palette": "csaw",
+      "family": "Subtractive",
+      "blob_size": 1444,
+      "state_size": 40,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 47,
+      "name": "Ring Mod",
+      "palette": "ring-mod",
+      "family": "Digital",
+      "blob_size": 2392,
+      "state_size": 144,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 48,
+      "name": "Fold",
+      "palette": "fold",
+      "family": "Waveshaping",
+      "blob_size": 3752,
+      "state_size": 44,
+      "arena_size": 2056,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 49,
+      "name": "Buzz",
+      "palette": "buzz",
+      "family": "Digital",
+      "blob_size": 9980,
+      "state_size": 32,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 50,
+      "name": "Dual Sync",
+      "palette": "dual-sync",
+      "family": "Subtractive",
+      "blob_size": 2860,
+      "state_size": 1068,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 51,
+      "name": "Granular Cloud",
+      "palette": "granular-cloud",
+      "family": "Granular",
+      "blob_size": 3200,
+      "state_size": 80,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 52,
+      "name": "Morph",
+      "palette": "morph",
+      "family": "Subtractive",
+      "blob_size": 4228,
+      "state_size": 572,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 53,
+      "name": "Noise Bank",
+      "palette": "noise-bank",
+      "family": "Noise",
+      "blob_size": 9812,
+      "state_size": 348,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 54,
+      "name": "Particle Burst",
+      "palette": "particle-burst",
+      "family": "Noise",
+      "blob_size": 2392,
+      "state_size": 104,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 55,
+      "name": "Saw Square",
+      "palette": "saw-square",
+      "family": "Subtractive",
+      "blob_size": 1668,
+      "state_size": 56,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 56,
+      "name": "Saw Swarm",
+      "palette": "saw-swarm",
+      "family": "Subtractive",
+      "blob_size": 3964,
+      "state_size": 88,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 57,
+      "name": "Vowel",
+      "palette": "vowel",
+      "family": "Vocal",
+      "blob_size": 3436,
+      "state_size": 604,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 58,
+      "name": "Harmonics",
+      "palette": "harmonics",
+      "family": "Additive",
+      "blob_size": 2908,
+      "state_size": 104,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 59,
+      "name": "VOSIM",
+      "palette": "vosim",
+      "family": "Formant",
+      "blob_size": 4600,
+      "state_size": 204,
+      "arena_size": 0,
+      "credit": "Mutable Instruments, Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 60,
+      "name": "Plucked",
+      "palette": "plucked",
+      "family": "Physical",
+      "blob_size": 4040,
+      "state_size": 176,
+      "arena_size": 12288,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 61,
+      "name": "Blown",
+      "palette": "blown",
+      "family": "Physical",
+      "blob_size": 3860,
+      "state_size": 316,
+      "arena_size": 8192,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 62,
+      "name": "Struck Bell",
+      "palette": "struck-bell",
+      "family": "Additive",
+      "blob_size": 3732,
+      "state_size": 136,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 63,
+      "name": "Struck Drum",
+      "palette": "struck-drum",
+      "family": "Additive",
+      "blob_size": 4020,
+      "state_size": 76,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 64,
+      "name": "Kick",
+      "palette": "kick",
+      "family": "Drums",
+      "blob_size": 3392,
+      "state_size": 52,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 65,
+      "name": "Snare",
+      "palette": "snare",
+      "family": "Drums",
+      "blob_size": 4892,
+      "state_size": 108,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 66,
+      "name": "Cymbal",
+      "palette": "cymbal",
+      "family": "Drums",
+      "blob_size": 3800,
+      "state_size": 72,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 67,
+      "name": "Wave Scan",
+      "palette": "wave-scan",
+      "family": "Wavetable",
+      "blob_size": 37604,
+      "state_size": 556,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 68,
+      "name": "Wave Paraphonic",
+      "palette": "wave-paraphonic",
+      "family": "Polyphonic",
+      "blob_size": 3576,
+      "state_size": 80,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [1]
+    },
+    {
+      "id": 69,
+      "name": "Fluted",
+      "palette": "fluted",
+      "family": "Physical",
+      "blob_size": 5860,
+      "state_size": 324,
+      "arena_size": 5120,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 70,
+      "name": "Question Mark",
+      "palette": "question-mark",
+      "family": "Noise",
+      "blob_size": 3256,
+      "state_size": 40,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 71,
+      "name": "Virtual Analog Variant",
+      "palette": "virtual-analog-variant",
+      "family": "Subtractive",
+      "blob_size": 8108,
+      "state_size": 184,
+      "arena_size": 192,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 72,
+      "name": "Bowed",
+      "palette": "bowed",
+      "family": "Physical",
+      "blob_size": 2936,
+      "state_size": 52,
+      "arena_size": 5120,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 73,
+      "name": "Sub Osc",
+      "palette": "sub-oscillator",
+      "family": "Subtractive",
+      "blob_size": 1844,
+      "state_size": 60,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 74,
+      "name": "Digital Modulation",
+      "palette": "digital-modulation",
+      "family": "Digital",
+      "blob_size": 1296,
+      "state_size": 36,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 75,
+      "name": "Saw Comb",
+      "palette": "saw-comb",
+      "family": "Feedback",
+      "blob_size": 3468,
+      "state_size": 56,
+      "arena_size": 8192,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 76,
+      "name": "Vowel FOF",
+      "palette": "vowel-fof",
+      "family": "Vocal",
+      "blob_size": 3768,
+      "state_size": 72,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 77,
+      "name": "Raw FM",
+      "palette": "raw-fm",
+      "family": "FM",
+      "blob_size": 1328,
+      "state_size": 12,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 78,
+      "name": "Triple",
+      "palette": "triple",
+      "family": "Polyphonic",
+      "blob_size": 3320,
+      "state_size": 132,
+      "arena_size": 0,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 79,
+      "name": "Bytebeat",
+      "palette": "bytebeat",
+      "family": "Digital",
+      "blob_size": 1176,
+      "state_size": 32,
+      "arena_size": 0,
+      "credit": "Tim Churches",
+      "licence": "MIT",
+      "notice": "Expressions from Tim Churches' Bees-in-the-Trees (MIT), credited there to their authors.",
+      "libraries": []
+    },
+    {
+      "id": 80,
+      "name": "Diatonic Chord",
+      "palette": "diatonic-chord",
+      "family": "Polyphonic",
+      "blob_size": 668,
+      "state_size": 68,
+      "arena_size": 0,
+      "credit": "Tom Burns",
+      "licence": "MIT",
+      "libraries": [5]
+    },
+    {
+      "id": 81,
+      "name": "Scale Stack",
+      "palette": "scale-stack",
+      "family": "Polyphonic",
+      "blob_size": 492,
+      "state_size": 68,
+      "arena_size": 0,
+      "credit": "Tom Burns",
+      "licence": "MIT",
+      "libraries": [5]
+    },
+    {
+      "id": 82,
+      "name": "Wavetable Diatonic Chord",
+      "palette": "wavetable-chord",
+      "family": "Polyphonic",
+      "blob_size": 744,
+      "state_size": 72,
+      "arena_size": 0,
+      "credit": "Tom Burns",
+      "licence": "MIT",
+      "libraries": [1, 5, 6]
+    },
+    {
+      "id": 83,
+      "name": "Wavetable Scale Stack",
+      "palette": "wavetable-scale-stack",
+      "family": "Polyphonic",
+      "blob_size": 568,
+      "state_size": 72,
+      "arena_size": 0,
+      "credit": "Tom Burns",
+      "licence": "MIT",
+      "libraries": [1, 5, 6]
+    },
+    {
+      "id": 84,
+      "name": "Shakers",
+      "palette": "shakers",
+      "family": "Percussion",
+      "blob_size": 9216,
+      "state_size": 296,
+      "arena_size": 0,
+      "credit": "Lyle Mills, after Perry R. Cook and Gary P. Scavone",
+      "licence": "MIT",
+      "notice": "Derived from STK, Copyright 1995-2023 Perry R. Cook and Gary P. Scavone (STK licence).",
+      "libraries": []
+    },
+    {
+      "id": 85,
+      "name": "Brass",
+      "palette": "brass",
+      "family": "Physical",
+      "blob_size": 2512,
+      "state_size": 52,
+      "arena_size": 10752,
+      "credit": "Lyle Mills, after Perry R. Cook and Gary P. Scavone",
+      "licence": "MIT",
+      "notice": "Derived from STK, Copyright 1995-2023 Perry R. Cook and Gary P. Scavone (STK licence).",
+      "libraries": []
+    },
+    {
+      "id": 86,
+      "name": "Helix",
+      "palette": "helix",
+      "family": "Chords",
+      "blob_size": 4508,
+      "state_size": 532,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 87,
+      "name": "Skins",
+      "palette": "skins",
+      "family": "Percussion",
+      "blob_size": 3000,
+      "state_size": 76,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 88,
+      "name": "Circuit Zaps",
+      "palette": "circuit-zaps",
+      "family": "Percussion",
+      "blob_size": 1448,
+      "state_size": 36,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 89,
+      "name": "Metalwork",
+      "palette": "metalwork",
+      "family": "Percussion",
+      "blob_size": 2648,
+      "state_size": 84,
+      "arena_size": 0,
+      "credit": "Lyle Mills",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 90,
+      "name": "Analog Clap",
+      "palette": "clap",
+      "family": "Drums",
+      "blob_size": 3208,
+      "state_size": 200,
+      "arena_size": 0,
+      "credit": "Dylan Bolink",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 91,
+      "name": "Analog Percussion",
+      "palette": "analog-percussion",
+      "family": "Drums",
+      "blob_size": 3480,
+      "state_size": 172,
+      "arena_size": 0,
+      "credit": "Dylan Bolink",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 92,
+      "name": "Freshets Formant",
+      "palette": "freshets-formant",
+      "family": "Formant",
+      "blob_size": 3740,
+      "state_size": 84,
+      "arena_size": 0,
+      "credit": "Dylan Bolink",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 93,
+      "name": "BubbleTime",
+      "palette": "bubbletime",
+      "family": "Experimental",
+      "blob_size": 12292,
+      "state_size": 760,
+      "arena_size": 0,
+      "credit": "Combust",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 94,
+      "name": "ZxPhase48k",
+      "palette": "zxphase48k",
+      "family": "Chiptune",
+      "blob_size": 2936,
+      "state_size": 128,
+      "arena_size": 0,
+      "credit": "Combust",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 95,
+      "name": "ZxPulse48k",
+      "palette": "zxpulse48k",
+      "family": "Chiptune",
+      "blob_size": 5220,
+      "state_size": 244,
+      "arena_size": 0,
+      "credit": "Combust",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 96,
+      "name": "Acid",
+      "palette": "acid",
+      "family": "Acid",
+      "blob_size": 4512,
+      "state_size": 240,
+      "arena_size": 0,
+      "credit": "Dylan Bolink",
+      "licence": "MIT",
+      "notice": "Parts from Open303, Copyright 2009 Robin Schmidt (MIT).",
+      "libraries": []
+    },
+    {
+      "id": 97,
+      "name": "Supersaw Chords",
+      "palette": "chords-supersaw",
+      "family": "Polyphonic",
+      "blob_size": 3996,
+      "state_size": 268,
+      "arena_size": 0,
+      "credit": "Dirk Hoppmann",
+      "licence": "MIT",
+      "libraries": []
+    },
+    {
+      "id": 98,
+      "name": "Speech Sounds",
+      "palette": "formant-speech",
+      "family": "Vocal",
+      "blob_size": 4948,
+      "state_size": 352,
+      "arena_size": 192,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [3]
+    },
+    {
+      "id": 99,
+      "name": "LPC Words",
+      "palette": "lpc-speech",
+      "family": "Vocal",
+      "blob_size": 6336,
+      "state_size": 244,
+      "arena_size": 14464,
+      "credit": "Mutable Instruments",
+      "licence": "MIT",
+      "libraries": [3]
+    }
+  ],
+  "plaits_libraries": [
+    {
+      "id": 1,
+      "name": "plaits-wavetables",
+      "kind": "data",
+      "contents": "Plaits' integrated wavetables"
+    },
+    {
+      "id": 2,
+      "name": "chord-bank",
+      "kind": "code",
+      "contents": "Plaits' chord bank"
+    },
+    {
+      "id": 3,
+      "name": "speech",
+      "kind": "code",
+      "contents": "Plaits' speech synths and word banks"
+    },
+    {
+      "id": 4,
+      "name": "six-op",
+      "kind": "code",
+      "contents": "6-op FM: algorithms, DX units and patch banks"
+    },
+    {
+      "id": 5,
+      "name": "scale-voices",
+      "kind": "code",
+      "contents": "Palette's scale-voice renderers"
+    },
+    {
+      "id": 6,
+      "name": "scale-wavetable-voices",
+      "kind": "code",
+      "contents": "Palette's wavetable scale-voice renderers"
+    }
+  ],
+  "catalogue_copyright": "Copyright 2026 Insolent Construct. MIT licence: see js/encoder.js."
+}

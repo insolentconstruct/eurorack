@@ -39,6 +39,11 @@
 // cut after the erase can't lose it. Settings decides what a lost
 // calibration means; Lock stops all writes to bank 2 until a repair. An
 // erase or program refused for a low supply fails like any other.
+//
+// The mirror sector also keeps a journal of Drizzlet's own records after its
+// calibration, in fixed slots as the states are. Either sector is erased only
+// while the other holds a usable calibration, read back from flash; the only
+// exception is a store with no usable calibration anywhere.
 
 #ifndef BEADS_SETTINGS_STORAGE_H_
 #define BEADS_SETTINGS_STORAGE_H_
@@ -77,7 +82,8 @@ template<
     uint32_t sector_index,
     uint32_t mirror_sector_index,
     typename PersistentData,
-    typename StateData>
+    typename StateData,
+    typename RecordData>
 class ChunkStorage {
  private:
   struct ChunkHeader {
@@ -104,24 +110,42 @@ class ChunkStorage {
   };
 
  public:
-  ChunkStorage() { }
+  // Whether a calibration that passes its checks is also usable.
+  typedef bool (*CalibrationCheck)(
+      const PersistentData& data,
+      const PersistentData& reference);
+
+  ChunkStorage() : check_(NULL), reference_(NULL) { }
   ~ChunkStorage() { }
-  // Initialize only a blank sector; otherwise load without writing.
-  // The caller chooses calibration before any later write.
-  StorageStatus Init(PersistentData* persistent_data, StateData* state_data) {
-    return Init(persistent_data, state_data, false);
+
+  // Without a check, any calibration that passes its checks is usable.
+  void set_calibration_check(
+      CalibrationCheck check,
+      const PersistentData* reference) {
+    check_ = check;
+    reference_ = reference;
   }
 
-  StorageStatus Init(PersistentData* persistent_data, StateData* state_data,
+  // Initialize only a blank sector; otherwise load without writing. The
+  // latest record is read before anything can erase the mirror sector.
+  // The caller chooses calibration before any later write.
+  StorageStatus Init(
+      PersistentData* persistent_data,
+      StateData* state_data,
+      RecordData* record_data,
       bool protect) {
     persistent_data_ = persistent_data;
     state_data_ = state_data;
+    record_data_ = record_data;
     locked_ = false;
     Protect(protect);
     recovering_ = false;
+    mirror_checked_ = false;
+    compaction_failed_ = false;
 
     const StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
+    record_found_ = LoadRecord();
     if (status == STORAGE_NEW) {
       RestorePersistentData();
     }
@@ -134,11 +158,11 @@ class ChunkStorage {
     next_state_chunk_index_ = REWRITE_NEEDED;
   }
 
-  void Recover(PersistentData* persistent_data, StateData* state_data) {
+  bool Recover(PersistentData* persistent_data, StateData* state_data) {
     persistent_data_ = persistent_data;
     state_data_ = state_data;
     ReadChunk(chunk_address(0), persistent_data_);
-    RewriteSector();
+    return RewriteSector();
   }
 
   // Rewrites a damaged sector from RAM, past the lock, and checks that it
@@ -164,29 +188,78 @@ class ChunkStorage {
     return !locked_;
   }
 
-  void SaveState() {
+  bool SaveState() {
     if (locked()) {
-      return;
+      return false;
     }
     if (Flash::SupplyLow()) {
-      return;  // Kept in RAM; the next save writes it.
+      return false;  // Kept in RAM; the next save writes it.
     }
-    if (chunk_address(next_state_chunk_index_ + 1) > FLASH_STORAGE_LAST) {
-      RewriteSector();
+    const uint32_t address = chunk_address(next_state_chunk_index_);
+    const size_t size = ChunkSize<StateData>();
+    // Do not append in a gap ahead of data stock could read or fault on.
+    if (address + size > FLASH_STORAGE_LAST ||
+        (address + 2 * size <= FLASH_STORAGE_LAST &&
+            !Flash::IsBlank(address + size, size))) {
+      return RewriteSector();
     } else {
       HAL_FLASH_Unlock();
-      if (WriteChunk(chunk_address(next_state_chunk_index_), state_data_)) {
+      if (WriteChunk(address, state_data_)) {
         next_state_chunk_index_++;
         HAL_FLASH_Lock();
+        return true;
       } else {
         // The next free chunk can't take the record: start the sector over.
-        RewriteSector();
+        HAL_FLASH_Lock();
+        return RewriteSector();
       }
     }
   }
 
-  void SavePersistentData() {
-    RewriteSector();
+  bool SavePersistentData() {
+    const PersistentData requested = *persistent_data_;
+    const bool saved = RewriteSector();
+    PersistentData durable;
+    return saved && ReadPersistentData(&durable) &&
+        !memcmp(&requested, &durable, sizeof(PersistentData));
+  }
+
+  // The usable calibration selected at boot, even after a partial rewrite.
+  bool ReadPersistentData(PersistentData* data) {
+    return (ReadChunk(chunk_address(0), data) == CHUNK_VALID && Usable(*data)) ||
+        (ReadChunk(MIRROR_BASE, data) == CHUNK_VALID && Usable(*data));
+  }
+
+  // Appends the record, or compacts the mirror sector when it can't. False
+  // leaves it in RAM for the next save.
+  bool SaveRecord() {
+    if (locked() || Flash::SupplyLow()) {
+      return false;
+    }
+    HAL_FLASH_Unlock();
+    bool saved = false;
+    const uint32_t address = record_address(next_record_index_);
+    const size_t size = ChunkSize<RecordData>();
+    if (address + size <= MIRROR_LAST &&
+        (address + 2 * size > MIRROR_LAST ||
+            Flash::IsBlank(address + size, size)) &&
+        MirrorMatches()) {
+      saved = WriteChunk(address, record_data_);
+      next_record_index_ = saved ? next_record_index_ + 1 : REWRITE_NEEDED;
+    }
+    if (!saved) {
+      saved = CompactMirror();
+    }
+    HAL_FLASH_Lock();
+    return saved;
+  }
+
+  // Whether Init found a record, of any version.
+  inline bool record_found() const { return record_found_; }
+
+  // The record isn't in flash where the next save would expect it.
+  inline bool record_pending() const {
+    return next_record_index_ == REWRITE_NEEDED;
   }
 
   // The mirrored calibration, if it reads clean and passes its checks.
@@ -194,10 +267,11 @@ class ChunkStorage {
     return ReadChunk(MIRROR_BASE, persistent_data) == CHUNK_VALID;
   }
 
-  void RestorePersistentData() {
+  bool RestorePersistentData() {
     recovering_ = true;
-    RewriteSector();
+    const bool saved = RewriteSector();
     recovering_ = false;
+    return saved;
   }
 
   inline bool locked() const {
@@ -214,171 +288,121 @@ class ChunkStorage {
   StorageStatus Load(
       PersistentData* persistent_data,
       StateData* state_data,
-      uint16_t* next_index) {
-    *next_index = REWRITE_NEEDED;
-    const ChunkStatus calibration = ReadChunk(
-        chunk_address(0), persistent_data);
-    if (calibration == CHUNK_INVALID && Flash::IsBlank(
-            FLASH_STORAGE_BASE, FLASH_STORAGE_LAST - FLASH_STORAGE_BASE)) {
-      // Erased, then the power went: the mirror holds the calibration.
-      const ChunkStatus mirror = ReadChunk(MIRROR_BASE, persistent_data);
-      if (mirror == CHUNK_VALID) {
-        return STORAGE_RESTORED;
-      }
-      // A mirror that isn't blank may have been the only copy left.
-      return mirror == CHUNK_INVALID && \
-          Flash::IsBlank(MIRROR_BASE, MIRROR_LAST - MIRROR_BASE)
-          ? STORAGE_NEW
-          : STORAGE_DAMAGED;
-    }
+      uint16_t* next_index);
 
+  // The latest record before the first invalid or unreadable slot, read only
+  // under a valid mirrored calibration.
+  bool LoadRecord() {
+    PersistentData mirror;
+    next_record_index_ = REWRITE_NEEDED;
+    if (ReadChunk(MIRROR_BASE, &mirror) != CHUNK_VALID) {
+      return false;
+    }
     uint16_t index = 1;
-    for (; chunk_address(index + 1) <= FLASH_STORAGE_LAST; ++index) {
-      if (ReadChunk(chunk_address(index), state_data) != CHUNK_VALID) {
+    for (; record_address(index + 1) <= MIRROR_LAST; ++index) {
+      if (ReadChunk(record_address(index), record_data_) != CHUNK_VALID) {
         break;
       }
     }
-    if (calibration != CHUNK_VALID) {
-      return STORAGE_CALIBRATION_LOST;
-    } else if (index == 1) {
-      // Rewritten, then the power went before the first state.
-      return STORAGE_RESTORED;
-    }
-    *next_index = index;
-    return STORAGE_OK;
+    next_record_index_ = index;
+    return index > 1;
   }
 
-  void RewriteSector() {
-    HAL_FLASH_Unlock();
-    if (MirrorPersistentData() && \
-        EraseSector(sector_index, FLASH_STORAGE_BASE) && \
-        WriteChunk(chunk_address(0), persistent_data_) && \
-        WriteChunk(chunk_address(1), state_data_)) {
-      next_state_chunk_index_ = 2;
-    } else {
-      // Settings stay in RAM; the next save tries the whole sector again.
-      next_state_chunk_index_ = REWRITE_NEEDED;
+  // Both calibrations read valid and equal, checked once after each erase.
+  bool MirrorMatches() {
+    if (!mirror_checked_) {
+      PersistentData data;
+      PersistentData mirror;
+      mirror_checked_ = \
+          ReadChunk(chunk_address(0), &data) == CHUNK_VALID && \
+          ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID && \
+          !memcmp(&data, &mirror, sizeof(PersistentData));
     }
-    HAL_FLASH_Lock();
+    return mirror_checked_;
   }
+
+  // Erases the mirror sector and copies the sector's calibration, as read
+  // from flash, then the record. Stops unless that calibration is usable and
+  // the one in use: a failed restore may have left it behind the mirror's.
+  // After one fails, none runs until power-up, or a stuck word erases per save.
+  bool CompactMirror() {
+    PersistentData data;
+    if (ReadChunk(chunk_address(0), &data) != CHUNK_VALID || !Usable(data) || \
+        memcmp(&data, persistent_data_, sizeof(PersistentData)) || \
+        compaction_failed_) {
+      next_record_index_ = REWRITE_NEEDED;
+      return false;
+    }
+    compaction_failed_ = \
+        !WriteCalibration(mirror_sector_index, MIRROR_BASE, data) || \
+        !AppendFirstRecord();
+    if (compaction_failed_) {
+      next_record_index_ = REWRITE_NEEDED;
+    }
+    return !compaction_failed_;
+  }
+
+  // After the mirror sector is rewritten, the record goes back in slot 1.
+  bool AppendFirstRecord() {
+    const bool saved = WriteChunk(record_address(1), record_data_);
+    next_record_index_ = saved ? 2 : REWRITE_NEEDED;
+    return saved;
+  }
+
+  bool RewriteSector();
 
   // Leaves a verified copy of the calibration about to be written in the
-  // mirror sector; only writes it if it is missing or different.
+  // mirror sector; only writes it if it is missing or different, then puts
+  // the record back. A usable mirror is only erased while the sector holds a
+  // usable calibration: if it doesn't, the mirror's is copied there first.
   bool MirrorPersistentData() {
     PersistentData mirror;
-    if (ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID && \
+    const bool valid = ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID;
+    if (valid && \
         !memcmp(&mirror, persistent_data_, sizeof(PersistentData))) {
       return true;
     }
-    return EraseSector(mirror_sector_index, MIRROR_BASE) && \
-        WriteChunk(MIRROR_BASE, persistent_data_) && \
-        ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID && \
-        !memcmp(&mirror, persistent_data_, sizeof(PersistentData));
-  }
-
-  bool EraseSector(uint32_t index, uint32_t address) {
-    if (locked()) {
+    if (valid && Usable(mirror) && !SectorProtects(mirror) && \
+        !WriteCalibration(sector_index, FLASH_STORAGE_BASE, mirror)) {
       return false;
     }
-    for (int attempt = 0; attempt < kFlashAttempts; ++attempt) {
-      if (Flash::SupplyLow()) {
-        return false;
-      }
-      ClearErrors();
-      FLASH_EraseInitTypeDef erase_params;
-      erase_params.TypeErase = FLASH_TYPEERASE_SECTORS;
-      erase_params.Banks = (index < 8) ? FLASH_BANK_1 : FLASH_BANK_2;
-      erase_params.Sector = index % 8;  // Within its bank.
-      erase_params.NbSectors = 1;
-      erase_params.VoltageRange = FLASH_VOLTAGE_RANGE_4;
-
-      uint32_t sector_error;
-      if (HAL_FLASHEx_Erase(&erase_params, &sector_error) == HAL_OK) {
-        // The D-cache may still hold the records read before the erase.
-        SCB_InvalidateDCache_by_Addr(
-            (uint32_t*)(address),
-            FLASH_STORAGE_LAST - FLASH_STORAGE_BASE);
-        return true;
-      }
+    if (!WriteCalibration(
+            mirror_sector_index, MIRROR_BASE, *persistent_data_)) {
+      return false;
     }
-    return false;
-  }
-
-  // Reads a whole chunk in one masked read.
-  template<typename T>
-  ChunkStatus ReadChunk(uint32_t address, T* data) {
-    struct {
-      ChunkHeader h;
-      T data;
-    } chunk;
-    if (!Flash::Read(address, &chunk, sizeof(chunk))) {
-      return CHUNK_UNREADABLE;
-    }
-    if (chunk.h.tag == T::tag &&
-        chunk.h.size == sizeof(T) &&
-        Checksum(&chunk.data, sizeof(T)) == chunk.h.checksum) {
-      memcpy(data, &chunk.data, sizeof(T));
-      return CHUNK_VALID;
-    } else {
-      return CHUNK_INVALID;
-    }
-  }
-
-  // Programs the chunk only onto blank flash, and checks it reads back.
-  template<typename T>
-  bool WriteChunk(uint32_t flash_address, const T* data) {
-    ChunkHeader h;
-    h.tag = T::tag;
-    h.size = sizeof(T);
-    h.checksum = Checksum(data, sizeof(T));
-
-    size_t num_flash_words = ChunkSize<T>() / BLOCK_SIZE;
-
-    size_t data_size = sizeof(T);
-    const uint8_t* data_source = (const uint8_t*)(data);
-
-    for (size_t i = 0; i < num_flash_words; ++i) {
-      size_t header_size = i == 0 ? sizeof(ChunkHeader) : 0;
-      size_t size = std::min(data_size, BLOCK_SIZE - header_size);
-
-      uint8_t buffer[BLOCK_SIZE];
-      memcpy(&buffer[0], &h, header_size);
-      memcpy(&buffer[header_size], data_source, size);
-
-      if (!ProgramWord(flash_address, &buffer[0])) {
-        return false;
-      }
-
-      data_size -= size;
-      data_source += size;
-      flash_address += BLOCK_SIZE;
-    }
+    AppendFirstRecord();  // Calibration first: the record may stay in RAM.
     return true;
   }
 
-  bool ProgramWord(uint32_t address, const uint8_t* buffer) {
-    if (locked()) {
-      return false;
-    }
-    for (int attempt = 0; attempt < kFlashAttempts; ++attempt) {
-      if (!Flash::IsBlank(address, BLOCK_SIZE)) {
-        return false;
-      }
-      if (Flash::SupplyLow()) {
-        return false;
-      }
-      ClearErrors();
-      if (HAL_FLASH_Program(
-              FLASH_TYPEPROGRAM_FLASHWORD,
-              address,
-              (uint64_t)(&buffer[0])) == HAL_OK) {
-        uint32_t written[BLOCK_SIZE / 4];
-        return Flash::Read(address, written, BLOCK_SIZE) && \
-            !memcmp(written, buffer, BLOCK_SIZE);
-      }
-    }
-    return false;
+  // Erases a sector and leaves a verified copy of the calibration at its base.
+  bool WriteCalibration(
+      uint32_t index,
+      uint32_t address,
+      const PersistentData& data);
+
+  bool Usable(const PersistentData& data) const {
+    return !check_ || check_(data, *reference_);
   }
+
+  // Factory values cannot protect the only measured calibration.
+  bool SectorProtects(const PersistentData& mirror) {
+    PersistentData data;
+    return ReadChunk(chunk_address(0), &data) == CHUNK_VALID && Usable(data) &&
+        (!reference_ || !data.SameCalibration(*reference_) ||
+            mirror.SameCalibration(*reference_));
+  }
+
+  bool EraseSector(uint32_t index, uint32_t address);
+
+  // Reads a whole chunk in one masked read.
+  template<typename T>
+  ChunkStatus ReadChunk(uint32_t address, T* data);
+
+  // Programs the chunk only onto blank flash, and checks it reads back.
+  template<typename T>
+  bool WriteChunk(uint32_t flash_address, const T* data);
+
+  bool ProgramWord(uint32_t address, const uint8_t* buffer);
 
   void ClearErrors() const {
     __HAL_FLASH_CLEAR_FLAG(sector_index < 8
@@ -401,9 +425,15 @@ class ChunkStorage {
     }
   }
 
+  // Slot 1 follows the mirrored calibration.
+  size_t record_address(size_t index) {
+    return MIRROR_BASE + ChunkSize<PersistentData>() + \
+        ChunkSize<RecordData>() * (index - 1);
+  }
+
   uint16_t Checksum(const void* data, size_t size) const {
     uint16_t sum = 0;
-    const char* bytes = static_cast<const char*>(data);
+    const uint8_t* bytes = static_cast<const uint8_t*>(data);
     while (size--) {
       sum += *bytes++;
     }
@@ -417,15 +447,262 @@ class ChunkStorage {
 
   PersistentData* persistent_data_;
   StateData* state_data_;
+  RecordData* record_data_;
   uint16_t next_state_chunk_index_;
+  uint16_t next_record_index_;
+  bool record_found_;
+  // Both calibrations read equal since the last erase.
+  bool mirror_checked_;
+  // A compaction failed since power-up; the record stays in RAM.
+  bool compaction_failed_;
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.
   bool locked_;
   bool protected_;
   bool recovering_;
+  CalibrationCheck check_;
+  const PersistentData* reference_;
 
   DISALLOW_COPY_AND_ASSIGN(ChunkStorage);
 };
+
+template<
+    uint32_t sector_index,
+    uint32_t mirror_sector_index,
+    typename PersistentData,
+    typename StateData,
+    typename RecordData>
+StorageStatus ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::Load(
+    PersistentData* persistent_data,
+    StateData* state_data,
+    uint16_t* next_index) {
+  *next_index = REWRITE_NEEDED;
+  const ChunkStatus calibration = ReadChunk(
+      chunk_address(0), persistent_data);
+  if (calibration == CHUNK_INVALID && Flash::IsBlank(
+          FLASH_STORAGE_BASE, FLASH_STORAGE_LAST - FLASH_STORAGE_BASE)) {
+    // Erased, then the power went: the mirror holds the calibration.
+    const ChunkStatus mirror = ReadChunk(MIRROR_BASE, persistent_data);
+    if (mirror == CHUNK_VALID) {
+      return STORAGE_RESTORED;
+    }
+    // A mirror that isn't blank may have been the only copy left.
+    return mirror == CHUNK_INVALID && \
+        Flash::IsBlank(MIRROR_BASE, MIRROR_LAST - MIRROR_BASE)
+        ? STORAGE_NEW
+        : STORAGE_DAMAGED;
+  }
+
+  uint16_t index = 1;
+  for (; chunk_address(index + 1) <= FLASH_STORAGE_LAST; ++index) {
+    if (ReadChunk(chunk_address(index), state_data) != CHUNK_VALID) {
+      break;
+    }
+  }
+  if (calibration != CHUNK_VALID) {
+    return STORAGE_CALIBRATION_LOST;
+  } else if (index == 1) {
+    // Rewritten, then the power went before the first state.
+    return STORAGE_RESTORED;
+  }
+  *next_index = index;
+  return STORAGE_OK;
+}
+
+template<
+    uint32_t sector_index,
+    uint32_t mirror_sector_index,
+    typename PersistentData,
+    typename StateData,
+    typename RecordData>
+bool ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::RewriteSector() {
+  // A calibration out of range never replaces a usable one: that one stays.
+  if (!Usable(*persistent_data_)) {
+    PersistentData data;
+    if ((ReadChunk(chunk_address(0), &data) != CHUNK_VALID || !Usable(data)) &&
+        (ReadChunk(MIRROR_BASE, &data) != CHUNK_VALID || !Usable(data))) {
+      return false;
+    }
+    *persistent_data_ = data;
+  }
+  HAL_FLASH_Unlock();
+  if (MirrorPersistentData() && \
+      EraseSector(sector_index, FLASH_STORAGE_BASE) && \
+      WriteChunk(chunk_address(0), persistent_data_) && \
+      WriteChunk(chunk_address(1), state_data_)) {
+    next_state_chunk_index_ = 2;
+  } else {
+    // Settings stay in RAM; the next save tries the whole sector again.
+    next_state_chunk_index_ = REWRITE_NEEDED;
+  }
+  HAL_FLASH_Lock();
+  return next_state_chunk_index_ == 2;
+}
+
+template<
+    uint32_t sector_index,
+    uint32_t mirror_sector_index,
+    typename PersistentData,
+    typename StateData,
+    typename RecordData>
+bool ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::WriteCalibration(
+    uint32_t index,
+    uint32_t address,
+    const PersistentData& data) {
+  PersistentData copy;
+  return EraseSector(index, address) && \
+      WriteChunk(address, &data) && \
+      ReadChunk(address, &copy) == CHUNK_VALID && \
+      !memcmp(&copy, &data, sizeof(PersistentData));
+}
+
+template<
+    uint32_t sector_index,
+    uint32_t mirror_sector_index,
+    typename PersistentData,
+    typename StateData,
+    typename RecordData>
+bool ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::EraseSector(
+    uint32_t index,
+    uint32_t address) {
+  if (locked()) {
+    return false;
+  }
+  for (int attempt = 0; attempt < kFlashAttempts; ++attempt) {
+    if (Flash::SupplyLow()) {
+      return false;
+    }
+    ClearErrors();
+    FLASH_EraseInitTypeDef erase_params;
+    erase_params.TypeErase = FLASH_TYPEERASE_SECTORS;
+    erase_params.Banks = (index < 8) ? FLASH_BANK_1 : FLASH_BANK_2;
+    erase_params.Sector = index % 8;  // Within its bank.
+    erase_params.NbSectors = 1;
+    erase_params.VoltageRange = FLASH_VOLTAGE_RANGE_4;
+
+    uint32_t sector_error;
+    mirror_checked_ = false;
+    if (index == mirror_sector_index) {
+      next_record_index_ = REWRITE_NEEDED;
+    }
+    if (HAL_FLASHEx_Erase(&erase_params, &sector_error) == HAL_OK) {
+      // The D-cache may still hold the records read before the erase.
+      const size_t size = FLASH_STORAGE_LAST - FLASH_STORAGE_BASE;
+      SCB_InvalidateDCache_by_Addr((uint32_t*)(address), size);
+      if (Flash::IsBlank(address, size)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+template<
+    uint32_t sector_index,
+    uint32_t mirror_sector_index,
+    typename PersistentData,
+    typename StateData,
+    typename RecordData>
+template<typename T>
+typename ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::ChunkStatus
+ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::ReadChunk(
+    uint32_t address,
+    T* data) {
+  struct {
+    ChunkHeader h;
+    T data;
+  } chunk;
+  if (!Flash::Read(address, &chunk, sizeof(chunk))) {
+    return CHUNK_UNREADABLE;
+  }
+  if (chunk.h.tag == T::tag &&
+      chunk.h.size == sizeof(T) &&
+      Checksum(&chunk.data, sizeof(T)) == chunk.h.checksum) {
+    memcpy(data, &chunk.data, sizeof(T));
+    return CHUNK_VALID;
+  } else {
+    return CHUNK_INVALID;
+  }
+}
+
+template<
+    uint32_t sector_index,
+    uint32_t mirror_sector_index,
+    typename PersistentData,
+    typename StateData,
+    typename RecordData>
+template<typename T>
+bool ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::WriteChunk(
+    uint32_t flash_address,
+    const T* data) {
+  ChunkHeader h;
+  h.tag = T::tag;
+  h.size = sizeof(T);
+  h.checksum = Checksum(data, sizeof(T));
+
+  size_t num_flash_words = ChunkSize<T>() / BLOCK_SIZE;
+
+  size_t data_size = sizeof(T);
+  const uint8_t* data_source = (const uint8_t*)(data);
+
+  for (size_t i = 0; i < num_flash_words; ++i) {
+    size_t header_size = i == 0 ? sizeof(ChunkHeader) : 0;
+    size_t size = std::min(data_size, BLOCK_SIZE - header_size);
+
+    uint8_t buffer[BLOCK_SIZE];
+    memcpy(&buffer[0], &h, header_size);
+    memcpy(&buffer[header_size], data_source, size);
+
+    if (!ProgramWord(flash_address, &buffer[0])) {
+      return false;
+    }
+
+    data_size -= size;
+    data_source += size;
+    flash_address += BLOCK_SIZE;
+  }
+  return true;
+}
+
+template<
+    uint32_t sector_index,
+    uint32_t mirror_sector_index,
+    typename PersistentData,
+    typename StateData,
+    typename RecordData>
+bool ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::ProgramWord(
+    uint32_t address,
+    const uint8_t* buffer) {
+  if (locked()) {
+    return false;
+  }
+  for (int attempt = 0; attempt < kFlashAttempts; ++attempt) {
+    if (!Flash::IsBlank(address, BLOCK_SIZE)) {
+      return false;
+    }
+    if (Flash::SupplyLow()) {
+      return false;
+    }
+    ClearErrors();
+    if (HAL_FLASH_Program(
+            FLASH_TYPEPROGRAM_FLASHWORD,
+            address,
+            (uint64_t)(&buffer[0])) == HAL_OK) {
+      uint32_t written[BLOCK_SIZE / 4];
+      return Flash::Read(address, written, BLOCK_SIZE) && \
+          !memcmp(written, buffer, BLOCK_SIZE);
+    }
+  }
+  return false;
+}
 
 }  // namespace beads
 

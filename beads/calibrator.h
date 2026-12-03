@@ -29,6 +29,8 @@
 #ifndef BEADS_CALIBRATOR_H_
 #define BEADS_CALIBRATOR_H_
 
+#include <algorithm>
+
 #include "stmlib/stmlib.h"
 
 #include "beads/cv_reader.h"
@@ -80,7 +82,6 @@ class Calibrator {
       Settings* settings,
       CvReader* cv_reader,
       NormalizationDetector* normalization_detector) {
-    calibration_data_ = settings->mutable_persistent_data()->adc_calibration;
     cv_reader_ = cv_reader;
     normalization_detector_ = normalization_detector;
     calibrator_[0].Init();
@@ -88,10 +89,16 @@ class Calibrator {
     settings_ = settings;
   }
   
+  // A run measures into its own copy: the calibration in use and in flash
+  // changes only when Save takes a completed run.
   inline void Start() {
+    const AdcCalibrationData* c = settings_->persistent_data().adc_calibration;
+    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &calibration_data_[0]);
     normalization_detector_->Stop();
   }
   
+  inline void ResumeNormalization() { normalization_detector_->Start(); }
+
   inline void CalibrateOffsets() {
     for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
       if (i != CV_ADC_CHANNEL_PITCH && i != CV_ADC_CHANNEL_DENSITY) {
@@ -99,7 +106,7 @@ class Calibrator {
             cv_reader_->unscaled_cv(CvAdcChannel(i));
       }
     }
-    normalization_detector_->Start();
+    ResumeNormalization();
   }
   
   inline bool Calibrate(CvAdcChannel channel, int step, float expected_value) {
@@ -118,14 +125,34 @@ class Calibrator {
     return true;
   }
   
-  inline void Save() {
-    settings_->SavePersistentData();
+  // Settings keep the calibration that will be loaded on reboot.
+  inline bool Save() {
+    AdcCalibrationData* c = \
+        settings_->mutable_persistent_data()->adc_calibration;
+    AdcCalibrationData previous[CV_ADC_CHANNEL_LAST];
+    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &previous[0]);
+    std::copy(
+        &calibration_data_[0], &calibration_data_[CV_ADC_CHANNEL_LAST], c);
+    const bool saved = settings_->SavePersistentData();
+    PersistentData durable;
+    if (!saved) {
+      if (settings_->ReadPersistentData(&durable)) {
+        std::copy(&durable.adc_calibration[0],
+            &durable.adc_calibration[CV_ADC_CHANNEL_LAST], c);
+      } else {
+        std::copy(&previous[0], &previous[CV_ADC_CHANNEL_LAST], c);
+      }
+    }
+    if (settings_->FeatureValue(FEATURE_TIME_CV_RANGE)) {
+      cv_reader_->RefreshFineTimeCv(c[CV_ADC_CHANNEL_TIME]);
+    }
+    return saved;
   }
   
  private:
   CalibratorChannel calibrator_[2];
   
-  AdcCalibrationData* calibration_data_;
+  AdcCalibrationData calibration_data_[CV_ADC_CHANNEL_LAST];
   CvReader* cv_reader_;
   NormalizationDetector* normalization_detector_;
   Settings* settings_;

@@ -35,12 +35,20 @@ namespace beads {
 using namespace std;
 using namespace stmlib;
 
+#ifdef PLAITS_BLOBS
+// WAVE's rows, set at boot; Beads' synth does not play without them.
+const int16_t* integrated_waves = NULL;
+#else
+const int16_t* integrated_waves = wav_integrated_waves;
+#endif  // PLAITS_BLOBS
+
 void Synth::Init(uint16_t* reverb_buffer) {
   clouds_style_ = false;
   output_limiter_mode_ = OUTPUT_LIMITER_STOCK;
   const float sr = kSynthSampleRate;
   
   reverb_.Init(reverb_buffer, sr);
+  reverb_character_.Init(REVERB_STOCK, sr);
 
   dry_ = 0.0f;
   wet_ = 0.0f;
@@ -53,7 +61,8 @@ void Synth::Init(uint16_t* reverb_buffer) {
   bank_quantizer_.Init(kNumBanks, 0.048f, false);
 }
 
-void Synth::Render(
+void Synth::RenderBlock(
+    bool fixed_decay, bool character,
     SeedButtonState seed_button_state,
     const stmlib::GateFlags* seed_input,
     const bool* freeze,
@@ -127,10 +136,14 @@ void Synth::Render(
   const float reverb = mix_parameters.reverb_amount;
   const float reverb_mix = reverb * reverb * 0.8f;
   const float reverb_time = reverb * reverb * reverb;
+  const float decay = fixed_decay ? Reverb::fixed_decay() : 0.0f;
   reverb_.set_mix(reverb_mix);
-  reverb_.set_time(0.3f + 0.6f * reverb_time);
+  reverb_.set_time(fixed_decay && (!character || decay)
+      ? decay : 0.3f + 0.6f * reverb_time);
   reverb_.set_lp(0.6f);
-  if (clouds_style_) {
+  if (character) {
+    reverb_.RenderCharacter(reverb_character_, out, size);
+  } else if (clouds_style_) {
     reverb_.ProcessClouds(out, size);
   } else {
     reverb_.Process(out, size);

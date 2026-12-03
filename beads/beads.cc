@@ -35,10 +35,19 @@
 #include "beads/drivers/seed_input.h"
 #include "beads/drivers/system.h"
 #include "beads/drivers/watchdog.h"
+#include "beads/dsp/fx/abyss.h"
+#include "beads/dsp/fx/oliverb.h"
 #include "beads/dsp/plaits_synth.h"
+#include "beads/dsp/rings_synth.h"
+#ifdef PLAITS_BLOBS
+#include "beads/blob/region_loader.h"
+#include "stmlib/utils/random.h"
+#endif  // PLAITS_BLOBS
 #include "beads/dsp/processor.h"
 #include "beads/dsp/synth.h"
+#include "beads/blob/synth_choice.h"
 #include "beads/dwt_calibration.h"
+#include "beads/engine_transition.h"
 #include "beads/factory_test.h"
 #include "beads/gain_control.h"
 #include "beads/normalization_detector.h"
@@ -49,18 +58,51 @@ using namespace std;
 using namespace beads;
 using namespace stmlib;
 
-const int kBlockRate = 4000;
-const float kReverbStyleFadeStep = 1.0f / (0.01f * kBlockRate);
-
+#ifdef BEADS_EXTENDED_AUDIO
+extern Abyss abyss;
+extern beads::Limiter abyss_limiter;
+extern CvReader cv_reader;
+extern GainControl gain_control;
+extern NormalizationDetector normalization_detector;
+extern Oliverb oliverb;
+extern beads::Limiter oliverb_limiter;
+extern Processor::Media oliverb_media;
+extern Processor processor;
+extern Settings settings;
+extern Synth synth;
+extern PlaitsSynth plaits_synth;
+extern RingsSynth rings_synth;
+extern Ui ui;
+extern EngineTransition transition;
+extern int synth_mode_start_time;
+extern bool synth_mode;
+extern uint8_t seed_latch_mode;
+extern bool seed_latch_enabled;
+extern GateFlags previous_seed;
+extern stmlib::DelayLine<Codec::Event, 256> event_delay;
+#ifdef DWT_CALIBRATION
+extern uint8_t active_processor_mode;
+extern uint8_t delay_buffer_1[512 * 1024];
+extern uint8_t delay_buffer_2[256 * 1024];
+extern uint16_t reverb_buffer[32768];
+#endif  // DWT_CALIBRATION
+#else
 const bool skip_factory_test = false;
+const float kReverbLimiterRelease = 6.0f;
+const float kReverbLimiterThreshold = 0.9f;
 
-uint8_t delay_buffer_1[512 * 1024] __attribute__ ((section (".ramd1")));
-uint8_t delay_buffer_2[256 * 1024] __attribute__ ((section (".ramd2")));
+uint8_t delay_buffer_1[512 * 1024]
+    __attribute__ ((section (".ramd1"), aligned (4)));
+uint8_t delay_buffer_2[256 * 1024]
+    __attribute__ ((section (".ramd2"), aligned (4)));
 uint16_t reverb_buffer[32768] __attribute__ ((section (".ramd3")));
 
 // Plaits borrows bank 0; Configure clears it before other users return.
 // Exclude its last byte: 12-bit media never clear it.
 STATIC_ASSERT(kPlaitsSynthRamSize < 256 * 1024, plaits_voices_in_bank_0);
+const size_t kBank0Size = 256 * 1024 - 1;
+// Feature 42's values.
+const int kRingsPolyphonies[3] = { 1, 2, 4 };
 
 BackgroundBufferBackup background_buffer_backup;
 Calibrator calibrator;
@@ -71,13 +113,75 @@ FreezeInput freeze_input;
 GainControl gain_control;
 NormalizationDetector normalization_detector;
 PlaitsSynth plaits_synth;
+RingsSynth rings_synth;
+#ifdef PLAITS_BLOBS
+// Read once at boot; its identity record is readable over SWD.
+PlaitsRegion plaits_region;
+#endif  // PLAITS_BLOBS
+// What can play, what plays, and which synth's RAM is in bank 0.
+uint8_t playable_synths;
+EngineTransition transition;
+Abyss abyss;
+beads::Limiter abyss_limiter;
 Processor processor;
+Oliverb oliverb;
+beads::Limiter oliverb_limiter;
+bool oliverb_mode;
+bool oliverb_restore_pending;
+Processor::Media oliverb_media;
+uint8_t active_processor_mode;
 SeedInput seed_input;
 Settings settings;
 Synth synth;
 Ui ui;
 
 volatile bool ready = false;
+uint8_t resonator_placement;
+
+// The page's curated value, or the exact one Hygrostat fixed.
+float ResonatorValue(ProfileFeature feature, float curated, float scale) {
+  const ProfileEntry& e = settings.profile().entry(feature);
+  return e.state == PROFILE_FIXED ? float(e.value) * scale : curated;
+}
+
+// Oliverb and Abyss replace the engine that runs the resonator.
+void SetResonatorAvailable() {
+  ui.set_resonator_available(active_processor_mode != PROCESSOR_OLIVERB &&
+      active_processor_mode != PROCESSOR_ABYSS &&
+      processor.resonator_available());
+}
+
+void UpdateResonator() {
+  if (!ui.resonator()) {
+    return;
+  }
+  const ResonatorMaterial& material = kResonatorMaterials[
+      ui.resonator_material()];
+  ResonatorControls c;
+  c.structure = ResonatorValue(
+      FEATURE_RESONATOR_STRUCTURE, material.structure, 1.0f / 256.0f);
+  c.brightness = ResonatorValue(
+      FEATURE_RESONATOR_BRIGHTNESS, material.brightness, 1.0f / 256.0f);
+  c.damping = ResonatorValue(FEATURE_RESONATOR_DAMPING,
+      kResonatorRingTimes[ui.resonator_ring()], 1.0f / 256.0f);
+  // The CV also reaches FEEDBACK (destination 0): the resonator holds the knob.
+  c.feedback = ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) * 1.005f;
+  CONSTRAIN(c.feedback, 0.0f, 1.0f);
+  c.hold_feedback = ui.resonator_assigned();
+  if (ui.resonator_assigned()) {
+    c.damping += cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
+    // Below the table's last entry, as Rings holds STRUCTURE.
+    CONSTRAIN(c.damping, 0.0f, 0.9995f);
+  }
+  c.position = ResonatorValue(
+      FEATURE_RESONATOR_POSITION, kResonatorPosition, 1.0f / 256.0f);
+  c.amount = ResonatorValue(FEATURE_RESONATOR_AMOUNT, 1.0f, 1.0f / 128.0f);
+  // An exact structure is Rings' curve, even under a Drizzlet object.
+  c.modes = settings.profile().entry(FEATURE_RESONATOR_STRUCTURE).state ==
+      PROFILE_FIXED ? NULL : material.modes;
+  c.chord_gain = material.chord_gain;
+  processor.set_resonator_controls(c);
+}
 
 // #define PROFILE_INTERRUPT
 
@@ -99,27 +203,38 @@ void SysTick_Handler() {
 }
 
 
-// This counter is used to temporarily blank the codec output and disable
-// the AGC while the normalization detection system is still catching up with
-// a codec restart.
-int codec_transition_frames;
-bool clouds_style;
-float reverb_style_gain;
-// Set by main before it restarts the codec: the output fades out first.
-volatile bool codec_fade;
-bool codec_running;
-// The rate the converter runs at; 0 before its first start.
-int codec_sample_rate;
-float reverb_style_previous_gain;
 bool synth_mode;
+bool synth_fade;
 int synth_mode_start_time;
 
 GateFlags previous_seed;
 uint8_t seed_latch_mode;
 bool seed_latch_enabled;
+bool fixed_reverb_decay;
 stmlib::DelayLine<Codec::Event, 256> event_delay;
 
-void Process(
+#endif  // BEADS_EXTENDED_AUDIO
+
+inline float OliverbControl(const RandomizedParameter& control, float lo, float hi) {
+  float value = control.base;
+  if (control.has_cv) {
+    value += control.attenuverter * control.cv;
+  }
+  CONSTRAIN(value, lo, hi);
+  return value;
+}
+
+template<bool play_oliverb, bool extended_reverb>
+inline void ProcessAudio(
+    bool manual_delay, bool fixed_decay,
+    const Codec::Event* events,
+    const Codec::Frame* in,
+    Codec::Frame* out,
+    size_t size) __attribute__((always_inline));
+
+template<bool play_oliverb, bool extended_reverb>
+inline void ProcessAudio(
+    bool manual_delay, bool fixed_decay,
     const Codec::Event* events,
     const Codec::Frame* in,
     Codec::Frame* out,
@@ -159,11 +274,14 @@ void Process(
   ui.set_freeze_led_state(freeze_block);
   
   const AttackMode attack_mode = ui.attack_mode();
-  if (attack_mode != processor.attack_input()->mode()) {
+  if (!play_oliverb && attack_mode != processor.attack_input()->mode()) {
     processor.SetAttacks(attack_mode, ui.attack_threshold());
   }
+  // Snap and trigger keeps listening while frozen, only to start grains.
+  const bool attack_trigger_mode = attack_mode == ATTACK_MODE_SNAP_AND_TRIGGER;
   bool attack_onset = false;
-  if (attack_mode && !codec_transition_frames && !freeze_block &&
+  if (!play_oliverb && attack_mode && !transition.blanking() &&
+      (!freeze_block || attack_trigger_mode) &&
       !synth_mode && processor.attack_recording()) {
     attack_onset = processor.attack_input()->Process(
         in,
@@ -175,12 +293,16 @@ void Process(
             NORMALIZATION_DETECTOR_CHANNEL_AUDIO_LEFT),
         normalization_detector.normalized(
             NORMALIZATION_DETECTOR_CHANNEL_AUDIO_RIGHT));
-    processor.SetAttackOnset(attack_onset);
+    if (!freeze_block) {
+      processor.SetAttackOnset(attack_onset);
+    }
   }
-  const bool attack_gate = attack_onset &&
-      attack_mode == ATTACK_MODE_SNAP_AND_TRIGGER;
-  const GateFlags seed_at_block_start = previous_seed;
-  bool seed_block = false;
+  // Hits add grains apart from SEED, in granular playback only.
+  const bool attack_trigger = attack_onset && attack_trigger_mode;
+  if (!play_oliverb) {
+    processor.set_attack_trigger(attack_trigger);
+  }
+  bool seed_block = attack_trigger;
   GateFlags* seed_input = NULL;
   if (!normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED)) {
     for (size_t i = 0; i < size; ++i) {
@@ -192,33 +314,16 @@ void Process(
       seed_block |= has_seed;
     }
     seed_input = seed;
-  } else if (attack_mode == ATTACK_MODE_SNAP_AND_TRIGGER) {
-    // Attacks trigger grains as SEED would.
-    for (size_t i = 0; i < size; ++i) {
-      previous_seed = seed[i] = ExtractGateFlags(
-          previous_seed, attack_gate && i == 0);
-    }
-    seed_input = seed;
   } else {
     previous_seed = GATE_FLAG_LOW;
   }
-  if (attack_gate && seed_input) {
-    // An attack adds a one-sample gate to SEED: only its first two edges can
-    // change, and the SEED input loop above stays as it was.
-    seed[0] = ExtractGateFlags(seed_at_block_start, true);
-    if (size > 1) {
-      seed[1] = ExtractGateFlags(seed[0], seed[1] & GATE_FLAG_HIGH);
-    }
-    previous_seed = seed[size - 1];
-    seed_block = true;
-  }
-  ui.set_seed_led_state(seed_block && !codec_transition_frames);
-  ui.set_overwrite_reserve(synth_mode || processor.spectral()
+  ui.set_seed_led_state(seed_block && !transition.blanking());
+  ui.set_overwrite_reserve(play_oliverb || synth_mode || processor.spectral()
       ? 1.0f : processor.overwrite_reserve());
   
   // Conversion of input samples into floats, (with automatic gain control).
   gain_control.Process(
-      !codec_transition_frames,
+      !transition.blanking(),
       settings.state().gain,
       normalization_detector.normalized(
           NORMALIZATION_DETECTOR_CHANNEL_AUDIO_LEFT),
@@ -227,12 +332,7 @@ void Process(
       in,
       float_in,
       size);
-  if (codec_transition_frames) {
-    --codec_transition_frames;
-    Codec::Frame silence;
-    silence.l = 0;
-    silence.r = 0;
-    fill(&out[0], &out[size], silence);
+  if (transition.Blanking(out, size)) {
     return;
   }
   
@@ -303,12 +403,12 @@ void Process(
       ? SEED_BUTTON_STATE_LOCKED
       : (ui.seed_button_state() ? SEED_BUTTON_STATE_ON : SEED_BUTTON_STATE_OFF);
   
+  // Only a patched cable gives a SEED input.
   if (seed_latch_enabled && seed_input &&
-      !normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED) &&
       seed_button_state == SEED_BUTTON_STATE_LOCKED) {
     if (seed_latch_mode == 1) {
       seed_input = NULL;
-      ui.set_seed_led_state(false);
+      ui.set_seed_led_state(attack_trigger);
     } else {
       seed_button_state = SeedButtonState(
           SEED_BUTTON_STATE_IGNORE + seed_latch_mode - 1);
@@ -316,60 +416,132 @@ void Process(
   }
 
   if (ui.trim_flag()) {
-    if (!processor.spectral()) {
+    if (!play_oliverb && !processor.spectral()) {
       processor.Trim();
     }
     ui.ClearTrimFlag();
   }
   // Fade to silence before changing delay topology in the shared buffer,
-  // and before main swaps the engine.
-  const bool requested_style = ui.clouds_style();
-  const bool engine_change = ui.spectral() != processor.spectral();
-  reverb_style_previous_gain = reverb_style_gain;
-  if (requested_style != clouds_style || engine_change || codec_fade) {
-    reverb_style_gain = max(0.0f, reverb_style_gain - kReverbStyleFadeStep);
-    if (reverb_style_previous_gain == 0.0f) {
-      if (requested_style != clouds_style) {
-        clouds_style = requested_style;
-        processor.SetCloudsStyle(clouds_style);
-        synth.SetCloudsStyle(clouds_style, false);
-        plaits_synth.SetCloudsStyle(clouds_style, false);
-      }
-      Codec::Frame silence;
-      silence.l = 0;
-      silence.r = 0;
-      fill(&out[0], &out[size], silence);
-      return;
-    }
-  } else if (reverb_style_gain < 1.0f) {
-    reverb_style_gain = min(1.0f, reverb_style_gain + kReverbStyleFadeStep);
+  // and before main swaps the engine, which waits for FREEZE to be released.
+  const bool requested_style = play_oliverb || extended_reverb
+      ? transition.clouds_style() : ui.clouds_style();
+  const bool engine_change = (play_oliverb
+      ? ui.processor_mode() != PROCESSOR_OLIVERB
+      : ui.spectral() != processor.spectral()) &&
+      !ui.should_ignore_state_change();
+  if (transition.Hold(requested_style, engine_change, &processor, &synth,
+      &plaits_synth, &rings_synth, out, size)) {
+    return;
   }
 #ifdef DWT_CALIBRATION
-  if (dwt_calibration::stats.synthetic) {
+  if (!play_oliverb && dwt_calibration::stats.synthetic) {
     dwt_calibration::PrepareSynthetic(
         &processor, delay_buffer_1, sizeof(delay_buffer_1),
         delay_buffer_2, sizeof(delay_buffer_2), reverb_buffer,
         sizeof(reverb_buffer) / sizeof(reverb_buffer[0]),
-        clouds_style, &synth_mode, &p, &d, &m, &seed_button_state,
+        transition.reverb_character(), &synth_mode, &p, &d, &m, &seed_button_state,
         &seed_input, seed, freeze, float_in, size, &calibration_callback);
+    active_processor_mode = processor.spectral()
+        ? PROCESSOR_SPECTRAL : PROCESSOR_GRANULAR;
   }
 #endif  // DWT_CALIBRATION
-  processor.set_output_limiter_mode(ui.output_limiter_mode());
-  synth.set_output_limiter_mode(ui.output_limiter_mode());
-  if (synth_mode && ui.plaits_synth()) {
+  if (!play_oliverb) {
+    processor.set_output_limiter_mode(ui.output_limiter_mode());
+    synth.set_output_limiter_mode(ui.output_limiter_mode());
+  }
+  if (play_oliverb) {
+    Oliverb::Controls controls;
+    controls.pre_delay = 0.018f + 0.132f * OliverbControl(p.time, 0.0f, 1.0f);
+    controls.size = OliverbControl(p.size, 0.0f, 1.0f);
+    controls.pitch = OliverbControl(p.pitch, -24.0f, 24.0f);
+    controls.decay = d.value();
+    controls.texture = OliverbControl(p.shape, 0.0f, 1.0f);
+    controls.diffusion = settings.diffusion_set() ? settings.diffusion() : 0.5f;
+    if (diffusion_assigned) {
+      controls.diffusion += assign_cv;
+      CONSTRAIN(controls.diffusion, 0.0f, 1.0f);
+    }
+    controls.mod_rate = m.feedback;
+    controls.mod_depth = m.reverb_amount;
+    controls.mix = m.dry_wet;
+#ifdef DWT_CALIBRATION
+    const uint32_t calibration_start = dwt_calibration::Read();
+#endif  // DWT_CALIBRATION
+    oliverb.Process(controls, freeze, float_in, float_out, size);
+    oliverb_limiter.ProcessOutput(float_out, size, ui.output_limiter_mode(),
+        float(oliverb.sample_rate()));
+    if (m.output_gate) {
+      for (size_t i = 0; i < size; ++i) {
+        float_out[i].l = (float_out[i].l + float_out[i].r) * 0.5f;
+        float_out[i].r = 0.0f;
+      }
+    }
+#ifdef DWT_CALIBRATION
+    dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
+        dwt_calibration::Read() - calibration_start);
+#endif  // DWT_CALIBRATION
+  } else if (synth_mode && transition.playing_synth() == SYNTH_SILENT) {
+    FloatFrame silence;
+    silence = 0.0f;
+    fill(&float_out[0], &float_out[size], silence);
+  } else if (synth_mode && transition.playing_synth() == SYNTH_RINGS) {
+    rings_synth.set_output_limiter_mode(ui.output_limiter_mode());
+    rings_synth.set_pitch_scale(ui.pitch_scale());
+    rings_synth.set_stereo_width(stereo_width, ui.stereo_width() != 0);
+#ifdef DWT_CALIBRATION
+    const uint32_t calibration_start = dwt_calibration::Read();
+#endif  // DWT_CALIBRATION
+    if (extended_reverb) {
+      rings_synth.RenderCharacter(seed_button_state, seed_input, freeze,
+          Synth::Resolution(settings.state().media), d, p, m, float_out, size);
+    } else if (fixed_decay) {
+      rings_synth.RenderFixedDecay(
+          seed_button_state,
+          seed_input,
+          freeze,
+          Synth::Resolution(settings.state().media),
+          d, p, m,
+          float_out, size);
+    } else {
+      rings_synth.Render(
+          seed_button_state,
+          seed_input,
+          freeze,
+          Synth::Resolution(settings.state().media),
+          d, p, m,
+          float_out, size);
+    }
+#ifdef DWT_CALIBRATION
+    dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
+        dwt_calibration::Read() - calibration_start);
+#endif  // DWT_CALIBRATION
+  } else if (synth_mode && transition.playing_synth() == SYNTH_PLAITS) {
     plaits_synth.set_output_limiter_mode(ui.output_limiter_mode());
     plaits_synth.set_pitch_scale(ui.pitch_scale());
     plaits_synth.set_stereo_width(stereo_width, ui.stereo_width() != 0);
 #ifdef DWT_CALIBRATION
     const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
-    plaits_synth.Render(
-        seed_button_state,
-        seed_input,
-        freeze,
-        Synth::Resolution(settings.state().media),
-        d, p, m,
-        float_out, size);
+    if (extended_reverb) {
+      plaits_synth.RenderCharacter(seed_button_state, seed_input, freeze,
+          Synth::Resolution(settings.state().media), d, p, m, float_out, size);
+    } else if (fixed_decay) {
+      plaits_synth.RenderFixedDecay(
+          seed_button_state,
+          seed_input,
+          freeze,
+          Synth::Resolution(settings.state().media),
+          d, p, m,
+          float_out, size);
+    } else {
+      plaits_synth.Render(
+          seed_button_state,
+          seed_input,
+          freeze,
+          Synth::Resolution(settings.state().media),
+          d, p, m,
+          float_out, size);
+    }
 #ifdef DWT_CALIBRATION
     dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
         dwt_calibration::Read() - calibration_start);
@@ -381,13 +553,26 @@ void Process(
 #ifdef DWT_CALIBRATION
     const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
-    synth.Render(
-        seed_button_state,
-        seed_input,
-        freeze,
-        Synth::Resolution(settings.state().media),
-        d, p, m,
-        float_out, size);
+    if (extended_reverb) {
+      synth.RenderCharacter(seed_button_state, seed_input, freeze,
+          Synth::Resolution(settings.state().media), d, p, m, float_out, size);
+    } else if (fixed_decay) {
+      synth.RenderFixedDecay(
+          seed_button_state,
+          seed_input,
+          freeze,
+          Synth::Resolution(settings.state().media),
+          d, p, m,
+          float_out, size);
+    } else {
+      synth.Render(
+          seed_button_state,
+          seed_input,
+          freeze,
+          Synth::Resolution(settings.state().media),
+          d, p, m,
+          float_out, size);
+    }
 #ifdef DWT_CALIBRATION
     dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
         dwt_calibration::Read() - calibration_start);
@@ -400,7 +585,7 @@ void Process(
     processor.set_evolving_feedback(ui.evolving_feedback());
     float diffusion = settings.diffusion_set()
         ? settings.diffusion()
-        : (clouds_style ? kCloudsDiffusion : 0.0f);
+        : (transition.clouds_style() ? kCloudsDiffusion : 0.0f);
     if (diffusion_assigned) {
       diffusion += assign_cv;
       CONSTRAIN(diffusion, 0.0f, 1.0f);
@@ -409,26 +594,47 @@ void Process(
 #ifdef DWT_CALIBRATION
     const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
-    processor.Process(
-        seed_button_state,
-        seed_input,
-        freeze,
-        d, p, m,
-        float_in,
-        float_out, size);
+    if (extended_reverb) {
+      const bool manual = settings.profile().entry(FEATURE_MANUAL_DELAY).action;
+      processor.ProcessCharacter(manual, ui.manual_delay_requested(),
+          seed_button_state, seed_input, freeze, d, p, m,
+          float_in, float_out, size);
+    } else if (manual_delay) {
+      if (fixed_decay) {
+        processor.ProcessManualDelayFixedDecay(ui.manual_delay_requested(),
+            seed_button_state, seed_input, freeze, d, p, m,
+            float_in, float_out, size);
+      } else {
+        processor.ProcessManualDelay(ui.manual_delay_requested(),
+            seed_button_state, seed_input, freeze, d, p, m,
+            float_in, float_out, size);
+      }
+    } else {
+      if (fixed_decay) {
+        processor.ProcessFixedDecay(
+            seed_button_state,
+            seed_input,
+            freeze,
+            d, p, m,
+            float_in,
+            float_out, size);
+      } else {
+        processor.Process(
+            seed_button_state,
+            seed_input,
+            freeze,
+            d, p, m,
+            float_in,
+            float_out, size);
+      }
+    }
 #ifdef DWT_CALIBRATION
     dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
         dwt_calibration::Read() - calibration_start);
 #endif  // DWT_CALIBRATION
   }
   
-  if (reverb_style_previous_gain != 1.0f || reverb_style_gain != 1.0f) {
-    ParameterInterpolator gain(
-        &reverb_style_previous_gain, reverb_style_gain, size);
-    for (size_t i = 0; i < size; ++i) {
-      float_out[i] = float_out[i] * gain.Next();
-    }
-  }
+  transition.Apply(float_out, size);
 
   // Conversion of output samples into integers.
   for (size_t i = 0; i < size; ++i) {
@@ -444,42 +650,301 @@ void Process(
   }
 }
 
+inline void ApplySynthLevel(
+    Codec::Frame* out, size_t size, int32_t divisor) {
+  if (settings.state().gate_output_mode) {
+    for (size_t i = 0; i < size; ++i) {
+      out[i].l /= divisor;
+    }
+  } else {
+    for (size_t i = 0; i < size; ++i) {
+      out[i].l /= divisor;
+      out[i].r /= divisor;
+    }
+  }
+}
+
+#ifndef BEADS_EXTENDED_AUDIO
+void Process(
+    const Codec::Event* events,
+    const Codec::Frame* in,
+    Codec::Frame* out,
+    size_t size) {
+  const bool manual_delay =
+      !synth_mode && settings.profile().entry(FEATURE_MANUAL_DELAY).action;
+  ProcessAudio<false, false>(manual_delay, fixed_reverb_decay,
+      events, in, out, size);
+}
+
+#ifdef DWT_CALIBRATION
+void ProcessCalibrationSynth(
+    const Codec::Event* events,
+    const Codec::Frame* in,
+    Codec::Frame* out,
+    size_t size) {
+  ProcessAudio<false, false>(false, fixed_reverb_decay, events, in, out, size);
+}
+#endif  // DWT_CALIBRATION
+
+#endif  // BEADS_EXTENDED_AUDIO
+
+#ifdef BEADS_EXTENDED_AUDIO
+
+void ProcessOliverb(
+    const Codec::Event* events, const Codec::Frame* in,
+    Codec::Frame* out, size_t size) {
+  ProcessAudio<true, false>(false, false, events, in, out, size);
+}
+
+float AbyssPitchPosition() {
+  return 2.0f * cv_reader.raw_pot(POTS_ADC_CHANNEL_PITCH) - 1.0f;
+}
+
+RandomizedParameter AbyssParameter(PotsAdcChannel knob,
+    PotsAdcChannel amount, CvAdcChannel cv,
+    NormalizationDetectorChannel channel) {
+  RandomizedParameter parameter;
+  parameter.base = cv_reader.pot(knob);
+  parameter.attenuverter = cv_reader.pot(amount);
+  parameter.has_cv = !normalization_detector.normalized(channel);
+  parameter.cv = cv_reader.cv(cv);
+  return parameter;
+}
+
+float AbyssMix(Ui::MixParameter parameter, float cv) {
+  const State& state = settings.state();
+  const uint8_t destination = ui.abyss_cv_destination();
+  const float amount = destination == 3
+      ? float(state.assignable_cv_amount[parameter]) / 256.0f
+      : float(destination == parameter);
+  float value = ui.mix_parameter(parameter) * 1.005f + cv * amount;
+  CONSTRAIN(value, 0.0f, 1.0f);
+  return value;
+}
+
+void ProcessAbyss(
+    const Codec::Event* events,
+    const Codec::Frame* in,
+    Codec::Frame* codec_out,
+    size_t size) {
+#ifdef PROFILE_INTERRUPT
+  ScopedDebugPinToggler toggler;
+#endif  // PROFILE_INTERRUPT
+#ifdef DWT_CALIBRATION
+  dwt_calibration::ScopedBlockTimer calibration_callback;
+#endif  // DWT_CALIBRATION
+  FloatFrame input[kMaxCodecBlockSize];
+  FloatFrame output[kMaxCodecBlockSize];
+  bool freeze[kMaxCodecBlockSize];
+  normalization_detector.Process(
+      events[size - 1], in[size - 1], cv_reader.cv_values());
+  cv_reader.Read();
+  for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
+    ui.ProcessPot(Ui::MixParameter(i), cv_reader.pot(
+        PotsAdcChannel(POTS_ADC_CHANNEL_FEEDBACK + i)));
+  }
+
+  bool frozen = false;
+  bool seeded = false;
+  for (size_t i = 0; i < size; ++i) {
+    freeze[i] = ui.freeze_button_state() || (events[i] & Codec::EVENT_FREEZE);
+    frozen |= freeze[i];
+    seeded |= events[i] & Codec::EVENT_SEED;
+  }
+  ui.set_freeze_led_state(frozen);
+  ui.set_seed_led_state(seeded && !transition.blanking() &&
+      !normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED));
+  ui.set_overwrite_reserve(1.0f);
+
+  gain_control.Process(
+      !transition.blanking(), settings.state().gain,
+      normalization_detector.normalized(
+          NORMALIZATION_DETECTOR_CHANNEL_AUDIO_LEFT),
+      normalization_detector.normalized(
+          NORMALIZATION_DETECTOR_CHANNEL_AUDIO_RIGHT),
+      in, input, size);
+  if (transition.Blanking(codec_out, size)) {
+    return;
+  }
+
+  ui.ClearTrimFlag();
+  const bool change = ui.processor_mode() != PROCESSOR_ABYSS &&
+      !ui.should_ignore_state_change();
+  if (transition.Hold(transition.clouds_style(), change, &processor, &synth,
+      &plaits_synth, &rings_synth, codec_out, size)) {
+    return;
+  }
+
+  Abyss::Controls controls;
+  controls.room = AbyssParameter(POTS_ADC_CHANNEL_TIME,
+      POTS_ADC_CHANNEL_TIME_AMOUNT, CV_ADC_CHANNEL_TIME,
+      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV).value();
+  controls.decay = AbyssParameter(POTS_ADC_CHANNEL_SIZE,
+      POTS_ADC_CHANNEL_SIZE_AMOUNT, CV_ADC_CHANNEL_SIZE,
+      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV).value();
+  controls.drift = AbyssParameter(POTS_ADC_CHANNEL_SHAPE,
+      POTS_ADC_CHANNEL_SHAPE_AMOUNT, CV_ADC_CHANNEL_SHAPE,
+      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV).value();
+  ModulatedParameter diffusion;
+  diffusion.base = cv_reader.pot(POTS_ADC_CHANNEL_DENSITY);
+  diffusion.cv = normalization_detector.normalized(
+      NORMALIZATION_DETECTOR_CHANNEL_DENSITY_CV)
+      ? 0.0f : cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
+  controls.diffusion = diffusion.value();
+  const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
+  controls.gravity = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
+  RandomizedParameter pitch = AbyssParameter(POTS_ADC_CHANNEL_PITCH,
+      POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
+      NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
+  pitch.base = AbyssPitchPosition() * 24.0f;
+  controls.pitch = pitch.value(NULL, 0, 24.0f, false) / 24.0f;
+  controls.tone = AbyssMix(Ui::MIX_PARAMETER_REVERB, cv);
+  controls.mix = AbyssMix(Ui::MIX_PARAMETER_DRY_WET, cv);
+
+#ifdef DWT_CALIBRATION
+  const uint32_t start = dwt_calibration::Read();
+#endif  // DWT_CALIBRATION
+  abyss.Process(controls, freeze, input, output, size);
+#ifdef DWT_CALIBRATION
+  dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
+      dwt_calibration::Read() - start);
+#endif  // DWT_CALIBRATION
+  abyss_limiter.ProcessOutput(
+      output, size, ui.output_limiter_mode(), processor.sample_rate());
+  transition.Apply(output, size);
+
+  const bool gate_output = settings.state().gate_output_mode;
+  for (size_t i = 0; i < size; ++i) {
+    float left = output[i].l;
+    float right = output[i].r;
+    if (gate_output) {
+      left = (left + right) * 0.5f;
+      right = 0.0f;
+    }
+    CONSTRAIN(left, -1.0f, 0.999999f);
+    CONSTRAIN(right, -1.0f, 0.999999f);
+    codec_out[i].l = int32_t(left * 2147483648.0f);
+    codec_out[i].r = int32_t(right * 2147483648.0f);
+  }
+}
+
+void ProcessExtendedReverb(
+    const Codec::Event* events, const Codec::Frame* in,
+    Codec::Frame* out, size_t size) {
+  ProcessAudio<false, true>(false, false, events, in, out, size);
+  if (synth_mode) {
+    const uint8_t level = settings.FeatureValue(FEATURE_SYNTH_LEVEL);
+    if (level) {
+      ApplySynthLevel(out, size, 1 << level);
+    }
+  }
+}
+
+#else
+
+void ProcessOliverb(
+    const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
+void ProcessAbyss(
+    const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
+void ProcessExtendedReverb(
+    const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
+float AbyssPitchPosition();
+
+// Selected only for synth profiles with an output trim.
+void ProcessSynthLevel(
+    const Codec::Event* events,
+    const Codec::Frame* in,
+    Codec::Frame* out,
+    size_t size) {
+#ifdef DWT_CALIBRATION
+  ProcessCalibrationSynth(events, in, out, size);
+#else
+  Process(events, in, out, size);
+#endif  // DWT_CALIBRATION
+  const int32_t divisor = 1 << settings.FeatureValue(FEATURE_SYNTH_LEVEL);
+  ApplySynthLevel(out, size, divisor);
+}
+
+Codec::FillBufferCallback AudioCallback(bool synth) {
+  if (active_processor_mode == PROCESSOR_ABYSS) {
+    return &ProcessAbyss;
+  }
+  if (oliverb_mode) {
+    return &ProcessOliverb;
+  }
+  if (transition.reverb_character() > REVERB_CLOUDS) {
+    return &ProcessExtendedReverb;
+  }
+  if (synth && settings.FeatureValue(FEATURE_SYNTH_LEVEL)) {
+    return &ProcessSynthLevel;
+  }
+#ifdef DWT_CALIBRATION
+  // Synthetic preparation can clear synth_mode while this callback is active.
+  if (synth) {
+    return &ProcessCalibrationSynth;
+  }
+#endif  // DWT_CALIBRATION
+  return &Process;
+}
+
 void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
-  int sr = new_synth_mode ? 48000 : int(processor.sample_rate());
+  const Processor::Media media = oliverb_mode ? oliverb_media : processor.media();
+  const int sr = new_synth_mode ? 48000
+      : oliverb_mode ? oliverb.sample_rate() : int(processor.sample_rate());
+  if (new_synth_mode && background_buffer_backup.saving()) {
+    background_buffer_backup.Process(false);
+  }
   synth_mode = new_synth_mode;
+  synth_fade = false;
   synth_mode_start_time = 0;
   if (synth_mode) {
-    plaits_synth.InitVoices(delay_buffer_1);
+    // Start with Rings when selected, otherwise prepare Plaits' bank.
+    transition.TakeBank(transition.playing_synth() == SYNTH_RINGS
+        ? SYNTH_RINGS : SYNTH_PLAITS);
+  } else if (!oliverb_mode) {
+    // The granular processor's Configure clears the bank.
+    transition.set_bank_owner(SYNTH_SILENT);
   }
 
   gain_control.Init(
       float(sr),
-      processor.media() == Processor::MEDIA_DIRTY_TAPE
+      media == Processor::MEDIA_DIRTY_TAPE
           ? GainControl::SOFT_CLIPPING_MODE_ON
-          : (processor.media() == Processor::MEDIA_CLEAN_TAPE
+          : (media == Processor::MEDIA_CLEAN_TAPE
                 ? GainControl::SOFT_CLIPPING_MODE_DYNAMIC
                 : GainControl::SOFT_CLIPPING_MODE_OFF),
       reset_gain_control);
   normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
   event_delay.Init();
 
-  codec_transition_frames = kBlockRate / 4;
-  codec_fade = false;
-  if (codec_running && sr == codec_sample_rate) {
-    // Same clocks: the converter played silence while paused (#53).
-    codec.Resume(&Process);
-    return;
+  if (active_processor_mode == PROCESSOR_ABYSS) {
+    processor.ResetDelayTransition();
+    processor.ClearReverb();
+    abyss.Init(delay_buffer_1, delay_buffer_2, float(sr));
+    abyss_limiter.Init(
+        1.0f / (float(sr) * kReverbLimiterRelease), kReverbLimiterThreshold);
   }
-  if (codec_sample_rate) {
-    codec.Restart(codec_sample_rate, sr, sr / kBlockRate, &Process);
-  } else {
-    codec.Start(sr, sr / kBlockRate, &Process);
+  const bool dedicated_reverb =
+      oliverb_mode || active_processor_mode == PROCESSOR_ABYSS;
+  processor.set_suspended(dedicated_reverb);
+  background_buffer_backup.set_suspended(dedicated_reverb);
+  if (transition.reverb_character() > REVERB_CLOUDS) {
+    processor.ResetReverbCharacter();
   }
-  codec_running = true;
-  codec_sample_rate = sr;
+  transition.Start(sr, AudioCallback(new_synth_mode), true);
+  ui.ObserveProcessor(
+      ProcessorMode(active_processor_mode), transition.busy());
+}
+
+void SwapPaused(SynthEngine owner, SynthEngine playing) {
+  transition.SwapPaused(owner, playing, AudioCallback(synth_mode));
 }
 
 void Init() {
+#ifdef PLAITS_BLOBS
+  // Its state is not loaded: seed it with stmlib's initial value.
+  Random::Seed(0x21);
+#endif  // PLAITS_BLOBS
   System sys;
   sys.Init(true);
 #ifdef DWT_CALIBRATION
@@ -502,12 +967,10 @@ void Init() {
   processor.Init(delay_buffers, reverb_buffer);
   synth.Init(reverb_buffer);
   plaits_synth.Init(reverb_buffer);
-  clouds_style = false;
-  reverb_style_gain = 1.0f;
-  reverb_style_previous_gain = 1.0f;
-  codec_fade = false;
-  codec_running = false;
-  codec_sample_rate = 0;
+  rings_synth.Init(reverb_buffer);
+  playable_synths = SynthMask(true, true, false);
+  transition.Init(&codec, &plaits_synth, &rings_synth, &ui,
+      delay_buffer_1, kBank0Size);
   background_buffer_backup.Init(&processor, &settings);
 
   ui.Init(&settings, &gain_control, &calibrator, &background_buffer_backup);
@@ -526,15 +989,52 @@ void Init() {
     background_buffer_backup.EraseDamagedSectors();
   }
   ui.LoadOptions();
+  if (settings.FeatureValue(FEATURE_TIME_CV_RANGE)) {
+    cv_reader.UseFineTimeCv(
+        settings.persistent_data().adc_calibration[CV_ADC_CHANNEL_TIME]);
+  }
+  fixed_reverb_decay = Reverb::InitFixedDecay(
+      settings.FeatureValue(FEATURE_REVERB_DECAY));
+  if (ui.clouds_style()) {
+    transition.set_clouds_style(true);
+    processor.SetCloudsStyle(true);
+    synth.SetCloudsStyle(true, true);
+    plaits_synth.SetCloudsStyle(true, true);
+    rings_synth.SetCloudsStyle(true, true);
+  }
+#ifdef PLAITS_BLOBS
+  RegionLoader region_loader;
+  const Profile& profile = settings.profile();
+  playable_synths = region_loader.Load(profile, kBank0Size, &plaits_region);
+  integrated_waves = plaits_region.waves();
+  rings_synth.set_blob(playable_synths & (1 << SYNTH_RINGS)
+      ? plaits_region.synth_blob() : NULL);
+  plaits_synth.set_bank_table(profile.plaits_banks());
+  plaits_synth.set_region(&plaits_region);
+#endif  // PLAITS_BLOBS
+  ui.set_playable_synths(playable_synths);
+  transition.set_playing_synth(EffectiveSynth(ui.synth(), playable_synths));
+  ui.set_playing_synth(transition.playing_synth());
   cv_reader.set_smooth_pitch(settings.FeatureValue(FEATURE_PITCH_LAW));
-  processor.set_gentle_mix(settings.FeatureValue(FEATURE_MIX_LAW));
+  processor.set_gentle_mix(settings.FeatureValue(FEATURE_MIX_LAW) == 1);
+  processor.set_send_mix(settings.FeatureValue(FEATURE_MIX_LAW) == 2);
+  processor.set_output_division(
+      1 << settings.FeatureValue(FEATURE_OUTPUT_DIVISION));
   processor.set_reverb_on_grains(settings.FeatureValue(FEATURE_REVERB_INPUT));
+  // 0, the default, is the 2021/2024 grain stealing; 1 is the 2026 source's.
+  const bool legacy_stealing = !settings.FeatureValue(FEATURE_GRAIN_STEALING);
+  processor.set_legacy_stealing(legacy_stealing);
+  synth.set_legacy_stealing(legacy_stealing);
+  processor.set_unity_feedback(settings.FeatureValue(FEATURE_UNITY_FEEDBACK));
+  processor.set_delay_crossfade(
+      settings.FeatureValue(FEATURE_DELAY_CROSSFADE));
+  resonator_placement = settings.FeatureValue(FEATURE_RESONATOR);
+  processor.set_resonator(resonator_placement);
   if (freshly_baked && !skip_factory_test) {
     factory_test.Start();
     ui.set_factory_test(true);
     normalization_detector.Init(2);
-    codec_sample_rate = 48000;
-    codec.Start(48000, 48000 / kBlockRate, &FactoryTest::ProcessFn);
+    transition.Start(48000, &FactoryTest::ProcessFn, false);
   } else {
 #ifdef PROFILE_INTERRUPT
     DebugPin::Init();
@@ -542,62 +1042,204 @@ void Init() {
     ui.set_factory_test(false);
     ui.ShowStorageStatus();
     synth_mode_start_time = 0;
+    synth_fade = false;
     synth_mode = true;
   }
+  active_processor_mode = ui.processor_mode();
+  const bool abyss_selected = active_processor_mode == PROCESSOR_ABYSS;
+  processor.set_suspended(abyss_selected);
+  background_buffer_backup.set_suspended(abyss_selected);
   ready = true;
   
   // A frozen buffer saved by the granular engine stays in flash.
   processor.set_spectral(ui.spectral());
-  bool was_frozen = !processor.spectral() && background_buffer_backup.Load();
+  SetResonatorAvailable();
+  oliverb_mode = false;
+  oliverb_restore_pending = ui.processor_mode() == PROCESSOR_OLIVERB;
+  bool was_frozen = ui.processor_mode() == PROCESSOR_GRANULAR &&
+      background_buffer_backup.Load();
   if (was_frozen) {
     ui.set_freeze_button_state(was_frozen);
     ConfigureAndStartCodec(false, true);
   }
 }
 
-// Codec restarts fade the output out first (#53): true once it is silent.
-bool FadedOut() {
-  // Before the first start there is no audio to fade.
-  codec_fade = codec_running;
-  return !codec_running || reverb_style_gain == 0.0f;
-}
-
 void MonitorStateChange() {
-  seed_latch_mode = settings.FeatureValue(FEATURE_SEED_LATCH);
+  ui.ObserveProcessor(
+      ProcessorMode(active_processor_mode), transition.busy());
+  if (transition.RetryCodec()) {
+    return;
+  }
+  if (!oliverb_mode && active_processor_mode != PROCESSOR_ABYSS) {
+    UpdateResonator();
+  }
+  seed_latch_mode = ui.seed_latch();
   seed_latch_enabled = seed_latch_mode != 0;
   gain_control.set_attenuation(settings.FeatureValue(FEATURE_ATTENUATION));
-  processor.set_time_scan(settings.FeatureValue(FEATURE_TIME_SCAN));
+  gain_control.set_ceiling(ui.gain_ceiling());
+  processor.set_time_scan(ui.time_scan());
   processor.set_seed_latch_fade(
       settings.FeatureValue(FEATURE_SEED_LATCH_FADE));
-  ui.set_delay_active(processor.delay_active());
+  // The page moves the resonator; it restarts from silence.
+  const uint8_t placement = ui.resonator();
+  if (placement != resonator_placement) {
+    resonator_placement = placement;
+    processor.set_resonator(resonator_placement);
+    SetResonatorAvailable();
+  }
+  ui.set_delay_active(!oliverb_mode && processor.delay_active());
   if (settings.FeatureValue(FEATURE_PITCH_NOTCH) ||
       settings.FeatureValue(FEATURE_LIVE_ASSIGN)) {
-    ui.set_modulation_indication(cv_reader.pitch_on_notch(),
+    ui.set_modulation_indication(active_processor_mode == PROCESSOR_ABYSS
+        ? !settings.FeatureValue(FEATURE_PITCH_LAW) &&
+          Abyss::PitchOnNotch(AbyssPitchPosition()) : cv_reader.pitch_on_notch(),
         cv_reader.cv(CV_ADC_CHANNEL_ASSIGN));
   }
-  // The wavetable synth adds the PITCH CV to the knob: no recent notes there.
-  RememberNote(ui.intervals_mode(), !synth_mode &&
-      !normalization_detector.normalized(
-          NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV),
-      cv_reader.cv(CV_ADC_CHANNEL_PITCH),
-      -cv_reader.pot(POTS_ADC_CHANNEL_PITCH_AMOUNT),
-      system_clock.milliseconds());
+  // Oliverb suspends the recent-note history with the recording.
+  if (!oliverb_mode) {
+    RememberNote(ui.intervals_mode(), !synth_mode &&
+        !normalization_detector.normalized(
+            NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV),
+        cv_reader.cv(CV_ADC_CHANNEL_PITCH),
+        -cv_reader.pot(POTS_ADC_CHANNEL_PITCH_AMOUNT),
+        system_clock.milliseconds());
+  }
   ui.set_no_input(normalization_detector.no_input());
   ui.set_synth_mode(synth_mode);
   plaits_synth.set_bank(settings.FeatureValue(FEATURE_PLAITS_BANK));
-  if (ui.should_ignore_state_change() || codec_transition_frames) {
+  rings_synth.set_polyphony(
+      kRingsPolyphonies[settings.FeatureValue(FEATURE_RINGS_POLYPHONY)]);
+  const SynthEngine wanted = EffectiveSynth(ui.synth(), playable_synths);
+  ui.set_synth_fault(wanted == SYNTH_SILENT);
+  // A settled zone or polyphony change reconfigures Rings off the interrupt,
+  // also while FREEZE sustains it.
+  if (synth_mode && transition.codec_running() &&
+      transition.playing_synth() == SYNTH_RINGS &&
+      wanted == transition.playing_synth() &&
+      rings_synth.configure_pending() && !transition.blanking() &&
+      !ui.calibrating_or_testing()) {
+    // FREEZE still drops what the state-change guard below drops.
+    if (ui.should_ignore_state_change()) {
+      synth_mode_start_time = 0;
+      ui.ClearSelfPlayRequest();
+    }
+    if (transition.Fade()) {
+      SwapPaused(SYNTH_SILENT, transition.playing_synth());
+    }
+    return;
+  }
+  const uint8_t reverb_character = ui.reverb_character();
+  const uint8_t playing_character = transition.reverb_character();
+  if (!oliverb_mode && active_processor_mode != PROCESSOR_ABYSS &&
+      !factory_test.running() && !ui.calibrating_or_testing() &&
+      !transition.blanking() && reverb_character != playing_character &&
+      (reverb_character > REVERB_CLOUDS || playing_character > REVERB_CLOUDS)) {
+    if (ui.freeze_led_state()) {
+      ui.ClearSelfPlayRequest();
+      synth_fade = false;
+      synth_mode_start_time = 0;
+    }
+    if (transition.Fade()) {
+      transition.Pause();
+      transition.SetReverbCharacter(reverb_character, &processor, &synth);
+      transition.Resume(AudioCallback(synth_mode));
+    }
+    return;
+  }
+  if (ui.should_ignore_state_change() || transition.blanking()) {
+    synth_fade = false;
     synth_mode_start_time = 0;
     ui.ClearSelfPlayRequest();
-    codec_fade = false;
+    transition.Cancel();
     return;
+  }
+
+  const ProcessorMode wanted_processor = ui.processor_mode();
+  const bool wants_oliverb = wanted_processor == PROCESSOR_OLIVERB;
+  if (wants_oliverb ||
+      (oliverb_mode && wanted_processor != PROCESSOR_ABYSS)) {
+    const Processor::Media media = Processor::Media(settings.state().media);
+    if (oliverb_mode == wants_oliverb && media == oliverb_media) {
+      transition.Cancel();
+      return;
+    }
+    if (!transition.Fade()) {
+      return;
+    }
+
+    transition.Pause();
+    oliverb_mode = wants_oliverb;
+    if (oliverb_mode) {
+      if (background_buffer_backup.saving()) {
+        background_buffer_backup.Process(false);
+      }
+      if (active_processor_mode == PROCESSOR_ABYSS) {
+        processor.Configure(media, normalization_detector.mono());
+        oliverb_restore_pending = true;
+      }
+      active_processor_mode = PROCESSOR_OLIVERB;
+      oliverb_media = media;
+      const float sr = Processor::SampleRate(media);
+      oliverb.Init(reverb_buffer, int(sr));
+      oliverb_limiter.Init(
+          1.0f / (sr * kReverbLimiterRelease), kReverbLimiterThreshold);
+    } else {
+      active_processor_mode = wanted_processor;
+      const bool resume_mono = normalization_detector.mono();
+      // A compatible suspended recording stays in its delay bank.
+      const bool reset = processor.spectral() != ui.spectral() ||
+          processor.media() != media || processor.mono() != resume_mono ||
+          transition.bank_owner() != SYNTH_SILENT;
+      if (reset) {
+        processor.set_spectral(ui.spectral());
+        background_buffer_backup.Init(&processor, &settings);
+        processor.Configure(media, resume_mono);
+      }
+      if (!ui.spectral() && (reset || oliverb_restore_pending) &&
+          background_buffer_backup.Load()) {
+        settings.mutable_state()->media = processor.media();
+        ui.set_freeze_button_state(true);
+      }
+      oliverb_restore_pending = false;
+      processor.ClearReverb();
+    }
+    SetResonatorAvailable();
+    ConfigureAndStartCodec(false, true);
+    return;
+  }
+
+  // Fade live synth changes before switching the render path.
+  if (wanted != transition.playing_synth()) {
+    const SynthEngine owner = wanted == SYNTH_RINGS || wanted == SYNTH_PLAITS
+        ? wanted : transition.bank_owner();
+    if (synth_mode && transition.codec_running()) {
+      if (!transition.Fade()) {
+        return;
+      }
+      SwapPaused(owner, wanted);
+      return;
+    }
+    transition.set_playing_synth(wanted);
+    ui.set_playing_synth(wanted);
   }
 
   // Once faded out, swap the engine. This clears the recording; a frozen
   // buffer saved to flash returns with the granular engine.
-  if (ui.spectral() != processor.spectral() && reverb_style_gain == 0.0f) {
-    codec.Pause();
-    processor.set_spectral(ui.spectral());
-    if (processor.spectral()) {
+  if (wanted_processor != active_processor_mode &&
+      (wanted_processor == PROCESSOR_ABYSS || transition.faded_out())) {
+    if (wanted_processor == PROCESSOR_ABYSS && !transition.Fade()) {
+      return;
+    }
+    transition.Pause();
+    oliverb_mode = false;
+    active_processor_mode = wanted_processor;
+    if (active_processor_mode == PROCESSOR_ABYSS &&
+        background_buffer_backup.saving()) {
+      background_buffer_backup.Process(false);
+    }
+    processor.set_spectral(active_processor_mode == PROCESSOR_SPECTRAL);
+    SetResonatorAvailable();
+    if (active_processor_mode != PROCESSOR_GRANULAR) {
       background_buffer_backup.Init(&processor, &settings);
     }
     processor.Configure(Processor::Media(settings.state().media),
@@ -605,7 +1247,8 @@ void MonitorStateChange() {
     if (synth_mode && settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
       processor.ClearReverb();
     }
-    if (!processor.spectral() && background_buffer_backup.Load()) {
+    if (active_processor_mode == PROCESSOR_GRANULAR &&
+        background_buffer_backup.Load()) {
       // The restored recording keeps the quality it was saved with.
       settings.mutable_state()->media = processor.media();
       ui.set_freeze_button_state(true);
@@ -614,16 +1257,21 @@ void MonitorStateChange() {
     return;
   }
   
-  // The wavetable synth does not start in spectral mode.
-  if (normalization_detector.no_input() && !processor.spectral()) {
-    if (settings.self_play_on_request()) {
+  // Manual self-play leaves the granular engine running until requested.
+  const bool granular_no_input = normalization_detector.no_input() &&
+      active_processor_mode == PROCESSOR_GRANULAR;
+  const bool manual_self_play = settings.self_play_on_request();
+  if (granular_no_input &&
+      (!manual_self_play || synth_mode || ui.self_play_requested())) {
+    if (manual_self_play) {
+      synth_fade = false;
       // Self-play starts and stops only on a MEDIA hold.
       if (ui.self_play_requested()) {
-        if (!FadedOut()) {
+        if (!transition.Fade()) {
           return;
         }
         ui.ClearSelfPlayRequest();
-        codec.Pause();
+        transition.Pause();
         if (synth_mode) {
           processor.Configure(Processor::Media(settings.state().media),
               normalization_detector.mono());
@@ -634,22 +1282,22 @@ void MonitorStateChange() {
         ConfigureAndStartCodec(!synth_mode, true);
       }
     } else if (!synth_mode) {
-      if (!synth_mode_start_time) {
-        synth_mode_start_time = system_clock.milliseconds();
-        if (!synth_mode_start_time) synth_mode_start_time = 1;
-      } else {
-        if ((system_clock.milliseconds() - synth_mode_start_time) >= 10000) {
-          // If 10 seconds have elapsed with nothing patched in the audio
-          // inputs, enable the synth mode.
-          if (!FadedOut()) {
-            return;
-          }
-          codec.Pause();
-          ConfigureAndStartCodec(true, true);
+      const uint32_t now = system_clock.milliseconds();
+      const int start = synth_mode_start_time;
+      if (synth_fade || (start && now - start >= 10000)) {
+        // Finish the fade even if the callback resets the idle timer.
+        synth_fade = true;
+        if (!transition.Fade()) {
+          return;
         }
+        transition.Pause();
+        ConfigureAndStartCodec(true, true);
+      } else if (!start) {
+        synth_mode_start_time = now ? now : 1;
       }
     }
   } else {
+    synth_fade = false;
     // Awful block of code to troubleshoot glitches related to changes of
     // sample rate and more general codec settings.
     //
@@ -661,16 +1309,18 @@ void MonitorStateChange() {
     // }
 
     Processor::Media media = Processor::Media(settings.state().media);
-    bool mono = normalization_detector.mono();
+    bool mono = granular_no_input ? processor.mono()
+        : normalization_detector.mono();
     bool media_changed = media != processor.media();
-    bool mono_changed = mono != processor.mono();
+    bool mono_changed = active_processor_mode != PROCESSOR_ABYSS &&
+        mono != processor.mono();
     
     if (synth_mode || mono_changed || media_changed) {
-      if (!FadedOut()) {
+      if (!transition.Fade()) {
         return;
       }
       // elapsed = system_clock.milliseconds();
-      codec.Pause();
+      transition.Pause();
       processor.Configure(media, mono);
       if (synth_mode && settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
         processor.ClearReverb();
@@ -681,7 +1331,7 @@ void MonitorStateChange() {
     ui.ClearSelfPlayRequest();
   }
   // Restarted, or nothing to restart after all: fade back in.
-  codec_fade = false;
+  transition.Cancel();
 }
 
 int main(void) {
@@ -698,3 +1348,5 @@ int main(void) {
   }
 }
 
+
+#endif  // BEADS_EXTENDED_AUDIO

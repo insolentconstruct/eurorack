@@ -75,8 +75,11 @@ class PlayHead {
   }
 
   static inline float Triangle(float phase, float pw) {
-    const float slope_up = 1.0f / pw;
-    const float slope_down = 1.0f / (1.0f - pw);
+    return Triangle(phase, pw, 1.0f / pw, 1.0f / (1.0f - pw));
+  }
+
+  static inline float Triangle(
+      float phase, float pw, float slope_up, float slope_down) {
     return phase < pw ? phase * slope_up : 1.0f - (phase - pw) * slope_down;
   }
 
@@ -127,6 +130,14 @@ class PlayHead {
   DISALLOW_COPY_AND_ASSIGN(PlayHead);
 };
 
+// One shape for all the taps of a sample, so its slopes are divided once.
+struct TapShape {
+  float amount;
+  float pw;
+  float slope_up;
+  float slope_down;
+};
+
 class TapEnvelope {
  public:
   TapEnvelope() { }
@@ -146,18 +157,27 @@ class TapEnvelope {
   
   inline float phase() const { return phase_; }
   
-  inline float Render(float shape) {
-    float envelope;
+  static inline void ComputeShape(float amount, TapShape* shape) {
     const float pw[6] = {
       0.0f, 0.001f, 0.01f, 0.5f, 0.75f, 0.999f
     };
-    if (shape < 0.2f) {
+    shape->amount = amount;
+    if (amount >= 0.2f) {
+      shape->pw = stmlib::Interpolate(pw, amount, 5.0f);
+      shape->slope_up = 1.0f / shape->pw;
+      shape->slope_down = 1.0f / (1.0f - shape->pw);
+    }
+  }
+
+  inline float Render(const TapShape& shape) {
+    float envelope;
+    if (shape.amount < 0.2f) {
       const float square = 1.0f;
-      const float triangle = PlayHead::Triangle(phase_, pw[1]);
-      envelope = square + (triangle - square) * shape * 5.0f;
+      const float triangle = PlayHead::Triangle(phase_, 0.001f);
+      envelope = square + (triangle - square) * shape.amount * 5.0f;
     } else {
       envelope = PlayHead::Triangle(
-          phase_, stmlib::Interpolate(pw, shape, 5.0f));
+          phase_, shape.pw, shape.slope_up, shape.slope_down);
     }
     phase_ += phase_increment_;
     if (phase_ >= 1.0f) {
@@ -205,6 +225,36 @@ class DelayController {
       const RandomizedParameter& shape,
       Output* out,
       size_t size);
+
+  // As Render, but knob timing crossfades between delay times.
+  void RenderCrossfade(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* external_input,
+      const bool* freeze,
+      float density,
+      float linear_fm,
+      float exponential_fm,
+      const RandomizedParameter& position,
+      const RandomizedParameter& shape,
+      Output* out,
+      size_t size);
+
+  // Sum of the tap gains around the feedback loop, as last rendered; a
+  // knob-timing crossfade's taps count in phase, so take the larger of two.
+  inline float tap_gain(bool synchronized) const {
+    if (timing_gain_ != TIMING_FADE_OFF) {
+      synchronized = synchronized && synchronized_;
+    }
+    if (synchronized) {
+      return 1.0f;
+    }
+    float fade_to_odd = (density_ - 0.5f) * 25.0f;
+    CONSTRAIN(fade_to_odd, 0.0f, 1.0f);
+    const float modulation = 0.5f + 0.5f * stmlib::Interpolate(
+        lut_sine, tap_modulation_.phase(), 1024.0f);
+    return clock_.power_sum() * \
+        (1.0f + 0.6f * fade_to_odd * (0.25f + 0.75f * modulation));
+  }
   
   // Off, the Init state, switches timing at once, as stock.
   inline void set_timing_fade(bool enabled) {
@@ -243,6 +293,7 @@ class DelayController {
       Output* out,
       size_t size);
 
+  template<bool crossfade>
   void RenderWithTimingFade(
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* external_input,
@@ -257,6 +308,18 @@ class DelayController {
 
   template<bool synchronized>
   void RenderInternal(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* external_input,
+      const bool* freeze,
+      float density,
+      float linear_fm,
+      float exponential_fm,
+      const RandomizedParameter& position,
+      const RandomizedParameter& shape,
+      Output* out,
+      size_t size);
+
+  void RenderKnobCrossfade(
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* external_input,
       const bool* freeze,

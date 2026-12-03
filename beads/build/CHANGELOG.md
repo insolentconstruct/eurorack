@@ -2,6 +2,126 @@
 
 Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
 
+## 2026.12.03 (tag `drizzlet-2026.12.03`, RC1)
+
+- Known issue: with DENSITY at maximum decay, some Oliverb tails sustain after the input stops, even with FREEZE off. It depends on sample rate and pitch shift (#420).
+- Spectral uses the Clouds feedback curve and plays closer to Granular's level across all qualities. FREEZE feedback smoothing follows the same timing at every sample rate.
+- Live synth changes fade out and back in, including when the voice bank is reused.
+- Page 2 Reverb character adds Plate and Bloom.
+- At 48 kHz, the 16-partial Feedback resonator feeds Bloom's tank and onset detector while the recording bypasses the tail.
+
+- Custom profiles can reduce TIME CV sensitivity to one eighth (#39).
+- A custom profile can assign Manual delay toggle to [A]+SEED or [A]+FREEZE (#309).
+- Custom profiles can set a fixed reverb decay while REVERB still controls the mix (#38).
+
+- LED brightness adds a 15% level on page 4. Measured RGB light curves preserve quality LED colours while dimming.
+- Refresh the factory pitch-scale colours and the light-blue boot cue using measured LED output.
+
+- Save only edited page options and let later panel gestures take precedence.
+- Save a new profile's starting quality before recording its identity.
+- Return ASSIGN CV to FEEDBACK when the active engine cannot run the resonator.
+- Reset the resonator once when its new placement starts rendering.
+- Begin the synth fade-in on the first resumed audio block.
+- Confirm an options save only after it reaches flash. A slow red [A] blink
+  signals refusal while edits stay active in RAM. The module retries once after
+  at least a second when power and storage allow. A successful save clears the blink.
+- [A]+SEED and [A]+FREEZE run once per press and release the mix knob locks.
+  Both buttons must be released before the chord can run again.
+- Buffer trim leaves FREEZE latched in Spectral, Oliverb, and Abyss and shows a
+  double red blink.
+- Options entry and exit ignore pulses that do not register as button presses.
+- Quality changes apply with the audio inputs open while Manual self-play is idle, after FREEZE clears. A playing synth keeps its rate.
+- In Abyss, ASSIGN cycles Gravity, Mix, and Tone. With WIDTH or diffusion saved, Abyss starts on Gravity, the selection is not saved and Granular keeps the saved target.
+
+- Retry a failed frozen-buffer backup up to three times while FREEZE stays on, after waits of 10, 20 and 40 seconds. Once the buffer is saved, only the frozen flag is retried.
+- Let a Chiptune drone decay through the gate when it ends.
+- Apply saved Clouds-style reverb before audio starts.
+- Follow the installed profile's width and diffusion defaults until the amounts are edited.
+- Keep the current page's preview when an earlier page's SEED tap finishes saving.
+
+- Retry a codec start or restart after a DMA failure instead of staying silent.
+- Cancel an unfinished frozen-buffer backup before entering synth mode.
+- Finish an automatic synth-entry fade after a late audio peak.
+- Ignore buttons held through a storage warning until they are released.
+- Resume jack detection when calibration is cancelled before the first measurement.
+- Recover calibration and settings independently from partially damaged dumps.
+- Guard writes and use RAM defaults when neither calibration copy is usable.
+- Preserve a measured calibration during recalibration after a stock factory reset.
+- Lock flash between frozen-buffer backup operations.
+- Retry an incomplete settings or calibration-copy sector erase.
+- A settings save no longer revives older settings past an empty slot.
+- Processor gains Oliverb, a dedicated modulated and pitch-shifting reverb based on Clouds Parasites (#216).
+- Abyss adds a large-space Processor mode with an infinite FREEZE tail, gravity shaping and a PITCH sweep from off through subtle detune to fifth and octave shimmer.
+- Abyss reduces aliasing by filtering upward shimmer before shifting, with a stronger roll-off near the octave voice's upper limit (#419).
+
+- Palette blob models gain ZxPulse48k; each selection starts its oscillators and chord state afresh.
+
+- Palette blob models gain ZxPhase48k; each selection starts its oscillators and modulation afresh.
+
+- Palette blob models gain VA Variant; each selection starts its oscillators and filters afresh.
+
+- Palette blob models gain Vowel FOF; each selection starts its synthesis state afresh.
+
+- Palette blob models gain Granular Cloud; each selection starts its grains and random stream afresh.
+
+- Resonator Material bounds are prepared in the main loop; controls and their completed bound reach audio together on the next pass.
+
+- A refused calibration save now gives the rejection blink and keeps the calibration selected from flash, including a partially completed write.
+
+- Palette Natural Speech is available as a removable model; selecting it again starts fresh, including its bank and word selectors.
+
+- Palette Wave Scan is available as a removable model; selecting it again starts fresh, including its model selector.
+
+- Palette VOSIM prepares its DC seed over 16 blocks on each selection, adding 4 ms of silence at the synth rate; returning to it starts a fresh voice.
+
+- Custom options pages can limit automatic input gain to +24, +18 or +12 dB; Stock stays +32 dB and manual gain is unchanged (#59).
+
+- Hygrostat Mix law Send keeps dry present, lets grains finish at zero send and keeps recording (#48).
+- Hygrostat can divide the granular OUT R gate by 2, 4, 8 or 16 without changing grain timing (#29).
+
+- Hygrostat can lower the Beads, Plaits and Rings synth output to half, quarter or eighth level, keeping the input gain and OUT R triggers unchanged (#51).
+- Custom profiles refuse Synth start on [A]+FREEZE when Plaits or Rings can be selected, keeping their bank and polyphony controls reachable. Beads-only profiles keep that start gesture.
+
+- [A]+FREEZE follows the synth that actually plays, a fallback included: Plaits steps its bank, Rings its polyphony, and Beads' synth or silence run the profile's [A]+FREEZE action (Buffer trim by default) (#353). The saved Synth choice never changes.
+- Synth gains a third value, Rings, offered on page 3 (thirds) only when the Rings synth is installed; without it the page looks as before. While Rings plays, [A]+FREEZE steps its polyphony (one, two, four voices; [A] green, yellow, red), saved; polyphony and FEEDBACK changes apply while FREEZE sustains it. A Synth action steps through the installed synths; earlier builds read a saved Rings as not set. Rings plays at about the Plaits synth's level (one fixed gain after Rings' own output).
+- Options pages: LED brightness keeps the chosen level when the pages close before the save, instead of returning to the old level for up to a second (#355); SEED latch and TIME scan take effect while their knob turns, as the other page settings do (#356).
+- [M] moves the CV from stereo width to diffusion in one step, never passing through no target (#357). A manual gain, width or diffusion set with [A] is saved when an [A]+SEED or [A]+FREEZE gesture runs; stock's [A]+FREEZE skipped that save too (#358).
+- Plaits synth: ending the drone (DENSITY leaving noon, or a SEED note) no longer clicks (#354). The droning voice decays from full level through the low-pass gate, as a played note does; everything else plays bit for bit as before.
+- A calibration run that doesn't complete (a rejected step, or leaving it with [M]+FREEZE) no longer leaves what it measured in use, where the next settings rewrite saved it over the calibration; only a completed run replaces the calibration (#346). A recalibration that can't be saved because the profile failed to load blinks all LEDs, as a rejected one does (#347). A record slot in the calibration copy's sector that never programs no longer makes every save erase that sector: a failed compaction is not retried until the next power-up, and the options stay in RAM until a later write succeeds (#348).
+- A recalibration more than 25% from the factory values, which is not saved, now blinks all LEDs for about a second, as a rejected calibration step does, and the stored calibration stays in use.
+- Beads' synth: its wavetables move from the app into flash after it, written by the same WAV, and play bit for bit as before (#195). If they are damaged or missing, Synth plays Plaits instead; with neither synth intact the synth is silent and [A] blinks fast until a good install.
+- Plaits synth: all 24 models are installed in flash after the app, written by the same WAV (#194). They play bit for bit as before, except that a model fades in over its first 48 samples (1 ms) each time a voice switches to it, from a fresh start where it used to keep its old filters; Wave terrain's terrains 5-7 keep their path inside the wavetable bank where Plaits read past it, and 6-op FM no longer plays the previous model's leftovers in its first blocks. The WAV plays for about 9 minutes.
+- Drizzlet's options move to their own record in flash sector 14, after the calibration copy; the settings sector is written exactly as stock writes it. Options saved by Beta 2 or 3 start from the profile's defaults after updating; calibration and stock settings are kept. Changing an option no longer writes the settings sector, and a recalibration keeps the options. SEED at power-up resets the options too.
+- Calibration safety: either flash copy of the calibration is erased only while the other holds a usable one, read back; a settings sector left at exactly the factory calibration takes the copy's calibration back.
+- The pitch notch cue lights [A] pure blue instead of green (#313), apart from every quality colour.
+- Resonator (#88): Rings' modal resonator, 24 modes in stereo, after the grains or before the buffer; Off by default, on options page 5 with its Material (Wood, String, Glass, Bell, and Drizzlet's own Marimba, Drum, Bowl and Gong: a Drum or Gong strike bends the pitch, Bowl and Gong beat between left and right) and Ring time (Short to Very long). PITCH tunes it with Pitch scale and Recent notes; Attacks hits and SEED strike it as Rings' strum does (SEED stays the clock in delay mode). [M] can send the CV input to its damping. Hygrostat can set exact structure, brightness, damping, pickup position and amount. All 32 grains still play.
+- Resonator: a fourth placement, In the feedback (#88): After the grains, with half of FEEDBACK's loop through the resonator, so each pass rings its modes again. The resonance is scaled by a bound on the bank's own peak gain, never by its level, so its loop gain never exceeds the grains' own; in tests it never sustained where After the grains dies away. Placement now takes quarters of FEEDBACK on page 5.
+- Resonator: Chord adds three voices of eight modes each. Each new grain strikes a voice near its pitch, or retunes an unused voice or one whose level estimate has fallen at least 42 dB from its peak; otherwise it strikes the nearest voice. Page 5 selects the five placements in fifths of FEEDBACK.
+- Resonator: its limiter starts at rest, so the first strikes after it starts are no longer about 24 dB quiet for two seconds (#352).
+- An assigned Processor chord on [A]+SEED or [A]+FREEZE switches to Spectral and back to the previous engine. Booting in Spectral returns to Granular. The selection saves, and [A] shows the destination colour after the handoff. While Plaits or Rings plays, [A]+FREEZE still steps the bank or polyphony.
+- Custom profiles can also assign Reverb character, Frozen feedback, Synth (on [A]+SEED) or TIME modulation to those chords (#301). These actions save and show the options colour.
+- Custom profiles can put Manual gain, Stereo width or Diffusion on any of [A]+FEEDBACK, [A]+DRY/WET and [A]+REVERB, or leave manual gain off the knobs (#301). Without a choice, manual gain stays on FEEDBACK. Older firmware refuses these profiles.
+- Snap and trigger with SEED unpatched no longer stops the synths or replaces the delay's knob timing (#290). Each hit adds a grain on top of DENSITY's own grains, at noon too, in granular playback only; synths, delay and spectral ignore hits. With SEED patched, hits add grains instead of joining the SEED clock, so latch Off no longer counts them in its divider and Ignore no longer drops them.
+- Snap and trigger starts grains from hits while FREEZE is on, too (#294); marks are still taken only while recording.
+- SEED latch Sync is a hard sync (#293): each edge starts a grain as well as restarting the grain clock, so a clock faster than DENSITY's rate, or DENSITY at noon, plays a grain per edge instead of none. Both synths follow.
+- Changing Processor while FREEZE is on no longer silences the module (#288): the current engine plays on, and the change happens when FREEZE is released.
+- The [A] hold acts when [A] is released, and not at all if an [A]+knob setting was edited or a button pressed meanwhile (#289), so slow width, diffusion or Plaits bank gestures no longer clear a saved manual gain or toggle the synth first. Stock acts at 1.5 s while held; a long [A] press during calibration also steps on release; [A]+FEEDBACK ends as in stock.
+- Custom profiles: Monophonic grains or Buffer trim on the [A] hold, and Synth start on Manual or Adjustable without a gesture, are refused by the firmware and by Hygrostat (#291, #292). A refused layout plays with the standard controls and saves nothing until it is re-exported from Hygrostat; no saved data is erased.
+- Optional Hygrostat options-page choices, today's behaviour by default (#285): skip the walk through the stored values when a page opens; always open on the first page instead of the last one used.
+- Optional Hygrostat Start in quality (#287): a profile can choose the quality Beads starts in after the profile is installed and after a settings reset, until something is saved; Keep current by default. Saved settings now record which profile saved them (fields 16 and 18).
+- Recent notes now waits up to 1 s after a glide, so glides down to a tenth of a semitone per second count only where they stop (#243); stepped notes still count after 10 ms.
+- Optional Hygrostat delay choices, stock by default: a unity notch on FEEDBACK for sound on sound, with a 10 Hz bass filter in the loop (#10); DENSITY crossfades to a new delay time, once it stops moving, instead of bending the pitch (#30).
+- Plaits synth: the 6-op FM banks are unpacked once for all six voices instead of at each voice's model switch (#270). Same sound; a voice switching to a 6-op model costs 13 to 18 CPU points less in that block on a development board.
+- Plaits synth Speech: the word decoder reverses bits through a 256-byte table (#270). Same sound; Speech's worst six-voice block is 6.1 CPU points lighter on a development board.
+- Plaits synth Speech: the five word banks are decoded once when the synth starts and shared by all six voices (#270). Same sound; Speech's worst block (a bank change or a switch to Speech) is 14.4 CPU points lighter on a development board. The decoded banks use 36 KB more of the delay memory the synth already borrows.
+- Plaits synth 6-op FM: two of Plaits' six-operator chain renderers are on (#270). Same sound; on a development board most 6-op FM blocks are 1.4 to 2.0 CPU points lighter, but switch-in blocks and FM B's worst steady block are unchanged.
+- Spectral mode sets up its 4096-point FFT directly, so only that size's CMSIS tables are linked: the application is 38,912 B smaller, sound and audio code unchanged (#275).
+- Plaits synth: Virtual analog, Phase distortion, Granular formant, Harmonic and Waveshaping skip Plaits' AUX output, which Beads never plays (#270). Same sound; their worst six-voice block is 8.7 to 23.5 CPU points lighter on a development board.
+- Grain stealing returns to the 2021 and 2024 firmware's by default (#237): grains arriving 5 to 25 ms apart re-sort again, a little louder in dense textures and 3.4 to 3.6 points more peak load (Cold digital not measured). The 2026 source's stealing, used in Betas 1 to 3, is a Hygrostat choice. Granular and wavetable synth.
+- Audio output is one frame later (21 µs at 48 kHz, 31 µs at 32 kHz, 42 µs at 24 kHz), so the audio callback can run to about the full block instead of stopping a frame short (#1). In uninterrupted playback it is otherwise identical; a quality, mono/stereo or synth change drops the one pending frame, inside the fade. Feedback loops through OUT and IN gain one frame of delay, and audio moves one frame against gates or triggers. Module-qualified through the beads-tuneup build, which has the same codec driver: late samples start at 96.9%, 97.3% and 97.7% of the block at 48, 32 and 24 kHz (from 90.8%, 86.6% and 82.7%). On the module a Beta 4 test build is clean up to 97.8% at 48 kHz and 98.1% at 32 kHz, so the working limits there rise from 90% to 96.5% and 97.0%; 24 kHz is not yet measured and keeps 90%.
+- Plaits synth Speech: turning TIME (HARMONICS) down from a word bank to the phonemes during or after a word no longer plays a burst of noise (#280). The word's frame numbers were read from the much shorter phoneme table; the current frame now finishes and Speech returns to scanning the phonemes. Stock Mutable Instruments Plaits code; every other path is unchanged.
+- The Stock reverb loads its delay-line reads before the sample's writes, as in beads-tuneup (#258). Same sound; on a development board about 1,200 fewer cycles per block (1.0 CPU point) in the busiest 48 kHz granular case and in the wavetable synth, 0.5 to 0.6 points at 32 and 24 kHz. The Clouds-style reverb is unchanged.
+
 ## 2026.11.16 (tag `drizzlet-2026.11.16`, beta 3 "Smirr")
 
 - Custom profiles can use options pages 5-7; page LEDs: 4 FEEDBACK+DRY/WET, 5 FEEDBACK+REVERB, 6 DRY/WET+REVERB, 7 all three.

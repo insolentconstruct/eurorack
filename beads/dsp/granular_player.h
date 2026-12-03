@@ -86,9 +86,17 @@ class GranularPlayer {
   }
 
   inline void set_pitch_scale(PitchScale scale) { pitch_scale_ = scale; }
+  inline PitchScale pitch_scale() const { return pitch_scale_; }
 
   inline void set_random_intervals(bool intervals) {
     random_intervals_ = intervals;
+  }
+
+  // 2024 stealing: resort the grains from 5 ms, so the fade swap never runs.
+  inline void set_legacy_stealing(bool legacy) {
+    simple_scheduler_threshold_ = legacy
+        ? instant_crossfade_time_
+        : int(sample_rate_ * kSimpleSchedulerThreshold);
   }
 
   inline void Reset() {
@@ -150,6 +158,7 @@ class GranularPlayer {
   }
   
   inline T* new_grain() { return grain_priority_list_[0]; }
+  inline const T& grain(int i) const { return grain_[i]; }
   
   inline void Tick() {
     ++grain_interval_;
