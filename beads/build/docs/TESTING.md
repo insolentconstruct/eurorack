@@ -383,6 +383,57 @@ Every probe install verified, as did 112 settings sector writes and 13 calibrati
 
 About 63 hours of automated runs on the module (about 9.5 before the Beta 1 sessions, 34 more to the Beta 2 release, 14.5 to the Beta 3 release and 5.4 since), counted from run logs, excluding waits for owner actions; a run recorded by several instruments counts once.
 
+### Release candidate 1
+
+**TL;DR:** all 19 timing checks passed on 2026-12-03, with zero dropped
+callbacks. All 10 click scans passed with no candidates and both channels
+above the 0.15 FS detection floor.
+
+The RC1 timing build adds cycle counters to the release code. Both the callback
+and full interrupt peaks were below the run's pass limits, fixed before it:
+104,215 cycles at 48 kHz, 99,655 at 32 kHz and 95,095 at 24 kHz. The Plaits rows
+show the worst model; all 72 model windows passed. The 19 timing checks are the
+workload rows; the last two rows are the click controls, which also passed.
+
+| Check | Image | Result |
+|---|---|---|
+| Abyss, Scorched cassette | RC1 timing | Pass: 24 kHz; callback / full interrupt peak 18,996 / 19,985 cycles |
+| Oliverb, Scorched cassette | RC1 timing | Pass: 24 kHz; callback / full interrupt peak 18,692 / 22,651 cycles |
+| Abyss, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 32,541 / 33,675 cycles |
+| Oliverb, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 34,980 / 36,216 cycles |
+| Abyss, Cold digital | RC1 timing | Pass: 32 kHz; callback / full interrupt peak 23,751 / 24,774 cycles |
+| Oliverb, Cold digital | RC1 timing | Pass: 32 kHz; callback / full interrupt peak 25,610 / 26,675 cycles |
+| Resonator in feedback, Scorched cassette | RC1 timing | Pass: 24 kHz; callback / full interrupt peak 49,268 / 50,339 cycles |
+| Bloom with feedback, Scorched cassette | RC1 timing | Pass: 24 kHz; callback / full interrupt peak 46,747 / 47,859 cycles; click scan clean, L / R 0.299 / 0.281 FS, 0 candidates |
+| Resonator after grains, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 63,438 / 64,703 cycles; click scan clean, L / R 0.227 / 0.182 FS, 0 candidates |
+| Resonator Chord, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 51,240 / 52,499 cycles; click scan clean, L / R 0.186 / 0.185 FS, 0 candidates |
+| Bloom with feedback, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 59,695 / 60,992 cycles; click scan clean, L / R 0.264 / 0.204 FS, 0 candidates |
+| Resonator in feedback, Cold digital | RC1 timing | Pass: 32 kHz; callback / full interrupt peak 54,016 / 55,179 cycles |
+| Bloom with feedback, Cold digital | RC1 timing | Pass: 32 kHz; callback / full interrupt peak 51,269 / 52,383 cycles; click scan clean, L / R 0.232 / 0.193 FS, 0 candidates |
+| Resonator after grains, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 68,110 / 69,388 cycles; click scan clean, L / R 0.268 / 0.215 FS, 0 candidates |
+| Resonator Chord, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 70,944 / 72,258 cycles; click scan clean, L / R 0.196 / 0.226 FS, 0 candidates |
+| Bloom with feedback, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 60,301 / 61,569 cycles; click scan clean, L / R 0.244 / 0.269 FS, 0 candidates |
+| Plaits, Clouds-style reverb, normal buffer (24 models, 3 banks) | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 80,495 / 81,825 cycles |
+| Plaits, Clouds-style reverb, trimmed buffer (24 models) | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 80,833 / 82,113 cycles |
+| Plaits, Plate reverb, trimmed buffer (24 models) | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 80,419 / 81,713 cycles |
+| Dry control, Sunny tape, no grains | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 29,973 / 31,285 cycles; click scan clean, L / R 0.414 / 0.201 FS, 0 candidates |
+| Alternate grain stealing, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 67,171 / 68,445 cycles; click scan clean, L / R 0.268 / 0.240 FS, 0 candidates |
+
+SAI TX checks were clean before and after every measurement. A flag left by the
+48 to 24 kHz rate change was cleared before measurement; RX stayed clear.
+The guarded return restored and verified the custom firmware. Calibration and
+its copy were unchanged, never written, and byte-identical to admission.
+
+**Owner session** (2026-12-04, release and custom images):
+
+| Check | Result |
+|---|---|
+| Release WAV by audio | Pass on the first attempt; readback is the release firmware |
+| Calibration entry | Pass: calibration mode entered, both copies unchanged |
+| Power cut during calibration, before saving | Pass: both copies unchanged, normal start read over SWD, audio through the module audible and unclipped |
+| Custom Hygrostat WAV by audio | Pass on the second attempt; the first played in full, but the updater blinked all LEDs (decode failure) and flash was unchanged |
+| Spectral shortcut ([A]+FREEZE) | Pass: into Spectral with the 500 ms yellow [A] cue and back with the green cue; each mode read over SWD |
+
 ### Beta 3
 
 **Images** (2026-11-14). Timing builds (the release code plus DWT cycle
