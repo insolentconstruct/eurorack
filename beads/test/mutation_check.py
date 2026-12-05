@@ -567,6 +567,12 @@ cases = [
     '          (uint32_t)&sai_rx_.Instance->DR,\n'
     '          (uint32_t)(&rx_dma_buffer_[0]),\n'
     '          buffer_size_in_words), false))'),
+  ('TestRestartDmaAbortTimeout', 'codec', 'beads/drivers/codec.cc',
+    '    if (!InitializeDMA() || !InitializeGPIODMA()) {',
+    '    if (!InitializeGPIODMA()) {'),
+  ('TestRestartDmaAbortTimeout', 'codec', 'beads/drivers/codec.cc',
+    '    if (!InitializeDMA() || !InitializeGPIODMA()) {',
+    '    if (!InitializeDMA()) {'),
   ('TestSuppressedStorageChord', 'firmware', 'beads/ui.h',
     '    return switches_.pressed(button) && !suppressed_press_[button];',
     '    return switches_.pressed(button);'),

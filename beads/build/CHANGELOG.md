@@ -6,6 +6,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- The codec resets its DMA handles on a stopped retry so it can recover from an abort timeout.
 - Settings saves compact when a slot after a gap contains data or cannot be read.
 - A frozen-buffer backup retries failed flash operations while FREEZE stays on, with waits of 10, 20 and 40 seconds. The FREEZE LED stays dim while a retry is pending.
 - Damaged calibration triggers the storage warning even if its checksum matches. An interrupted recalibration keeps the measured mirror until a measured copy has been staged in the settings sector.
