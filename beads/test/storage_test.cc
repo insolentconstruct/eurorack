@@ -538,6 +538,25 @@ void TestAppendAfterBlankGap() {
   CHECK(StockLoads(calibration, s.state()));
 }
 
+void TestAppendBeforeUnreadableState() {
+  test_checker.Start("TestAppendBeforeUnreadableState");
+  const PersistentData calibration = Calibration(0.1f);
+  Setup(calibration, 2);
+  uint8_t blank[kStateChunk];
+  memset(blank, 255, sizeof(blank));
+  Poke(StateChunk(2), blank, sizeof(blank));
+  TestFlashDamage(StateChunk(3));
+
+  Settings s;
+  CHECK(s.Init(false) && !s.write_locked());
+  s.mutable_state()->gain = 99;
+  CHECK(s.SaveState());
+  CHECK(TestFlash().num_damaged == 0);
+  if (!TestFlash().num_damaged) {
+    CHECK(StockLoads(calibration, s.state()));
+  }
+}
+
 void TestStateTerminator() {
   test_checker.Start("TestStateTerminator");
   const State defaults = Defaults();
@@ -581,8 +600,8 @@ void TestStateTerminator() {
     CHECK(SameState(s, saved));
     CHECK(SameCalibration(s, calibration));
     CHECK(Unchanged(snapshot));
-    // Saves append up to the damaged word, then start the sector over.
-    for (int j = 0; j < unread[i] - 11; ++j) {
+    // Rewrite before the next save would expose the damaged word to stock.
+    for (int j = 0; j < unread[i] - 12; ++j) {
       s.mutable_state()->gain = uint8_t(100 + j);
       s.SaveState();
     }
@@ -1544,6 +1563,7 @@ int main() {
   TestImplausibleCalibrationWithoutMirror();
   TestFactoryPrimaryInterruptedRecalibration();
   TestAppendAfterBlankGap();
+  TestAppendBeforeUnreadableState();
   TestStateTerminator();
   TestInterruptedAppend();
   TestInterruptedRewrite();
