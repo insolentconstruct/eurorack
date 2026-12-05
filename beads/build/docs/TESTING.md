@@ -434,6 +434,20 @@ its copy were unchanged, never written, and byte-identical to admission.
 | Custom Hygrostat WAV by audio | Pass on the second attempt; the first played in full, but the updater blinked all LEDs (decode failure) and flash was unchanged |
 | Spectral shortcut ([A]+FREEZE) | Pass: into Spectral with the 500 ms yellow [A] cue and back with the green cue; each mode read over SWD |
 
+**Final pass** (2026-12-04 to 2026-12-05, release image, owner at the module):
+
+| Check | Result |
+|---|---|
+| Release WAV by audio, from the custom firmware | Pass on the third attempt; the first two stopped in the updater near the start with flash unchanged |
+| Frozen recording autosave, power cycle, restore | Pass: saved in one pass with no retry; after the power cycle FREEZE came back with the saved buffer unchanged in flash, and SEED-gated grains replayed the saved tones (440 Hz left, 659 Hz right) |
+| Completed calibration save, power cycle | Pass: both copies written and matching, kept across the power cycle; the original calibration was then put back and verified |
+| Both inputs unplugged, then replugged | Pass: about 10 s of quiet, the synth started smoothly, and the input faded back about 4 s after replugging; each mode read over SWD |
+| Four quality changes ([A]) with input playing | Pass: each change blanked 0.2–0.3 s for the codec restart and returned to full level with no pop; quality wrapped back to the start; four settings appends, no erase |
+| SIZE fully clockwise and back | Pass: delay mode on and off, read over SWD; echoes recorded with no silence or pop either way |
+| Grain overlap ([A]+SEED), trim ([A]+FREEZE), assignment ([M]) | Pass, read over SWD: overlap toggled and saved; the recording length dropped and grew back; the assignment moved to DRY/WET and was saved |
+| Options page: Attacks from Off to Snap and trigger, power cycle | Pass: a separate save cue, a new options record without an erase, and the same record and value after the power cycle |
+| Custom Hygrostat WAV by audio, back from the release | Pass on the first attempt; readback is the custom firmware, calibration byte-identical to the start |
+
 ### Beta 3
 
 **Images** (2026-11-14). Timing builds (the release code plus DWT cycle
