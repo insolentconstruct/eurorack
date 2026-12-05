@@ -153,8 +153,11 @@ openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
 
 Give `--calibration` or `--settings` a dump of the sector as it is now to
 restore only the other one. Supply a full-sized sector dump for each input.
-The calibration input needs a valid CALI record, and the settings input needs
-a valid settings record. The utility warns about CALI outside Tuneup’s range. The image holds just
+The settings input needs a valid settings record. The utility warns about
+calibration outside Tuneup’s range. For a settings-only restore, use the live
+settings sector as `--calibration`. You can also pass its live mirror dump from
+`0x081C0000` (128 KB) as `--calibration-copy` to use measured calibration when
+the live primary is damaged or contains factory values. The image holds just
 the two records, so later saves land on erased flash; don't write the
 128 KB dump back. Restoring this way also repairs a module showing the
 damaged-settings warning.
