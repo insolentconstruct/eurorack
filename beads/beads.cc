@@ -1111,6 +1111,9 @@ void MonitorStateChange() {
       kRingsPolyphonies[settings.FeatureValue(FEATURE_RINGS_POLYPHONY)]);
   const SynthEngine wanted = EffectiveSynth(ui.synth(), playable_synths);
   ui.set_synth_fault(wanted == SYNTH_SILENT);
+  // FREEZE pressed or gated since the last block holds before it shows.
+  const bool hold = ui.should_ignore_state_change() ||
+      ui.freeze_button_state() || freeze_input.Read();
   // A settled zone or polyphony change reconfigures Rings off the interrupt,
   // also while FREEZE sustains it.
   if (synth_mode && transition.codec_running() &&
@@ -1119,7 +1122,7 @@ void MonitorStateChange() {
       rings_synth.configure_pending() && !transition.blanking() &&
       !ui.calibrating_or_testing()) {
     // FREEZE still drops what the state-change guard below drops.
-    if (ui.should_ignore_state_change()) {
+    if (hold) {
       synth_mode_start_time = 0;
       ui.ClearSelfPlayRequest();
     }
@@ -1134,7 +1137,7 @@ void MonitorStateChange() {
       !factory_test.running() && !ui.calibrating_or_testing() &&
       !transition.blanking() && reverb_character != playing_character &&
       (reverb_character > REVERB_CLOUDS || playing_character > REVERB_CLOUDS)) {
-    if (ui.freeze_led_state()) {
+    if (hold) {
       ui.ClearSelfPlayRequest();
       synth_fade = false;
       synth_mode_start_time = 0;
@@ -1146,7 +1149,7 @@ void MonitorStateChange() {
     }
     return;
   }
-  if (ui.should_ignore_state_change() || transition.blanking()) {
+  if (hold || transition.blanking()) {
     synth_fade = false;
     synth_mode_start_time = 0;
     ui.ClearSelfPlayRequest();

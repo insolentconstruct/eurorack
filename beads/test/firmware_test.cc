@@ -2144,6 +2144,46 @@ void TestCodecRestartFade() {
   r.Settle();
 }
 
+// FREEZE after the fade but before the next block still holds the handoff.
+void TestFreezeAtHandoff() {
+  test_checker.Start("TestFreezeAtHandoff");
+  extern volatile bool& codec_fade;
+  extern float& reverb_style_gain;
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 0;
+  for (int gate = 0; gate < 2; ++gate) {
+    r.Settle();
+    const Processor::Media before = processor.media();
+    settings.mutable_state()->media = (before + 1) % 4;
+    MainLoopStep();
+    CHECK(codec_fade);
+    for (int i = 0; i < 200 && reverb_style_gain > 0.0f; ++i) {
+      r.Block();
+    }
+    CHECK(reverb_style_gain == 0.0f && !ui.freeze_led_state());
+    if (gate) {
+      test_freeze_input = true;
+    } else {
+      ui.freeze_button_state_ = true;
+    }
+    MainLoopStep();
+    CHECK(processor.media() == before && !codec_fade);
+    for (int i = 0; i < 100; ++i) {
+      r.Block();
+      MainLoopStep();
+    }
+    CHECK(processor.media() == before && reverb_style_gain == 1.0f);
+    test_freeze_input = false;
+    ui.freeze_button_state_ = false;
+    for (int i = 0; i < 400 && processor.media() == before; ++i) {
+      r.Block();
+      MainLoopStep();
+    }
+    CHECK(processor.media() != before);
+  }
+  r.Settle();
+}
+
 // A change at the same sample rate keeps the converter clocked (#53): only
 // rate changes use the reset-held restart sequence.
 void TestCodecRestartRetry() {
@@ -4589,7 +4629,7 @@ void TestTransitionTraces() {
     test_freeze_input = true;
     TraceTick(&r, 30);
     CHECK(SameTrace(EndTrace(&t, "frozen fade"),
-        "D24 U24 P92"));
+        "D20 U20 P100"));
     CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
     test_freeze_input = false;
     Quiet(&r);
@@ -5133,6 +5173,7 @@ int main() {
   TestFreezeGestureFollowsPlayingSynth();
   TestSpectralEngine();
   TestCodecRestartFade();
+  TestFreezeAtHandoff();
   TestCodecRestartRetry();
   TestCodecKeepsClocks();
   TestSynthLevel();

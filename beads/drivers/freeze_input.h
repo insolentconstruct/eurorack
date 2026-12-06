@@ -28,9 +28,9 @@
 //
 // Driver for the FREEZE input.
 //
-// Note that Read() is never called, since the CODEC driver sets up a DMA
-// peripheral to reads bits from the corresponding GPIO in sync with the
-// audio samples.
+// The CODEC driver sets up a DMA peripheral to read bits from the
+// corresponding GPIO in sync with the audio samples. Main calls Read() only
+// to hold an engine handoff before the next block sees FREEZE.
 
 #ifndef BEADS_DRIVERS_FREEZE_INPUT_H_
 #define BEADS_DRIVERS_FREEZE_INPUT_H_
