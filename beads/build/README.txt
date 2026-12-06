@@ -360,13 +360,15 @@ shift up clockwise and down counterclockwise. PITCH CV follows the same
 sweep. Upward shimmer rolls off near the quality's upper frequency limit.
 ASSIGN cycles Gravity, Mix and Tone.
 
-Oliverb is Clouds Parasites' modulated pitch-shifting reverb. TIME sets
-pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets
-decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK
-controls modulation rate and REVERB controls modulation depth. FREEZE
-holds the loop while pitch shift and modulation continue. With DENSITY
-at maximum decay, some tails sustain after the input stops with FREEZE
-off (GitHub issue #420).
+Oliverb is Parasites' Oliverb adapted for Beads, a modulated
+pitch-shifting reverb. It always runs at Parasites' 32 kHz; the quality
+sets input clipping and the quality to return to. TIME sets pre-delay,
+SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE
+sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls
+modulation rate and REVERB controls modulation depth. FREEZE holds the
+loop while pitch shift and modulation continue. As in Parasites, high
+DENSITY can self-oscillate after the input stops; FREEZE is the
+deliberate hold.
 
 Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices.
 Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of

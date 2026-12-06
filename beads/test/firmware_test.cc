@@ -2694,6 +2694,90 @@ void TestManualGainProfile() {
   CHECK(settings.state().gain == 0);
 }
 
+// Oliverb runs the codec at Parasites' 32 kHz whatever the quality; the
+// quality keeps its input clipping (#420).
+void TestOliverbRate() {
+  test_checker.Start("TestOliverbRate");
+  extern uint8_t active_processor_mode;
+  const Processor::Media media[] = {
+    Processor::MEDIA_DIGITAL,
+    Processor::MEDIA_CLEAN_TAPE,
+    Processor::MEDIA_VINTAGE_DIGITAL,
+    Processor::MEDIA_DIRTY_TAPE,
+  };
+  const GainControl::SoftClippingMode clipping[] = {
+    GainControl::SOFT_CLIPPING_MODE_OFF,
+    GainControl::SOFT_CLIPPING_MODE_DYNAMIC,
+    GainControl::SOFT_CLIPPING_MODE_OFF,
+    GainControl::SOFT_CLIPPING_MODE_ON,
+  };
+  for (size_t i = 0; i < sizeof(media) / sizeof(media[0]); ++i) {
+    Rig r(false, false);
+    settings.mutable_state()->media = media[i];
+    r.Settle();
+    CHECK(processor.media() == media[i]);
+    settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+    r.Settle();
+    CHECK(active_processor_mode == PROCESSOR_OLIVERB);
+    CHECK(codec.sample_rate_ == 32000 && codec.block_size_ == 8);
+    CHECK(gain_control.soft_clipping_mode_ == clipping[i]);
+    // Back in Granular the quality's own rate returns.
+    settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+    r.Settle();
+    CHECK(processor.media() == media[i]);
+    CHECK(codec.sample_rate_ == int(processor.sample_rate()));
+  }
+}
+
+// A quality tap in Oliverb only changes input clipping: the tail plays on.
+void RenderOliverbTail(bool tap, std::vector<int32_t>* tail) {
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 50000;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  r.Settle();
+  for (int i = 0; i < 4000; ++i) {
+    r.audio = i % 2 ? 0x10000000 : -0x10000000;
+    r.Block();
+  }
+  r.audio = 0;
+  const int restarts = codec.restarts_;
+  const int stops = codec.stops_;
+  if (tap) {
+    settings.mutable_state()->media = Processor::MEDIA_DIRTY_TAPE;
+  }
+  for (int ms = 0; ms < 100; ++ms) {
+    RunMainLoop();
+    for (int i = 0; i < 4; ++i) {
+      r.Block();
+      CHECK(!codec_transition_frames);
+      for (size_t j = 0; j < codec.block_size_; ++j) {
+        tail->push_back(r.out[j].l);
+        tail->push_back(r.out[j].r);
+      }
+    }
+    SysTick_Handler();
+  }
+  CHECK(codec.restarts_ == restarts && codec.stops_ == stops);
+  CHECK(gain_control.soft_clipping_mode_ == (tap
+      ? GainControl::SOFT_CLIPPING_MODE_ON
+      : GainControl::SOFT_CLIPPING_MODE_OFF));
+}
+
+void TestOliverbQualityKeepsTail() {
+  test_checker.Start("TestOliverbQualityKeepsTail");
+  std::vector<int32_t> steady;
+  std::vector<int32_t> tapped;
+  RenderOliverbTail(false, &steady);
+  RenderOliverbTail(true, &tapped);
+  bool audible = false;
+  for (size_t i = 0; i < steady.size(); ++i) {
+    audible = audible || steady[i];
+  }
+  CHECK(audible);
+  CHECK(tapped == steady);
+}
+
 // Attack sensitivity is a profile choice (#58); Off is the Beta 2 threshold.
 void TestAttackSensitivityProfile() {
   test_checker.Start("TestAttackSensitivityProfile");
@@ -5184,6 +5268,8 @@ int main() {
   TestAttackTriggersPatched();
   TestSeedLatchFadeProfile();
   TestManualGainProfile();
+  TestOliverbRate();
+  TestOliverbQualityKeepsTail();
   TestAttackSensitivityProfile();
   TestSeedStartProfile();
   TestPitchLawProfile();

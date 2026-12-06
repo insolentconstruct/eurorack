@@ -71,6 +71,10 @@ class GainControl {
       FloatFrame* out,
       size_t size);
 
+  inline void set_soft_clipping_mode(SoftClippingMode soft_clipping_mode) {
+    soft_clipping_mode_ = soft_clipping_mode;
+  }
+
   inline void set_attenuation(bool enabled) {
     attenuation_ = enabled;
     SelectProcess();
