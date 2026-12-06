@@ -29,16 +29,18 @@ DC-coupled audio interfaces (Expert Sleepers ES-8, ES-9) are not calibrated sour
 | 2 | 1 V into PITCH | Press [A] | [A] yellow |
 | 3 | 3 V into PITCH | Press [A] | SEED lit, [A] green |
 | 4 | 1 V into DENSITY | Press [A] | [A] yellow |
-| 5 | 3 V into DENSITY | Press [A] | Normal: saved |
+| 5 | 3 V into DENSITY | Press [A] | Normal display if the save succeeds |
 
-Only the last press saves. A scale more than 10% from nominal (the 1–3 V
-step measures outside about 1.8–2.2 V) is rejected: all LEDs blink for about
-a second, then normal operation resumes on the stored calibration: nothing
-the run measured is used or saved, also when you leave calibration with
-[M]+FREEZE (which also toggles autosave). This catches gross errors such as
-unplugged cables; 2 V and 4 V or slightly wrong references still pass. A result more than 25% from the factory
-values on any input is not saved either: the same blink, and the stored
-calibration stays in use. So does any recalibration while an invalid profile
-keeps settings from being saved.
+The final valid press attempts the save. A scale more than 10% from nominal
+(the 1–3 V step measures outside about 1.8–2.2 V) is rejected before saving.
+This catches gross errors such as unplugged cables. References of 2 V and
+4 V or slightly wrong voltages can still pass. Leaving with [M]+FREEZE
+discards the readings and toggles autosave.
+
+All LEDs blink for about a second if a step is rejected or the save fails.
+A result more than 25% from the factory values, an invalid profile or a
+flash write failure can prevent a save. After a failed save, the module
+uses the calibration it can read from flash, including after a partial
+write. If it cannot read a calibration, it keeps the previous one in memory.
 
 To undo a calibration, restore only the calibration from the backup ([RECOVERY.md](RECOVERY.md)); your settings stay as they are.

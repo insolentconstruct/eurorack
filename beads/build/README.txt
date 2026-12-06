@@ -3,9 +3,11 @@ Drizzlet
 
 Drizzlet is alternative firmware for Mutable Instruments Beads, adding
 Plaits, spectral processing and grain controls. Release candidate 1
-was tested on one module; see docs/TESTING.md. Install at your own
-risk. This is not a Mutable Instruments product. All settings save;
-standard defaults retain stock behaviour.
+was tested on one module. See
+https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/TESTING.md
+for testing. Install at your own risk. This is not a Mutable
+Instruments product. All settings save. Standard defaults retain stock
+behaviour.
 
 Downloads and installation
 --------------------------
@@ -60,16 +62,16 @@ Disable before downgrading.
 Buffer trim
 -----------
 
-Hold [A], then press FREEZE to restart the recording window at zero
-length and clear the FREEZE latch. Release both, record, then freeze:
-the buffer holds only what came after, so TIME scans just that bar or
-sound. Mutable Instruments included this gesture and monophonic grains,
-switched off, in the source published in 2026; neither was enabled in
-the 2021 or 2024 firmware. A FREEZE gate holds the window empty until
-low. Existing grains finish on old audio; new grains use the new window.
-Saved buffers keep trimmed lengths; stock loads them full-length. Trim
-requires the active Granular processor. In Spectral, Oliverb and Abyss,
-FREEZE stays latched and [A] flashes red twice.
+In Granular, hold [A] and press FREEZE to restart the recording window
+at zero length and clear the FREEZE latch. Release both, record, then
+freeze: the buffer holds only what came after, so TIME scans just that
+bar or sound. Mutable Instruments included this gesture and monophonic
+grains, switched off, in the source published in 2026; neither was
+enabled in the 2021 or 2024 firmware. A FREEZE gate holds the window
+empty until low. Existing grains finish on old audio; new grains use the
+new window. Saved buffers keep trimmed lengths; stock loads them
+full-length. In Spectral, Oliverb and Abyss, FREEZE stays as it was and
+[A] flashes red twice.
 
 Recording and switching
 -----------------------
@@ -88,11 +90,13 @@ report (#112) is unresolved; this release is not a demonstrated cure.
 Frozen-buffer autosave
 ----------------------
 
-FREEZE saves after ten seconds. Interrupting a save doubles the next
-wait up to a cap, until a save completes or FREEZE stays off for a
-minute. In wavetable synth that minute begins on exit. Power-up resets
-the wait. Supply sags pause saves; interrupted saves lose only that
-save.
+Autosave starts after ten seconds of FREEZE. Writing the buffer and
+saving the frozen flag each get up to three retries after 10, 20 and 40
+seconds while FREEZE stays on.
+
+Thawing during an unfinished save doubles the wait for the next freeze,
+up to 320 seconds. The wait returns to ten seconds after a successful
+save, after FREEZE has been off for a minute, or after a power cycle.
 
 Hygrostat
 ---------
@@ -102,17 +106,26 @@ locally. Choose features, controls and defaults, using templates or
 custom Off, Fixed and Adjustable settings. It shows no CPU estimate;
 not every combination of options has been measured on a module.
 
-In a Hygrostat profile, [A] gestures take only some settings: the hold
-takes Synth start; [A]+SEED and [A]+FREEZE take Synth start, Monophonic
-grains, Buffer trim or a toggle (Reverb character, Processor, Frozen
-feedback, Synth on [A]+SEED only, or TIME modulation); [A]+FEEDBACK,
-[A]+DRY/WET and [A]+REVERB take Manual gain, Stereo width or
-Diffusion. The other settings go on options pages.
+A Hygrostat profile can assign these [A] gestures.
 
-Profiles, custom scales, LED indications and tail choices are checked
-by host tests, not yet on a module. Page 4 provides LED brightness and
-SEED latch with stock starting values. Seven additional options are off
-in standard firmware:
+- Hold [A] for Synth start.
+- [A]+SEED or [A]+FREEZE can take Synth start, Monophonic grains, Buffer
+  trim, Manual delay, Processor, Reverb character, Frozen feedback or
+  TIME modulation. Manual delay requires Fixed On. Synth uses [A]+SEED
+  only. Synth start can use [A]+FREEZE only if the profile cannot select
+  Plaits or Rings.
+- [A]+FEEDBACK, [A]+DRY/WET and [A]+REVERB can take Manual gain, Stereo
+  width or Diffusion.
+
+The Processor chord switches to Spectral and back to the previous
+engine, or to Granular after booting into Spectral. The other settings
+go on options pages.
+
+A custom Hygrostat profile was checked on a module: its audio install
+and the Spectral shortcut's [A] colours. Custom scales and tail choices
+are checked by host tests only. Page 4 provides LED brightness and SEED
+latch with stock starting values. Seven additional options are off in
+standard firmware:
 
 - Version at boot flashes light-blue, then three times (Beta 3 and
   RC1), without delaying startup.
@@ -222,13 +235,16 @@ replace the page's values for that control. Spectral and both synths are
 unchanged.
 
 Plaits synth banks: FEEDBACK selects one of the eight models of the
-current bank, as on Plaits: green (its first bank), red (noise and
-drums) or yellow (the Plaits 1.2 models). While the Plaits synth plays,
-hold [A] and press FREEZE to step to the next bank; [A] flashes the bank
-colour and FREEZE stays as it was. Everywhere else [A]+FREEZE is still
-buffer trim; in spectral and the wavetable synth it only releases a
-latched FREEZE. A profile can choose the starting bank (green by
-default).
+current bank. The factory banks are green (Plaits' first bank), red
+(noise and drums) and yellow (the Plaits 1.2 models). In Hygrostat,
+choose eight models per custom bank and pick the starting bank.
+
+Hold [A] and press FREEZE while Plaits plays to step banks or while
+Rings plays to step polyphony. [A] shows the new bank or voice-count
+colour and FREEZE stays as it was. Otherwise the chord runs the
+profile's action. With the default Buffer trim action, Granular starts a
+fresh recording window and clears the FREEZE latch. Spectral, Oliverb
+and Abyss leave FREEZE as it was and flash [A] red twice.
 
 Options page
 ------------
@@ -352,14 +368,15 @@ holds the loop while pitch shift and modulation continue. With DENSITY
 at maximum decay, some tails sustain after the input stops with FREEZE
 off (GitHub issue #420).
 
-Synth selects Beads (Stock) or six Plaits voices. Triggers advance
-voices, retaining pitch and random settings. FEEDBACK selects one of
+Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices.
+Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of
 eight models in the current bank; TIME controls HARMONICS, SIZE controls
 TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the
 oscillator/grain balance it sets in the stock synth; FREEZE sustains.
 Other grain controls remain. At DENSITY noon with SEED unpatched, the
-last voice drones. With the Rings synth installed, DRY/WET picks Beads,
-Plaits or Rings in thirds (green / yellow / red); without it, in halves.
+last voice drones. On page 3, DRY/WET selects playable synths from left
+to right in Beads, Plaits, Rings order (green, yellow, red). It uses
+thirds with three, halves with two, and any position with one.
 While Rings plays, hold [A] and press FREEZE to step its polyphony: one,
 two or four voices ([A] flashes green, yellow or red).
 
@@ -460,13 +477,13 @@ Plaits synth
 ------------
 
 Drizzlet can play six Mutable Instruments Plaits voices in place of the
-wavetable synth. Open the options page, tap [M] until the REVERB LED
-pulses (page 3), turn DRY/WET into its upper half ([A] steady yellow)
-and close the page. It plays when the wavetable synth would: with Synth
-start on Automatic (Stock), ten seconds after both audio inputs are
-unpatched; on Manual, with both audio inputs unpatched and FREEZE off,
-hold [A] about a second and a half and release to start or stop it.
-Patching an audio input stops it once FREEZE is off.
+wavetable synth. Open the options page and tap [M] until the REVERB LED
+pulses (page 3). Turn DRY/WET until [A] shows steady yellow, then close
+the page. It plays when the wavetable synth would: with Synth start on
+Automatic (Stock), ten seconds after both audio inputs are unpatched.
+On Manual, with both audio inputs unpatched and FREEZE off, hold [A]
+about a second and a half and release to start or stop it. Patching an
+audio input stops it once FREEZE is off.
 
 - FEEDBACK selects one of eight models in the current bank.
 - TIME, SIZE and SHAPE are Plaits' HARMONICS, TIMBRE and MORPH.
@@ -481,9 +498,10 @@ Patching an audio input stops it once FREEZE is off.
 - REVERB, quality and stereo width work as usual.
 
 While the Plaits synth plays, hold [A] and press FREEZE to step the
-bank: green, red, yellow, then green again. [A] flashes the new bank's
-colour, FREEZE stays as it was and the bank is saved. Models from
-FEEDBACK fully counter-clockwise to fully clockwise:
+bank. The factory banks cycle green, red, yellow, then back to green.
+[A] flashes the new bank's colour, FREEZE stays as it was and the bank
+is saved. Factory models from FEEDBACK fully counter-clockwise to fully
+clockwise:
 
 - Green: virtual analog, waveshaping, FM, granular formant, additive,
   wavetable, chords, speech.
@@ -563,12 +581,18 @@ commands above. Use build.sh. Plain make may try to regenerate the
 resource tables with python; if you use it, add
 -o beads/resources.cc -o beads/resources.h.
 
-Without Docker: these steps were checked on x86-64 Debian 13 (trixie);
-on other hosts use Docker. They replace build.sh and skip the
-resource-table regeneration, so the Docker-only notes above do not
-apply. The two pinned Arm compilers are GCC 9-2020-q2 for the firmware
-and GCC 4.9-2015-q2 for Mutable Instruments' bootloader; the GCC 4.9
-build is 32-bit, hence the i386 libraries. Outside the repository:
+Without Docker
+--------------
+
+These steps were checked on x86-64 Debian 13 (trixie); on other hosts
+use Docker. They build and check the bootloader and the application
+only. An update also carries the synth data after the application, so
+build the update WAV and combo image with build.sh. They replace
+build.sh and skip the resource-table regeneration, so the Docker-only
+notes above do not apply. The two pinned Arm compilers are GCC 9-2020-q2
+for the firmware and GCC 4.9-2015-q2 for Mutable Instruments'
+bootloader; the GCC 4.9 build is 32-bit, hence the i386 libraries.
+Outside the repository:
 
 sudo dpkg --add-architecture i386
 sudo apt-get update
@@ -583,8 +607,8 @@ printf '%s\n' \
 sudo tar -xjf gcc-arm-none-eabi-4_9-2015q2-20150609-linux.tar.bz2 -C /opt
 sudo tar -xjf gcc-arm-none-eabi-9-2020-q2-update-x86_64-linux.tar.bz2 -C /opt
 
-Then, from the repository root, build the bootloader, the application
-and the combo image, and check them:
+Then, from the repository root, build the bootloader and the
+application, and check them:
 
 git submodule update --init stmlib stm_audio_bootloader
 export LC_ALL=C
@@ -594,35 +618,16 @@ make -o beads/resources.cc -o beads/resources.h -f beads/build/link-order.mk \
   TOOLCHAIN_PATH=/opt/gcc-arm-none-eabi-4_9-2015q2/ -j"$(nproc)" bin hex
 make -o beads/resources.cc -o beads/resources.h -f beads/build/link-order.mk \
   KIT_MAKEFILE=beads/makefile KIT_GCC9=1 \
-  TOOLCHAIN_PATH=/opt/gcc-arm-none-eabi-9-2020-q2-update/ -j"$(nproc)" \
-  bin hex build/beads/beads_bootloader_combo.bin
+  TOOLCHAIN_PATH=/opt/gcc-arm-none-eabi-9-2020-q2-update/ -j"$(nproc)" bin hex
 mkdir -p artifacts
 cp build/beads_bootloader/beads_bootloader.bin artifacts/bootloader.bin
 cp build/beads/beads.bin artifacts/app.bin
-cp build/beads/beads_bootloader_combo.bin artifacts/combo.bin
-(cd artifacts && grep -E ' (bootloader|app|combo)\.bin$' ../beads/build/expected-hashes.sha256 | sha256sum -c -)
+(cd artifacts && grep -E ' (bootloader|app)\.bin$' ../beads/build/expected-hashes.sha256 | sha256sum -c -)
 
-Encode the update WAV:
-
-PYTHONPATH=. python3 stm_audio_bootloader/qpsk/encoder.py \
-  -t stm32h7 -k -s 48000 -b 12000 -c 6000 -p 256 artifacts/app.bin
-
-This WAV decodes to the same firmware, but numpy's floating-point
-results depend on the CPU, so its hash may differ from the release.
-build.sh runs the encoder under QEMU with a fixed CPU model; to match
-the published WAV (checked with trixie's numpy 2.2.4), encode the same
-way:
-
-sudo apt-get install --no-install-recommends qemu-user-static
-PYTHONPATH=. qemu-x86_64-static -cpu SandyBridge,-avx,-x2apic,-tsc-deadline \
-  /usr/bin/python3 stm_audio_bootloader/qpsk/encoder.py \
-  -t stm32h7 -k -s 48000 -b 12000 -c 6000 -p 256 artifacts/app.bin
-(cd artifacts && sha256sum -c ../beads/build/expected-wav.sha256)
-
-Matching the published hashes needs exactly these compilers and, for the
-WAV, this encoder setup; other compiler versions may build, but produce
-different binaries. app.elf also records build paths: it matches only
-when built from /src with BUILD_ROOT=/out/objects/.
+Matching the published hashes needs exactly these compilers; other
+compiler versions may build, but produce different binaries. app.elf
+also records build paths: it matches only when built from /src with
+BUILD_ROOT=/out/objects/.
 
 Licence and credits
 -------------------
@@ -635,8 +640,9 @@ permission notices are in NOTICE.txt; preserve them when redistributing.
 Report problems at https://github.com/insolentconstruct/eurorack/issues
 and questions at
 https://github.com/insolentconstruct/eurorack/discussions. Do not
-contact Mutable Instruments. See CHANGELOG.md for changes,
-docs/TESTING.md for testing, and the Beads manual at
+contact Mutable Instruments. See https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/CHANGELOG.md for changes and
+https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/TESTING.md
+for testing. See the Beads manual at
 https://pichenettes.github.io/mutable-instruments-documentation/
 modules/beads/manual/ for
 stock controls. See docs/CALIBRATION.md in the repository to

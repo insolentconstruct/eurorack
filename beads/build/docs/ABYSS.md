@@ -64,8 +64,10 @@ Gravity shapes the wet output with a retriggerable onset envelope. During
 full hold the loop bypasses damping and shimmer.
 
 Abyss uses both recording banks (512 KiB and 256 KiB) and runs at 24, 32
-and 48 kHz. Worst-case callback timing at 48 kHz has yet to be verified on
-the module for the band-limited build.
+and 48 kHz. The [RC1 module timing runs](TESTING.md#release-candidate-1)
+passed at all three rates. For the measured Bright digital workload at
+48 kHz, the callback peaked at 32,541 cycles and the full interrupt at
+33,675 cycles.
 
 Design references include [Jot and Chaigne, Digital Delay Networks for
 Designing Artificial Reverberators](https://aes2.org/publications/elibrary-page/?id=5663)
