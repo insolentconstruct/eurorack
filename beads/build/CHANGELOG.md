@@ -9,13 +9,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - Keep presses that start during the storage warning suppressed until release,
   and accept quick re-presses after the warning (#423).
-- Oliverb at 24 and 48 kHz now follows Parasites' native 32 kHz Oliverb more
-  closely: exact tank tap times, the damping filters' native peak gain, the
-  native low-pass gain at 12 kHz in Cold digital, and linear pitch-shift reads
-  with matched damping in Bright digital. Shimmer tails that held a steady
-  level at 24 or 48 kHz where Parasites dies away now decay; high DENSITY
-  still self-oscillates where Parasites does. 32 kHz is unchanged. A few
-  +24 st settings at maximum SIZE still hold at 48 kHz (#420).
+- Oliverb at 24 and 48 kHz follows Parasites' native 32 kHz Oliverb more
+  closely: tank taps at their scaled native times (up to the delay length),
+  the damping filters' native peak gain, the native low-pass gain at 12 kHz in
+  Cold digital, and linear pitch-shift reads with matched damping in Bright
+  digital. In a desktop comparison of 12,960 settings, disagreements with
+  Parasites on whether a tail holds fall from 124 to 45 at 24 kHz and from 78
+  to 27 at 48 kHz. Shimmer tails that held where Parasites dies away now
+  decay; high DENSITY still self-oscillates where Parasites does. 32 kHz is
+  unchanged. Some +24 st settings at maximum SIZE still hold at 48 kHz (#420).
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 

@@ -28,6 +28,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "beads/dsp/fx/oliverb.h"
 #include "beads/test/test_checker.h"
@@ -151,6 +152,31 @@ void TestNativeRateUnchanged() {
   CHECK(fabsf(DecayTime(power, 1e-6) - 30.0f) <= 1.0f);
 }
 
+// The output sample for sample: a hash of 2 s through every path.
+uint32_t OutputHash(int rate) {
+  reverb.Init(buffer, rate);
+  const int size = rate / 4000;
+  const Oliverb::Controls c = {
+    0.05f, 0.8f, 0.5f, 0.9f, 0.7f, 1.0f, 1.0f, 1.0f, 0.8f };
+  uint32_t hash = 2166136261U;
+  for (int block = 0; block < 8000; ++block) {
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12];
+    for (int i = 0; i < size; ++i) {
+      in[i].l = float((block * size + i) * 73 % 2048 - 1024) / 8192.0f;
+      in[i].r = float((block * size + i) * 137 % 2048 - 1024) / 8192.0f;
+      freeze[i] = block >= 6000 && block < 7000;
+    }
+    reverb.Process(c, freeze, in, out, size);
+    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(out);
+    for (size_t i = 0; i < size * sizeof(out[0]); ++i) {
+      hash = (hash ^ bytes[i]) * 16777619U;
+    }
+  }
+  return hash;
+}
+
 void TestFreezeHolds() {
   test_checker.Start("TestFreezeHolds");
   const Oliverb::Controls c = {
@@ -163,10 +189,21 @@ void TestFreezeHolds() {
   }
 }
 
+void TestOutputHashes() {
+  test_checker.Start("TestOutputHashes");
+  // 32 kHz is the hash from before the 24 and 48 kHz changes.
+  const uint32_t hashes[] = { 0x3b9df3f4U, 0xec0c289fU, 0xf46460b4U };
+  for (size_t r = 0; r < sizeof(kRates) / sizeof(kRates[0]); ++r) {
+    const uint32_t hash = OutputHash(kRates[r]);
+    CHECK(hash == hashes[r]);
+  }
+}
+
 int main() {
   TestShimmerDecays();
   TestHeldRoomSustains();
   TestNativeRateUnchanged();
   TestFreezeHolds();
+  TestOutputHashes();
   return test_checker.failures() ? 1 : 0;
 }
