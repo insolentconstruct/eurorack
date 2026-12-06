@@ -44,8 +44,8 @@ const float kOliverbMargin = 10.0f;  // 10 dB above the tank.
 const float kOliverbFall = 0.99994244f;  // 1 dB/s.
 const float kOliverbEnvelope = 0.0005f;  // 0.5 s.
 const float kOliverbTrimStep = 0.000005f;  // 0.02 of loop gain per second.
+const uint32_t kOliverbHold = 80000;  // 20 s.
 const float kOliverbMinTrim = 0.5f;
-const float kOliverbRelease = 0.01f;  // 25 ms time constant.
 
 class Oliverb {
  public:
@@ -60,6 +60,7 @@ class Oliverb {
     float mod_depth;
     float mix;
     float input_level;  // Input peak after gain, as the VU meter.
+    bool frozen;  // FREEZE during any sample of the block.
   };
 
   Oliverb() { }
@@ -91,6 +92,7 @@ class Oliverb {
     envelope_ = 0.0f;
     ceiling_ = 0.0f;
     trim_ = 1.0f;
+    hold_ = 0;
     for (size_t i = 0; i < 9; ++i) {
       lfo_[i].Init(Random());
     }
@@ -314,14 +316,18 @@ class Oliverb {
       out[i].l = dry * in[i].l + wet * left;
       out[i].r = dry * in[i].r + wet * right;
     }
-    // While the input is quiet, a ceiling above the tank falls at 1 dB/s;
-    // a tank that rises above it has its loop gain eased down.
+    // After 20 s of quiet input a ceiling above the tank falls at 1 dB/s; a
+    // tank above it has its loop gain eased down until input or FREEZE.
     ONE_POLE(envelope_, left * left + right * right, kOliverbEnvelope);
     ceiling_ = std::min(ceiling_ * kOliverbFall, kOliverbMargin * envelope_);
     const float input = controls.input_level;
-    if (input > kOliverbQuiet || freeze[0] || freeze[size - 1]) {
+    if (input > kOliverbQuiet || controls.frozen) {
+      hold_ = kOliverbHold;
+      trim_ = 1.0f;
+    }
+    if (hold_) {
+      --hold_;
       ceiling_ = kOliverbMargin * envelope_;
-      trim_ = std::min(trim_ + kOliverbRelease * (1.0f - trim_) + 1e-6f, 1.0f);
     } else if (envelope_ > ceiling_) {
       trim_ = std::max(trim_ - kOliverbTrimStep, kOliverbMinTrim);
     }
@@ -342,6 +348,7 @@ class Oliverb {
   float envelope_;
   float ceiling_;
   float trim_;
+  uint32_t hold_;
   RandomOscillator lfo_[9];
 
   DISALLOW_COPY_AND_ASSIGN(Oliverb);

@@ -26,10 +26,13 @@
 //
 // Oliverb tails after the input stops, kept tails, input and FREEZE.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
+#define private public
 #include "beads/dsp/fx/oliverb.h"
+#undef private
 #include "beads/test/test_checker.h"
 
 using namespace beads;
@@ -41,11 +44,16 @@ const int kDrive = 5;
 enum Input {
   INPUT_BURST,  // Noise for the first five seconds, then silence.
   INPUT_QUIET,  // Noise at about -50 dBFS throughout.
-  INPUT_CLICKS  // A 1 ms click every second.
+  INPUT_CLICKS,  // A 1 ms click every second.
+  INPUT_SPARSE,  // A 1 ms click every 20 s.
+  INPUT_FAINT,  // Noise at about -75 dBFS throughout, below the threshold.
+  INPUT_IMPULSE,  // The burst, then one 0.011 sample at 45 s.
+  INPUT_PULSES  // The burst, then one FREEZE sample inside a block each 5 s.
 };
 
 uint16_t buffer[32768];
 Oliverb reverb;
+float trim_after_impulse;
 
 // Mean output power of each second; the input level follows GainControl.
 void Render(int rate, const Oliverb::Controls& controls, Input input,
@@ -64,18 +72,35 @@ void Render(int rate, const Oliverb::Controls& controls, Input input,
       rng = 1664525u * rng + 1013904223u;
       const float noise = float(rng >> 8) / 8388608.0f - 1.0f;
       float x = 0.0f;
-      if (input == INPUT_BURST) {
-        x = n < kDrive * rate ? noise * 0.5f : 0.0f;
-      } else if (input == INPUT_QUIET) {
+      if (input == INPUT_QUIET) {
         x = noise * 0.0055f;
-      } else {
+      } else if (input == INPUT_CLICKS) {
         x = (n + i) % rate < rate / 1000 ? 0.5f : 0.0f;
+      } else if (input == INPUT_SPARSE) {
+        x = (n + i) % (20 * rate) < rate / 1000 ? 0.5f : 0.0f;
+      } else if (input == INPUT_FAINT) {
+        x = noise * 0.0003f;
+      } else if (n < kDrive * rate) {
+        x = noise * 0.5f;
+      } else if (input == INPUT_IMPULSE && n + i == 45 * rate) {
+        x = 0.011f;
       }
       in[i].l = in[i].r = x;
       freeze[i] = n >= freeze_from * rate && n < freeze_to * rate;
+      if (input == INPUT_PULSES && i == 2 && n % (5 * rate) == 0 &&
+          n > kDrive * rate) {
+        freeze[i] = true;
+      }
       SLOPE(c.input_level, fabsf(x), 0.1f, 2.0f / rate);
     }
+    c.frozen = false;
+    for (int i = 0; i < block_size; ++i) {
+      c.frozen = c.frozen || freeze[i];
+    }
     reverb.Process(c, freeze, in, out, block_size);
+    if (input == INPUT_IMPULSE && n == 45 * rate) {
+      trim_after_impulse = reverb.trim_;
+    }
     for (int i = 0; i < block_size; ++i) {
       CHECK(std::isfinite(out[i].l) && std::isfinite(out[i].r));
       energy += 0.5 * (double(out[i].l) * out[i].l +
@@ -96,10 +121,10 @@ double Mean(const double* power, int start, int end) {
   return sum / (end - start);
 }
 
-// Seconds after the input stops until the level falls 40 dB.
-float Decay40(const double* power) {
+// Seconds after the input stops until the level falls by a ratio.
+float DecayTime(const double* power, double ratio) {
   for (int i = kDrive; i < kSeconds; ++i) {
-    if (power[i] < 1e-4 * power[kDrive - 1]) {
+    if (power[i] < ratio * power[kDrive - 1]) {
       return float(i - kDrive);
     }
   }
@@ -131,7 +156,8 @@ void TestTailsDecay() {
   }
 }
 
-// Long tails that decay by themselves keep their length (T40 before the fix).
+// Long tails that decay by themselves keep their length: 40 and 60 dB times
+// before the fix.
 void TestLongTailsKept() {
   test_checker.Start("TestLongTailsKept");
   const Oliverb::Controls room = {
@@ -139,14 +165,17 @@ void TestLongTailsKept() {
   const Oliverb::Controls shimmer = {
     0.018f, 1.0f, 24.0f, 1.0f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f };
   const float room_t40[] = { 24.0f, 23.0f, 24.0f };
+  const float room_t60[] = { 33.0f, 31.0f, 33.0f };
   for (size_t r = 0; r < sizeof(kRates) / sizeof(kRates[0]); ++r) {
     double power[kSeconds];
     Render(kRates[r], room, INPUT_BURST, 0, 0, power);
-    CHECK(fabsf(Decay40(power) - room_t40[r]) <= 1.0f);
+    CHECK(fabsf(DecayTime(power, 1e-4) - room_t40[r]) <= 1.0f);
+    CHECK(fabsf(DecayTime(power, 1e-6) - room_t60[r]) <= 1.0f);
   }
   double power[kSeconds];
   Render(32000, shimmer, INPUT_BURST, 0, 0, power);
-  CHECK(fabsf(Decay40(power) - 24.0f) <= 1.0f);
+  CHECK(fabsf(DecayTime(power, 1e-4) - 24.0f) <= 1.0f);
+  CHECK(fabsf(DecayTime(power, 1e-6) - 30.0f) <= 1.0f);
 }
 
 // Below the bend the tail is unchanged: dBFS at 6-7 and 8-9 s before the fix.
@@ -197,9 +226,58 @@ void TestFreezeRestoresGain() {
   test_checker.Start("TestFreezeRestoresGain");
   for (size_t r = 0; r < sizeof(kRates) / sizeof(kRates[0]); ++r) {
     double power[kSeconds];
-    Render(kRates[r], kSustained[1], INPUT_BURST, 25, 30, power);
+    Render(kRates[r], kSustained[1], INPUT_BURST, 45, 50, power);
     // Back at the old loop gain the tail grows about 20 dB in a second.
-    CHECK(power[31] > 20.0 * power[29]);
+    // Back at the old loop gain the tail grows about 20 dB in a second.
+    CHECK(power[51] > 20.0 * power[49]);
+  }
+}
+
+// Clicks 20 s apart keep the held level steady: no easing between them.
+void TestSparseInputKeepsGain() {
+  test_checker.Start("TestSparseInputKeepsGain");
+  for (size_t r = 0; r < sizeof(kRates) / sizeof(kRates[0]); ++r) {
+    double power[kSeconds];
+    Render(kRates[r], kSustained[1], INPUT_SPARSE, 0, 0, power);
+    double lowest = power[25];
+    double highest = power[25];
+    for (int t = 25; t < kSeconds; ++t) {
+      lowest = std::min(lowest, power[t]);
+      highest = std::max(highest, power[t]);
+    }
+    CHECK(lowest > 0.5 * highest);
+  }
+}
+
+// Input below the threshold cannot hold the tank at its old -9 dBFS level.
+void TestFaintInputEased() {
+  test_checker.Start("TestFaintInputEased");
+  for (size_t r = 0; r < sizeof(kRates) / sizeof(kRates[0]); ++r) {
+    double power[kSeconds];
+    Render(kRates[r], kSustained[1], INPUT_FAINT, 0, 0, power);
+    CHECK(Mean(power, 55, 65) < 1e-6);
+  }
+}
+
+// One input sample gives the full loop gain back to an eased tail.
+void TestImpulseRestoresGain() {
+  test_checker.Start("TestImpulseRestoresGain");
+  for (size_t r = 0; r < sizeof(kRates) / sizeof(kRates[0]); ++r) {
+    double power[kSeconds];
+    Render(kRates[r], kSustained[1], INPUT_IMPULSE, 0, 0, power);
+    CHECK(power[44] < 0.5 * power[30]);
+    CHECK(trim_after_impulse == 1.0f);
+    CHECK(power[50] > 0.8 * power[30]);
+  }
+}
+
+// A FREEZE sample inside a block counts as FREEZE for the whole block.
+void TestFreezePulses() {
+  test_checker.Start("TestFreezePulses");
+  for (size_t r = 0; r < sizeof(kRates) / sizeof(kRates[0]); ++r) {
+    double power[kSeconds];
+    Render(kRates[r], kSustained[1], INPUT_PULSES, 0, 0, power);
+    CHECK(Mean(power, 55, 65) > 0.1);
   }
 }
 
@@ -210,5 +288,9 @@ int main() {
   TestInputKeepsGain();
   TestFreezeHolds();
   TestFreezeRestoresGain();
+  TestSparseInputKeepsGain();
+  TestFaintInputEased();
+  TestImpulseRestoresGain();
+  TestFreezePulses();
   return test_checker.failures() ? 1 : 0;
 }
