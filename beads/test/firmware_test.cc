@@ -2743,10 +2743,17 @@ void RenderOliverbTail(bool tap, std::vector<int32_t>* tail) {
   r.audio = 0;
   const int restarts = codec.restarts_;
   const int stops = codec.stops_;
-  if (tap) {
-    settings.mutable_state()->media = Processor::MEDIA_DIRTY_TAPE;
-  }
+  const uint8_t entry = settings.state().media;
+  // Out to Dirty tape and back to the entry quality.
   for (int ms = 0; ms < 100; ++ms) {
+    if (tap && ms == 0) {
+      settings.mutable_state()->media = Processor::MEDIA_DIRTY_TAPE;
+    }
+    if (tap && ms == 50) {
+      CHECK(gain_control.soft_clipping_mode_ ==
+          GainControl::SOFT_CLIPPING_MODE_ON);
+      settings.mutable_state()->media = entry;
+    }
     RunMainLoop();
     for (int i = 0; i < 4; ++i) {
       r.Block();
@@ -2759,9 +2766,8 @@ void RenderOliverbTail(bool tap, std::vector<int32_t>* tail) {
     SysTick_Handler();
   }
   CHECK(codec.restarts_ == restarts && codec.stops_ == stops);
-  CHECK(gain_control.soft_clipping_mode_ == (tap
-      ? GainControl::SOFT_CLIPPING_MODE_ON
-      : GainControl::SOFT_CLIPPING_MODE_OFF));
+  CHECK(gain_control.soft_clipping_mode_ ==
+      GainControl::SOFT_CLIPPING_MODE_OFF);
 }
 
 void TestOliverbQualityKeepsTail() {
