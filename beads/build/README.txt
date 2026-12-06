@@ -364,9 +364,9 @@ Oliverb is Clouds Parasites' modulated pitch-shifting reverb. TIME sets
 pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets
 decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK
 controls modulation rate and REVERB controls modulation depth. FREEZE
-holds the loop while pitch shift and modulation continue. With DENSITY
-at maximum decay, some tails sustain after the input stops with FREEZE
-off (GitHub issue #420).
+holds the loop while pitch shift and modulation continue. Once the
+input is quiet, a tail that stops falling is eased down, so tails die
+away with FREEZE off.
 
 Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices.
 Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of

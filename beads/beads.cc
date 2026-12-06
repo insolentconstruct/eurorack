@@ -464,6 +464,7 @@ inline void ProcessAudio(
     controls.mod_rate = m.feedback;
     controls.mod_depth = m.reverb_amount;
     controls.mix = m.dry_wet;
+    controls.input_level = gain_control.level();
 #ifdef DWT_CALIBRATION
     const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION

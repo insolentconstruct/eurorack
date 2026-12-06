@@ -45,6 +45,7 @@
 #include "beads/blob/synth_choice.h"
 #include "beads/calibrator.h"
 #include "beads/cv_reader.h"
+#include "beads/dsp/fx/oliverb.h"
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
 #include "beads/dsp/processor.h"
@@ -86,6 +87,7 @@ extern CvReader cv_reader;
 extern Codec codec;
 extern FactoryTest factory_test;
 extern GainControl gain_control;
+extern Oliverb oliverb;
 extern NormalizationDetector normalization_detector;
 extern PlaitsSynth plaits_synth;
 extern RingsSynth rings_synth;
@@ -2654,6 +2656,24 @@ void TestManualGainProfile() {
   CHECK(settings.state().gain == 0);
 }
 
+// Oliverb hears the input after gain: a muted input reads as quiet (#420).
+void TestOliverbInputLevel() {
+  test_checker.Start("TestOliverbInputLevel");
+  Rig r(false, false);
+  const uint8_t pairs[] = { FEATURE_MANUAL_GAIN, 1, FEATURE_ATTENUATION, 1 };
+  BootWithProfile(&r, pairs, 2);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  r.Settle();
+  r.audio = 1 << 29;
+  for (int mute = 0; mute < 2; ++mute) {
+    settings.mutable_state()->gain = mute ? 1 : 128;
+    RunBlocks(&r, 400);
+    oliverb.trim_ = 0.75f;
+    RunBlocks(&r, 400);
+    CHECK(mute ? oliverb.trim_ <= 0.75f : oliverb.trim_ > 0.99f);
+  }
+}
+
 // Attack sensitivity is a profile choice (#58); Off is the Beta 2 threshold.
 void TestAttackSensitivityProfile() {
   test_checker.Start("TestAttackSensitivityProfile");
@@ -5143,6 +5163,7 @@ int main() {
   TestAttackTriggersPatched();
   TestSeedLatchFadeProfile();
   TestManualGainProfile();
+  TestOliverbInputLevel();
   TestAttackSensitivityProfile();
   TestSeedStartProfile();
   TestPitchLawProfile();

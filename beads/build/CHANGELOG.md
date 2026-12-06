@@ -9,6 +9,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - Keep presses that start during the storage warning suppressed until release,
   and accept quick re-presses after the warning (#423).
+- Oliverb tails no longer hang at a steady level after the input stops with FREEZE off. While the input is quiet (below about −60 dBFS after the input gain), a tail that stops falling has its loop gain eased down toward a fall of 1 dB per second or faster. Tails that decay by themselves, including long shimmer tails, keep their length: 12,085 of 12,094 such settings kept the same time to fall 40 dB in a desktop sweep. Input or FREEZE restores the gain (#420).
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 

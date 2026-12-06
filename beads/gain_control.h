@@ -83,6 +83,7 @@ class GainControl {
   }
 
   inline float peak() const { return peak_; }
+  inline float level() const { return peak_ * gain_; }
 
   inline uint8_t vu_meter() const {
     float intensity = peak_ * gain_;

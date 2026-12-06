@@ -38,6 +38,15 @@
 
 namespace beads {
 
+// A held tail is measured once per 4 kHz block while the input is quiet.
+const float kOliverbQuiet = 0.001f;
+const float kOliverbMargin = 10.0f;  // 10 dB above the tank.
+const float kOliverbFall = 0.99994244f;  // 1 dB/s.
+const float kOliverbEnvelope = 0.0005f;  // 0.5 s.
+const float kOliverbTrimStep = 0.000005f;  // 0.02 of loop gain per second.
+const float kOliverbMinTrim = 0.5f;
+const float kOliverbRelease = 0.01f;  // 25 ms time constant.
+
 class Oliverb {
  public:
   struct Controls {
@@ -50,6 +59,7 @@ class Oliverb {
     float mod_rate;
     float mod_depth;
     float mix;
+    float input_level;  // Input peak after gain, as the VU meter.
   };
 
   Oliverb() { }
@@ -78,6 +88,9 @@ class Oliverb {
     pitch_phase_ = 0.0f;
     lp_1_ = lp_2_ = hp_1_ = hp_2_ = 0.0f;
     random_state_ = 1;
+    envelope_ = 0.0f;
+    ceiling_ = 0.0f;
+    trim_ = 1.0f;
     for (size_t i = 0; i < 9; ++i) {
       lfo_[i].Init(Random());
     }
@@ -85,7 +98,9 @@ class Oliverb {
 
   void Process(const Controls& controls, const bool* freeze,
       const FloatFrame* in, FloatFrame* out, size_t size) {
-    (this->*render_)(controls, freeze, in, out, size);
+    if (size) {
+      (this->*render_)(controls, freeze, in, out, size);
+    }
   }
 
  private:
@@ -194,7 +209,8 @@ class Oliverb {
     const float ratio = stmlib::SemitonesToRatio(controls.pitch);
     float shift = (abs_pitch - 0.3f) / 0.4f;
     CONSTRAIN(shift, 0.0f, 1.0f);
-    const float decay = controls.decay * 1.3f + 0.15f * abs_pitch / 24.0f;
+    const float decay = trim_ *
+        (controls.decay * 1.3f + 0.15f * abs_pitch / 24.0f);
     const float lowpass = 0.03f + 0.9f *
         std::min(1.0f, 2.0f * controls.texture);
     const float highpass = 0.01f + 0.2f *
@@ -212,6 +228,8 @@ class Oliverb {
     const float wet = 0.42426407f *
         stmlib::Interpolate(lut_sine, controls.mix, 256.0f);
 
+    float left = 0.0f;
+    float right = 0.0f;
     for (size_t i = 0; i < size; ++i) {
       engine_.Start(&c);
       ONE_POLE(smooth_size_, size_target, smoothing);
@@ -273,7 +291,6 @@ class Oliverb {
       Read(&c, dap1b, 0.0f, diffusion);
       c.WriteAllPass(dap1b, -diffusion);
       c.Write(del1, 2.0f);
-      float left;
       c.Write(left);
 
       c.Load(diffuse);
@@ -292,11 +309,21 @@ class Oliverb {
       Read(&c, dap2b, 0.0f, -diffusion);
       c.WriteAllPass(dap2b, diffusion);
       c.Write(del2, 2.0f);
-      float right;
       c.Write(right);
 
       out[i].l = dry * in[i].l + wet * left;
       out[i].r = dry * in[i].r + wet * right;
+    }
+    // While the input is quiet, a ceiling above the tank falls at 1 dB/s;
+    // a tank that rises above it has its loop gain eased down.
+    ONE_POLE(envelope_, left * left + right * right, kOliverbEnvelope);
+    ceiling_ = std::min(ceiling_ * kOliverbFall, kOliverbMargin * envelope_);
+    const float input = controls.input_level;
+    if (input > kOliverbQuiet || freeze[0] || freeze[size - 1]) {
+      ceiling_ = kOliverbMargin * envelope_;
+      trim_ = std::min(trim_ + kOliverbRelease * (1.0f - trim_) + 1e-6f, 1.0f);
+    } else if (envelope_ > ceiling_) {
+      trim_ = std::max(trim_ - kOliverbTrimStep, kOliverbMinTrim);
     }
   }
 
@@ -312,6 +339,9 @@ class Oliverb {
   float hp_1_;
   float hp_2_;
   uint32_t random_state_;
+  float envelope_;
+  float ceiling_;
+  float trim_;
   RandomOscillator lfo_[9];
 
   DISALLOW_COPY_AND_ASSIGN(Oliverb);
