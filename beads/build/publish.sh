@@ -4,6 +4,7 @@
 
 # Publish the GitHub release for a drizzlet-* tag from a build's artifacts.
 # Usage: publish.sh TAG ARTIFACT_DIR   (needs GH_TOKEN and GITHUB_REPOSITORY)
+# Run publish.sh TAG --check-bugs to record the bug list for release approval.
 set -euo pipefail
 tag=${1:?usage: publish.sh TAG ARTIFACT_DIR}
 dir=${2:?usage: publish.sh TAG ARTIFACT_DIR}
@@ -15,7 +16,10 @@ prerelease=false
 notes="Alternative firmware for Mutable Instruments Beads, built on the vanilla Mutable Instruments source; not a Mutable Instruments product. Read the [README](https://github.com/$repo/blob/$tag/beads/build/README.md) first. How it was tested: [TESTING.md](https://github.com/$repo/blob/$tag/beads/build/docs/TESTING.md)."
 # This release's CHANGELOG.md section, under its "## VERSION" heading.
 changelog=${CHANGELOG:-beads/build/CHANGELOG.md}
-changes=$(awk -v v="${tag#drizzlet-}" '/^## /{p = $2 == v; next} p' "$changelog")
+changes=$(awk -v v="${tag#drizzlet-}" '
+  /^## / && $0 != "## Known issues" {p = $2 == v; next}
+  p
+' "$changelog")
 [[ -n ${changes//[[:space:]]/} ]] || { echo "No CHANGELOG.md section for ${tag#drizzlet-}" >&2; exit 1; }
 # A release can replace the Changes section with its own page,
 # beads/build/release-notes/VERSION.md; {TAG} there becomes the tag.
@@ -31,6 +35,38 @@ if grep -qF -e '[PENDING' -e '{TAG}' <<<"$changes"$'\n'"$notes"; then
   echo "Unfilled [PENDING or {TAG} in the CHANGELOG section or release notes" >&2
   exit 1
 fi
+
+check_bugs() {
+  local bugs
+  if ! bugs=$(gh issue list --repo "$repo" --label bug --state open --limit 500 --json number,title,url); then
+    echo "Cannot fetch open bugs for $repo" >&2
+    [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "Release bug gate: cannot fetch open bugs." >> "$GITHUB_STEP_SUMMARY"
+    return 1
+  fi
+  python3 beads/build/tools/bug_gate.py "$tag" /dev/fd/3 "$@" 3<<<"$notes" <<<"$bugs"
+}
+
+if [[ $dir == --check-bugs ]]; then
+  check_bugs --record-approval
+  # Only the repository owner may approve, and admins may not bypass.
+  if ! protected=$(gh api "repos/$repo/environments/release" | python3 -c '
+import json, sys
+e = json.load(sys.stdin)
+ok = e.get("can_admins_bypass") is False and any(
+    r.get("type") == "required_reviewers" and
+    [v.get("reviewer", {}).get("login") for v in r.get("reviewers") or []] == [sys.argv[1]]
+    for r in e.get("protection_rules") or [])
+print("true" if ok else "false")' "${repo%%/*}") || [[ $protected != true ]]; then
+    message="Configure the release environment: ${repo%%/*} as the only required reviewer, admin bypass off"
+    echo "$message" >&2
+    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+      printf '\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+    fi
+    exit 1
+  fi
+  exit 0
+fi
+
 # The heading's label, e.g. "alpha 2" from "## 2026.10.16 (tag `...`, alpha 2)", goes in the title.
 heading=$(awk -v v="${tag#drizzlet-}" '/^## / && $2 == v {print; exit}' "$changelog")
 if [[ $heading =~ ,\ ([^,()]+)\)$ ]]; then
@@ -38,7 +74,7 @@ if [[ $heading =~ ,\ ([^,()]+)\)$ ]]; then
   title+=" ($label)"
   # Alphas, release candidates and previews are pre-releases; betas are
   # public calls for testers and become the latest release.
-  if [[ ${label,,} =~ (^|[^a-z])(alpha|rc|preview)([^a-z]|$) ]]; then prerelease=true; fi
+  if [[ ${label,,} =~ (^|[^a-z])(alpha|rc|release[[:space:]]+candidate|preview)([^a-z]|$) ]]; then prerelease=true; fi
 fi
 latest=true
 [[ $prerelease == false ]] || latest=false
@@ -83,5 +119,6 @@ verify() {
 }
 
 (cd "$dir" && sha256sum -c SHA256SUMS)
+check_bugs
 publish
 verify
