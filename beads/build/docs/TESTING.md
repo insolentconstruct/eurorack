@@ -1,8 +1,8 @@
 # Testing
 
-The 23 host programs in the table below hold 502 named test sections and
-4,230 assertion sites; the mutation check has 1,069 deliberate fault patterns. On the RC1 firmware
-commit `8bfec8ec`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
+The 24 host programs in the table below hold 511 named test sections and
+4,256 assertion sites; the mutation check has 1,077 deliberate fault patterns. On the RC1 firmware
+commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
 and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
 passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
 GCC 13) detected all 1,069 faults. Named sections and assertion sites are
@@ -17,8 +17,8 @@ The Beta 2 release build reproduces application `2558dd77…`, timing image
 `8459e0fa…` and WAV `28e28efa…`, and decodes the WAV back to the application.
 The Beta 3 “Smirr” release build reproduces application `e0546edb…`,
 combined image `e8f171f7…` and WAV `664acbf4…`, and decodes the WAV back to
-the application. This source pins application `43a797da…` and WAV
-`1281ec24…`. The release documentation and generated guides pass their
+the application. This source pins application `0f2d2a9e…` and WAV
+`034c4e63…`. The release documentation and generated guides pass their
 checker. Beta 3 module results are under [On a module](#beta-3), including the
 audio install and the upgrade from Beta 2.
 
@@ -52,6 +52,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/granular.mk` | Grain playback and attenurandomizers with sanitizers: TIME, direction, SIZE, SHAPE, the PITCH notches and the smooth PITCH law, patched and unpatched knob laws, random distributions and the shared random stream; through the processor, parameters fixed at grain start, envelopes, voice stealing and the grain count, PITCH CV response, random pan, and CV channel separation; monophonic grains fading earlier grains; quantized grain pitch and trimmed-window reads; Recent notes grains |
 | `beads/test/delay.mk` | Frozen delay with sanitizers: clocked delay with short and start-up clock intervals, free-running delay with FM from −0.7 to +0.5, slice changes only at slice boundaries, every clock divider ratio, and the clock's idle counter stopping at its limit; every tap reads a valid delay. Also DENSITY and its CV, the secondary tap, SEED clocking and its crossfade, TIME multipliers, SHAPE envelopes (one shape per sample, equal to the stock per-tap envelopes) and TIME's random modulation |
 | `beads/test/abyss.mk` | Impulse delay, tail decay, FREEZE retention, onset shaping, shimmer and dry bypass at 48, 32 and 24 kHz. PITCH notch, subtle detune, fifth and octave in both directions. |
+| `beads/test/oliverb.mk` | Oliverb at 24, 32 and 48 kHz: tails that once held a steady level (0 and +24 semitones, static and fully modulated) die away after the input stops; a long tail at the decay bend still takes 20 to 26 s to fall 40 dB (23 to 24 s before), and a tail below the bend is unchanged; FREEZE still holds |
 | `beads/test/backup.mk` | Frozen-buffer save format byte by byte; no save before 10 s of FREEZE and a clean cancel; stock saves load; out-of-range headers refused when loading; corrupted audio or header refused on saves carrying the CRC tag; power lost at 428 points (including half-erased sectors) never restores a partial save; flash errors at 103 points abandon cleanly; trimmed and empty buffer saves, older saves, invalid lengths and trim under a FREEZE gate; settings saved during a save; the backoff after cut-short saves, its cap and resets, across the clock wrapping and after a restored frozen buffer |
 | `beads/test/wavetable.mk` | Synth mode with sanitizers: last-bank, last-wave reads stay inside the table, and the guard row matches the last wave; the FM bank's four frequency ratios; FEEDBACK's bank selection and its hysteresis; dry/wet, FREEZE, the output resolution of each quality, 1 V/octave and pitch spread, and the dry sine level at octaves from C3 to C9; quantized synth grains; stereo width in rendered grains (Stock, zero, small and full displacement, CV clamped at both ends, grains keep the width they started with) |
 | `beads/test/processor.mk` | The whole audio processor with sanitizers: each quality's sample rate, bit depth and buffer length, mono and stereo; FREEZE from the button and the gate; frozen grains keep playing; the crossfade when recording resumes; trim dispatch for every quality, mono and stereo |
@@ -78,10 +79,11 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay | 12 | 47 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 81 | 870 |
+| firmware | 86 | 889 |
 | gain | 7 | 34 |
 | granular | 28 | 128 |
 | mix | 14 | 73 |
+| oliverb | 4 | 7 |
 | options | 92 | 1,007 |
 | pitch_quantizer | 7 | 83 |
 | plaits_synth | 15 | 77 |
@@ -93,7 +95,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | storage | 41 | 528 |
 | trigger | 12 | 37 |
 | wavetable | 14 | 68 |
-| **Total** | **502** | **4,230** |
+| **Total** | **511** | **4,256** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

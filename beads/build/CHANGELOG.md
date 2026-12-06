@@ -6,6 +6,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - Keep presses that start during the storage warning suppressed until release,
   and accept quick re-presses after the warning (#423).
+- Oliverb tails die away after the input stops with FREEZE off: none sustained in a 12,960-setting desktop sweep at all three qualities. Near maximum DENSITY, the decay now levels off below unity gain at the damping filters' peak for unshifted reads, with a small empirical margin for pitch-shifted reads. Lower settings are unchanged; the longest pitch-shifted tails at high DENSITY are much shorter (#420).
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 

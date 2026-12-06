@@ -194,13 +194,23 @@ class Oliverb {
     const float ratio = stmlib::SemitonesToRatio(controls.pitch);
     float shift = (abs_pitch - 0.3f) / 0.4f;
     CONSTRAIN(shift, 0.0f, 1.0f);
-    const float decay = controls.decay * 1.3f + 0.15f * abs_pitch / 24.0f;
     const float lowpass = 0.03f + 0.9f *
         std::min(1.0f, 2.0f * controls.texture);
     const float highpass = 0.01f + 0.2f *
         std::max(0.0f, 2.0f * controls.texture - 1.0f);
     const float lp = ScaleCoefficient<numerator, denominator>(lowpass);
     const float hp = ScaleCoefficient<numerator, denominator>(highpass);
+    // Bend the top of DECAY below unity gain at the damping cascade's peak,
+    // plus a measured margin for the losses of the crossfaded pitch heads.
+    const float peak = lp * (1.0f - hp) / (lp * stmlib::Sqrt(1.0f - hp) +
+        hp * stmlib::Sqrt(1.0f - lp));
+    const float bend = 0.02f;
+    const float limit = (0.98f + 0.12f * shift) / peak;
+    const float knee = limit - bend;
+    float decay = controls.decay * 1.3f + 0.15f * abs_pitch / 24.0f;
+    if (decay > knee) {
+      decay = limit - bend / (1.0f + (decay - knee) * (1.0f / bend));
+    }
     float slope = controls.mod_rate * controls.mod_rate;
     slope *= slope * slope;
     slope /= 200.0f * scale;
