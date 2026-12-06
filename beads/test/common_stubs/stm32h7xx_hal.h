@@ -69,7 +69,23 @@ inline bool TestFlashOperation() {
   }
   return true;
 }
+inline int& TestGpioLowOnce() {
+  static int pin = -1;
+  return pin;
+}
+inline int& TestGpioHighOnce() {
+  static int pin = -1;
+  return pin;
+}
 inline int HAL_GPIO_ReadPin(GPIO_TypeDef*, uint16_t pin) {
+  if (pin == TestGpioLowOnce()) {
+    TestGpioLowOnce() = -1;
+    return 0;
+  }
+  if (pin == TestGpioHighOnce()) {
+    TestGpioHighOnce() = -1;
+    return 1;
+  }
   return !test_down[pin];
 }
 inline void HAL_GPIO_Init(GPIO_TypeDef*, GPIO_InitTypeDef*) { }

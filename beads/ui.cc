@@ -220,9 +220,10 @@ void Ui::Poll() {
   for (int i = 0; i < SWITCH_LAST; ++i) {
     const Switch s = Switch(i);
     const bool down = switches_.pressed_immediate(s);
-    if (storage_status && down) {
+    const bool open = switches_.released(s) || switches_.up(s);
+    if (storage_status && (down || !open)) {
       suppressed_press_[i] = true;
-    } else if (!down && switches_.up(s)) {
+    } else if (open) {
       suppressed_press_[i] = false;
     }
     const bool scale_seed = s == SWITCH_SEED && options_.seed_allowed() &&
