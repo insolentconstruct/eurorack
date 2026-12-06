@@ -4,6 +4,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Gate publishing on owner approval of open bugs disclosed in the release
+  notes, and publish release candidates as GitHub pre-releases.
+
 - Keep presses that start during the storage warning suppressed until release,
   and accept quick re-presses after the warning (#423).
 

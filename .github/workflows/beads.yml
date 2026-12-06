@@ -296,12 +296,16 @@ jobs:
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:gcc9-2020q2")
           echo "Pushed $digest"
           echo "Pushed \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
-  release:
+  release-gate:
     if: startsWith(github.ref, 'refs/tags/drizzlet-')
     needs: [build, compare-emulator, release-emulator]
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      bug-list: ${{ steps.bugs.outputs.bug-list }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -309,6 +313,31 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             beads/build/publish.sh
+            beads/build/tools/bug_gate.py
+            beads/build/CHANGELOG.md
+            beads/build/release-notes/
+          sparse-checkout-cone-mode: false
+      - name: List open bugs for release approval
+        id: bugs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash beads/build/publish.sh "$GITHUB_REF_NAME" --check-bugs
+  release:
+    if: startsWith(github.ref, 'refs/tags/drizzlet-')
+    needs: [release-gate]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: false
+          persist-credentials: false
+          sparse-checkout: |
+            beads/build/publish.sh
+            beads/build/tools/bug_gate.py
             beads/build/CHANGELOG.md
             beads/build/release-notes/
           sparse-checkout-cone-mode: false
@@ -319,4 +348,5 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          APPROVED_BUG_LIST: ${{ needs.release-gate.outputs.bug-list }}
         run: bash beads/build/publish.sh "$GITHUB_REF_NAME" artifacts

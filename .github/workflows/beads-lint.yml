@@ -104,3 +104,7 @@ jobs:
         run: make -j"$(nproc)" -f beads/build/tools/options_tables.mk test
       - name: Check the settings sector tool
         run: make -f beads/build/tools/settings_sector.mk test
+      - name: Check the release bug gate and pre-release labels
+        run: |
+          python3 beads/build/tools/bug_gate_test.py
+          bash beads/build/tools/publish_test.sh
