@@ -755,6 +755,103 @@ void TestWarningChordDebounceBoundary() {
   CHECK(!settings.state().disable_autosave);
 }
 
+void TestWarningQuickRepress() {
+  test_checker.Start("TestWarningQuickRepress");
+  Rig r(false, true);
+  LoseCalibration();
+  r.Reboot(false);
+  test_down[SWITCH_FREEZE] = true;
+  r.Advance(3010);
+  CHECK(ui.mode_ == Ui::MODE_NORMAL);
+  CHECK(!ui.freeze_button_state_);
+  test_down[SWITCH_FREEZE] = false;
+  r.Advance(7);
+  CHECK(ui.switches_.released(SWITCH_FREEZE));
+  test_down[SWITCH_FREEZE] = true;
+  r.Advance(20);
+  CHECK(ui.freeze_button_state_);
+}
+
+void TestWarningBounceBetweenReads() {
+  test_checker.Start("TestWarningBounceBetweenReads");
+  Rig r(false, true);
+  LoseCalibration();
+  r.Reboot(false);
+  while (system_clock.milliseconds() - ui.storage_status_time_ < 2999) {
+    r.Advance(1);
+  }
+  CHECK(ui.mode_ == Ui::MODE_STORAGE_WARNING);
+  // Sample low for debounce and high for the immediate read.
+  TestGpioLowOnce() = FREEZE_SW_GPIO_PIN;
+  r.Advance(1);
+  CHECK(TestGpioLowOnce() == -1);
+  test_down[SWITCH_FREEZE] = true;
+  r.Advance(20);
+  CHECK(ui.mode_ == Ui::MODE_NORMAL);
+  CHECK(!ui.freeze_button_state_);
+}
+
+void TestWarningReleaseOnLastPoll() {
+  test_checker.Start("TestWarningReleaseOnLastPoll");
+  Rig r(false, true);
+  LoseCalibration();
+  r.Reboot(false);
+  test_down[SWITCH_FREEZE] = true;
+  while (system_clock.milliseconds() - ui.storage_status_time_ < 2993) {
+    r.Advance(1);
+  }
+  test_down[SWITCH_FREEZE] = false;
+  r.Advance(6);
+  CHECK(ui.mode_ == Ui::MODE_STORAGE_WARNING);
+  // The seventh high sample lands on the last warning poll.
+  r.Advance(1);
+  CHECK(ui.switches_.released(SWITCH_FREEZE));
+  test_down[SWITCH_FREEZE] = true;
+  r.Advance(20);
+  CHECK(ui.mode_ == Ui::MODE_NORMAL);
+  CHECK(ui.freeze_button_state_);
+}
+
+void TestWarningRepressOnFirstPoll() {
+  test_checker.Start("TestWarningRepressOnFirstPoll");
+  Rig r(false, true);
+  LoseCalibration();
+  r.Reboot(false);
+  test_down[SWITCH_FREEZE] = true;
+  while (system_clock.milliseconds() - ui.storage_status_time_ < 2994) {
+    r.Advance(1);
+  }
+  test_down[SWITCH_FREEZE] = false;
+  r.Advance(6);
+  // The seventh high sample lands on the first normal poll, pressed again.
+  test_down[SWITCH_FREEZE] = true;
+  TestGpioHighOnce() = FREEZE_SW_GPIO_PIN;
+  r.Advance(1);
+  CHECK(ui.switches_.released(SWITCH_FREEZE));
+  r.Advance(20);
+  CHECK(ui.mode_ == Ui::MODE_NORMAL);
+  CHECK(ui.freeze_button_state_);
+}
+
+void TestWarningHighThenLowRead() {
+  test_checker.Start("TestWarningHighThenLowRead");
+  Rig r(false, true);
+  LoseCalibration();
+  r.Reboot(false);
+  while (system_clock.milliseconds() - ui.storage_status_time_ < 2999) {
+    r.Advance(1);
+  }
+  CHECK(ui.mode_ == Ui::MODE_STORAGE_WARNING);
+  // Sample high for debounce and low for the immediate read.
+  test_down[SWITCH_FREEZE] = true;
+  TestGpioHighOnce() = FREEZE_SW_GPIO_PIN;
+  r.Advance(1);
+  CHECK(TestGpioHighOnce() == -1);
+  r.Advance(20);
+  CHECK(ui.mode_ == Ui::MODE_NORMAL);
+  CHECK(!ui.freeze_button_state_);
+}
+
 void TestStorageWarning() {
   test_checker.Start("TestStorageWarning");
   Rig r(false, true);
@@ -5016,6 +5113,11 @@ int main() {
   TestStorageWarning();
   TestSuppressedStorageChord();
   TestWarningChordDebounceBoundary();
+  TestWarningQuickRepress();
+  TestWarningBounceBetweenReads();
+  TestWarningReleaseOnLastPoll();
+  TestWarningHighThenLowRead();
+  TestWarningRepressOnFirstPoll();
   TestStorageRepair();
   TestFailedBufferLoad();
   TestCallbackCvRouting();
