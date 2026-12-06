@@ -137,10 +137,17 @@ class Oliverb {
   }
 
   template<typename D>
-  void Read(E::Context* c, D& delay, float modulation, float gain) {
-    float offset = (D::length - 1) * smooth_size_ + modulation;
+  void Read(E::Context* c, D& delay, float tap, float modulation,
+      float gain) {
+    float offset = tap * smooth_size_ + modulation;
     CONSTRAIN(offset, 1.0f, D::length - 1);
     c->InterpolateHermite(delay, offset, gain);
+  }
+
+  // Peak gain of the one-pole low-pass and high-pass damping cascade.
+  static float DampingPeak(float lp, float hp) {
+    return lp * (1.0f - hp) / (lp * stmlib::Sqrt(1.0f - hp) +
+        hp * stmlib::Sqrt(1.0f - lp));
   }
 
   template<int numerator, int denominator>
@@ -194,13 +201,31 @@ class Oliverb {
     const float ratio = stmlib::SemitonesToRatio(controls.pitch);
     float shift = (abs_pitch - 0.3f) / 0.4f;
     CONSTRAIN(shift, 0.0f, 1.0f);
-    const float decay = controls.decay * 1.3f + 0.15f * abs_pitch / 24.0f;
+    float decay = controls.decay * 1.3f + 0.15f * abs_pitch / 24.0f;
     const float lowpass = 0.03f + 0.9f *
         std::min(1.0f, 2.0f * controls.texture);
     const float highpass = 0.01f + 0.2f *
         std::max(0.0f, 2.0f * controls.texture - 1.0f);
-    const float lp = ScaleCoefficient<numerator, denominator>(lowpass);
+    float lp = ScaleCoefficient<numerator, denominator>(lowpass);
+    if (denominator == 4) {
+      // Native's low-pass gain at 12 kHz, the 24 kHz Nyquist frequency.
+      const float a = 1.0f - lowpass;
+      const float m = lowpass / stmlib::Sqrt(1.0f + 1.4142136f * a + a * a);
+      lp = 2.0f * m / (1.0f + m);
+    } else if (denominator == 2) {
+      // Native's Hermite reads keep 0.848 of what 48 kHz reads keep at
+      // 12 kHz; damp the shifted loop by that much there.
+      const float a = 1.0f - lp;
+      const float m = 0.8484f * lp / stmlib::Sqrt(1.0f + a * a);
+      const float m2 = m * m;
+      const float matched = (m * stmlib::Sqrt(2.0f - m2) - m2) / (1.0f - m2);
+      lp += shift * (matched - lp);
+    }
     const float hp = ScaleCoefficient<numerator, denominator>(highpass);
+    if (numerator != denominator) {
+      // Keep native's peak loop gain through the damping filters.
+      decay *= DampingPeak(lowpass, highpass) / DampingPeak(lp, hp);
+    }
     float slope = controls.mod_rate * controls.mod_rate;
     slope *= slope * slope;
     slope /= 200.0f * scale;
@@ -242,13 +267,13 @@ class Oliverb {
       if (!freeze[i]) {
         c.Interpolate(pre_delay, pre_delay_, 1.0f);
       }
-      Read(&c, ap1, lfo_[1].Next(this) * depth, diffusion);
+      Read(&c, ap1, ap1.length - 1, lfo_[1].Next(this) * depth, diffusion);
       c.WriteAllPass(ap1, -diffusion);
-      Read(&c, ap2, lfo_[2].Next(this) * depth, diffusion);
+      Read(&c, ap2, ap2.length - 1, lfo_[2].Next(this) * depth, diffusion);
       c.WriteAllPass(ap2, -diffusion);
-      Read(&c, ap3, lfo_[3].Next(this) * depth, diffusion);
+      Read(&c, ap3, ap3.length - 1, lfo_[3].Next(this) * depth, diffusion);
       c.WriteAllPass(ap3, -diffusion);
-      Read(&c, ap4, lfo_[4].Next(this) * depth, diffusion);
+      Read(&c, ap4, ap4.length - 1, lfo_[4].Next(this) * depth, diffusion);
       c.WriteAllPass(ap4, -diffusion);
 
       float diffuse;
@@ -258,9 +283,15 @@ class Oliverb {
       const float shifted = loop * shift;
       const float lowpass_coefficient = freeze[i] ? 1.0f : lp;
 
-      Read(&c, del2, lfo_[5].Next(this) * depth, direct);
-      c.InterpolateHermite(del2, phase, crossfade * shifted);
-      c.InterpolateHermite(del2, half, (1.0f - crossfade) * shifted);
+      Read(&c, del2, del2.length - 1, lfo_[5].Next(this) * depth, direct);
+      if (denominator == 2) {
+        // A linear read at 48 kHz loses what native's Hermite read loses.
+        c.Interpolate(del2, phase, crossfade * shifted);
+        c.Interpolate(del2, half, (1.0f - crossfade) * shifted);
+      } else {
+        c.InterpolateHermite(del2, phase, crossfade * shifted);
+        c.InterpolateHermite(del2, half, (1.0f - crossfade) * shifted);
+      }
       c.Lp(lp_1_, lowpass_coefficient);
       if (freeze[i]) {
         hp_1_ = 0.0f;
@@ -268,18 +299,24 @@ class Oliverb {
         c.Hp(hp_1_, hp);
       }
       c.SoftLimit();
-      Read(&c, dap1a, lfo_[6].Next(this) * depth, -diffusion);
+      Read(&c, dap1a, 1252.0f * scale, lfo_[6].Next(this) * depth, -diffusion);
       c.WriteAllPass(dap1a, diffusion);
-      Read(&c, dap1b, 0.0f, diffusion);
+      Read(&c, dap1b, 1737.0f * scale, 0.0f, diffusion);
       c.WriteAllPass(dap1b, -diffusion);
       c.Write(del1, 2.0f);
       float left;
       c.Write(left);
 
       c.Load(diffuse);
-      Read(&c, del1, lfo_[7].Next(this) * depth, direct);
-      c.InterpolateHermite(del1, phase, crossfade * shifted);
-      c.InterpolateHermite(del1, half, (1.0f - crossfade) * shifted);
+      Read(&c, del1, del1.length - 1, lfo_[7].Next(this) * depth, direct);
+      if (denominator == 2) {
+        // A linear read at 48 kHz loses what native's Hermite read loses.
+        c.Interpolate(del1, phase, crossfade * shifted);
+        c.Interpolate(del1, half, (1.0f - crossfade) * shifted);
+      } else {
+        c.InterpolateHermite(del1, phase, crossfade * shifted);
+        c.InterpolateHermite(del1, half, (1.0f - crossfade) * shifted);
+      }
       c.Lp(lp_2_, lowpass_coefficient);
       if (freeze[i]) {
         hp_2_ = 0.0f;
@@ -287,9 +324,9 @@ class Oliverb {
         c.Hp(hp_2_, hp);
       }
       c.SoftLimit();
-      Read(&c, dap2a, lfo_[8].Next(this) * depth, diffusion);
+      Read(&c, dap2a, 1512.0f * scale, lfo_[8].Next(this) * depth, diffusion);
       c.WriteAllPass(dap2a, -diffusion);
-      Read(&c, dap2b, 0.0f, -diffusion);
+      Read(&c, dap2b, 1362.0f * scale, 0.0f, -diffusion);
       c.WriteAllPass(dap2b, diffusion);
       c.Write(del2, 2.0f);
       float right;

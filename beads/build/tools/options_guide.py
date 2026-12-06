@@ -351,7 +351,8 @@ DETAILS = [
     "wavetable synth; the R gate follows the grain clock DENSITY would set. "
     "The new processor takes over when the page closes and FREEZE is off. "
     "A frozen buffer saved to flash comes back with Granular.",
-    "Processor Oliverb uses Clouds Parasites' pitch-shifting reverb. TIME sets "
+    "Processor Oliverb is Parasites' Oliverb adapted for Beads, a pitch-shifting "
+    "reverb. As in Parasites, high DENSITY can self-oscillate. TIME sets "
     "pre-delay, SIZE sets tank size, PITCH shifts the feedback by "
     "up to two octaves each way. DENSITY and DENSITY CV set decay. SHAPE sweeps "
     "from low-pass to high-pass through noon. The Diffusion setting and assigned Diffusion CV "
