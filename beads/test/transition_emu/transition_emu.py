@@ -65,6 +65,7 @@ STOP = 0x0FF00000
 FLASH = 0x08000000
 PROFILE_ADDRESS = FLASH + 0x20400
 GPIOA_IDR = 0x58020010
+GPIOB_IDR = 0x58020410
 GPIOE_IDR = 0x58021010
 DMA1_LISR = 0x40020000
 LISR_HT, LISR_TC = 1 << 10, 1 << 11
@@ -225,7 +226,7 @@ class Machine(object):
       uc.hook_add(unicorn.UC_HOOK_MEM_READ, self.on_adc, begin=base,
                   end=base + 11)
     self.uw_tick = image.address('uwTick')
-    self.gpio = {GPIOA_IDR: 0xffff, GPIOE_IDR: 0xffff}
+    self.gpio = {GPIOA_IDR: 0xffff, GPIOB_IDR: 0xffff, GPIOE_IDR: 0xffff}
     self.write_gpio()
 
   def on_block(self, uc, address, size, user):
@@ -498,6 +499,9 @@ class Rig(object):
       if self.freeze_gate:
         pins &= ~(1 << 11)
       events.extend((pins, 0))
+    # Main reads the FREEZE gate pin directly too.
+    m.gpio[GPIOB_IDR] = 0xffff & ~(int(self.freeze_gate) << 11)
+    m.write_gpio()
     offset = self.half * size
     address = self.image.address
     m.write(address('_ZN5beads5Codec14rx_dma_buffer_E') + 8 * offset,
