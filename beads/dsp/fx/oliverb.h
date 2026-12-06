@@ -92,7 +92,7 @@ class Oliverb {
     envelope_ = 0.0f;
     ceiling_ = 0.0f;
     trim_ = 1.0f;
-    hold_ = 0;
+    hold_ = kOliverbHold;
     for (size_t i = 0; i < 9; ++i) {
       lfo_[i].Init(Random());
     }

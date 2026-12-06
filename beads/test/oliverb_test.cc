@@ -255,6 +255,8 @@ void TestFaintInputEased() {
   for (size_t r = 0; r < sizeof(kRates) / sizeof(kRates[0]); ++r) {
     double power[kSeconds];
     Render(kRates[r], kSustained[1], INPUT_FAINT, 0, 0, power);
+    // Held for the first 20 s as before; at 48 kHz it never builds up.
+    CHECK(kRates[r] == 48000 || power[20] > 0.1);
     CHECK(Mean(power, 55, 65) < 1e-6);
   }
 }
@@ -269,6 +271,39 @@ void TestImpulseRestoresGain() {
     CHECK(trim_after_impulse == 1.0f);
     CHECK(power[50] > 0.8 * power[30]);
   }
+}
+
+// The block that brings input back already plays at the full loop gain.
+void TestRestoreBeforeRender() {
+  test_checker.Start("TestRestoreBeforeRender");
+  static uint16_t other_buffer[32768];
+  static Oliverb other;
+  reverb.Init(buffer, 32000);
+  other.Init(other_buffer, 32000);
+  Oliverb::Controls c = kSustained[1];
+  c.input_level = 0.5f;
+  c.frozen = false;
+  bool freeze[8] = { };
+  FloatFrame in[8];
+  FloatFrame out[8];
+  FloatFrame other_out[8];
+  uint32_t rng = 7;
+  for (int n = 0; n < 4000; ++n) {
+    for (int i = 0; i < 8; ++i) {
+      rng = 1664525u * rng + 1013904223u;
+      in[i].l = in[i].r = (float(rng >> 8) / 8388608.0f - 1.0f) * 0.5f;
+    }
+    if (n == 3999) {
+      reverb.trim_ = 0.75f;
+    }
+    reverb.Process(c, freeze, in, out, 8);
+    other.Process(c, freeze, in, other_out, 8);
+  }
+  bool same = true;
+  for (int i = 0; i < 8; ++i) {
+    same = same && out[i].l == other_out[i].l && out[i].r == other_out[i].r;
+  }
+  CHECK(same);
 }
 
 // A FREEZE sample inside a block counts as FREEZE for the whole block.
@@ -292,5 +327,6 @@ int main() {
   TestFaintInputEased();
   TestImpulseRestoresGain();
   TestFreezePulses();
+  TestRestoreBeforeRender();
   return test_checker.failures() ? 1 : 0;
 }
