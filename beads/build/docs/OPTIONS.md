@@ -12,7 +12,8 @@
 3. [A] shows each stored value in turn. Turn a mix knob (not a big knob) to change it.
 4. Close: hold [M] 3 seconds or press another button. On page 1 with Pitch scale on Scale, tap SEED to step the scale. Release the exit button before normal use.
 
-It saves by itself; wait before powering off. Move a knob more than a tenth of its travel before it responds.
+Wait about 1 s after the last change before closing or powering off. After a failed save attempt, [A] blinks slowly red and the edits stay active. The save can retry. The 15% LED brightness setting also uses slow red.
+Move a knob more than a tenth of its travel before it responds.
 
 Custom layouts can add pages 6-7: DRY/WET and REVERB, then all three. Taps skip empty pages.
 
@@ -78,8 +79,8 @@ Scale (tap SEED to step through):
 ## Other gestures
 
 - **Monophonic grains:** Hold the quality button [A], then press SEED [C] to toggle. Best with the first two SHAPE settings (square and decay). The [A] LED is dimmed while on.
-- **Buffer trim:** Hold [A], then press FREEZE [B] to start a fresh recording window. The next freeze keeps only what was recorded since.
-- **Plaits banks:** With the Plaits synth playing, FEEDBACK selects one of eight models and [A]+FREEZE [B] steps the bank instead of trimming: green, red, yellow, then green again. [A] flashes the bank colour; FREEZE stays as it was.
+- **Buffer trim:** By default, hold [A] and press FREEZE [B] to start a fresh recording window and clear the FREEZE latch in Granular. In Spectral, Oliverb and Abyss, FREEZE stays as it was and [A] flashes red twice. During Plaits or Rings play, this chord steps banks or polyphony. Otherwise it runs the profile's action.
+- **Plaits banks:** With the Plaits synth playing, FEEDBACK selects one of eight models and [A]+FREEZE [B] steps through the installed banks. The factory banks cycle green, red and yellow. [A] shows the bank colour and FREEZE stays as it was.
 - **Stereo width:** Hold [A] and turn DRY/WET; fully CCW is Stock. The [A] LED shows the width as a meter; releasing [A] saves it. Once on, [M] can route CV to it (all three mix LEDs pulsing).
 - **Manual gain:** Hold [A] and turn FEEDBACK to set the input gain by hand; the [A] LED shows it as a meter. With an input patched, holding [A] for 1.5 s and releasing it returns to automatic gain.
 - **Grain diffusion:** Hold [A] and turn REVERB; fully CCW is none. Once set, [M] can route CV to it (REVERB LED pulsing).
@@ -93,11 +94,11 @@ Hold the CV-assign button [M] for three seconds, with the mix knobs still, then 
 
 When a page opens, the quality LED [A] shows each stored value in turn, left to right, for about two seconds each, with that knob's mix LED lit. Turning a knob, or tapping SEED to step the scale, ends this.
 
-A Hygrostat profile can skip the stored values, so [A] shows the page's first setting at once ([preview](FEATURES.md#options-page-preview)), and always open on the first page instead of the last one used ([opening page](FEATURES.md#options-page-on-opening)).
+A Hygrostat profile can skip the stored values, so [A] shows the page's first setting at once ([preview](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#options-page-preview)), and always open on the first page instead of the last one used ([opening page](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#options-page-on-opening)).
 
-Move a knob more than a tenth of its travel to take it over; smaller bumps are ignored. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters; Resonator uses fifths and Resonator material eighths. Synth uses thirds with the Rings synth installed, halves without; the remaining settings use two halves. Near a boundary, turn a little past it to switch.
+Move a knob more than a tenth of its travel to take it over; smaller bumps are ignored. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters; Resonator uses fifths and Resonator material eighths. Synth uses thirds with three playable synths, halves with two, and any position with one, in Beads, Plaits, Rings order. The remaining settings use two halves. Near a boundary, turn a little past it to switch.
 
-Settings save by themselves about a second after you stop turning. Closing keeps your changes, and there is no cancel. A Hygrostat profile can also close the pages after a chosen time without interaction ([idle timeout](FEATURES.md#options-page-idle-timeout)); by default they stay open. The page LED flashes when you open, close, and when a change is saved.
+Settings save by themselves about a second after you stop turning. Closing also attempts a save. A Hygrostat profile can also close the pages after a chosen time without interaction ([idle timeout](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#options-page-idle-timeout)). By default the pages stay open. The page LED flashes on open and close, even if a save fails when closing. A successful save also flashes the page LED.
 
 After the stored values, [A] shows the page's first setting, then the last knob you took over. The first value of every setting is steady green. Other values use yellow and red, with a slow red blink for 15% brightness. The factory scale bank uses warm major and cool minor colours, with slow blinks for pentatonics. Raag Shri is two pink pulses and a pause. Unused knobs leave the LED alone.
 
@@ -113,19 +114,19 @@ Delay mode: Auto (Stock) switches to delay with SIZE fully CW; Disabled stays gr
 
 Clouds-style changes the reverb character and, until a diffusion amount is set with [A]+REVERB, adds grain diffusion. Switching briefly fades the sound and clears the tail.
 
-A Hygrostat profile can make DRY/WET bring the grains in more gently ([Mix law](FEATURES.md#mix-law)) and reverb only the grains, before DRY/WET, as on Clouds ([Reverb input](FEATURES.md#reverb-input)); fully dry then has no reverb.
+A Hygrostat profile can make DRY/WET bring the grains in more gently ([Mix law](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#mix-law)) and reverb only the grains, before DRY/WET, as on Clouds ([Reverb input](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#reverb-input)); fully dry then has no reverb.
 
-Hygrostat can divide OUT R's grain gates by 2, 4, 8 or 16, keeping the first gate and the original pulse width ([Grain trigger output](FEATURES.md#grain-trigger-output)). Grain timing and audio stay unchanged; delay, spectral and synths keep their stock output.
+Hygrostat can divide OUT R's grain gates by 2, 4, 8 or 16, keeping the first gate and the original pulse width ([Grain trigger output](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#grain-trigger-output)). Grain timing and audio stay unchanged; delay, spectral and synths keep their stock output.
 
-Hygrostat's Mix law Send keeps dry at its fully dry level. DRY/WET sets each new grain's level; at zero no new grains start, while existing grains and reverb finish. Recording continues. Granular only ([Mix law](FEATURES.md#mix-law)).
+Hygrostat's Mix law Send keeps dry at its fully dry level. DRY/WET sets each new grain's level; at zero no new grains start, while existing grains and reverb finish. Recording continues. Granular only ([Mix law](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#mix-law)).
 
-A Hygrostat profile can trim synth audio to half, quarter or eighth level, keeping input gain and OUT R triggers unchanged ([Synth output level](FEATURES.md#synth-output-level)). There is no panel gesture.
+A Hygrostat profile can trim synth audio to half, quarter or eighth level, keeping input gain and OUT R triggers unchanged ([Synth output level](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#synth-output-level)). There is no panel gesture.
 
-Grain stealing follows the 2021 and 2024 firmware by default; a Hygrostat profile can choose the 2026 source's instead ([Grain stealing](FEATURES.md#grain-stealing)).
+Grain stealing follows the 2021 and 2024 firmware by default; a Hygrostat profile can choose the 2026 source's instead ([Grain stealing](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#grain-stealing)).
 
-In delay, a Hygrostat profile can give FEEDBACK a unity notch for sound on sound ([Delay feedback](FEATURES.md#delay-feedback)) and make DENSITY crossfade to a new delay time instead of bending the pitch ([Delay time](FEATURES.md#delay-time)).
+In delay, a Hygrostat profile can give FEEDBACK a unity notch for sound on sound ([Delay feedback](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#delay-feedback)) and make DENSITY crossfade to a new delay time instead of bending the pitch ([Delay time](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#delay-time)).
 
-On page 5, choose where the resonator sits in the signal path. In Chord, each new grain strikes one of three voices at its own pitch ([Resonator](FEATURES.md#resonator)).
+On page 5, choose where the resonator sits in the signal path. In Chord, each new grain strikes one of three voices at its own pitch ([Resonator](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#resonator)).
 
 Frozen feedback Evolving runs frozen grains, or frozen delay slices in delay mode, through a slowly moving all-pass loop; FEEDBACK sets how far they drift.
 
@@ -135,7 +136,7 @@ Processor Oliverb uses Clouds Parasites' pitch-shifting reverb. TIME sets pre-de
 
 In Oliverb, DRY/WET crossfades, FEEDBACK sets modulation rate and REVERB sets modulation depth. Assign CV can still reach those knobs. FREEZE mutes the reverb input, sets loop gain to one and opens the damping filters. Pitch shift and modulation continue. SEED has no audio effect, and OUT R is silent in gate mode.
 
-Oliverb runs at the quality's native codec rate. Release FREEZE to change Processor or quality. The shared reverb tail resets at handoff. Returning from Oliverb keeps a suspended recording when its engine, quality and input channel count still match. See [Abyss](ABYSS.md) for its controls.
+Oliverb runs at the quality's native codec rate. Release FREEZE to change Processor or quality. The shared reverb tail resets at handoff. Returning from Oliverb keeps a suspended recording when its engine, quality and input channel count still match. See [Abyss](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/ABYSS.md) for its controls.
 
 If a Hygrostat profile assigns Processor to [A]+SEED or [A]+FREEZE, hold [A] and press the assigned button to switch to Spectral. Repeat to return to the previous engine. After booting into Spectral, the shortcut returns to Granular. Each selection saves. Once the new engine is ready, [A] shows its Processor colour, then returns to quality. Two red flashes signal a refused switch, for example while FREEZE is held or an engine is switching. During Plaits or Rings play, [A]+FREEZE still steps the bank or polyphony.
 

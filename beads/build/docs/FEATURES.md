@@ -27,7 +27,7 @@ Low supply voltage blocks settings and buffer saves. Interrupted saves follow th
 
 ## Manual delay toggle
 
-A custom profile can assign Manual delay toggle (ID 53) to [A]+SEED or [A]+FREEZE
+A custom profile can set Manual delay to Fixed On and assign it to [A]+SEED or [A]+FREEZE
 ([#309](https://github.com/insolentconstruct/eurorack/issues/309)). The module
 boots in grains and each press reverses the target of the existing wet fade.
 SIZE still controls grain size and never switches modes in that profile.
@@ -58,7 +58,7 @@ existing SIZE and gesture behaviour.
 | Hold [M], press FREEZE | TAKEN: toggle buffer autosave; briefly display status | Yes <!-- beads/ui.cc:346-355,560-562 --> |
 | [M] + [A], either order | WARNING: calibration entry; do not allocate | Calibration can be overwritten <!-- beads/ui.cc:390-398,428-453 --> |
 | Hold [A], press SEED | TAKEN: toggle monophonic grains; consumes both releases; [A] first. A profile can put buffer trim, Synth start or a [toggle](#a-gestures-in-profiles) here | Yes <!-- beads/ui.cc:358-369 --> |
-| [A] + FREEZE | TAKEN: hold [A] first, then press FREEZE to trim the recording window to zero and clear the button freeze latch. In Plaits synth play it steps the [Plaits bank](#plaits-bank) instead (ID 31) and leaves FREEZE alone. A profile can put monophonic grains, Synth start or a [toggle](#a-gestures-in-profiles) here | Gesture from the source Mutable Instruments published in 2026, disabled there; saves keep the length; stock loads full length. The bank is saved |
+| [A] + FREEZE | TAKEN: steps the [Plaits bank](#plaits-bank) or Rings polyphony while that synth plays. Otherwise it runs the [profile action](#a-gestures-in-profiles). The default trims and clears the latch in Granular. In Spectral, Oliverb and Abyss it leaves FREEZE as it was and flashes [A] red twice. | Saves keep the trimmed length. The bank or voice count is saved. |
 | Power on holding FREEZE | TAKEN: audio updater; FREEZE release retries after an error; TIME sets update gain | Writes firmware <!-- beads/bootloader/bootloader.cc:76-78,160-162,315,377-381; manual.md:247-253 --> |
 | Power on holding FREEZE + [M] | WARNING: erase app sectors 1–7, then receive update; enabled | Erase chord keeps boot/settings sectors; reception has no upper bound <!-- beads/bootloader/bootloader.cc:28,266-280,317-322 --> |
 | Power on holding SEED | WARNING: reset State to defaults, including limiter; retain valid calibration. With both copies of the calibration lost: repair with the factory calibration; result shown 3 s | Rewrites settings sector <!-- beads/settings.cc; beads/settings_storage.h --> |
@@ -209,9 +209,9 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 | 20–23 | `trimmed_frames` | Frames removed from the full buffer; 0 = full length, CRC-covered; stock ignores it |
 | 24–31 | `reserved` | Zero |
 
-Autosave starts after FREEZE has been on for 10 s. A save cut short after erasing doubles the next wait, up to 320 s, until a save completes or FREEZE has been off for a minute; power-up starts at 10 s. The thaw reset is checked only outside wavetable synth mode (backup processing is skipped there), so the minute starts when wavetable synth mode ends. Backoff is RAM-only and runs in the main loop.
+Autosave starts after FREEZE has been on for 10 s. Thawing during an unfinished save doubles the next wait, up to 320 s. A successful save or a power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If a thaw was detected before entering synth mode, the minute may already have elapsed on exit. If the thaw is first detected on exit, the minute starts then.
 
-Saving erases the header's sector first and writes the header last, after the audio, so a header means a complete backup; a failed erase or program abandons the save. Loading checks the ranges, then the CRC when tagged, before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
+Saving erases the header's sector first and writes the header last, after the audio. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Loading checks the ranges, then the CRC when tagged, before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
 Updater reception has no end-address guard; extending app/update files can overwrite FRZZ or settings. Reserve an update boundary as well as a linker boundary before assigning new flash storage. <!-- beads/bootloader/bootloader.cc:234-259,291,345-355 -->
 
@@ -346,8 +346,8 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
   All qualities use the same positive wet gain. FREEZE feedback smoothing keeps the same timing at 24, 32 and 48 kHz.
 - **Processor, Oliverb:** TIME sets pre-delay from 18 to 150 ms. With DENSITY at maximum decay, some tails sustain after the input stops with FREEZE off. [Issue #420](https://github.com/insolentconstruct/eurorack/issues/420)
 - **Monophonic grains:** the [A] LED is half as bright when on; the recording reserve can dim it further.
-- **Frozen-buffer autosave:** a save cut short after erasing doubles the next wait, up to 320 s.
-- **Buffer trim:** only active Granular can trim or thaw. Spectral, Oliverb and Abyss keep FREEZE latched and flash [A] red twice.
+- **Frozen-buffer autosave:** thawing during an unfinished save doubles the next wait, up to 320 s. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
+- **Buffer trim:** active Granular trims and clears the latch. Spectral, Oliverb and Abyss leave FREEZE as it was and flash [A] red twice.
 - **Quality:** with both audio inputs open and Manual self-play idle, a quality request takes effect after FREEZE clears. A running synth keeps its playback rate.
 - **Live synth changes:** fade out and back in, including when returning to a retained Plaits or Rings bank.
 
@@ -387,7 +387,7 @@ is options and storage indications, manual meters, boot cue, delay cue, pitch no
 quality/overwrite. Delay cues last 150 ms on both actual transitions. The boot
 cue is a 100 ms light-blue flash identifying Drizzlet, followed by 150 ms
 light-blue pulses separated by 150 ms gaps. One release constant sets the pulse
-count (3 for Beta 3); audio startup never waits for this cue. Notch indication
+count (three for Beta 3 and RC1). Audio startup runs during the cue. Notch indication
 lights [A] pure blue and follows the detune law's unison and octave plateaus and both two-octave knob
 ends before smoothing; it ignores CV, random pitch and quantization. A small
 hysteresis holds the cue at plateau edges. Live assignment LEDs retain stock
@@ -505,36 +505,35 @@ chosen at power-on. No panel slot or saved byte.
 
 ### Synth and Rings polyphony
 
-Synth (ID 7) value 2 is Rings, offered only when the Rings synth is
-installed. Page 3's DRY/WET then picks Beads, Plaits or Rings in thirds
-(green, yellow, red); with two playable synths it uses halves, and with one
-it is shown but cannot change. A Synth action steps through the playable
-synths. A saved synth that is not installed stays saved; another one plays
-until it is back. While Rings plays, [A]+FREEZE steps its polyphony (ID 42,
+Page 3's DRY/WET selects playable synths from left to right in Beads,
+Plaits, Rings order (green, yellow, red). It uses thirds with three, halves
+with two, and any position with one. A Synth action steps through the
+playable synths. If the saved synth is unavailable, Beads plays if
+available, then Plaits, then silence. Moving DRY/WET on the options page
+can replace an unavailable saved choice, even with only one playable synth.
+While Rings plays, [A]+FREEZE steps its polyphony (ID 42,
 record byte 27): one, two, then four voices, shown green, yellow and red
-as on Rings, and saved. A profile's Synth start on [A]+FREEZE keeps it.
+as on Rings, and saved. A profile that can select Plaits or Rings cannot assign Synth start to [A]+FREEZE.
 Polyphony and FEEDBACK changes also apply while FREEZE sustains Rings.
 
 ### Plaits bank
 
 Palette VOSIM starts fresh on each selection, with 4 ms of silence while its initial DC estimate is prepared.
 
-Plaits synth mode always plays one bank of eight models, in Plaits' own
-groups (#190): green is its first bank (virtual analog to speech, models
+Plaits synth mode plays one bank of eight models at a time. The factory
+banks follow Plaits' groups (#190). Green is its first bank (virtual analog to speech, models
 9–16), red the second (swarm to hi-hat, 17–24), yellow the eight models
 added in Plaits 1.2 (1–8). FEEDBACK selects one of the eight, about 34
 degrees each; Beta 2's 24 models on one knob are gone. While the Plaits synth
-plays, hold [A] and press FREEZE to step green, red, yellow, then green
-again; [A] shows the new bank's colour for half a second, the bank is saved
-(record byte 23) and FREEZE stays as it was. FREEZE alone still sustains.
-Elsewhere [A]+FREEZE stays buffer trim; spectral and the wavetable synth
-have no recording to trim there, so it only releases a latched FREEZE.
+plays, hold [A] and press FREEZE to step through the installed banks and
+wrap to the first. [A] shows the new bank's colour for half a second, the
+bank is saved (record byte 23) and FREEZE stays as it was. FREEZE alone
+still sustains. Custom banks repeat the green, red and yellow colours.
 
-The step is fixed to [A]+FREEZE in Plaits synth play: it is the only way to
-reach two thirds of the models, so it does not depend on where a profile
-puts Buffer trim. Whatever a custom profile assigns to [A]+FREEZE keeps its
-meaning everywhere else; only Synth start, which can stop the synth, keeps
-[A]+FREEZE in Plaits play too, and then the bank stays at its start.
+While Rings plays, [A]+FREEZE steps its polyphony. Otherwise the chord
+runs the profile's action. The default Buffer trim action starts a fresh
+recording window and clears the FREEZE latch in Granular. Spectral,
+Oliverb and Abyss keep FREEZE as it was and flash [A] red twice.
 
 Two placements are refused, by the firmware's profile check and by
 Hygrostat: Monophonic grains or Buffer trim on the [A] hold, which would
@@ -549,11 +548,13 @@ it loads, the voice holds its current sound and a new word waits, 1.75 to
 7 ms depending on the bank, each time a voice changes bank (each voice keeps
 one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
 
-Hygrostat feature ID 31 chooses the starting bank (Green / Red / Yellow,
-default Green) and is Adjustable only. Profiles without the entry start on
-green. A blank or stock settings sector, a SEED power-on reset or a saved
-value the firmware doesn't know starts on the profile's bank. More banks,
-such as Plaits Palette models (#194), would add values to this ID.
+In Hygrostat, choose eight models per custom bank from the
+[model catalogue](../profile-features.json) and set the starting bank.
+Palette additions include ZxPulse48k, ZxPhase48k, Virtual Analog Variant,
+Vowel FOF, Granular Cloud, Natural Speech, Wave Scan and VOSIM.
+The starting bank (ID 31) is Adjustable only and defaults to the first bank.
+A blank or stock settings sector, a SEED power-on reset or an out-of-range
+saved bank uses the profile's starting bank.
 
 ### Synth output level
 
@@ -642,7 +643,7 @@ takes the next one in turn up to 25 ms. With grains 5 to 25 ms apart and
 varying lengths, 2021/2024 gives a different take of the same texture, 0.3 to
 1.1 dB louder in desktop renders of dense random patches.
 
-Betas 1 to 3 used the 2026 stealing; Beta 4 returns to the shipped one. In our
+Betas 1 to 3 used the 2026 stealing. RC1 returns to the 2021/2024 default. In our
 crackle test the 2026 source clicks less often than the 2021 and 2024
 firmware, but still clicks; Drizzlet's one-frame output delay (#1) addresses
 the click's cause. This is a scheduler change, not an optimization: on one
@@ -885,9 +886,11 @@ both buttons register as pressed, then rearm after both are released.
 Options entry and exit also use debounced presses.
 
 - [A]+SEED and [A]+FREEZE can take Monophonic grains, Buffer trim, Synth
-  start, Processor, Reverb character, Frozen feedback, Synth or TIME
-  modulation. Synth goes on [A]+SEED and steps through the playable synths.
-  The [A] hold stays reserved for Synth start.
+  start, Manual delay, Processor, Reverb character, Frozen feedback, Synth
+  or TIME modulation. Synth goes on [A]+SEED and steps through the playable
+  synths. Manual delay requires Fixed On. Synth start can use [A]+FREEZE
+  only in profiles that cannot select Plaits or Rings. The [A] hold stays
+  reserved for Synth start.
 - An assigned Processor gesture switches Granular, Oliverb or Abyss to
   Spectral and back to the previous engine. After booting into Spectral,
   it returns to Granular. The selection saves and the return engine lives
@@ -904,8 +907,8 @@ Options entry and exit also use debounced presses.
   restarts automatic gain when it doesn't start the synth, and ID 27 still
   chooses the power-on gain.
 
-Firmware before Beta 4 refuses these layouts. The format is in
-[SCALE-PROFILES.md](SCALE-PROFILES.md#a-gestures-beta-4).
+These layouts require RC1 or later among public releases. See the
+[profile gesture format](SCALE-PROFILES.md#a-gestures-rc1).
 
 ### Gain ceiling
 

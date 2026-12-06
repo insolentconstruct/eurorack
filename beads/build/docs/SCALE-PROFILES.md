@@ -22,9 +22,12 @@ channels; indication patterns are steady, slow, fast or two pulses.
 
 ## Wire format
 
-The profile remains at application offset 1024 and grows to 4096 bytes. Version 2
-keeps every six-byte feature entry and permanent feature meaning. The
-wire-profile version and the options record's version are separate. Version 1 profiles retain their legacy 512-byte parser bounds.
+The profile starts at application offset 1024. Versions 2 and 3 allow up
+to 4096 bytes. Version 1 retains its 512-byte limit. The table below shows
+version 2. RC1 also reads version 3, which uses bytes 14 and 15 for the
+Plaits bank and section counts and appends both tables before the CRC.
+See the [version 3 ABI](../../blob/ABI.md#region-1). The profile format
+number stays 1 and is independent of the wire and options record versions.
 
 | Header byte(s) | Meaning |
 | --- | --- |
@@ -67,10 +70,10 @@ edited scale with ID 2. Generated guides and shared links must carry the same
 bank used by the firmware. Custom banks need their own CPU assessment; historical
 factory-scale costs do not establish the maximum cost of a 24-degree bank.
 
-## [A] gestures (Beta 4)
+## [A] gestures (RC1)
 
 Each feature entry is: ID, state, value, page slot, amount slot, action.
-Amount slots are 1 [A]+DRY/WET, 2 [A]+REVERB and, from Beta 4, 3
+Amount slots are 1 [A]+DRY/WET, 2 [A]+REVERB and 3
 [A]+FEEDBACK. Actions are 1 [A]+SEED, 2 [A]+FREEZE and 3 the [A] hold.
 Each slot holds one setting.
 
@@ -82,12 +85,13 @@ Each slot holds one setting.
 - Stereo width and Diffusion can also take slot 3. While feature 40 is Off,
   slot 3 belongs to manual gain, so another setting there is refused.
 - Reverb character, Processor, Frozen feedback, Synth and TIME modulation
-  can take action 1 or 2 when Adjustable; Synth takes action 1 only, since
-  Plaits play keeps [A]+FREEZE for its bank. They have saved bytes; the
-  gesture flips and saves the value. The [A] hold stays Synth
-  start only.
+  can take action 1 or 2 when Adjustable. Synth uses action 1 only.
+  These gestures change and save the value.
+- Manual delay can use either chord when Fixed On. Synth start can use either chord in a
+  Beads-only profile. If the profile can select Plaits or Rings, assign
+  Synth start to [A]+SEED or the [A] hold. The hold is reserved for Synth start.
 
-Firmware before Beta 4 refuses amount slot 3, feature 40 and these actions,
-so it plays the factory layout and saves nothing with such a profile.
-Hygrostat marks them as needing Beta 4. LED brightness (feature 18) at 15%
-(value 3) also requires Beta 4. The profile format stays 1.
+Among public releases, amount slot 3, feature 40 and these added actions
+require RC1 or later. Earlier releases reject profiles that use them.
+LED brightness (feature 18) at 15% (value 3) also requires RC1 or later.
+The profile format stays 1.

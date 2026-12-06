@@ -24,7 +24,8 @@ THE SOFTWARE.
 # RC1 request triage
 
 The [request tracker][tracker] counts requesters. The [roadmap][roadmap]
-and current vote govern release scope. This is a prototype selection.
+and vote guided the original selection. The verdicts below record that
+planning, with the shipped TIME CV choice marked.
 Costs below are estimates unless marked measured. Stock risk describes
 the paths that need regression coverage. Fixed Hygrostat choices use no
 factory slot, gesture or saved field.
@@ -33,7 +34,7 @@ factory slot, gesture or saved field.
 
 | Request | Feasibility, cost and Mutable Instruments precedent | Stock risk and verdict |
 | --- | --- | --- |
-| [#39][39] Finer TIME CV | Fixed one-eighth CV range. Reuse calibrated input processing with a second pair of coefficients. No extra work per block by design, two floats plus profile metadata and small setup code. Mutable Instruments suggested zoom and declined coupling sensitivity to DENSITY. | **Prototype now.** Same TIME knob, attenurandomizer, patch detection and persisted calibration. Exercise both CV polarities and recalibration. |
+| [#39][39] Finer TIME CV | Fixed one-eighth CV range. Reuse calibrated input processing with a second pair of coefficients. No extra work per block by design, two floats plus profile metadata and small setup code. Mutable Instruments suggested zoom and declined coupling sensitivity to DENSITY. | **Shipped in RC1.** Same TIME knob, attenurandomizer, patch detection and persisted calibration. Exercise both CV polarities and recalibration. |
 | [#49][49] Hold TIME and shorten grains at boundaries | Trim against the available span in the direction of travel, after fractional start correction. A few operations per grain start, no new buffer, small code in each quality or a dedicated renderer, Fixed. Mutable Instruments said the position clamps could be commented out. | **Later.** Removing clamps alone changes wrap behavior. Define minimum useful envelope and interpolation margins for live/frozen, reverse, trimmed and attack-snapped starts first. Its gain and timing changes are audible in exactly the requested cases. |
 | [#28][28] Easier audio-rate DENSITY | Remap just the free-running granular generator's high-rate ends. Small control-rate math or lookup, no state, small code/table, Fixed. Start from Mutable Instruments' stock clock and random-rate curves. | **Later.** Pick the audio band and endpoints by render. A shared knob remap would also move clock divisions, delay timing and synth FM. |
 | [#55][55] Independent bipolar ASSIGN amounts | Marbles has a bipolar law and Beads has unsigned custom-assignment levels. Signed mode needs three persistent values or an explicit migration design, neutral pickup and a cue on the existing [M]+knob gesture. Small UI and mix-control CPU, a few bytes of state and modest code. | **Later.** Reinterpreting the three stock bytes makes saved positive levels change meaning after profile switches or downgrade. Keep stock and signed storage independent. |

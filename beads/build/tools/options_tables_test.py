@@ -327,7 +327,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
                       "Wavetable synth (Manual)"):
             assert title in " ".join(labels), title
         # The printable has room only for the bank step inside Buffer trim.
-        assert ("next bank, green/red/yellow" if printable
+        assert ("steps banks or polyphony" if printable
                 else "Plaits banks") in " ".join(labels)
         assert warning in " ".join(labels), name
         for knob in ("FEEDBACK", "DRY/WET", "REVERB"):
