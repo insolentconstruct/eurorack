@@ -10,6 +10,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Keep presses that start during the storage warning suppressed until release,
   and accept quick re-presses after the warning (#423).
 
+- A FREEZE press or gate that arrives as an engine, quality or media change
+  finishes fading out now holds the change (#432).
+
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 
 - Known issue: with DENSITY at maximum decay, some Oliverb tails sustain after the input stops, even with FREEZE off. It depends on sample rate and pitch shift (#420).
