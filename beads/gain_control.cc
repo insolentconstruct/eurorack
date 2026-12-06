@@ -177,6 +177,10 @@ void GainControl::ProcessInternal(
     soft_clipping_amount = 0.0f;
   }
 
+  // Turning soft clipping off ramps it out before clipping hard.
+  const bool hard_clipping =
+      control->soft_clipping_mode_ == SOFT_CLIPPING_MODE_OFF &&
+      control->soft_clipping_amount_ < 0.001f;
   ParameterInterpolator gain_modulation(&control->gain_, gain, size);
   ParameterInterpolator soft_clipping_amount_modulation(
       &control->soft_clipping_amount_,
@@ -200,7 +204,7 @@ void GainControl::ProcessInternal(
     r *= gain;
     
     if (!control->auto_gain_) {
-      if (control->soft_clipping_mode_ == SOFT_CLIPPING_MODE_OFF) {
+      if (hard_clipping) {
         CONSTRAIN(l, -1.0f, +1.0f)
         CONSTRAIN(r, -1.0f, +1.0f)
       } else {

@@ -2770,6 +2770,46 @@ void RenderOliverbTail(bool tap, std::vector<int32_t>* tail) {
       GainControl::SOFT_CLIPPING_MODE_OFF);
 }
 
+// A quality tap with live input and manual gain ramps the clipping change.
+void TestOliverbQualityTapLive() {
+  test_checker.Start("TestOliverbQualityTapLive");
+  Rig r(false, false);
+  settings.mutable_state()->gain = 255;
+  settings.mutable_state()->media = Processor::MEDIA_DIRTY_TAPE;
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 0;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  r.audio = 0x60000000;
+  r.Settle();
+  CHECK(!gain_control.auto_gain_);
+  const Processor::Media media[] = {
+    Processor::MEDIA_DIGITAL, Processor::MEDIA_DIRTY_TAPE };
+  for (int tap = 0; tap < 2; ++tap) {
+    std::vector<int32_t> trace;
+    for (int ms = 0; ms < 20; ++ms) {
+      if (ms == 1) {
+        settings.mutable_state()->media = media[tap];
+      }
+      RunMainLoop();
+      for (int i = 0; i < 4; ++i) {
+        r.Block();
+        for (size_t j = 0; j < codec.block_size_; ++j) {
+          trace.push_back(r.out[j].l);
+        }
+      }
+      SysTick_Handler();
+    }
+    // The clipping change moves the dry level; no sample may jump it at once.
+    int64_t step = 0;
+    for (size_t i = 1; i < trace.size(); ++i) {
+      step = std::max(step, std::abs(int64_t(trace[i]) - trace[i - 1]));
+    }
+    const int64_t span = int64_t(
+        *std::max_element(trace.begin(), trace.end())) -
+        *std::min_element(trace.begin(), trace.end());
+    CHECK(span > 0x8000000 && step < span / 4);
+  }
+}
+
 void TestOliverbQualityKeepsTail() {
   test_checker.Start("TestOliverbQualityKeepsTail");
   std::vector<int32_t> steady;
@@ -4537,13 +4577,15 @@ void ObserveCodec(Codec::Call call) {
   }
   extern volatile bool& codec_fade;
   extern float& reverb_style_gain;
+  extern uint8_t active_processor_mode;
   const char letters[] = "sRxpr";
   transition_trace->blocks += ' ';
   transition_trace->blocks += letters[call];
   ++transition_trace->calls;
   // What the pause and the restart frame: synth, engine, quality, mono.
   const int configuration = synth_mode + 2 * processor.spectral() +
-      4 * processor.media() + 16 * processor.mono();
+      4 * processor.media() + 16 * processor.mono() +
+      32 * active_processor_mode;
   if (call == Codec::CALL_PAUSE) {
     // Pauses only once faded: no block is cut at full level.
     CHECK(reverb_style_gain == 0.0f);
@@ -4777,6 +4819,77 @@ void TestTransitionTraces() {
     CHECK(SameTrace(EndTrace(&t, "frozen engine"),
         "P80 D41 Z3 p r B1000 U41 P115"));
     CHECK(processor.spectral());
+  }
+
+  // Oliverb plays at 32 kHz: a restart from 48 or 24 kHz, a resume at
+  // 32 kHz, and a quality change inside Oliverb with no transition at all.
+  {
+    const Processor::Media media[] = {
+      Processor::MEDIA_DIGITAL, Processor::MEDIA_VINTAGE_DIGITAL,
+      Processor::MEDIA_DIRTY_TAPE };
+    const char* entry[] = { "oliverb from 48k", "oliverb from 32k",
+        "oliverb from 24k" };
+    const char* exit[] = { "oliverb to 48k", "oliverb to 32k",
+        "oliverb to 24k" };
+    const char* expected[] = {
+        "D41 Z3 p R* B1000 U41", "D41 Z3 p r* B1000 U41",
+        "D41 Z3 p R* B1000 U41" };
+    for (int m = 0; m < 3; ++m) {
+      Rig r(false, false);
+      r.audio = 0x10000000;
+      settings.mutable_state()->media = media[m];
+      Quiet(&r);
+      StartTrace(&t);
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+      TraceTick(&r, 300);
+      CHECK(SameTrace(Core(EndTrace(&t, entry[m])), expected[m]));
+      CHECK(codec.sample_rate_ == 32000);
+      Quiet(&r);
+      StartTrace(&t);
+      settings.mutable_state()->media = media[(m + 1) % 3];
+      TraceTick(&r, 300);
+      CHECK(SameTrace(EndTrace(&t, "oliverb quality"), "P1200"));
+      CHECK(t.calls == 0 && codec.sample_rate_ == 32000);
+      settings.mutable_state()->media = media[m];
+      Quiet(&r);
+      StartTrace(&t);
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+      TraceTick(&r, 300);
+      CHECK(SameTrace(Core(EndTrace(&t, exit[m])), expected[m]));
+      CHECK(codec.sample_rate_ == int(processor.sample_rate()));
+    }
+  }
+
+  // FREEZE from the panel or the jack holds Oliverb's entry and exit.
+  extern uint8_t active_processor_mode;
+  for (int jack = 0; jack < 2; ++jack) {
+    Rig r(false, false);
+    r.audio = 0x10000000;
+    Quiet(&r);
+    for (int leave = 0; leave < 2; ++leave) {
+      if (jack) {
+        test_freeze_input = true;
+      } else {
+        ui.set_freeze_button_state(true);
+      }
+      r.Tick(10, true);
+      StartTrace(&t);
+      settings.SetFeatureValue(FEATURE_PROCESSOR,
+          leave ? PROCESSOR_GRANULAR : PROCESSOR_OLIVERB);
+      TraceTick(&r, 300);
+      CHECK(SameTrace(EndTrace(&t, "frozen oliverb"), "P1200"));
+      CHECK(active_processor_mode ==
+          (leave ? PROCESSOR_OLIVERB : PROCESSOR_GRANULAR));
+      test_freeze_input = false;
+      ui.set_freeze_button_state(false);
+      StartTrace(&t);
+      TraceTick(&r, 300);
+      CHECK(SameTrace(Core(EndTrace(&t, "released oliverb")),
+          "D41 Z3 p R* B1000 U41"));
+      CHECK(active_processor_mode ==
+          (leave ? PROCESSOR_GRANULAR : PROCESSOR_OLIVERB));
+      Quiet(&r);
+    }
   }
 
   // Synth entry 10 s after the inputs empty, and exit when a cable returns.
@@ -5276,6 +5389,7 @@ int main() {
   TestManualGainProfile();
   TestOliverbRate();
   TestOliverbQualityKeepsTail();
+  TestOliverbQualityTapLive();
   TestAttackSensitivityProfile();
   TestSeedStartProfile();
   TestPitchLawProfile();

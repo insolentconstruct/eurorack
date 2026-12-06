@@ -80,8 +80,9 @@ Releasing FREEZE resumes recording with a crossfade. Quality changes,
 input changes between mono and stereo, leaving wavetable synth, and
 power-up without a saved buffer start an empty recording. Switching
 without changing sample rate is pop-free, including synth switching at
-48 kHz. Quality changes involving 32 or 24 kHz still briefly silence the
-output and stop synth reverb.
+48 kHz. Quality changes that switch the codec rate still briefly silence
+the output and stop synth reverb. Oliverb stays at 32 kHz, so its quality
+changes keep playing.
 
 SEED starts latched. Latching it in stock delay can pop (#183); a
 Hygrostat profile can fade it instead (below). The unresponsive-module
