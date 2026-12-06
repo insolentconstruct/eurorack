@@ -159,11 +159,13 @@ struct Rig {
   bool cv_patched[CV_ADC_CHANNEL_LAST];
   uint16_t cv[CV_ADC_CHANNEL_LAST];
   int32_t audio;
+  int freeze_sample;  // FREEZE on this sample of each block only.
   Codec::Frame out[kMaxCodecBlockSize];
   std::vector<int32_t>* peaks;
 
   Rig(bool on_request, bool unpatched)
       : left(!unpatched), right(!unpatched), seed_patched(false), audio(0),
+        freeze_sample(-1),
         peaks(NULL) {
     current_rig = this;
     TestFlashRepairAll();
@@ -222,7 +224,8 @@ struct Rig {
       events[i] = Codec::Event(
           ((seed_patched ? test_seed_input : test_probe)
               ? Codec::EVENT_SEED : 0)
-          | (test_freeze_input ? Codec::EVENT_FREEZE : 0));
+          | (test_freeze_input || int(i) == freeze_sample
+              ? Codec::EVENT_FREEZE : 0));
     }
     if (codec.callback_) {
       in_audio = true;
@@ -2672,6 +2675,25 @@ void TestOliverbInputLevel() {
     RunBlocks(&r, 400);
     CHECK(mute ? oliverb.trim_ <= 0.75f : oliverb.trim_ > 0.99f);
   }
+}
+
+// A FREEZE sample after the first of a block reaches Oliverb's detector.
+void TestOliverbFreezePulse() {
+  test_checker.Start("TestOliverbFreezePulse");
+  Rig r(false, false);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  r.Settle();
+  // Let the input meter fall below the threshold first.
+  RunBlocks(&r, 40000);
+  CHECK(gain_control.level() < 0.001f);
+  oliverb.trim_ = 0.75f;
+  oliverb.hold_ = 0;
+  r.Block();
+  CHECK(oliverb.trim_ < 1.0f);
+  r.freeze_sample = 3;
+  r.Block();
+  r.freeze_sample = -1;
+  CHECK(oliverb.trim_ == 1.0f && oliverb.hold_ > 0);
 }
 
 // Attack sensitivity is a profile choice (#58); Off is the Beta 2 threshold.
@@ -5164,6 +5186,7 @@ int main() {
   TestSeedLatchFadeProfile();
   TestManualGainProfile();
   TestOliverbInputLevel();
+  TestOliverbFreezePulse();
   TestAttackSensitivityProfile();
   TestSeedStartProfile();
   TestPitchLawProfile();

@@ -9,7 +9,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - Keep presses that start during the storage warning suppressed until release,
   and accept quick re-presses after the warning (#423).
-- Oliverb tails no longer hang at a steady level after the input stops with FREEZE off. Once the input has been quiet (input peak below about −60 dBFS after the input gain) for 20 s, a tail that has stopped falling has its loop gain eased down, aiming for a fall of 1 dB per second or faster. Any input or FREEZE restores the full gain at once and restarts the 20 s. In a desktop sweep, 12,091 of 12,094 tails that decay by themselves kept the same time to fall 40 dB; the 3 that changed took over 45 s. Clicks up to 30 s apart keep a held tail exactly as before (#420).
+- Oliverb tails no longer hang at a steady level after the input stops with FREEZE off. Once the input has been quiet (input peak below about −60 dBFS after the input gain) for 20 s, a tail that has stopped falling has its loop gain eased down, aiming for a fall of 1 dB per second or faster. Input above that threshold, or FREEZE, restores the full gain at once and restarts the 20 s. In a desktop sweep, 12,091 of 12,094 tails that decay by themselves kept the same time to fall 40 dB; the 3 that changed took over 45 s. Clicks up to 30 s apart keep a held tail exactly as before (#420).
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 

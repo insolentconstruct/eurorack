@@ -211,6 +211,11 @@ class Oliverb {
     const float ratio = stmlib::SemitonesToRatio(controls.pitch);
     float shift = (abs_pitch - 0.3f) / 0.4f;
     CONSTRAIN(shift, 0.0f, 1.0f);
+    // Input above the threshold, or FREEZE, gives back the full loop gain.
+    if (controls.input_level > kOliverbQuiet || controls.frozen) {
+      hold_ = kOliverbHold;
+      trim_ = 1.0f;
+    }
     const float decay = trim_ *
         (controls.decay * 1.3f + 0.15f * abs_pitch / 24.0f);
     const float lowpass = 0.03f + 0.9f *
@@ -317,14 +322,9 @@ class Oliverb {
       out[i].r = dry * in[i].r + wet * right;
     }
     // After 20 s of quiet input a ceiling above the tank falls at 1 dB/s; a
-    // tank above it has its loop gain eased down until input or FREEZE.
+    // tank above it has its loop gain eased down.
     ONE_POLE(envelope_, left * left + right * right, kOliverbEnvelope);
     ceiling_ = std::min(ceiling_ * kOliverbFall, kOliverbMargin * envelope_);
-    const float input = controls.input_level;
-    if (input > kOliverbQuiet || controls.frozen) {
-      hold_ = kOliverbHold;
-      trim_ = 1.0f;
-    }
     if (hold_) {
       --hold_;
       ceiling_ = kOliverbMargin * envelope_;

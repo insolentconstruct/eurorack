@@ -365,9 +365,9 @@ pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets
 decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK
 controls modulation rate and REVERB controls modulation depth. FREEZE
 holds the loop while pitch shift and modulation continue. After 20 s
-without input (below about -60 dBFS), a tail that has stopped falling
-is eased down, so tails die away with FREEZE off; any input restores
-it.
+with the input meter below about -60 dBFS, a tail that has stopped
+falling is eased down, so tails die away with FREEZE off; louder input
+or FREEZE restores it.
 
 Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices.
 Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of
