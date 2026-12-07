@@ -30,7 +30,7 @@
 # what the LEDs show (#112). The run starts from the updater's hand-off: LED
 # compare registers at 0, the quality LED white (it is a current sink).
 #
-#   boot_faults.py APP.elf OUT.json [CASE ...]
+#   boot_faults.py [--candidate] APP.elf OUT.json [CASE ...]
 #   boot_faults.py --bootloader BOOTLOADER.elf OUT.json
 #
 # Outcomes: "runs" (SysTick's UI pass wrote the LEDs), "fault" (a fault
@@ -228,6 +228,7 @@ class Boot(object):
         result['handler'] = '%08x' % self.image.address('HardFault_Handler')
       result['boot_stage'] = self.stage()
       self.handler('HardFault_Handler')
+      result['vector_ok'] = self.vector_ok
     elif result.get('outcome') == 'running':
       result['ready'] = bool(m.read(self.image.address('ready'), '<B')[0])
       for _ in range(4):
@@ -254,6 +255,8 @@ class Boot(object):
     vector, = m.read(vtor + 12, '<I')
     # A Thumb handler: bit 0 set, as the core requires.
     self.vector_ok = vector == self.image.address(name) | 1
+    if not self.vector_ok:
+      return  # The core would lock up: the frame stays as it was.
     m.uc.reg_write(A.UC_ARM_REG_SP, FAULT_STACK)
     m.uc.reg_write(A.UC_ARM_REG_LR, te.STOP | 1)
     m.limit = m.count + 200000
@@ -315,7 +318,27 @@ def bootloader(path):
           'leds_at_jump': frame}
 
 
+def candidate_ok(results):
+  """What a fixed firmware must show: a bounded ADC1 calibration that
+  starts the module, and the cue at every stage and on each code fault."""
+  ok = True
+  for r in results:
+    if r['case'] == 'adc1_calibration':
+      ok = ok and r['outcome'] == 'runs' and r.get('adc1_attempts') == 3
+    elif r['case'] == 'fault_cue':
+      ok = ok and r['outcome'] == 'cue'
+    elif r['case'] == 'app_settings':
+      ok = ok and r.get('vector_ok') and r['leds']['quality'] == [255, 0, 0]
+    elif r['case'] in ('normal', 'normal_seed', 'settings_ecc',
+                       'settings_ecc_seed'):
+      ok = ok and r['outcome'] == 'runs' and r.get('boot_stage') == 3
+  return ok
+
+
 def main(argv):
+  candidate = argv[:1] == ['--candidate']
+  if candidate:
+    argv = argv[1:]
   if argv[:1] == ['--bootloader']:
     json.dump(bootloader(argv[1]), open(argv[2], 'w'), indent=1)
     print(open(argv[2]).read())
@@ -336,7 +359,9 @@ def main(argv):
     results.append(r)
   json.dump({'elf': image.sha256, 'results': results}, open(argv[1], 'w'),
             indent=1)
-  return 1 if any(r['outcome'] == 'wrong cue' for r in results) else 0
+  if any(r['outcome'] == 'wrong cue' for r in results):
+    return 1
+  return 0 if not candidate or candidate_ok(results) else 1
 
 
 if __name__ == '__main__':

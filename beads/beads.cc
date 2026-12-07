@@ -195,7 +195,8 @@ enum BootStage {
 
 volatile uint8_t boot_stage = BOOT_STAGE_HARDWARE;
 
-// Quality LED red, not the updater's white, until the watchdog restarts.
+// Quality LED red, not the updater's white, until the watchdog (once
+// started) restarts the module.
 // Registers only, as Leds::Write would set them: little code to be damaged.
 void ShowFault() {
   const uint32_t on = 191;
