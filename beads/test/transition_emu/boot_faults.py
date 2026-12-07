@@ -120,6 +120,7 @@ class Boot(object):
     self.case = case
     self.fault = None
     self.adc_attempts = 0
+    self.ecc_masked = 0
     uc = self.m.uc
     if storage is not None and case != 'cali_erased':
       uc.mem_write(MIRROR, storage)
@@ -181,6 +182,7 @@ class Boot(object):
       flags, = self.m.read(sr, '<I')
       self.m.write(sr, '<I', flags | DBECCERR)
       self.m.write(address & ~3, '<I', 0x5a5aa5a5)
+      self.ecc_masked += 1
     elif self.fault is None:
       self.fault = ('bus fault: ECC read', address,
                     uc.reg_read(A.UC_ARM_REG_PC))
@@ -205,6 +207,8 @@ class Boot(object):
     try:
       m.boot(seed)
       result['outcome'] = 'running'
+      # Before the first SysTick: what Ui::Init left.
+      result['leds_at_ready'] = leds(m)
     except unicorn.UcError as e:
       self.fault = self.fault or ('cpu: %s' % e, None,
                                   m.uc.reg_read(A.UC_ARM_REG_PC))
@@ -215,6 +219,8 @@ class Boot(object):
         if self.case.startswith('cali'):
           # Stock storage runs the factory test, which waits for audio.
           result['outcome'] = 'factory test (audio not emulated)'
+    if self.ecc_masked:
+      result['ecc_masked'] = self.ecc_masked
     if self.adc_attempts:
       result['adc1_attempts'] = self.adc_attempts
       if self.adc_attempts > 100:
@@ -286,6 +292,9 @@ def fault_cue(image):
     b = Boot(image, 'normal')
     b.m.write(SCB_VTOR, '<I', image.address('g_pfnVectors'))
     b.m.write(image.address('boot_stage'), '<B', stage)
+    # FREEZE, SEED and the meter lit: the cue must clear them.
+    for i in range(3):
+      b.m.write(TIM3 + 0x34 + 4 * i, '<I', 255)
     b.handler('HardFault_Handler')
     frame = leds(b.m)
     expected = [191 if i < stage else 0 for i in range(3)]
@@ -334,10 +343,15 @@ def candidate_ok(results):
           r.get('vector_ok') and \
           r.get('boot_stage') == stage and \
           r['leds']['quality'] == [255, 0, 0] and \
+          not (r['leds']['freeze'] or r['leds']['seed'] or r['leds']['vu']) and \
           r['leds']['assign'] == [191 if i < stage else 0 for i in range(3)]
     elif r['case'] in ('normal', 'normal_seed', 'settings_ecc',
                        'settings_ecc_seed'):
       ok = ok and r['outcome'] == 'runs' and r.get('boot_stage') == 3
+      # Ui::Init cleared the updater's white before the first SysTick.
+      ok = ok and r['leds_at_ready']['quality'] == [0, 0, 0]
+      if r['case'].startswith('settings_ecc'):
+        ok = ok and r.get('ecc_masked', 0) > 0
   return ok
 
 
