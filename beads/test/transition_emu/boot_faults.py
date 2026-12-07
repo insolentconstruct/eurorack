@@ -141,6 +141,9 @@ class Boot(object):
       start = image.address('HAL_ADCEx_Calibration_Start')
       uc.hook_add(unicorn.UC_HOOK_CODE, self.on_calibration, begin=start,
                   end=start)
+      # After the shared ADC model: ADCAL stays set once calibration failed.
+      uc.hook_add(unicorn.UC_HOOK_MEM_READ, self.on_adc1, begin=ADC1,
+                  end=ADC1 + 11)
     if case.startswith('app_'):
       # app_block: a 64 KB write block left erased (the updater stopped, or
       # its erase was skipped). app_settings: only Settings::Init erased.
@@ -187,6 +190,11 @@ class Boot(object):
       self.fault = ('bus fault: ECC read', address,
                     uc.reg_read(A.UC_ARM_REG_PC))
       uc.emu_stop()
+
+  def on_adc1(self, uc, access, address, size, value, user):
+    if self.adc_attempts:
+      cr, = self.m.read(ADC1 + 8, '<I')
+      self.m.write(ADC1 + 8, '<I', cr | 0x80000000)
 
   def on_calibration(self, uc, address, size, user):
     handle = uc.reg_read(A.UC_ARM_REG_R0)
@@ -292,9 +300,10 @@ def fault_cue(image):
     b = Boot(image, 'normal')
     b.m.write(SCB_VTOR, '<I', image.address('g_pfnVectors'))
     b.m.write(image.address('boot_stage'), '<B', stage)
-    # FREEZE, SEED and the meter lit: the cue must clear them.
+    # FREEZE, SEED, the meter and the mix LEDs lit: the cue must clear them.
     for i in range(3):
       b.m.write(TIM3 + 0x34 + 4 * i, '<I', 255)
+      b.m.write(TIM4 + 0x38 + 4 * i, '<I', 191)
     b.handler('HardFault_Handler')
     frame = leds(b.m)
     expected = [191 if i < stage else 0 for i in range(3)]
