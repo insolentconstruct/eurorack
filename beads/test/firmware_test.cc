@@ -2770,6 +2770,36 @@ void RenderOliverbTail(bool tap, std::vector<int32_t>* tail) {
       GainControl::SOFT_CLIPPING_MODE_OFF);
 }
 
+void TestGainClippingOffOnInit() {
+  test_checker.Start("TestGainClippingOffOnInit");
+  static GainControl control;
+  control.Init(32000.0f, GainControl::SOFT_CLIPPING_MODE_ON, true);
+  // Start at the settled manual gain for a setting of 255.
+  const float gain = 40.0f;
+  control.manual_gain_ = gain;
+  const size_t size = 24;
+  Codec::Frame in[size];
+  FloatFrame out[size];
+  for (size_t i = 0; i < size; ++i) {
+    const int32_t sign = i % 2 ? -1 : 1;
+    in[i].l = sign * 0x04000000;
+    in[i].r = -sign * 0x02000000;
+  }
+  control.Process(true, 255, false, false, in, out, size);
+  CHECK(control.soft_clipping_amount_ > 0.99f);
+
+  control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_OFF, false);
+  control.Process(true, 255, false, false, in, out, size);
+  for (size_t i = 0; i < size; ++i) {
+    float l = static_cast<float>(in[i].l) / 2147483648.0f * gain;
+    float r = static_cast<float>(in[i].r) / 2147483648.0f * gain;
+    CONSTRAIN(l, -1.0f, 1.0f);
+    CONSTRAIN(r, -1.0f, 1.0f);
+    CHECK(out[i].l == l);
+    CHECK(out[i].r == r);
+  }
+}
+
 // A quality tap with live input and manual gain ramps the clipping change.
 void TestOliverbQualityTapLive() {
   test_checker.Start("TestOliverbQualityTapLive");
@@ -5389,6 +5419,7 @@ int main() {
   TestManualGainProfile();
   TestOliverbRate();
   TestOliverbQualityKeepsTail();
+  TestGainClippingOffOnInit();
   TestOliverbQualityTapLive();
   TestAttackSensitivityProfile();
   TestSeedStartProfile();

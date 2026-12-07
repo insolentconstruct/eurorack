@@ -60,6 +60,9 @@ void GainControl::Init(
     gain_ = 1.0f;
     soft_clipping_amount_ = 0.0f;
   }
+  if (soft_clipping_mode == SOFT_CLIPPING_MODE_OFF) {
+    soft_clipping_amount_ = 0.0f;  // Clip hard at once; only a live tap ramps.
+  }
   soft_clipping_mode_ = soft_clipping_mode;
 
   ignore_time_ = size_t(sample_rate * kIgnoreTime);

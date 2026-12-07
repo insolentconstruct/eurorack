@@ -92,6 +92,10 @@ cases = [
     '      gain_control.set_soft_clipping_mode'),
   ('TestOliverbQualityTapLive', 'firmware', 'beads/gain_control.cc',
     '      control->soft_clipping_amount_ < 0.001f;', '      true;'),
+  ('TestGainClippingOffOnInit', 'firmware', 'beads/gain_control.cc',
+    '  if (soft_clipping_mode == SOFT_CLIPPING_MODE_OFF) {\n'
+    '    soft_clipping_amount_ = 0.0f;  // Clip hard at once; only a live tap ramps.\n'
+    '  }\n', ''),
   ('TestOutputHash', 'oliverb', 'beads/dsp/fx/oliverb.h',
     'c.Interpolate(ap1, 10.0f, 1.0f);', 'c.Interpolate(ap1, 11.0f, 1.0f);'),
   ('TestHeldRoomSustains', 'oliverb', 'beads/dsp/fx/oliverb.h',
