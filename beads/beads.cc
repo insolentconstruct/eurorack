@@ -185,8 +185,33 @@ void UpdateResonator() {
 
 // #define PROFILE_INTERRUPT
 
+// How far the start-up got, shown by the fault cue: one ASSIGN LED per stage.
+enum BootStage {
+  BOOT_STAGE_HARDWARE,
+  BOOT_STAGE_SETTINGS,
+  BOOT_STAGE_SOUNDS,
+  BOOT_STAGE_RUNNING
+};
+
+volatile uint8_t boot_stage = BOOT_STAGE_HARDWARE;
+
+// Quality LED red, not the updater's white, until the watchdog restarts.
+// Registers only, as Leds::Write would set them: little code to be damaged.
+void ShowFault() {
+  const uint32_t on = 191;
+  TIM1->CCR1 = 0;  // The RGB LED sinks current.
+  TIM1->CCR2 = 255;
+  TIM1->CCR3 = 255;
+  TIM3->CCR1 = 0;
+  TIM3->CCR2 = 0;
+  TIM3->CCR3 = 0;
+  TIM4->CCR2 = boot_stage > 0 ? on : 0;
+  TIM4->CCR3 = boot_stage > 1 ? on : 0;
+  TIM4->CCR4 = boot_stage > 2 ? on : 0;
+}
+
 extern "C" {
-  
+
 void SysTick_Handler() {
   // Takes about 2µs to complete
   HAL_IncTick();
@@ -198,6 +223,23 @@ void SysTick_Handler() {
   if (!skip_factory_test) {
     factory_test.Poll();
   }
+}
+
+void HardFault_Handler() {
+  ShowFault();
+  while (1);
+}
+
+void MemManage_Handler() {
+  HardFault_Handler();
+}
+
+void BusFault_Handler() {
+  HardFault_Handler();
+}
+
+void UsageFault_Handler() {
+  HardFault_Handler();
 }
 
 }
@@ -986,11 +1028,13 @@ void Init() {
   gain_control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_OFF, true);
 
   const bool recovery_mode = ui.pressed_immediate(SWITCH_SEED);
+  boot_stage = BOOT_STAGE_SETTINGS;
   const bool freshly_baked = !settings.Init(recovery_mode);
   if (settings.repair() != STORAGE_REPAIR_NONE) {
     background_buffer_backup.EraseDamagedSectors();
   }
   ui.LoadOptions();
+  boot_stage = BOOT_STAGE_SOUNDS;
   if (settings.FeatureValue(FEATURE_TIME_CV_RANGE)) {
     cv_reader.UseFineTimeCv(
         settings.persistent_data().adc_calibration[CV_ADC_CHANNEL_TIME]);
@@ -1064,6 +1108,7 @@ void Init() {
     ui.set_freeze_button_state(was_frozen);
     ConfigureAndStartCodec(false, true);
   }
+  boot_stage = BOOT_STAGE_RUNNING;
 }
 
 void MonitorStateChange() {

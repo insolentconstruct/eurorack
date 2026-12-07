@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+#
+# Copyright 2026 Insolent Construct.
+#
+# Author: Insolent Construct (insolentconstruct@gmail.com)
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+# THE SOFTWARE.
+#
+# See http://creativecommons.org/licenses/MIT/ for more information.
+#
+# -----------------------------------------------------------------------------
+#
+# Boot an application ELF (stock or Drizzlet) over start-up faults and report
+# what the LEDs show (#112). The run starts from the updater's hand-off: LED
+# compare registers at 0, the quality LED white (it is a current sink).
+#
+#   boot_faults.py APP.elf OUT.json [CASE ...]
+#   boot_faults.py --bootloader BOOTLOADER.elf OUT.json
+#
+# Outcomes: "runs" (SysTick's UI pass wrote the LEDs), "fault" (a fault
+# before the UI ran; on the module the watchdog restarts it every 2 s and the
+# updater sets white again within milliseconds), "hang" (the budget ran out
+# while SysTick, not modelled, would keep feeding the watchdog).
+
+import json
+import struct
+import sys
+
+import transition_emu as te
+from transition_emu import unicorn, A
+
+FLASH_SR = {1: 0x52002010, 2: 0x52002110}
+DBECCERR = 1 << 26
+ADC1 = 0x40022000
+TIM1, TIM3, TIM4 = 0x40010000, 0x40000400, 0x40000800
+SETTINGS, MIRROR = 0x081e0000, 0x081c0000
+FAULT_STACK = 0x2001f000
+CASES = ('normal', 'normal_seed', 'cali_erased', 'cali_garbage',
+         'settings_ecc', 'settings_ecc_seed', 'adc1_calibration',
+         'app_block', 'app_settings', 'fault_cue')
+
+
+class BootImage(te.Image):
+
+  def member_offsets(self, elf):
+    # Only symbols are used; stock ELFs lack Drizzlet's members.
+    return {'EngineTransition': {n + '_': 0 for n in te.TRANSITION_MEMBERS}}
+
+
+def leds(m):
+  """The LED frame from the timers' compare registers."""
+  r, g, b = (255 - m.read(TIM1 + 0x34 + 4 * i, '<I')[0] for i in range(3))
+  freeze, seed, vu = (m.read(TIM3 + 0x34 + 4 * i, '<I')[0] for i in range(3))
+  assign = [m.read(TIM4 + 0x38 + 4 * i, '<I')[0] for i in range(3)]
+  frame = {'quality': [r, g, b], 'freeze': freeze, 'seed': seed, 'vu': vu,
+           'assign': assign}
+  dark = not (freeze or seed or vu or any(assign))
+  frame['white_only'] = dark and min(r, g, b) == 255
+  return frame
+
+
+class BootMachine(te.Machine):
+
+  def boot(self, recovery=True):
+    """As Machine.boot; the loop head may also be the DoEvents call."""
+    uc = self.uc
+    image = self.image
+    main = image.address('main')
+    init = image.address('_Z4Initv')
+    do_events = image.address('_ZN5beads2Ui8DoEventsEv')
+    code = bytes(uc.mem_read(main, 0x40))
+    i, initialized = 0, False
+    while i < len(code) and self.loop_head is None:
+      n = te.thumb_length(code[i] | code[i + 1] << 8)
+      target = self.bl_target(main + i, code[i:i + 4]) if n == 4 else None
+      initialized = initialized or target == init
+      if initialized and target == do_events:
+        self.loop_head = main + i
+      i += n
+    if self.loop_head is None:
+      raise RuntimeError('cannot locate the Ui::DoEvents loop head in main')
+    uc.hook_add(unicorn.UC_HOOK_CODE, self.on_head, begin=self.loop_head,
+                end=self.loop_head)
+    sp, reset = struct.unpack('<II', uc.mem_read(
+        image.address('g_pfnVectors'), 8))
+    uc.reg_write(A.UC_ARM_REG_SP, sp)
+    self.press('seed', recovery)
+    n = self.run(reset & ~1, self.loop_head, 'boot')
+    self.head = 0
+    self.press('seed', False)
+    self.irq_stack = (uc.reg_read(A.UC_ARM_REG_SP) - 0x40) & ~7
+    return n
+
+
+class Boot(object):
+
+  def __init__(self, image, case, storage=None):
+    self.m = BootMachine(image)
+    self.image = image
+    self.case = case
+    self.fault = None
+    self.adc_attempts = 0
+    uc = self.m.uc
+    if storage is not None and case != 'cali_erased':
+      uc.mem_write(MIRROR, storage)
+    if case == 'cali_garbage':
+      # Calibration records that fail their checksums, here and in a mirror.
+      for base in (SETTINGS, MIRROR):
+        data = bytearray(uc.mem_read(base + 8, 1))
+        uc.mem_write(base + 8, bytes([data[0] ^ 0x55]))
+    for bank, sr in FLASH_SR.items():
+      uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, self.on_clear, begin=sr + 4,
+                  end=sr + 7)
+    if case.startswith('settings_ecc'):
+      # A valid-looking header over a word with an uncorrectable ECC error.
+      self.ecc = (SETTINGS, SETTINGS + 64)
+      uc.hook_add(unicorn.UC_HOOK_MEM_READ, self.on_ecc, begin=self.ecc[0],
+                  end=self.ecc[1] - 1)
+    if case == 'adc1_calibration':
+      start = image.address('HAL_ADCEx_Calibration_Start')
+      uc.hook_add(unicorn.UC_HOOK_CODE, self.on_calibration, begin=start,
+                  end=start)
+    if case.startswith('app_'):
+      # app_block: a 64 KB write block left erased (the updater stopped, or
+      # its erase was skipped). app_settings: only Settings::Init erased.
+      name = '_ZN5beads8Settings4InitEb'
+      if name not in image.sym:
+        name = '_ZN5beads8Settings4InitEv'
+      start = image.address(name)
+      if case == 'app_block':
+        self.damage = (start & ~0xffff, 0x10000)
+      else:
+        self.damage = (start, self.size(name))
+      reset = image.address('Reset_Handler')
+      self.damage_hook = uc.hook_add(unicorn.UC_HOOK_CODE, self.on_reset,
+                                     begin=reset, end=reset)
+
+  def size(self, name):
+    from elftools.elf.elffile import ELFFile
+    elf = ELFFile(open(self.image.path, 'rb'))
+    for s in elf.get_section_by_name('.symtab').iter_symbols():
+      if s.name == name:
+        return s['st_size']
+    raise RuntimeError(name)
+
+  def on_reset(self, uc, address, size, user):
+    # After main's loop head is located: the damage is in flash at reset.
+    start, length = self.damage
+    uc.mem_write(start, b'\xff' * length)
+    uc.hook_del(self.damage_hook)
+
+  def on_clear(self, uc, access, address, size, value, user):
+    # FLASH_CCRx: writing 1 clears the matching FLASH_SRx flag.
+    flags, = self.m.read(address - 4, '<I')
+    self.m.write(address - 4, '<I', flags & ~value)
+
+  def on_ecc(self, uc, access, address, size, value, user):
+    if uc.reg_read(A.UC_ARM_REG_FAULTMASK):
+      sr = FLASH_SR[2 if address >= 0x08100000 else 1]
+      flags, = self.m.read(sr, '<I')
+      self.m.write(sr, '<I', flags | DBECCERR)
+      self.m.write(address & ~3, '<I', 0x5a5aa5a5)
+    elif self.fault is None:
+      self.fault = ('bus fault: ECC read', address,
+                    uc.reg_read(A.UC_ARM_REG_PC))
+      uc.emu_stop()
+
+  def on_calibration(self, uc, address, size, user):
+    handle = uc.reg_read(A.UC_ARM_REG_R0)
+    instance, = self.m.read(handle, '<I')
+    if instance != ADC1:
+      return
+    # ADC1 never calibrates: the HAL times out and reports an error.
+    self.adc_attempts += 1
+    uc.reg_write(A.UC_ARM_REG_R0, 1)
+    uc.reg_write(A.UC_ARM_REG_PC, uc.reg_read(A.UC_ARM_REG_LR) | 1)
+    if self.adc_attempts > 100:
+      uc.emu_stop()
+
+  def run(self):
+    m = self.m
+    result = {'case': self.case}
+    seed = self.case in ('normal_seed', 'settings_ecc_seed', 'warm')
+    try:
+      m.boot(seed)
+      result['outcome'] = 'running'
+    except unicorn.UcError as e:
+      self.fault = self.fault or ('cpu: %s' % e, None,
+                                  m.uc.reg_read(A.UC_ARM_REG_PC))
+    except RuntimeError as e:
+      if not self.fault:
+        result['outcome'] = 'hang'
+        result['detail'] = str(e)
+        if self.case.startswith('cali'):
+          # Stock storage runs the factory test, which waits for audio.
+          result['outcome'] = 'factory test (audio not emulated)'
+    if self.adc_attempts:
+      result['adc1_attempts'] = self.adc_attempts
+      if self.adc_attempts > 100:
+        result['outcome'] = 'hang'
+    if self.fault:
+      reason, address, pc = self.fault
+      result['outcome'] = 'fault'
+      result['detail'] = '%s at %s, pc %08x' % (
+          reason, '%08x' % address if address is not None else '-', pc)
+      if self.case.startswith('app_'):
+        result['damage'] = '%08x+%x' % self.damage
+        result['handler'] = '%08x' % self.image.address('HardFault_Handler')
+      result['boot_stage'] = self.stage()
+      self.handler('HardFault_Handler')
+    elif result.get('outcome') == 'running':
+      result['ready'] = bool(m.read(self.image.address('ready'), '<B')[0])
+      for _ in range(4):
+        m.call('SysTick_Handler')
+      result['boot_stage'] = self.stage()
+      result['outcome'] = 'runs' if result['ready'] else 'not ready'
+    result['leds'] = leds(m)
+    return result
+
+  def stage(self):
+    if 'boot_stage' in self.image.sym:
+      return m_read(self.m, self.image.address('boot_stage'))
+    return None
+
+  def handler(self, name):
+    """Enters HardFault through the application's vector table (VTOR) for a
+    short while; a handler that faults again leaves the frame it reached."""
+    m = self.m
+    vector, = m.read(self.image.address('g_pfnVectors') + 12, '<I')
+    self.vector_ok = vector & ~1 == self.image.address(name)
+    m.uc.reg_write(A.UC_ARM_REG_SP, FAULT_STACK)
+    m.uc.reg_write(A.UC_ARM_REG_LR, te.STOP | 1)
+    m.limit = m.count + 200000
+    try:
+      m.uc.emu_start(vector | 1, te.STOP)
+    except unicorn.UcError:
+      pass
+
+
+def m_read(m, address):
+  return m.read(address, '<B')[0]
+
+
+def fault_cue(image):
+  """The fault handler at each boot stage, on its own."""
+  result = {'case': 'fault_cue', 'stages': []}
+  if 'boot_stage' not in image.sym:
+    result['outcome'] = 'no cue'
+    b = Boot(image, 'normal')
+    b.handler('HardFault_Handler')
+    result['leds'] = leds(b.m)
+    return result
+  ok = True
+  for stage in range(4):
+    b = Boot(image, 'normal')
+    b.m.write(image.address('boot_stage'), '<B', stage)
+    b.handler('HardFault_Handler')
+    frame = leds(b.m)
+    expected = [191 if i < stage else 0 for i in range(3)]
+    ok = ok and b.vector_ok and frame['quality'] == [255, 0, 0] and \
+        not (frame['freeze'] or frame['seed'] or frame['vu']) and \
+        frame['assign'] == expected
+    result['stages'].append(frame)
+  result['outcome'] = 'cue' if ok else 'wrong cue'
+  return result
+
+
+def bootloader(path):
+  """The updater's normal start (FREEZE released) up to its jump."""
+  image = BootImage(path)
+  m = te.Machine(image)
+  marks = {}
+  ready = image.address('ready')
+  def on_ready(uc, access, address, size, value, user):
+    if value:  # Not the reset handler's .bss clear.
+      marks.setdefault('ready', m.count)
+  m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, on_ready, begin=ready, end=ready)
+  jump = image.address('_ZN6stmlib6JumpToEm')
+  sp, reset = struct.unpack('<II', m.uc.mem_read(
+      image.address('g_pfnVectors'), 8))
+  m.uc.reg_write(A.UC_ARM_REG_SP, sp)
+  m.run(reset & ~1, jump, 'bootloader')
+  frame = leds(m)
+  return {'instructions_to_ready': marks.get('ready'),
+          'instructions_ready_to_jump': m.count - marks.get('ready', 0),
+          'get_tick_calls': m.read(image.address('uwTick'), '<I')[0],
+          'leds_at_jump': frame}
+
+
+def main(argv):
+  if argv[:1] == ['--bootloader']:
+    json.dump(bootloader(argv[1]), open(argv[2], 'w'), indent=1)
+    print(open(argv[2]).read())
+    return 0
+  image = BootImage(argv[0])
+  # Saved calibration and settings, as a first start with SEED held writes.
+  warm = Boot(image, 'warm')
+  w = warm.run()
+  assert w['outcome'] == 'runs', w
+  storage = bytes(warm.m.uc.mem_read(MIRROR, 0x40000))
+  results = []
+  for case in argv[2:] or CASES:
+    if case == 'fault_cue':
+      r = fault_cue(image)
+    else:
+      r = Boot(image, case, storage).run()
+    print(json.dumps(r))
+    results.append(r)
+  json.dump({'elf': image.sha256, 'results': results}, open(argv[1], 'w'),
+            indent=1)
+  return 0
+
+
+if __name__ == '__main__':
+  sys.exit(main(sys.argv[1:]))

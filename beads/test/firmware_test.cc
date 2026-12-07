@@ -723,6 +723,42 @@ void LoseCalibration() {
   TestFlashDamage(0x081c0000 + 32);
 }
 
+extern volatile uint8_t boot_stage;
+void ShowFault();
+TIM_TypeDef test_tim[3];
+
+// Start-up passes every stage, and a fault replaces the updater's white with
+// red and one ASSIGN LED per stage passed (#112).
+void TestFaultCue() {
+  test_checker.Start("TestFaultCue");
+  Rig r(false, true);
+  boot_stage = 0;
+  r.Reboot(false);
+  CHECK(boot_stage == 3);
+  LoseCalibration();
+  boot_stage = 0;
+  r.Reboot(false);
+  CHECK(boot_stage == 3);
+  for (int stage = 0; stage < 4; ++stage) {
+    boot_stage = stage;
+    // The updater's hand-off: every compare at 0, the quality LED white.
+    for (int i = 0; i < 3; ++i) {
+      test_tim[i].CCR1 = test_tim[i].CCR2 = test_tim[i].CCR3 = 0;
+      test_tim[i].CCR4 = 0;
+    }
+    TIM3->CCR2 = 255;
+    ShowFault();
+    CHECK(TIM1->CCR1 == 0);
+    CHECK(TIM1->CCR2 == 255);
+    CHECK(TIM1->CCR3 == 255);
+    CHECK(TIM3->CCR1 == 0 && TIM3->CCR2 == 0 && TIM3->CCR3 == 0);
+    CHECK(TIM4->CCR2 == (stage > 0 ? 191u : 0u));
+    CHECK(TIM4->CCR3 == (stage > 1 ? 191u : 0u));
+    CHECK(TIM4->CCR4 == (stage > 2 ? 191u : 0u));
+  }
+  boot_stage = 3;
+}
+
 void TestSuppressedStorageChord() {
   test_checker.Start("TestSuppressedStorageChord");
   Rig r(false, true);
@@ -5464,5 +5500,6 @@ int main() {
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
   TestAbyssAssignFallback();
+  TestFaultCue();
   return test_checker.failures() ? 1 : 0;
 }
