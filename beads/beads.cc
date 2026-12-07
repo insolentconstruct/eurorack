@@ -1030,13 +1030,11 @@ void Init() {
   const bool recovery_mode = ui.pressed_immediate(SWITCH_SEED);
   boot_stage = BOOT_STAGE_SETTINGS;
   const bool freshly_baked = !settings.Init(recovery_mode);
-  if (settings.repair() != STORAGE_REPAIR_NONE) {
-    boot_stage = BOOT_STAGE_SOUNDS;  // The frozen buffer's sectors.
-    background_buffer_backup.EraseDamagedSectors();
-    boot_stage = BOOT_STAGE_SETTINGS;
-  }
   ui.LoadOptions();
   boot_stage = BOOT_STAGE_SOUNDS;
+  if (settings.repair() != STORAGE_REPAIR_NONE) {
+    background_buffer_backup.EraseDamagedSectors();
+  }
   if (settings.FeatureValue(FEATURE_TIME_CV_RANGE)) {
     cv_reader.UseFineTimeCv(
         settings.persistent_data().adc_calibration[CV_ADC_CHANNEL_TIME]);

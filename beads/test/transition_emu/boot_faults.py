@@ -52,6 +52,8 @@ TIM1, TIM3, TIM4 = 0x40010000, 0x40000400, 0x40000800
 SETTINGS, MIRROR = 0x081e0000, 0x081c0000
 FAULT_STACK = 0x2001f000
 SCB_VTOR = 0xE000ED08
+SCB_CCR = 0xE000ED14
+BFHFNMIGN = 1 << 8
 CASES = ('normal', 'normal_seed', 'cali_erased', 'cali_garbage',
          'settings_ecc', 'settings_ecc_seed', 'adc1_calibration',
          'app_block', 'app_settings', 'fault_cue')
@@ -172,7 +174,8 @@ class Boot(object):
     self.m.write(address - 4, '<I', flags & ~value)
 
   def on_ecc(self, uc, access, address, size, value, user):
-    if uc.reg_read(A.UC_ARM_REG_FAULTMASK):
+    ccr, = self.m.read(SCB_CCR, '<I')
+    if uc.reg_read(A.UC_ARM_REG_FAULTMASK) and ccr & BFHFNMIGN:
       sr = FLASH_SR[2 if address >= 0x08100000 else 1]
       flags, = self.m.read(sr, '<I')
       self.m.write(sr, '<I', flags | DBECCERR)
@@ -249,7 +252,8 @@ class Boot(object):
     if not self.vector_ok:
       return
     vector, = m.read(vtor + 12, '<I')
-    self.vector_ok = vector & ~1 == self.image.address(name)
+    # A Thumb handler: bit 0 set, as the core requires.
+    self.vector_ok = vector == self.image.address(name) | 1
     m.uc.reg_write(A.UC_ARM_REG_SP, FAULT_STACK)
     m.uc.reg_write(A.UC_ARM_REG_LR, te.STOP | 1)
     m.limit = m.count + 200000

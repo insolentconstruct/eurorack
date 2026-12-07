@@ -754,9 +754,8 @@ void TestFaultCue() {
   r.Reboot(true);
   TestFlash().on_read = NULL;
   CHECK(boot_stage == 3);
-  CHECK(stages_read & (1 << 1));
-  CHECK(stages_read & (1 << (2 + 4)));
-  CHECK(!(stages_read & (1 << (1 + 4))));
+  CHECK((stages_read & 0x0f) == (1 << 1));
+  CHECK((stages_read >> 4) == (1 << 2));
   for (int stage = 0; stage < 4; ++stage) {
     boot_stage = stage;
     // The updater's hand-off: every compare at 0, the quality LED white.
