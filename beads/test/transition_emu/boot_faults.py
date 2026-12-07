@@ -34,8 +34,9 @@
 #   boot_faults.py --bootloader BOOTLOADER.elf OUT.json
 #
 # Outcomes: "runs" (SysTick's UI pass wrote the LEDs), "fault" (a fault
-# before the UI ran; on the module the watchdog restarts it every 2 s and the
-# updater sets white again within milliseconds), "hang" (the budget ran out
+# before the UI ran; once the watchdog has started it restarts the module
+# every 2 s and the updater sets white again within milliseconds; before
+# that the frame stays), "hang" (the budget ran out
 # while SysTick, not modelled, would keep feeding the watchdog).
 
 import json
@@ -321,14 +322,19 @@ def bootloader(path):
 def candidate_ok(results):
   """What a fixed firmware must show: a bounded ADC1 calibration that
   starts the module, and the cue at every stage and on each code fault."""
-  ok = True
+  ok = sorted(r['case'] for r in results) == sorted(CASES)
   for r in results:
     if r['case'] == 'adc1_calibration':
       ok = ok and r['outcome'] == 'runs' and r.get('adc1_attempts') == 3
     elif r['case'] == 'fault_cue':
       ok = ok and r['outcome'] == 'cue'
-    elif r['case'] == 'app_settings':
-      ok = ok and r.get('vector_ok') and r['leds']['quality'] == [255, 0, 0]
+    elif r['case'] in ('app_block', 'app_settings'):
+      stage = 1 if r['case'] == 'app_settings' else r.get('boot_stage')
+      ok = ok and stage in (0, 1, 2, 3) and r['outcome'] == 'fault' and \
+          r.get('vector_ok') and \
+          r.get('boot_stage') == stage and \
+          r['leds']['quality'] == [255, 0, 0] and \
+          r['leds']['assign'] == [191 if i < stage else 0 for i in range(3)]
     elif r['case'] in ('normal', 'normal_seed', 'settings_ecc',
                        'settings_ecc_seed'):
       ok = ok and r['outcome'] == 'runs' and r.get('boot_stage') == 3
