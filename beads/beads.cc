@@ -1031,7 +1031,9 @@ void Init() {
   boot_stage = BOOT_STAGE_SETTINGS;
   const bool freshly_baked = !settings.Init(recovery_mode);
   if (settings.repair() != STORAGE_REPAIR_NONE) {
+    boot_stage = BOOT_STAGE_SOUNDS;  // The frozen buffer's sectors.
     background_buffer_backup.EraseDamagedSectors();
+    boot_stage = BOOT_STAGE_SETTINGS;
   }
   ui.LoadOptions();
   boot_stage = BOOT_STAGE_SOUNDS;

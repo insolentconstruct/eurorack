@@ -726,6 +726,13 @@ void LoseCalibration() {
 extern volatile uint8_t boot_stage;
 void ShowFault();
 TIM_TypeDef test_tim[3];
+uint8_t stages_read = 0;
+
+// The stage of each masked read, by region: settings, or the frozen buffer.
+void RecordStage() {
+  const bool settings_read = TestFlash().range_start >= 0x081c0000;
+  stages_read |= 1 << (boot_stage + (settings_read ? 0 : 4));
+}
 
 // Start-up passes every stage, and a fault replaces the updater's white with
 // red and one ASSIGN LED per stage passed (#112).
@@ -739,6 +746,17 @@ void TestFaultCue() {
   boot_stage = 0;
   r.Reboot(false);
   CHECK(boot_stage == 3);
+  // SEED repair scans the frozen buffer's sectors in their own stage.
+  TestFlashDamage(0x08100000 + 32);
+  boot_stage = 0;
+  stages_read = 0;
+  TestFlash().on_read = &RecordStage;
+  r.Reboot(true);
+  TestFlash().on_read = NULL;
+  CHECK(boot_stage == 3);
+  CHECK(stages_read & (1 << 1));
+  CHECK(stages_read & (1 << (2 + 4)));
+  CHECK(!(stages_read & (1 << (1 + 4))));
   for (int stage = 0; stage < 4; ++stage) {
     boot_stage = stage;
     // The updater's hand-off: every compare at 0, the quality LED white.
