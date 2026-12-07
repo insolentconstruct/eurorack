@@ -541,6 +541,66 @@ void LoseCalibration() {
   TestFlashDamage(0x081c0000 + 32);
 }
 
+extern volatile uint8_t boot_stage;
+void ShowFault();
+TIM_TypeDef test_tim[3];
+uint8_t stages_read = 0;
+
+// The stage of each masked read, by region: settings, or the frozen buffer.
+void RecordStage() {
+  const bool settings_read = TestFlash().range_start >= 0x081c0000;
+  stages_read |= 1 << (boot_stage + (settings_read ? 0 : 4));
+}
+
+// Start-up reads the settings and a frozen buffer in their own stages and
+// ends running; a fault shows red and one ASSIGN LED per stage (#112).
+void TestFaultCue() {
+  test_checker.Start("TestFaultCue");
+  Rig r;
+  settings.mutable_state()->frozen = 1;
+  settings.mutable_state()->disable_autosave = 0;
+  settings.SaveState();
+  boot_stage = 0;
+  stages_read = 0;
+  TestFlash().on_read = &RecordStage;
+  r.Reboot();
+  TestFlash().on_read = NULL;
+  CHECK(boot_stage == 3);
+  CHECK(stages_read == ((1 << 1) | (1 << (2 + 4))));
+  LoseCalibration();
+  boot_stage = 0;
+  r.Reboot();
+  CHECK(boot_stage == 3);
+  // SEED repair scans the frozen buffer's sectors in their own stage.
+  TestFlashDamage(0x08100000 + 32);
+  boot_stage = 0;
+  stages_read = 0;
+  TestFlash().on_read = &RecordStage;
+  r.Reboot(true);
+  TestFlash().on_read = NULL;
+  CHECK(boot_stage == 3);
+  CHECK(stages_read & (1 << (2 + 4)));
+  CHECK(!(stages_read & (1 << (1 + 4))));
+  for (int stage = 0; stage < 4; ++stage) {
+    boot_stage = stage;
+    // The updater's hand-off: every compare at 0, the quality LED white.
+    for (int i = 0; i < 3; ++i) {
+      test_tim[i].CCR1 = test_tim[i].CCR2 = test_tim[i].CCR3 = 0;
+      test_tim[i].CCR4 = 0;
+    }
+    TIM3->CCR2 = 255;
+    ShowFault();
+    CHECK(TIM1->CCR1 == 0);
+    CHECK(TIM1->CCR2 == 255);
+    CHECK(TIM1->CCR3 == 255);
+    CHECK(TIM3->CCR1 == 0 && TIM3->CCR2 == 0 && TIM3->CCR3 == 0);
+    CHECK(TIM4->CCR2 == (stage > 0 ? 191u : 0u));
+    CHECK(TIM4->CCR3 == (stage > 1 ? 191u : 0u));
+    CHECK(TIM4->CCR4 == (stage > 2 ? 191u : 0u));
+  }
+  boot_stage = 3;
+}
+
 void TestStorageWarning() {
   test_checker.Start("TestStorageWarning");
   Rig r;
@@ -1325,5 +1385,6 @@ int main() {
   TestRejectedCalibrationCue();
   TestUnfinishedCalibrationKept();
   TestCalibrationExitResumesNormalization();
+  TestFaultCue();
   return test_checker.failures() ? 1 : 0;
 }

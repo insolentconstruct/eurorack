@@ -32,6 +32,9 @@
 
 namespace beads {
 
+// Each failed attempt can take seconds (the HAL's loop timeout).
+const int kCalibrationAttempts = 3;
+
 /* static */
 uint16_t CvAdc::values_[CV_ADC_CHANNEL_LAST];
 
@@ -131,10 +134,14 @@ bool CvAdc::InitializeADC() {
 
   __HAL_LINKDMA(&adc_, DMA_Handle, dma_adc_);
 
-  // Calibrate the ADC
-  while(HAL_ADCEx_Calibration_Start(&adc_,
+  // Calibrate the ADC; one that never calibrates must not stop the start-up.
+  for (int i = 0; i < kCalibrationAttempts; ++i) {
+    if (HAL_ADCEx_Calibration_Start(&adc_,
                                     ADC_CALIB_OFFSET_LINEARITY,
-                                    ADC_SINGLE_ENDED) != HAL_OK);
+                                    ADC_SINGLE_ENDED) == HAL_OK) {
+      break;
+    }
+  }
 
   return true;
 }
