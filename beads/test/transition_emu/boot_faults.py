@@ -51,6 +51,7 @@ ADC1 = 0x40022000
 TIM1, TIM3, TIM4 = 0x40010000, 0x40000400, 0x40000800
 SETTINGS, MIRROR = 0x081e0000, 0x081c0000
 FAULT_STACK = 0x2001f000
+SCB_VTOR = 0xE000ED08
 CASES = ('normal', 'normal_seed', 'cali_erased', 'cali_garbage',
          'settings_ecc', 'settings_ecc_seed', 'adc1_calibration',
          'app_block', 'app_settings', 'fault_cue')
@@ -242,7 +243,12 @@ class Boot(object):
     """Enters HardFault through the application's vector table (VTOR) for a
     short while; a handler that faults again leaves the frame it reached."""
     m = self.m
-    vector, = m.read(self.image.address('g_pfnVectors') + 12, '<I')
+    # Before System::Init sets VTOR, a fault takes the updater's handler.
+    vtor, = m.read(SCB_VTOR, '<I')
+    self.vector_ok = vtor == self.image.address('g_pfnVectors')
+    if not self.vector_ok:
+      return
+    vector, = m.read(vtor + 12, '<I')
     self.vector_ok = vector & ~1 == self.image.address(name)
     m.uc.reg_write(A.UC_ARM_REG_SP, FAULT_STACK)
     m.uc.reg_write(A.UC_ARM_REG_LR, te.STOP | 1)
@@ -263,12 +269,14 @@ def fault_cue(image):
   if 'boot_stage' not in image.sym:
     result['outcome'] = 'no cue'
     b = Boot(image, 'normal')
+    b.m.write(SCB_VTOR, '<I', image.address('g_pfnVectors'))
     b.handler('HardFault_Handler')
     result['leds'] = leds(b.m)
     return result
   ok = True
   for stage in range(4):
     b = Boot(image, 'normal')
+    b.m.write(SCB_VTOR, '<I', image.address('g_pfnVectors'))
     b.m.write(image.address('boot_stage'), '<B', stage)
     b.handler('HardFault_Handler')
     frame = leds(b.m)
@@ -324,7 +332,7 @@ def main(argv):
     results.append(r)
   json.dump({'elf': image.sha256, 'results': results}, open(argv[1], 'w'),
             indent=1)
-  return 0
+  return 1 if any(r['outcome'] == 'wrong cue' for r in results) else 0
 
 
 if __name__ == '__main__':
