@@ -17,7 +17,7 @@ notes="Alternative firmware for Mutable Instruments Beads, built on the vanilla 
 # This release's CHANGELOG.md section, under its "## VERSION" heading.
 changelog=${CHANGELOG:-beads/build/CHANGELOG.md}
 changes=$(awk -v v="${tag#drizzlet-}" '
-  /^## / && $0 != "## Known issues" {p = $2 == v; next}
+  /^## / {p = $2 == v; next}
   p
 ' "$changelog")
 [[ -n ${changes//[[:space:]]/} ]] || { echo "No CHANGELOG.md section for ${tag#drizzlet-}" >&2; exit 1; }
@@ -43,7 +43,7 @@ check_bugs() {
     [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "Release bug gate: cannot fetch open bugs." >> "$GITHUB_STEP_SUMMARY"
     return 1
   fi
-  python3 beads/build/tools/bug_gate.py "$tag" /dev/fd/3 "$@" 3<<<"$notes" <<<"$bugs"
+  python3 beads/build/tools/bug_gate.py "$tag" "$@" <<<"$bugs"
 }
 
 if [[ $dir == --check-bugs ]]; then

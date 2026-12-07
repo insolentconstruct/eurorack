@@ -44,7 +44,7 @@ export CHANGELOG="$tmp/CHANGELOG.md" RELEASE_NOTES="$tmp/notes.md"
 export PATH="$tmp:$PATH" RELEASE_CALL="$tmp/release-call"
 unset APPROVED_BUG_LIST GITHUB_STEP_SUMMARY BUGS RELEASE_ENVIRONMENT ISSUE_QUERY_FAIL
 mkdir "$tmp/assets"
-printf '## Known issues\n\nNone.\n' > "$RELEASE_NOTES"
+printf 'Test release notes.\n' > "$RELEASE_NOTES"
 for name in "$tag-wav.zip" "$tag-combo.zip" "$tag-combo.hex" NOTICE.txt \
     profile-features.json OPTIONS.md options-guide.svg options-guide-mobile.svg; do
   touch "$tmp/assets/$name"
@@ -93,24 +93,12 @@ status=0
 bash beads/build/publish.sh "$tag" "$tmp/assets" > "$tmp/log" 2>&1 || status=$?
 if [[ $status != 1 || -e $RELEASE_CALL ]] ||
     ! grep -qF '#420 Oliverb sustain' "$tmp/log"; then
-  echo 'ERROR: publish must stop before release creation when a bug is missing' >&2
+  echo 'ERROR: publish must stop before release creation when a bug is open' >&2
   cat "$tmp/log" >&2
   exit 1
 fi
 
-# With no release page, the Known issues subsection comes from CHANGELOG.
-unset RELEASE_NOTES
-cat > "$CHANGELOG" <<'CHANGELOG_FIXTURE'
-## test
-
-## Known issues
-
-- Long tail ([report](https://github.com/insolentconstruct/eurorack/issues/420)).
-
-## older
-
-Older release.
-CHANGELOG_FIXTURE
+unset BUGS RELEASE_NOTES
 export GITHUB_OUTPUT="$tmp/output" GITHUB_STEP_SUMMARY="$tmp/summary"
 owner='{"type":"User","reviewer":{"login":"insolentconstruct"}}'
 other='{"type":"User","reviewer":{"login":"other-user"}}'
@@ -121,11 +109,7 @@ release_environment() {
 RELEASE_ENVIRONMENT=$(release_environment false "$owner") \
   bash beads/build/publish.sh "$tag" --check-bugs > "$tmp/log"
 grep -qF 'bug-list=' "$GITHUB_OUTPUT"
-grep -qF '#420 Oliverb sustain' "$GITHUB_STEP_SUMMARY"
-if grep -qF 'Older release.' "$GITHUB_STEP_SUMMARY"; then
-  echo 'ERROR: the gate summary includes a prior changelog release' >&2
-  exit 1
-fi
+grep -qxF 'None.' "$GITHUB_STEP_SUMMARY"
 
 check_rejected_environment() {
   local scenario=$1 environment=$2 status=0

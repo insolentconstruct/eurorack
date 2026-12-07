@@ -246,7 +246,7 @@ Of 117 behaviours in the Beads manual, the module page and the [April 2021 updat
 
 ## Before release
 
-Every open issue labelled `bug` must appear under `## Known issues` in the release notes, in a plain `- ` list item with an inline link to the full GitHub issue URL in this repository. Configure the owner as the sole required reviewer for the protected `release` environment and disable administrator bypass before pushing a release tag. The owner reads the `release-gate` job summary and approves the environment if they accept shipping with those bugs.
+A Drizzlet release requires zero open issues labelled `bug`. The `release-gate` job lists open bugs and blocks approval if any are open. Configure the owner as the sole required reviewer for the protected `release` environment and disable administrator bypass before pushing a release tag. The owner reviews the gate summary before approving. Publishing checks the open bug list again and requires its digest to match the one recorded before approval.
 
 External checks; scripts and results are not in this repository.
 
