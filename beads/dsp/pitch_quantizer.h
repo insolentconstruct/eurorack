@@ -84,6 +84,37 @@ void ConfigurePitchScales(const PitchScaleDefinition* scales, size_t count,
 float QuantizePitch(float pitch, PitchScale scale);
 float QuantizeFifths(float pitch);
 
+// Braids' quantizer hysteresis: a note holds 1/16 of a step past each midpoint.
+class PitchQuantizer {
+ public:
+  PitchQuantizer() { }
+  ~PitchQuantizer() { }
+
+  void Init() {
+    scale_ = PITCH_SCALE_OFF;
+    note_ = 0.0f;
+    lower_bound_ = 1.0f;
+    upper_bound_ = 0.0f;
+  }
+
+  inline float Process(float pitch, PitchScale scale) {
+    if (scale == scale_ && pitch >= lower_bound_ && pitch <= upper_bound_) {
+      return note_;
+    }
+    return Quantize(pitch, scale);
+  }
+
+ private:
+  float Quantize(float pitch, PitchScale scale);
+
+  PitchScale scale_;
+  float note_;
+  float lower_bound_;
+  float upper_bound_;
+
+  DISALLOW_COPY_AND_ASSIGN(PitchQuantizer);
+};
+
 // Main loop: Recent notes remembers the notes sent to PITCH; amount is the
 // counter-clockwise PITCH attenurandomizer.
 void RememberNote(RandomIntervals intervals, bool patched, float cv,

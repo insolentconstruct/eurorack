@@ -338,6 +338,73 @@ void TestCustomPitchRatioLimits() {
   }
 }
 
+// Scale degrees around a pitch, from the stateless quantizer.
+static void Neighbours(float pitch, PitchScale scale, float* below,
+    float* note, float* above) {
+  *note = QuantizePitch(pitch, scale);
+  *below = *note;
+  *above = *note;
+  for (float p = *note; *below == *note; p -= 0.01f) {
+    *below = QuantizePitch(p, scale);
+  }
+  for (float p = *note; *above == *note; p += 0.01f) {
+    *above = QuantizePitch(p, scale);
+  }
+}
+
+// CV noise at a decision point holds the note; a note changes 1/16 of a step
+// past the midpoint, as in Braids, and a fresh quantizer matches (#441).
+static void CheckHysteresis(PitchScale scale, float from, float to) {
+  PitchQuantizer quantizer;
+  quantizer.Init();
+  for (float pitch = from; pitch < to; pitch += 0.0937f) {
+    PitchQuantizer fresh;
+    fresh.Init();
+    CHECK(fresh.Process(pitch, scale) == QuantizePitch(pitch, scale));
+    float below, note, above;
+    Neighbours(pitch, scale, &below, &note, &above);
+    const float upper_midpoint = 0.5f * (note + above);
+    // A wobble of 1/20 of the step across the midpoint.
+    const float wobble = 0.05f * (above - note);
+    const float first = quantizer.Process(upper_midpoint - wobble, scale);
+    bool stateless_moves = false;
+    for (int i = 0; i < 64; ++i) {
+      const float cv = upper_midpoint + (i & 1 ? wobble : -wobble);
+      CHECK(quantizer.Process(cv, scale) == first);
+      stateless_moves |= QuantizePitch(cv, scale) != first;
+    }
+    CHECK(stateless_moves);
+    // Past 1/16 of the step the next note plays, and back the same way.
+    const float margin = 0.07f * (above - note);
+    CHECK(quantizer.Process(upper_midpoint + margin, scale) == above);
+    CHECK(quantizer.Process(upper_midpoint - wobble, scale) == above);
+    CHECK(quantizer.Process(upper_midpoint - margin, scale) == note);
+    (void)below;
+  }
+  // A change of scale requantizes at once.
+  PitchQuantizer quantizer_2;
+  quantizer_2.Init();
+  quantizer_2.Process(5.6f, scale);
+  CHECK(quantizer_2.Process(5.6f, PITCH_SCALE_CHROMATIC) == 6.0f);
+}
+
+void TestPitchHysteresis() {
+  test_checker.Start("TestPitchHysteresis");
+  for (int scale = PITCH_SCALE_CHROMATIC; scale < PITCH_SCALE_LAST; ++scale) {
+    CheckHysteresis(PitchScale(scale), -30.0f, 30.0f);
+  }
+  // A custom scale with its own period.
+  PitchScaleDefinition custom[1] = { };
+  custom[0].id = PITCH_SCALE_MAJOR;
+  custom[0].period = 13.0f;
+  custom[0].size = 3;
+  custom[0].notes[1] = 4.0f;
+  custom[0].notes[2] = 9.0f;
+  ConfigurePitchScales(custom, 1, true);
+  CheckHysteresis(PITCH_SCALE_MAJOR, -30.0f, 30.0f);
+  ConfigurePitchScales(NULL, 0, false);
+}
+
 // Recent notes: a note counts once the CV has held for 10 ms, longer after a
 // glide; counter-clockwise steps then land on the newest 1 to 8 notes (#220).
 static uint32_t now;
@@ -546,7 +613,57 @@ void TestRecentNotes() {
   CHECK(RandomStep(3.5f) == QuantizeFifths(3.5f));
 }
 
+// Glides as the bench plays them, with ADC-like noise at 4 readings per ms
+// and slower glides down to 0.13 semitone per second: only the notes count
+// (#243).
+void TestRecentNotesNoisyGlides() {
+  test_checker.Start("TestRecentNotesNoisyGlides");
+  const float melody[16] = {
+    3, 5, 2, 3, 5, 2, 3, 5, 7, 10, 9, 7, 10, 9, 7, 10
+  };
+  const float slews[4] = { 0.1f, 0.3f, 0.6f, 1.0f };
+  for (int s = 0; s < 5; ++s) {
+    RememberNote(RANDOM_INTERVALS_RECENT_NOTES, false, 0.0f, 1.0f, ++now);
+    const int count = s < 4 ? 32 : 3;
+    float from = s < 4 ? melody[0] : 0.0f;
+    float previous_newest = NAN;
+    bool only_notes = true;
+    int notes = 0;
+    for (int k = 0; k < count; ++k) {
+      const float to = s < 4 ? melody[k % 16] : float(2 * (k & 1));
+      const int glide = s < 4 ? int(slews[s] * 1000.0f) : 15000;
+      const int hold = s < 4 ? 1250 - glide : 3000;
+      for (int ms = 1; ms <= glide + hold; ++ms) {
+        ++now;
+        const float x = ms < glide
+            ? from + (to - from) * float(ms) / float(glide) : to;
+        for (int r = 0; r < 4; ++r) {
+          // Sum of three uniforms: about 0.02 semitone RMS.
+          const float noise = Noise(0.02f) + Noise(0.02f) + Noise(0.02f);
+          RememberNote(RANDOM_INTERVALS_RECENT_NOTES, true, x + noise, 1.0f,
+              now);
+          const float newest = NewestNote(NAN);
+          if (!std::isnan(newest) && newest != previous_newest) {
+            previous_newest = newest;
+            ++notes;
+            bool on_note = fabsf(newest - from) < 0.1f ||
+                fabsf(newest - to) < 0.1f;
+            for (int n = 0; n < 16 && s < 4; ++n) {
+              on_note = on_note || fabsf(newest - melody[n]) < 0.1f;
+            }
+            only_notes = only_notes && on_note;
+          }
+        }
+      }
+      from = to;
+    }
+    CHECK(only_notes);
+    CHECK(notes >= count - 1);
+  }
+}
+
 int main() {
+  TestPitchHysteresis();
   TestPitchGrids();
   TestCustomIntervalInteractions();
   TestCustomPitchGrids();
@@ -554,5 +671,6 @@ int main() {
   TestRandomizedPitchGrid();
   TestRandomIntervals();
   TestRecentNotes();
+  TestRecentNotesNoisyGlides();
   return test_checker.failures() ? 1 : 0;
 }

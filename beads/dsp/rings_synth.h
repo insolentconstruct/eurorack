@@ -192,6 +192,7 @@ class RingsSynth {
   float stereo_width_;
   bool width_enabled_;
   PitchScale pitch_scale_;
+  PitchQuantizer pitch_quantizer_;
   bool clouds_style_;
   int polyphony_;
 

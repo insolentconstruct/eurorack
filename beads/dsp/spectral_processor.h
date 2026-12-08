@@ -107,6 +107,7 @@ class SpectralProcessor {
   bool mono_;
   int draw_counter_;
   PitchScale pitch_scale_;
+  PitchQuantizer pitch_quantizer_;
 
   float feedback_;
   float sample_rate_;

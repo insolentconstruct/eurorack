@@ -691,6 +691,7 @@ class Processor {
   ModalResonator resonator_;
   // It starts afresh at each new rate.
   float resonator_sample_rate_;
+  PitchQuantizer resonator_quantizer_;
   ResonatorControls resonator_controls_;
   bool resonator_controls_set_;
   // In the feedback, the resonance kept for the next block, and the grains'
