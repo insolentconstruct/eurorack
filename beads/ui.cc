@@ -700,9 +700,7 @@ void Ui::UpdateLeds() {
       leds_.set(LED_VU_METER, gain_control_->vu_meter());
     }
   }
-  // Not once a later save has succeeded, before DoEvents clears it.
-  if (options_save_refused_ && mode_ == MODE_NORMAL &&
-      settings_->options_save_generation() == refused_save_generation_) {
+  if (options_save_refused_ && mode_ == MODE_NORMAL) {
     const uint32_t elapsed = system_clock.milliseconds() - options_save_time_;
     if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
       const Leds::Color red = { 255, 0, 0 };

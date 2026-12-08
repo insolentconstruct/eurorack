@@ -3496,10 +3496,9 @@ cases = [
     '    retry_options_save_ = false;',
     '      settings_->options_save_generation() != refused_save_generation_) {\n'
     '    retry_options_save_ = retry_options_save_;'),
-  ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
-    '  if (options_save_refused_ && mode_ == MODE_NORMAL &&\n'
-    '      settings_->options_save_generation() == refused_save_generation_) {',
-    '  if (options_save_refused_ && mode_ == MODE_NORMAL) {'),
+  ('TestRefusedGestureSaves', 'options', 'beads/gesture_controller.cc',
+    '  ui_->options_save_refused_ = false;\n  ui_->retry_options_save_ = false;\n',
+    ''),
   ('TestCueClampAfterTick', 'options', 'beads/ui.cc',
     '    __disable_irq();\n    const uint32_t now = system_clock.milliseconds();\n',
     '    const uint32_t now = system_clock.milliseconds();\n    __disable_irq();\n'),
