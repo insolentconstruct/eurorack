@@ -191,8 +191,8 @@ void BackgroundBufferBackup::ScheduleRetry() {
 
 void BackgroundBufferBackup::EraseSector() {
   if (remaining_sectors_) {
-    // Options staged in sector 13 go back to sector 14 first.
-    if (settings_->options_staged() && !settings_->SaveOptions()) {
+    // Settings staged in sector 13 go back to sectors 14 and 15 first.
+    if (settings_->staging_needed() && !settings_->SaveState()) {
       ScheduleRetry();
       return;
     }

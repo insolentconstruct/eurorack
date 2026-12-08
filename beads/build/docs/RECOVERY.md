@@ -4,10 +4,10 @@ Two flash sectors hold the CV calibration and the settings: the settings sector 
 
 ```sh
 openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
-    -c "init; halt; dump_image beads-settings.bin 0x081E0000 0x20000; dump_image beads-options.bin 0x081C0000 0x20000; reset run; shutdown"
+    -c "init; halt; dump_image beads-settings.bin 0x081E0000 0x20000; dump_image beads-options.bin 0x081C0000 0x20000; dump_image beads-staging.bin 0x081BC000 0x4000; reset run; shutdown"
 ```
 
-Check that both files are 131072 bytes and label them with the module they came from. Take the backup after the module has started normally: a start completes any save a power cut interrupted.
+Check that the first two files are 131072 bytes and the staging file 16384, and label them with the module they came from. The staging file holds settings a power cut left only there; pass it with `--staging beads-staging.bin` alongside `--options`. Take the backup after the module has started normally: a start completes any save a power cut interrupted.
 
 To restore, first dump both sectors as they are now with the same command, naming the files `beads-now.bin` and `beads-options-now.bin`. Then build the two images with Python 3:
 

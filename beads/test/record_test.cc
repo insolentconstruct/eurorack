@@ -1210,11 +1210,54 @@ void TestStuckSlotRollover() {
       loaded.mutable_state()->gain = 77;
       loaded.SaveState();
       Settings again;
-      CHECK(again.Init(false) && again.pitch_scale() == PITCH_SCALE_PELOG);
-      CHECK(again.state().gain == 77);
+      if (!CHECK(again.Init(false) && again.pitch_scale() == PITCH_SCALE_PELOG &&
+          again.state().gain == 77)) {
+        printf("  recalibrate %d cut %d of %d\n", recalibrate, cut, steps);
+      }
     }
     CHECK(steps > 8);
   }
+}
+
+// The next settings copy's slot refuses every program: the copy is staged
+// past the frozen buffer instead, and a cut at any step of the rollover
+// keeps the old or the new State (#453).
+void TestStuckCopySlot() {
+  test_checker.Start("TestStuckCopySlot");
+  int steps = -1;
+  for (int cut = -1; cut <= steps; ++cut) {
+    const Saved saved = Setup(kCalibration, 5);
+    Settings s;
+    CHECK(s.Init(false));
+    TestFlash().refused_word = RecordChunk(s.chunk_storage_.copy_end_ - 1);
+    while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+      s.SaveState();
+    }
+    const State old_state = s.state();
+    s.mutable_state()->media = (s.state().media + 1) & 3;
+    const State new_state = s.state();
+    const uint32_t operations = test_writes + TestFlashErases();
+    TestFlashBudget() = cut;
+    s.SaveState();
+    TestFlashBudget() = -1;
+    if (cut < 0) {
+      steps = int(test_writes + TestFlashErases() - operations);
+      CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
+      CHECK(s.chunk_storage_.staged_copy_slot_ != 0);
+    }
+    TestFlash().refused_word = 0;
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    CHECK(!memcmp(&loaded.state(), &old_state, sizeof(State)) ||
+        !memcmp(&loaded.state(), &new_state, sizeof(State)));
+    CHECK(cut >= 0 || !memcmp(&loaded.state(), &new_state, sizeof(State)));
+    CHECK(SameOptions(loaded, saved));
+    loaded.mutable_state()->gain = 55;
+    loaded.SaveState();
+    Settings again;
+    CHECK(again.Init(false) && again.state().gain == 55);
+  }
+  CHECK(steps >= 8);
 }
 
 int main() {
@@ -1248,6 +1291,7 @@ int main() {
   TestRecordsInMirrorSector();
   TestStuckRecordSlot();
   TestStuckSlotRollover();
+  TestStuckCopySlot();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   CHECK(TestFlash().wide_sectors == 0);

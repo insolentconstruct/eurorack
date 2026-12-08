@@ -356,10 +356,12 @@ class ChunkStorage {
     return saved;
   }
 
-  // The newest record is only in the staging area, past the frozen buffer.
-  bool record_staged() {
+  // The newest record or State is only in the staging area, past the frozen
+  // buffer.
+  bool staging_needed() {
     StagedRecord staged;
-    return StagedWins(&staged);
+    StateCopy copy;
+    return StagedWins(&staged) || (PendingCopy(&copy) && CopyStaged());
   }
 
   // Whether Init found a record, of any version.
@@ -487,15 +489,20 @@ class ChunkStorage {
 
   // The newest staged record.
   void LoadStaged() {
-    staged_slot_ = 0;
-    staged_generation_ = 0;
+    staged_slot_ = staged_copy_slot_ = 0;
+    staged_generation_ = staged_copy_generation_ = 0;
     for (uint16_t index = 1; staging_address(index + 1) <= MIRROR_BASE;
         ++index) {
       StagedRecord staged;
+      StateCopy copy;
       if (ReadChunk(staging_address(index), &staged) == CHUNK_VALID && \
           staged.generation >= staged_generation_) {
         staged_slot_ = index;
         staged_generation_ = staged.generation;
+      } else if (ReadChunk(staging_address(index), &copy) == CHUNK_VALID && \
+          copy.generation >= staged_copy_generation_) {
+        staged_copy_slot_ = index;
+        staged_copy_generation_ = copy.generation;
       }
     }
   }
@@ -505,16 +512,23 @@ class ChunkStorage {
     StagedRecord staged;
     staged.record = record;
     staged.generation = generation;
+    uint16_t slot;
+    if (!StageChunk(&staged, &slot)) {
+      return false;
+    }
+    staged_slot_ = slot;
+    staged_generation_ = generation;
+    return true;
+  }
+
+  template<typename T>
+  bool StageChunk(const T* data, uint16_t* slot) {
     for (uint16_t index = 1; staging_address(index + 1) <= MIRROR_BASE;
         ++index) {
       const uint32_t address = staging_address(index);
       if (Flash::IsBlank(address, ChunkSize<StagedRecord>())) {
-        if (!WriteChunk(address, &staged)) {
-          return false;
-        }
-        staged_slot_ = index;
-        staged_generation_ = generation;
-        return true;
+        *slot = index;
+        return WriteChunk(address, data);
       }
     }
     return false;
@@ -595,7 +609,17 @@ class ChunkStorage {
         ReadChunk(chunk_address(1), &state) == CHUNK_VALID;
   }
 
+  // The newest copy is the one staged when the mirror couldn't take it.
+  bool CopyStaged() const {
+    return staged_copy_slot_ && \
+        (!copy_slot_ || staged_copy_generation_ > copy_generation_);
+  }
+
+  // The newest copy: the mirror's, or one staged.
   ChunkStatus ReadCopy(StateCopy* copy) {
+    if (CopyStaged()) {
+      return ReadChunk(staging_address(staged_copy_slot_), copy);
+    }
     return copy_slot_
         ? ReadChunk(record_address(copy_slot_), copy)
         : CHUNK_INVALID;
@@ -649,7 +673,8 @@ class ChunkStorage {
   uint32_t NextGeneration() {
     Trailer trailer;
     uint32_t generation = std::max(
-        std::max(copy_generation_, staged_generation_), MirrorGeneration());
+        std::max(copy_generation_, staged_generation_),
+        std::max(staged_copy_generation_, MirrorGeneration()));
     if (SectorTrailer(&trailer)) {
       generation = std::max(generation,
           std::max(trailer.generation, trailer.mirror_generation));
@@ -840,19 +865,26 @@ class ChunkStorage {
         : 0;
     copy.states = SectorStates();
     const uint16_t slot = copy_end_ - 1;
-    if (!FreeSlots() || \
-        ReadCalibration(MIRROR_BASE, &mirror) != CHUNK_VALID) {
+    if (FreeSlots() && \
+        ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID) {
+      const bool written = WriteChunk(record_address(slot), &copy);
+      if (written || !SlotBlank(slot)) {
+        copy_end_ = slot;  // Past a torn slot too.
+      }
+      if (written) {
+        copy_slot_ = slot;
+        copy_generation_ = generation;
+        return true;
+      }
+    }
+    // The mirror can't take it: staged instead.
+    uint16_t staged;
+    if (!StageChunk(&copy, &staged)) {
       return false;
     }
-    const bool written = WriteChunk(record_address(slot), &copy);
-    if (written || !SlotBlank(slot)) {
-      copy_end_ = slot;  // Past a torn slot too.
-    }
-    if (written) {
-      copy_slot_ = slot;
-      copy_generation_ = generation;
-    }
-    return written;
+    staged_copy_slot_ = staged;
+    staged_copy_generation_ = generation;
+    return true;
   }
 
   // Appends a record above the last, if no invalid slot comes before.
@@ -885,25 +917,26 @@ class ChunkStorage {
   // calibration, or by a newer one a recalibration cut short left there.
   bool WriteMirror(const PersistentData& data, bool rewrite) {
     PersistentData mirror;
-    Trailer mirror_trailer;
     StateCopy copy;
-    const bool valid = ReadCalibration(
-        MIRROR_BASE, &mirror, &mirror_trailer) == CHUNK_VALID;
+    const bool valid = ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID;
     const bool records = valid && RecordsInMirror() && record_slot_;
-    const bool state = valid && PendingCopy(&copy);
+    const bool state = valid && PendingCopy(&copy) && !CopyStaged();
     bool staged = false;
     if (records || state) {
+      // The settings sector's erase is protected by an equal calibration;
+      // to finish a recalibration cut short, by the one it was saving.
       PersistentData sector;
       Trailer trailer;
-      const bool marked = SectorTrailer(&trailer);
-      // A full journal from earlier firmware leaves no slot for the copy.
+      Trailer mirror_trailer;
+      ReadCalibration(MIRROR_BASE, &mirror, &mirror_trailer);
       const bool safe = rewrite && \
-          ReadCalibration(chunk_address(0), &sector) == CHUNK_VALID && \
+          ReadCalibration(chunk_address(0), &sector, &trailer) == \
+              CHUNK_VALID && \
           Usable(sector) && Usable(mirror) && \
-          (sector.SameCalibration(mirror) || \
-              (marked && mirror_trailer.marker == MIRROR_MARKER && \
-                  mirror_trailer.generation > trailer.generation)) && \
-          (state || !SectorHoldsState() || FreeSlots());
+          (sector.SameCalibration(mirror) || (state && \
+              trailer.marker == SECTOR_MARKER && \
+              mirror_trailer.marker == MIRROR_MARKER && \
+              mirror_trailer.generation > trailer.generation));
       if (safe) {
         // The durable State, unless a rewrite asked for this one.
         StateData state = prepared_state_ ? *prepared_state_ : *state_data_;
@@ -916,8 +949,8 @@ class ChunkStorage {
       } else if (state) {
         return false;  // The State would have no copy.
       } else {
-        // A stale mirror after a stock recalibration, or no free slot: the
-        // record is staged, then the mirror is erased first.
+        // The calibrations differ (a stock recalibration, or one cut
+        // short): the record is staged, then the mirror is erased first.
         RecordData record;
         staged = ReadNewestRecord(&record) && \
             Stage(record, NextGeneration());
@@ -1054,6 +1087,8 @@ class ChunkStorage {
   uint16_t copy_end_;
   uint16_t staged_slot_;
   uint32_t staged_generation_;
+  uint16_t staged_copy_slot_;
+  uint32_t staged_copy_generation_;
   // The last record read came from the staging area.
   bool record_staged_;
   bool record_found_;

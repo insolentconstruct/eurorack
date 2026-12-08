@@ -1124,13 +1124,13 @@ void TestStagedOptionsKept() {
   Rig s;
   s.Boot();
   TestFlash().supply_low = false;
-  CHECK(s.settings.options_staged());
+  CHECK(s.settings.staging_needed());
   CHECK(s.settings.pitch_scale() == PITCH_SCALE_PELOG);
   s.backup.remaining_sectors_ = 6;
   while (s.backup.remaining_sectors_) {
     s.backup.EraseSector();
   }
-  CHECK(!s.settings.options_staged());
+  CHECK(!s.settings.staging_needed());
   Rig t;
   t.Boot();
   CHECK(t.settings.pitch_scale() == PITCH_SCALE_PELOG);

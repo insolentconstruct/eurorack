@@ -267,6 +267,19 @@ with tempfile.TemporaryDirectory() as directory:
         result, out, mirror = run_mirror(directory, *args)
         assert result.returncode == 1 and not out.exists() and not mirror.exists(), result
 
+    # A record staged before a copy-sector erase that a cut interrupted: newer than the journal.
+    staging = bytearray(b"\xff" * ss.STAGING_SIZE)
+    staged = ss.chunk(ss.STGR, record(3) + struct.pack("<I", 5))
+    staging[ss.STAGED_SLOT:ss.STAGED_SLOT + len(staged)] = staged
+    staging = bytes(staging)
+    assert ss.staged_items(staging)[0] == (record(3), 5)
+    assert ss.options(options_backup, backup, staging) == record(3)
+    assert ss.options(options_backup, backup) == record(2)
+    # Once the copy sector is rewritten under a newer generation, the staged record is stale.
+    newer = ss.build_mirror(calibration(0.5), record(4), state(3), 6, 5, backup)
+    newer = newer + b"\xff" * (ss.SECTOR_SIZE - len(newer))
+    assert ss.options(newer, backup, staging) == record(4)
+
     # Records fill the slots up, settings copies down from the last.
     copy = ss.chunk(ss.SCPY, state(5) + struct.pack("<IIHH", 7, 0, 0, 0)) + b"\xff" * 20
     older = ss.chunk(ss.SCPY, state(6) + struct.pack("<IIHH", 6, 0, 0, 0)) + b"\xff" * 20
