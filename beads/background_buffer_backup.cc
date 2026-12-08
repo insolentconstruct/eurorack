@@ -317,7 +317,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
       if (trimmed_frames != saved_trimmed_frames_) {
         previous_freeze_state_ = false;
         freeze_start_time_ = now;
-        SaveState(false);
+        thaw_pending_ = !SaveState(false) && Flash::SupplyLow();
       }
     }
     if ((now - freeze_start_time_) >= backup_delay_ &&
@@ -325,7 +325,8 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
       previous_freeze_state_ = true;
       remaining_sectors_ = kNumSectors;
       if (settings_->state().frozen) {
-        SaveState(false);  // Stale: its backup was not loaded at boot.
+        // Stale: its backup was not loaded at boot.
+        thaw_pending_ = !SaveState(false) && Flash::SupplyLow();
       }
     } else if (retry_pending_ && !settings_->state().disable_autosave &&
         now - retry_start_time_ >= (kBackupDelay << retry_count_)) {

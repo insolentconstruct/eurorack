@@ -364,16 +364,19 @@ class ChunkStorage {
         failed_slot_ = next_record_index_;
         next_record_index_ = REWRITE_NEEDED;
       }
-    } else if (StagedWins(&staged) && staged.generation == MirrorGeneration()) {
-      // The mirror was rebuilt for the staged record but its slot 1 failed:
-      // slot 1 once per power-up, else staged again. No further erase.
-      if (failed_slot_ != 1 && SlotBlank(1)) {
+    } else if (StagedWins(&staged) && staged.generation == MirrorGeneration() && \
+        SlotBlank(1)) {
+      // The mirror was rebuilt for the staged record but its blank slot 1
+      // failed: slot 1 once per power-up, else staged again. No erase.
+      if (failed_slot_ != 1) {
         saved = AppendFirstRecord();
         failed_slot_ = saved ? 0 : 1;
       }
       saved = saved || \
           !memcmp(&staged.record, record_data_, sizeof(RecordData)) || \
           Stage(*record_data_, staged.generation);
+      HAL_FLASH_Lock();
+      return saved;  // A full staging area keeps the record in RAM.
     }
     if (!saved) {
       saved = CompactMirror();

@@ -1006,6 +1006,24 @@ void TestRefusedStateSlot() {
   CHECK(settings.SaveState());
   CHECK(settings.chunk_storage_.next_state_chunk_index_ == 3);
   CHECK(TestFlashErases() == erases + 1);
+
+  // A recovery rewrite cut by a low supply doesn't mark the slot: after the
+  // next save's rewrite, slot 2 refusing again still gets one.
+  Setup(calibration, 0);
+  Settings cut;
+  CHECK(cut.Init(false));
+  TestFlashFailures() = kFlashAttempts;
+  TestFlash().supply_budget = 3;
+  CHECK(!cut.SaveState());
+  TestFlash().supply_low = false;
+  TestFlash().supply_budget = 0;
+  TestFlashFailures() = 0;
+  CHECK(cut.SaveState());
+  CHECK(cut.chunk_storage_.next_state_chunk_index_ == 2);
+  const uint32_t before = TestFlashErases();
+  TestFlashFailures() = kFlashAttempts;
+  CHECK(cut.SaveState());
+  CHECK(TestFlashErases() == before + 1);
 }
 
 void TestMirrorWrites() {

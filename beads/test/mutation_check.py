@@ -3854,8 +3854,14 @@ cases = [
     '        ReadChunk(chunk_address(index), &state) != CHUNK_VALID;'),
   # #485: a mirror rebuilt for a staged record whose slot 1 refuses.
   ('TestStagedRecordRefusedSlot', 'record', 'beads/settings_storage.h',
-    '    } else if (StagedWins(&staged) && staged.generation == MirrorGeneration()) {',
-    '    } else if (false && StagedWins(&staged)) {'),
+    '    } else if (StagedWins(&staged) && staged.generation == MirrorGeneration() && \\\n',
+    '    } else if (false && \\\n'),
+  ('TestStagedRecordEdges', 'record', 'beads/settings_storage.h',
+    '      HAL_FLASH_Lock();\n      return saved;  // A full staging area keeps the record in RAM.\n',
+    ''),
+  ('TestStagedRecordEdges', 'record', 'beads/settings_storage.h',
+    'staged.generation == MirrorGeneration() && \\\n        SlotBlank(1)) {',
+    'staged.generation == MirrorGeneration()) {'),
   ('TestStagedRecordRefusedSlot', 'record', 'beads/settings_storage.h',
     '    if (!AppendFirstRecord() && staged) {',
     '    if (!AppendFirstRecord() && false) {'),
@@ -3904,6 +3910,26 @@ cases = [
   ('TestStock', 'backup', 'beads/background_buffer_backup.cc',
     '  if (header.crc_tag != kCrcTag) {\n    return false;',
     '  if (header.crc_tag != kCrcTag) {\n    return true;'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '        freeze_start_time_ = now;\n        thaw_pending_ = !SaveState(false) && Flash::SupplyLow();',
+    '        freeze_start_time_ = now;\n        SaveState(false);'),
+  ('TestStock', 'backup', 'beads/background_buffer_backup.cc',
+    '      header.mono > 1 ||\n', ''),
+  ('TestStock', 'backup', 'beads/background_buffer_backup.cc',
+    '      header.write_ptr < 0 ||\n', ''),
+  ('TestStock', 'backup', 'beads/background_buffer_backup.cc',
+    '      header.write_ptr >= kMaxDelay[header.media] << header.mono) {',
+    '      false) {'),
+  ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
+    '      const uint16_t refused = next_state_chunk_index_;\n'
+    '      if (!RewriteSector()) {\n'
+    '        return false;\n'
+    '      }\n'
+    '      refused_state_chunk_index_ = refused;\n',
+    '      refused_state_chunk_index_ = next_state_chunk_index_;\n'
+    '      if (!RewriteSector()) {\n'
+    '        return false;\n'
+    '      }\n'),
   ('TestWavTarget', 'wav_target', 'beads/makefile',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',

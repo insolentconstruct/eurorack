@@ -1372,6 +1372,48 @@ void TestStagedRecordRefusedSlot() {
       last.state().gain == 77 && MirrorHolds(recalibrated));
 }
 
+// The same state, with staging full: a changed record stays in RAM, with no
+// erase. A slot 1 a power cut left torn is compacted once (#485).
+void TestStagedRecordEdges() {
+  test_checker.Start("TestStagedRecordEdges");
+  const PersistentData recalibrated = Calibration(-0.03f);
+  for (int torn = 1; torn >= 0; --torn) {
+    Setup(kCalibration, 5);
+    PokeChunk(kSector, PersistentData::tag, &recalibrated,
+        sizeof(recalibrated));
+    TestFlash().refused_word = RecordChunk(1);
+    Settings s;
+    CHECK(s.Init(false));
+    s.set_pitch_scale(PITCH_SCALE_MINOR);
+    CHECK(s.SaveOptions());
+    if (torn) {
+      TestFlash().refused_word = 0;
+      const uint32_t word = 0x12345678;
+      Poke(RecordChunk(1), &word, sizeof(word));
+      const uint32_t before = TestFlashErases();
+      Settings loaded;
+      CHECK(loaded.Init(false) && loaded.pitch_scale() == PITCH_SCALE_MINOR);
+      CHECK(TestFlashErases() == before + 1 && !loaded.staging_needed());
+      Settings again;
+      CHECK(again.Init(false) && TestFlashErases() == before + 1);
+      continue;
+    }
+    Settings loaded;
+    CHECK(loaded.Init(false));
+    while (loaded.chunk_storage_.Stage(
+        loaded.record_, loaded.chunk_storage_.staged_generation_)) {
+    }
+    const uint32_t before = TestFlashErases();
+    loaded.set_pitch_scale(PITCH_SCALE_MAJOR);
+    CHECK(!loaded.SaveOptions());
+    CHECK(TestFlashErases() == before);
+    Settings next;
+    CHECK(next.Init(false) && TestFlashErases() == before);
+    CHECK(next.pitch_scale() == PITCH_SCALE_MINOR);
+  }
+  TestFlash().refused_word = 0;
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -1407,6 +1449,7 @@ int main() {
   TestRefusedSecondSlot();
   TestStuckMirrorCalibration();
   TestStagedRecordRefusedSlot();
+  TestStagedRecordEdges();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   CHECK(TestFlash().wide_sectors == 0);

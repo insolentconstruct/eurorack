@@ -340,7 +340,26 @@ void TestStock() {
   CHECK(rig.Freeze(0));
   Rig after;
   CHECK(after.Boot() && Restored(4));
-  printf("PASS stock backups are not restored\n");
+  // Out-of-range fields are refused even with a valid CRC.
+  const int bad[][3] = {
+    { 4, 0, 0 }, { 255, 0, 0 }, { 0, 2, 0 }, { 3, 0, -1 },
+    { 3, 0, 192000 }, { 3, 1, 384000 }, { 0, 1, 768000 }, { 1, 0, 256000 },
+  };
+  for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+    Wipe();
+    Save(Processor::MEDIA_DIGITAL, false, 123, 1);
+    kHeader->media = bad[i][0];
+    kHeader->mono = bad[i][1];
+    kHeader->write_ptr = bad[i][2];
+    kHeader->trimmed_frames = 0;
+    kHeader->crc = 0;
+    kHeader->crc = Crc(Crc(0, kFlash + 32, kAudio), kHeader, sizeof(Header));
+    Rig refused;
+    CHECK(!refused.Boot());
+    CHECK(processor.configured_ == 0);
+  }
+  printf("PASS stock backups are not restored; out-of-range headers are "
+      "refused\n");
 }
 
 void TestCorruption() {
@@ -983,6 +1002,21 @@ void TestLowSupplyThaw() {
   CHECK(TestFlash().low_supply_writes == 0);
   Rig after;
   CHECK(!after.Boot());
+  // The same after a trim under a FREEZE gate, then a thaw.
+  Wipe();
+  Save(Processor::MEDIA_DIGITAL, false, 123, 6);
+  Rig trimmed;
+  CHECK(trimmed.Boot() && Restored(6));
+  TestFlash().supply_low = true;
+  processor.duration_ = 1000;
+  trimmed.backup.Process(true);
+  trimmed.backup.Process(false);
+  CHECK(trimmed.backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  trimmed.backup.Process(false);
+  CHECK(!trimmed.backup.thaw_pending_);
+  Rig later;
+  CHECK(!later.Boot());
 }
 
 void TestSupplyDropBackup() {
