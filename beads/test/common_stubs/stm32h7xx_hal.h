@@ -164,6 +164,13 @@ inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
     --TestFlashStuckErases();
     return 0;
   }
+  if (TestFlash().during_erase && e->Banks == 1) {  // FLASH_BANK_2
+    FLASH->CR2 |= FLASH_CR_SER;
+    FLASH->SR2 |= FLASH_SR_QW;
+    TestFlash().during_erase();
+    FLASH->SR2 &= ~FLASH_SR_QW;
+    FLASH->CR2 &= ~FLASH_CR_SER;
+  }
   const uint32_t start = TestFlashSectorStart(e->Banks, e->Sector);
   TestFlashBeginOperation();
   const uint32_t word = TestFlash().partial_erase_word;
@@ -216,6 +223,32 @@ inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
   return 0;
 }
 inline void HAL_IncTick() { }
+// The NVIC's priority, enable and pending state of each interrupt.
+struct TestIrq {
+  uint32_t priority;
+  bool enabled;
+  bool pending;
+};
+inline TestIrq* TestIrqs() {
+  static TestIrq irqs[150];
+  return irqs;
+}
+inline void HAL_NVIC_SetPriority(int irq, uint32_t priority, uint32_t) {
+  if (irq >= 0) {
+    TestIrqs()[irq].priority = priority;
+  }
+}
+inline void HAL_NVIC_EnableIRQ(int irq) {
+  if (irq >= 0) {
+    TestIrqs()[irq].enabled = true;
+  }
+}
+inline void HAL_NVIC_SetPendingIRQ(int irq) {
+  if (irq >= 0) {
+    TestIrqs()[irq].pending = true;
+  }
+}
+#define TIM7_IRQn 55
 #define HAL_OK 0
 #define GPIO_MODE_INPUT 0
 #define GPIO_PULLUP 0

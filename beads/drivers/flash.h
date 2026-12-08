@@ -139,6 +139,13 @@ class Flash {
     return true;
   }
 
+  // A bank 2 erase under way; the main loop waits for it in the HAL. SER
+  // alone can outlive one locked before the HAL cleared it.
+  static bool Erasing() {
+    return READ_BIT(FLASH->SR2, FLASH_SR_QW) && \
+        READ_BIT(FLASH->CR2, FLASH_CR_SER);
+  }
+
   // A flag left by an earlier read, even a corrected error, makes the HAL
   // refuse the next erase or program.
   static void ClearErrors() {

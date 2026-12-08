@@ -49,6 +49,8 @@
 #define FLASH_FLAG_ALL_ERRORS_BANK2 0x87ee0000U
 #define FLASH_FLAG_SNECCERR_BANK2 (FLASH_SR_SNECCERR | 0x80000000U)
 #define FLASH_FLAG_DBECCERR_BANK2 (FLASH_SR_DBECCERR | 0x80000000U)
+#define FLASH_CR_SER (1U << 2)
+#define FLASH_SR_QW (1U << 2)
 #define SCB_CCR_BFHFNMIGN_Msk (1U << 8)
 #define SCB_CFSR_PRECISERR_Msk (1U << 9)
 #define SCB_CFSR_BFARVALID_Msk (1U << 15)
@@ -69,6 +71,11 @@ struct TestStatusRegister {
     value &= ~bits;
     return *this;
   }
+};
+
+struct FLASH_TypeDef {
+  uint32_t CR2;
+  uint32_t SR2;
 };
 
 struct SCB_Type {
@@ -123,6 +130,9 @@ struct TestFlashState {
   uint32_t partial_erase_word;
   // Called after each erase or program, as a power cut could follow it.
   void (*after_operation)();
+  FLASH_TypeDef flash;
+  // Called while each erase runs, with the main loop held up.
+  void (*during_erase)();
 };
 
 
@@ -145,6 +155,7 @@ inline uint32_t& TestFlashErrors() {
   return TestFlash().errors;
 }
 
+#define FLASH (&TestFlash().flash)
 #define SCB (&TestFlash().scb)
 #define PWR (&TestFlash().pwr)
 
