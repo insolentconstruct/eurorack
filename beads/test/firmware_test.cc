@@ -4537,24 +4537,29 @@ void TestUnfinishedCalibrationKept() {
 // The factory test may repeat its last step: the completed run stays in the
 // calibrator, so the repeat saves the same offsets and pitch again. Its
 // requests arrive in SysTick; the main loop saves.
+// Runs the factory test's steps up to the last, left to it.
+void FactoryCalibrationSteps(Rig* r) {
+  // Readings that give a calibration within 25% of the factory one.
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    r->cv_patched[i] = true;
+    r->cv[i] = 30000;
+  }
+  r->cv[CV_ADC_CHANNEL_PITCH] = 28000;
+  r->cv[CV_ADC_CHANNEL_DENSITY] = 22938;
+  r->Settle();
+  CHECK(factory_test.Calibrate(3) && factory_test.Calibrate(4));
+  r->cv[CV_ADC_CHANNEL_PITCH] -= 13107;
+  r->Settle();
+  CHECK(factory_test.Calibrate(5) && factory_test.Calibrate(6));
+  r->cv[CV_ADC_CHANNEL_DENSITY] -= 13107;
+  r->Settle();
+}
+
 void TestFactoryCalibrationRepeat() {
   test_checker.Start("TestFactoryCalibrationRepeat");
   Rig r(false, false);
-  // Readings that give a calibration within 25% of the factory one.
-  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
-    r.cv_patched[i] = true;
-    r.cv[i] = 30000;
-  }
-  r.cv[CV_ADC_CHANNEL_PITCH] = 28000;
-  r.cv[CV_ADC_CHANNEL_DENSITY] = 22938;
-  r.Settle();
   const PersistentData stored = settings.persistent_data();
-  CHECK(factory_test.Calibrate(3) && factory_test.Calibrate(4));
-  r.cv[CV_ADC_CHANNEL_PITCH] -= 13107;
-  r.Settle();
-  CHECK(factory_test.Calibrate(5) && factory_test.Calibrate(6));
-  r.cv[CV_ADC_CHANNEL_DENSITY] -= 13107;
-  r.Settle();
+  FactoryCalibrationSteps(&r);
   // The request, handled in SysTick, writes nothing: the main loop saves.
   const uint32_t operations = test_writes + TestFlashErases();
   CHECK(factory_test.Calibrate(7));
@@ -4567,6 +4572,22 @@ void TestFactoryCalibrationRepeat() {
   CHECK(factory_test.Calibrate(7));
   MainLoopStep();
   CHECK(SameCalibration(settings.persistent_data(), measured));
+  Settings loaded;
+  CHECK(loaded.Init(false));
+  CHECK(SameCalibration(loaded.persistent_data(), measured));
+}
+
+// The main loop saves the calibration the last step accepted, even if a
+// calibration restarts before it runs.
+void TestFactoryCalibrationRestart() {
+  test_checker.Start("TestFactoryCalibrationRestart");
+  Rig r(false, false);
+  const PersistentData stored = settings.persistent_data();
+  FactoryCalibrationSteps(&r);
+  CHECK(factory_test.Calibrate(7) && factory_test.Calibrate(3));
+  MainLoopStep();
+  const PersistentData measured = settings.persistent_data();
+  CHECK(!SameCalibration(measured, stored));
   Settings loaded;
   CHECK(loaded.Init(false));
   CHECK(SameCalibration(loaded.persistent_data(), measured));
@@ -5652,6 +5673,7 @@ int main() {
   TestUnfinishedCalibrationKept();
   TestLockedCalibrationCue();
   TestFactoryCalibrationRepeat();
+  TestFactoryCalibrationRestart();
   TestTransitionTraces();
   TestTransitionFadeLevels();
   TestOptionFanOut();

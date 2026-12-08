@@ -125,14 +125,19 @@ class Calibrator {
     return true;
   }
   
+  inline const AdcCalibrationData* calibration_data() const {
+    return calibration_data_;
+  }
+
+  inline bool Save() { return Save(calibration_data_); }
+
   // Settings keep the calibration that will be loaded on reboot.
-  inline bool Save() {
+  inline bool Save(const AdcCalibrationData* data) {
     AdcCalibrationData* c = \
         settings_->mutable_persistent_data()->adc_calibration;
     AdcCalibrationData previous[CV_ADC_CHANNEL_LAST];
     std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &previous[0]);
-    std::copy(
-        &calibration_data_[0], &calibration_data_[CV_ADC_CHANNEL_LAST], c);
+    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);
     const bool saved = settings_->SavePersistentData();
     PersistentData durable;
     if (!saved) {

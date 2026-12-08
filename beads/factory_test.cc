@@ -57,8 +57,9 @@ void FactoryTest::Init(
 
 void FactoryTest::DoEvents() {
   if (save_pending_) {
+    calibrator_->Save(accepted_);
+    debug_port_.Write(1);
     save_pending_ = false;
-    calibrator_->Save();
   }
 }
 
@@ -126,6 +127,8 @@ bool FactoryTest::Calibrate(int step) {
       {
         bool success = calibrator_->Calibrate(CV_ADC_CHANNEL_DENSITY, 1, 0.6f);
         if (success) {
+          const AdcCalibrationData* c = calibrator_->calibration_data();
+          std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &accepted_[0]);
           save_pending_ = true;
         }
         return success;
