@@ -4425,9 +4425,13 @@ void TestFinalCalibrationPersistence() {
       CHECK(!hal || success || TestFlashBudget() == 0);
       CHECK(hal || success || TestFlash().supply_low);
       CHECK(ui.mode_ == (success ? Ui::MODE_NORMAL : Ui::MODE_PANIC));
-      // The old or the new calibration, the new one once saved.
+      // The old or the new calibration, the new one once saved; after a
+      // failed save, the one in flash.
       CHECK(SameCalibration(settings.persistent_data(), attempt) ||
           (!success && SameCalibration(settings.persistent_data(), measured)));
+      PersistentData durable;
+      CHECK(success || (settings.ReadPersistentData(&durable) &&
+          SameCalibration(settings.persistent_data(), durable)));
       if (!success) {
         for (int phase = 0; phase < 2; ++phase) {
           ui.UpdateLeds();

@@ -305,15 +305,18 @@ bool StockLoads(const PersistentData& calibration, const State& state) {
 
 bool RecordAt(int index, OptionsRecord* record);
 
-// The record journal filled up to its reserved slots with copies of the
-// newest record: the next options save compacts.
+// The record journal filled up to its reserved slots with the first record,
+// the newest one last: the next options save compacts.
 void FillJournal(Settings* s) {
-  OptionsRecord record;
+  OptionsRecord first;
+  OptionsRecord newest;
   int next = s->chunk_storage_.next_record_index_;
-  if (!RecordAt(next - 1, &record)) {
+  if (!RecordAt(1, &first) || !RecordAt(next - 1, &newest)) {
     return;
   }
   for (; next + kReservedSlots < s->chunk_storage_.copy_end_; ++next) {
+    const bool last = next + kReservedSlots + 1 == s->chunk_storage_.copy_end_;
+    const OptionsRecord& record = last ? newest : first;
     PokeChunk(RecordChunk(next), OptionsRecord::tag, &record, sizeof(record));
   }
   s->Init(false);

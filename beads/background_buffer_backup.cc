@@ -191,6 +191,11 @@ void BackgroundBufferBackup::ScheduleRetry() {
 
 void BackgroundBufferBackup::EraseSector() {
   if (remaining_sectors_) {
+    // Options staged in sector 13 go back to sector 14 first.
+    if (settings_->options_staged() && !settings_->SaveOptions()) {
+      ScheduleRetry();
+      return;
+    }
     save_started_ = true;
     // The header's sector first: an interrupted backup is never loaded.
     const uint32_t sector = kNumSectors - remaining_sectors_;

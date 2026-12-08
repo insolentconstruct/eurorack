@@ -1083,6 +1083,59 @@ void OnUnmaskedRead(int) {
   _exit(1);
 }
 
+// Options left only in sector 13's staging area by a cut (#447): the backup
+// puts them back in sector 14 before it can erase sector 13.
+void TestStagedOptionsKept() {
+  test_checker.Start("TestStagedOptionsKept");
+  Wipe();
+  {
+    Rig r;
+    r.Boot();
+    r.settings.set_pitch_scale(PITCH_SCALE_MINOR);
+    CHECK(r.settings.SaveOptions());
+  }
+  struct {
+    uint32_t tag;
+    uint16_t size;
+    uint16_t checksum;
+    OptionsRecord record;
+    uint32_t generation;
+  } staged;
+  Rig r;
+  r.Boot();
+  staged.tag = 0x52475453;  // STGR
+  staged.size = sizeof(OptionsRecord) + sizeof(uint32_t);
+  staged.record = r.settings.record_;
+  staged.record.values[0] = PITCH_SCALE_PELOG;
+  staged.generation = 1 << 20;
+  uint16_t sum = 0;
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&staged.record);
+  for (size_t i = 0; i < staged.size; ++i) {
+    sum += bytes[i];
+  }
+  staged.checksum = sum ^ 0xffff;
+  // The cut came right after sector 14's erase.
+  TestFlashExpose(true);
+  memset(kFlash + 0xc0000, 255, 0x20000);
+  memcpy(kFlash + 0xc0000 - kStagingSize, &staged, sizeof(staged));
+  TestFlashExpose(false);
+  // A low supply at power-up refuses the restore.
+  TestFlash().supply_low = true;
+  Rig s;
+  s.Boot();
+  TestFlash().supply_low = false;
+  CHECK(s.settings.options_staged());
+  CHECK(s.settings.pitch_scale() == PITCH_SCALE_PELOG);
+  s.backup.remaining_sectors_ = 6;
+  while (s.backup.remaining_sectors_) {
+    s.backup.EraseSector();
+  }
+  CHECK(!s.settings.options_staged());
+  Rig t;
+  t.Boot();
+  CHECK(t.settings.pitch_scale() == PITCH_SCALE_PELOG);
+}
+
 int main() {
   setvbuf(stdout, NULL, _IONBF, 0);
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
@@ -1122,5 +1175,6 @@ int main() {
   TestBackupRetryStateSave();
   TestBackupRetryStateExhausted();
   TestSupplyDropBackup();
+  TestStagedOptionsKept();
   return test_checker.failures() ? 1 : 0;
 }

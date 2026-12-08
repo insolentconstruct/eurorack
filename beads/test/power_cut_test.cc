@@ -134,7 +134,6 @@ void CheckAfterCut(const Saved& old_values, const Saved& new_values,
 }
 
 void Run(const Scenario& scenario) {
-  test_checker.Start(scenario.name);
   scenario.prepare();
   SaveImage();
 
@@ -257,8 +256,16 @@ void ActMirrorOnlyRecalibrate(Settings* s) {
 
 // A rollover cut right after its erase: the boot restores the State from
 // the copy.
+State cut_rollover_state;
+
 void PrepareCutRollover() {
   PrepareRollover();
+  {
+    Settings s;
+    CHECK(s.Init(false));
+    cut_rollover_state = s.state();
+    cut_rollover_state.media = (cut_rollover_state.media + 1) & 3;
+  }
   SaveImage();
   for (int budget = 1; budget < 16; ++budget) {
     RestoreImage();
@@ -358,24 +365,28 @@ void TestStockReadsSnapshot() {
 }
 
 void TestCutRollover() {
+  test_checker.Start("TestCutRollover");
   const Scenario scenario = { "TestCutRollover", &PrepareRollover,
       &ActRollover, false };
   Run(scenario);
 }
 
 void TestCutCompaction() {
+  test_checker.Start("TestCutCompaction");
   const Scenario scenario = { "TestCutCompaction", &PrepareCompaction,
       &ActOptions, false };
   Run(scenario);
 }
 
 void TestCutRecalibration() {
+  test_checker.Start("TestCutRecalibration");
   const Scenario scenario = { "TestCutRecalibration", &PrepareInUse,
       &ActRecalibrate, false };
   Run(scenario);
 }
 
 void TestCutMirrorOnly() {
+  test_checker.Start("TestCutMirrorOnly");
   const Scenario scenario = { "TestCutMirrorOnly", &PrepareMirrorOnly,
       &ActMirrorOnlyRecalibrate, true };
   Run(scenario);
@@ -383,21 +394,29 @@ void TestCutMirrorOnly() {
 
 // An RC1 journal with no free slot: the record staged before the erase.
 void TestCutEarlierFullJournal() {
+  test_checker.Start("TestCutEarlierFullJournal");
   const Scenario scenario = { "TestCutEarlierFullJournal",
       &PrepareFullEarlierJournal, &ActOptions, false };
   Run(scenario);
 }
 
 void TestCutStockRollover() {
+  test_checker.Start("TestCutStockRollover");
   const Scenario scenario = { "TestCutStockRollover", &PrepareStockFull,
       &ActRollover, false };
   Run(scenario);
 }
 
 void TestCutBootRestore() {
+  test_checker.Start("TestCutBootRestore");
   const Scenario scenario = { "TestCutBootRestore", &PrepareCutRollover,
       &ActBoot, true };
   Run(scenario);
+  // The State the rollover was saving, from its copy.
+  RestoreImage();
+  Settings s;
+  CHECK(s.Init(false));
+  CHECK(!memcmp(&s.state(), &cut_rollover_state, sizeof(State)));
 }
 
 int main() {

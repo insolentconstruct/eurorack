@@ -121,12 +121,14 @@ class ChunkStorage {
   };
 
   // Written to the mirror before the settings sector is erased: the State,
-  // the generation the rewrite will carry, and the CRC of the calibration
-  // chunk it replaces.
+  // the generation the rewrite will carry, and of what it replaces: the
+  // calibration chunk's CRC, the first State's checksum and the States.
   struct StateCopy {
     StateData state;
     uint32_t generation;
     uint32_t crc;
+    uint16_t first;
+    uint16_t states;
     enum { tag = 0x59504353 };  // SCPY
   };
 
@@ -353,6 +355,12 @@ class ChunkStorage {
     return saved;
   }
 
+  // The newest record is only in the staging area, past the frozen buffer.
+  bool record_staged() {
+    StagedRecord staged;
+    return StagedWins(&staged);
+  }
+
   // Whether Init found a record, of any version.
   inline bool record_found() const { return record_found_; }
 
@@ -403,23 +411,26 @@ class ChunkStorage {
     copy_end_ = SLOTS + 1;
     next_record_index_ = REWRITE_NEEDED;
     if (ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID) {
-      uint16_t next = 0;
-      for (; record_end_ <= SLOTS && !SlotBlank(record_end_); ++record_end_) {
-        RecordData record;
-        if (!next && \
-            ReadChunk(record_address(record_end_), &record) == CHUNK_VALID) {
-          record_slot_ = record_end_;
-        } else if (!next) {
-          next = record_end_;
-        }
-      }
-      for (; copy_end_ > record_end_ && !SlotBlank(copy_end_ - 1);
+      // The copies: the slots from the last down that hold no record.
+      RecordData record;
+      for (; copy_end_ > 1 && !SlotBlank(copy_end_ - 1) && \
+          ReadChunk(record_address(copy_end_ - 1), &record) != CHUNK_VALID;
           --copy_end_) {
         StateCopy copy;
         if (ReadChunk(record_address(copy_end_ - 1), &copy) == CHUNK_VALID && \
             (!copy_slot_ || copy.generation > copy_generation_)) {
           copy_slot_ = copy_end_ - 1;
           copy_generation_ = copy.generation;
+        }
+      }
+      uint16_t next = 0;
+      for (; record_end_ < copy_end_ && !SlotBlank(record_end_);
+          ++record_end_) {
+        if (!next && \
+            ReadChunk(record_address(record_end_), &record) == CHUNK_VALID) {
+          record_slot_ = record_end_;
+        } else if (!next) {
+          next = record_end_;
         }
       }
       // A journal the settings sector overrides compacts at the next save,
@@ -539,10 +550,13 @@ class ChunkStorage {
     Trailer trailer;
     if (ReadCalibration(chunk_address(0), &data, &trailer) != CHUNK_VALID) {
       // A lost calibration: its States count if the rewrite that made the
-      // copy wrote them, its first State being the copy's.
+      // copy wrote them: their first is the copy's, and they can't be what
+      // was there before.
       return ReadChunk(chunk_address(1), &state) == CHUNK_VALID && \
           (ReadCopy(&copy) != CHUNK_VALID || \
-              !memcmp(&state, &copy.state, sizeof(StateData)));
+              (!memcmp(&state, &copy.state, sizeof(StateData)) && \
+                  (Checksum(&state, sizeof(StateData)) != copy.first || \
+                      SectorStates() > copy.states)));
     }
     const bool marked = trailer.marker == SECTOR_MARKER;
     if (!marked && ReadChunk(chunk_address(1), &state) != CHUNK_VALID) {
@@ -554,6 +568,17 @@ class ChunkStorage {
     return marked
         ? trailer.generation >= copy.generation
         : CalibrationCrc() != copy.crc;
+  }
+
+  // The States in the settings sector, up to the first invalid one.
+  uint16_t SectorStates() {
+    StateData state;
+    uint16_t count = 0;
+    while (chunk_address(count + 2) <= FLASH_STORAGE_LAST && \
+        ReadChunk(chunk_address(count + 1), &state) == CHUNK_VALID) {
+      ++count;
+    }
+    return count;
   }
 
   // A copy holds the State: the rewrite it was made for was cut short.
@@ -659,11 +684,12 @@ class ChunkStorage {
       next_record_index_ = REWRITE_NEEDED;
       return false;
     }
-    compaction_failed_ = !WriteMirror(data, rewrite) || record_pending();
-    if (compaction_failed_) {
+    const bool compacted = WriteMirror(data, rewrite) && !record_pending();
+    if (!compacted) {
       next_record_index_ = REWRITE_NEEDED;
+      compaction_failed_ = !Flash::SupplyLow();  // A low supply only defers it.
     }
-    return !compaction_failed_;
+    return compacted;
   }
 
   // After the mirror sector is rewritten, the record goes back in slot 1.
@@ -794,6 +820,11 @@ class ChunkStorage {
     copy.state = state;
     copy.generation = generation;
     copy.crc = CalibrationCrc();
+    StateData first;
+    copy.first = ReadChunk(chunk_address(1), &first) == CHUNK_VALID
+        ? Checksum(&first, sizeof(StateData))
+        : 0;
+    copy.states = SectorStates();
     const uint16_t slot = copy_end_ - 1;
     if (!FreeSlots() || \
         ReadCalibration(MIRROR_BASE, &mirror) != CHUNK_VALID) {
@@ -876,6 +907,9 @@ class ChunkStorage {
         RecordData record;
         staged = ReadNewestRecord(&record) && \
             Stage(record, NextGeneration());
+        if (!staged) {
+          return false;
+        }
       }
     }
     Trailer trailer;
