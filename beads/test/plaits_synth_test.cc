@@ -855,7 +855,26 @@ void TestPhonemesAfterWord() {
   CHECK(speech.playback_frame_ > frame);
 }
 
+// The last consonant plays alone: its unweighted partner is not read past
+// the phoneme table (#452; AddressSanitizer catches the read).
+void TestLastConsonant() {
+  test_checker.Start("TestLastConsonant");
+  ResetSpeech();
+  float excitation[kBlockSize];
+  float out[kBlockSize];
+  const float f0 = 100.0f / 48000.0f;
+  // r = (0.9 + 3 x 0.5 + 7 x f0) x 8 = 19: consonant 9, phoneme 14.
+  speech.Render(false, true, -1, f0, 0.3f, 0.5f, 0.9f, 0.5f, 0.8f,
+      excitation, out, kBlockSize);
+  CHECK(speech.playback_frame_ == -1);
+  CHECK(speech.last_playback_frame_ == plaits::kLPCSpeechSynthNumPhonemes);
+  for (size_t i = 0; i < kBlockSize; ++i) {
+    CHECK(std::isfinite(out[i]));
+  }
+}
+
 int main() {
+  TestLastConsonant();
   TestAuxSkipped();
   TestBitReversal();
   TestFmBanksShared();
