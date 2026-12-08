@@ -416,7 +416,7 @@ cases = [
     'value = state_.monophonic_mode;  // Stock State keeps it.',
     'value = 0;'),
   ('TestRecordVersions', 'record', 'beads/settings.cc',
-    '  if (!record_valid) {\n    record_ = default_record;\n  }\n',
+    '  if (!record_valid) {\n    record_ = status == STORAGE_NEW ? new_record : default_record;\n  }\n',
     '\n'),
   ('TestProfileLocks', 'storage', 'beads/settings_storage.h',
     '    ReadCalibration(chunk_address(0), persistent_data_);\n    return RewriteSector();',
@@ -3716,7 +3716,9 @@ cases = [
     '      return false;\n    }\n'
     '    start_quality_pending_ = false;\n    SaveOptions();'),
   ('TestStartQualityRefusal', 'storage', 'beads/settings.cc',
-    '  kept.profile_identity = stored_record_.profile_identity;\n', ''),
+    '      // The options wait for the start quality: lost unless boot loads them.\n'
+    '      options_refused_ = !OptionsKept();',
+    '      options_refused_ = true;'),
   # #453: a copy of the State in the mirror before the settings sector's erase,
   # read back after a cut, and never displaced by an old prefix.
   ('TestCutRollover', 'power_cut', 'beads/settings_storage.h',
@@ -3814,7 +3816,7 @@ cases = [
     '    if (!chunk_storage_.SaveRecord() && !chunk_storage_.Loads(record_)) {\n'
     '      options_refused_ = true;\n',
     '    if (!chunk_storage_.SaveRecord() && !chunk_storage_.Loads(record_)) {\n'),
-  ('TestCutCompaction', 'power_cut', 'beads/settings.cc',
+  ('TestDamagedBootQuiet', 'power_cut', 'beads/settings.cc',
     '  if (chunk_storage_.Loads(record_)) {', '  if (true) {'),
   ('TestLoadsReadsAfresh', 'power_cut', 'beads/settings_storage.h',
     '    LoadStaged();\n    const bool loads', '    const bool loads'),
@@ -3831,6 +3833,9 @@ cases = [
     '        if (false) {\n          saved = false;'),
   ('TestDamagedBootQuiet', 'power_cut', 'beads/settings.cc',
     '    record_durable_ = false;  // No saved options are in use.\n', ''),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  PackRecord();\n  const OptionsRecord new_record = record_;',
+    '  const OptionsRecord new_record = record_;'),
   ('TestLoadsReadsAfresh', 'power_cut', 'beads/settings_storage.h',
     '    // Saves go on from the journal as they found it.\n'
     '    record_data_ = record_data;\n',

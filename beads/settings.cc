@@ -160,6 +160,11 @@ bool Settings::Init(bool recovery_mode,
   OptionsRecord default_record;
   DefaultRecord(&default_record);
   record_ = default_record;
+  // New storage writes the same defaults the first options save would pack.
+  amount_overrides_ = 0;
+  start_quality_pending_ = false;
+  PackRecord();
+  const OptionsRecord new_record = record_;
   repair_ = STORAGE_REPAIR_NONE;
   
   Flash::Init();  // Every write checks the supply from here on.
@@ -173,7 +178,7 @@ bool Settings::Init(bool recovery_mode,
   const bool record_valid = chunk_storage_.record_found() && \
       record_.version == kOptionsRecordVersion;
   if (!record_valid) {
-    record_ = default_record;
+    record_ = status == STORAGE_NEW ? new_record : default_record;
   }
   stored_record_ = record_;
   record_durable_ = record_valid;

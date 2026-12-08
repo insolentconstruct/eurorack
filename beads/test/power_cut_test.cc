@@ -605,6 +605,7 @@ void TestDamagedBootQuiet() {
   CHECK(s.chunk_storage_.record_found());
   CHECK(s.write_locked());
   CHECK(!s.options_refused());
+  CHECK(!s.record_durable_);
 }
 
 // What a boot loads now, its own writes refused.

@@ -44,8 +44,11 @@ Saved CompactionPending(Settings* s) {
   return saved;
 }
 
-// Options saves append in the mirror sector, never in the settings sector;
-// with a state, the record goes first.
+void CheckOptionsGapStillBlank() {
+  CHECK(Flash::IsBlank(RecordChunk(3), kRecordChunk));
+}
+
+// A later occupied slot requires compaction before programming a blank gap.
 void TestOptionsAppendAfterBlankGap() {
   test_checker.Start("TestOptionsAppendAfterBlankGap");
   Setup(kCalibration, 5);
@@ -59,7 +62,9 @@ void TestOptionsAppendAfterBlankGap() {
     Settings s;
     CHECK(s.Init(false) && !s.write_locked());
     s.set_pitch_scale(PITCH_SCALE_MINOR);
+    TestFlash().after_operation = &CheckOptionsGapStillBlank;
     s.SaveOptions();
+    TestFlash().after_operation = NULL;
 
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
