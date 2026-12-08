@@ -114,6 +114,10 @@ void SpectralProcessor::Process(
   }
   parameters_.freeze = freeze_block;
   parameters_.gate = gate;
+  // Any block with the scale off, even between frames, forgets the note.
+  if (pitch_scale_ == PITCH_SCALE_OFF) {
+    pitch_quantizer_.Reset();
+  }
 
   // The attenurandomizers draw once per frame.
   const size_t d_size = size / size_t(ratio_);
@@ -162,8 +166,6 @@ void SpectralProcessor::DrawParameters(
   float pitch = parameters.pitch.value(NULL, 0, 24.0f, false);
   if (pitch_scale_ != PITCH_SCALE_OFF) {
     pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
-  } else {
-    pitch_quantizer_.Reset();
   }
   parameters_.pitch = pitch;
 

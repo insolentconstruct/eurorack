@@ -548,7 +548,9 @@ void TestSpectralPitchHysteresis() {
   for (int i = 0; i < 5; ++i) {
     processor.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
     p.pitch.base = pitches[i];
-    for (size_t block = 0; block < 200; ++block) {
+    // Off for a single block between two frames is enough.
+    const size_t blocks = i == 2 ? 1 : 200;
+    for (size_t block = 0; block < blocks; ++block) {
       FloatFrame in[12];
       FloatFrame out[12];
       bool freeze[12] = { };
@@ -559,7 +561,9 @@ void TestSpectralPitchHysteresis() {
           mix, in, out, 12);
       processor.Buffer();
     }
-    CHECK(fabsf(frame.pitch - notes[i]) < 1e-6f);
+    if (i != 2) {
+      CHECK(fabsf(frame.pitch - notes[i]) < 1e-6f);
+    }
   }
   processor.set_pitch_scale(PITCH_SCALE_OFF);
 }
