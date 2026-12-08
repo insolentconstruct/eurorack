@@ -183,7 +183,7 @@ struct Rig {
     Reboot(false);
   }
 
-  void Reboot(bool seed) {
+  void Reboot(bool seed, bool freeze = false) {
     ready = false;
     PowerOnObject(&background_buffer_backup);
     PowerOnObject(&calibrator);
@@ -202,6 +202,7 @@ struct Rig {
     previous_seed = GATE_FLAG_LOW;
     std::fill(test_down, test_down + 4, false);
     test_down[SWITCH_SEED] = seed;
+    test_down[SWITCH_FREEZE] = freeze;
     test_freeze_input = test_seed_input = false;
     Init();
     CHECK(codec.idle_stops_ == 0);
@@ -2270,6 +2271,32 @@ void TestFreezeAtHandoff() {
     CHECK(processor.media() != before);
   }
   r.Settle();
+}
+
+// FREEZE gated or held from power-up, with no frozen recording, still starts
+// the audio (#467).
+void TestFreezeAtBoot() {
+  test_checker.Start("TestFreezeAtBoot");
+  Rig r(false, false);
+  for (int button = 0; button < 2; ++button) {
+    r.Reboot(false, button);
+    // Init never reads the gate pin; it is high from the first main pass.
+    test_freeze_input = !button;
+    CHECK(!codec.running_ && !transition.codec_running());
+    std::vector<int32_t> peaks;
+    r.peaks = &peaks;
+    for (int ms = 0; ms < 600; ++ms) {
+      r.audio = ms & 1 ? 0x20000000 : -0x20000000;
+      r.Tick(1, true);
+    }
+    r.peaks = NULL;
+    CHECK(codec.running_ && codec.callback_ == &Process);
+    CHECK(peaks.size() > 2000 && peaks.back() > 0x08000000);
+    CHECK(button || ui.freeze_led_state());
+    test_freeze_input = false;
+    test_down[SWITCH_FREEZE] = false;
+    r.Settle();
+  }
 }
 
 // A change at the same sample rate keeps the converter clocked (#53): only
@@ -5502,6 +5529,7 @@ int main() {
   TestSpectralEngine();
   TestCodecRestartFade();
   TestFreezeAtHandoff();
+  TestFreezeAtBoot();
   TestCodecRestartRetry();
   TestCodecKeepsClocks();
   TestSynthLevel();

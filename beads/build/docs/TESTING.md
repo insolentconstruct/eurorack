@@ -1,7 +1,7 @@
 # Testing
 
-The 24 host programs in the table below hold 518 named test sections and
-4,305 assertion sites; the mutation check has 1,094 deliberate fault patterns.
+The 24 host programs in the table below hold 519 named test sections and
+4,309 assertion sites; the mutation check has 1,095 deliberate fault patterns.
 On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
 and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
 passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
@@ -79,7 +79,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay | 12 | 47 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 93 | 940 |
+| firmware | 94 | 944 |
 | gain | 7 | 34 |
 | granular | 28 | 128 |
 | mix | 14 | 73 |
@@ -95,7 +95,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | storage | 41 | 528 |
 | trigger | 12 | 37 |
 | wavetable | 14 | 68 |
-| **Total** | **518** | **4,305** |
+| **Total** | **519** | **4,309** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

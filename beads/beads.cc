@@ -1159,9 +1159,11 @@ void MonitorStateChange() {
       kRingsPolyphonies[settings.FeatureValue(FEATURE_RINGS_POLYPHONY)]);
   const SynthEngine wanted = EffectiveSynth(ui.synth(), playable_synths);
   ui.set_synth_fault(wanted == SYNTH_SILENT);
-  // FREEZE pressed or gated since the last block holds before it shows.
+  // FREEZE pressed or gated since the last block holds a handoff before it
+  // shows; the first codec start is no handoff.
   const bool hold = ui.should_ignore_state_change() ||
-      ui.freeze_button_state() || freeze_input.Read();
+      (transition.codec_running() &&
+      (ui.freeze_button_state() || freeze_input.Read()));
   // A settled zone or polyphony change reconfigures Rings off the interrupt,
   // also while FREEZE sustains it.
   if (synth_mode && transition.codec_running() &&
