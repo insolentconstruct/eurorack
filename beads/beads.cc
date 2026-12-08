@@ -175,11 +175,14 @@ void Process(
   GateFlags seed[kMaxCodecBlockSize];
 
 
-  // Normalization detection.
-  normalization_detector.Process(
-      events[size - 1],
-      in[size - 1],
-      cv_reader.cv_values());
+  // Normalization detection. Gates delayed before SEED was unpatched are
+  // dropped, so a cable plugged in later starts no stale grain.
+  if (normalization_detector.Process(
+          events[size - 1],
+          in[size - 1],
+          cv_reader.cv_values())) {
+    event_delay.Reset();
+  }
   
   // CV Reading
   cv_reader.Read();

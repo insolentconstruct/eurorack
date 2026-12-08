@@ -39,6 +39,10 @@
 // cut after the erase can't lose it. Settings decides what a lost
 // calibration means; Lock stops all writes to bank 2 until a repair. An
 // erase or program refused for a low supply fails like any other.
+//
+// The mirror also takes a copy of the State before each erase of the sector,
+// in the sector's own State slots, so a cut there doesn't reset the State.
+// Stock firmware never reads the mirror.
 
 #ifndef BEADS_SETTINGS_STORAGE_H_
 #define BEADS_SETTINGS_STORAGE_H_
@@ -214,6 +218,15 @@ class ChunkStorage {
 
   inline bool locked() const { return locked_; }
 
+  // The States end at a word stock can't read and would fault on.
+  bool state_unreadable() {
+    StateData state;
+    const uint16_t index = next_state_chunk_index_;
+    return index != REWRITE_NEEDED && \
+        chunk_address(index + 1) <= FLASH_STORAGE_LAST && \
+        ReadChunk(chunk_address(index), &state) == CHUNK_UNREADABLE;
+  }
+
  private:
   // Reads the sector as stmlib's loader does: the calibration, then the
   // states up to the first one that fails its checks or can't be read, as
@@ -230,6 +243,7 @@ class ChunkStorage {
       // Erased, then the power went: the mirror holds the calibration.
       const ChunkStatus mirror = ReadChunk(MIRROR_BASE, persistent_data);
       if (mirror == CHUNK_VALID) {
+        ScanMirror(state_data);
         return STORAGE_RESTORED;
       }
       // A mirror that isn't blank may have been the only copy left.
@@ -244,6 +258,13 @@ class ChunkStorage {
       if (ReadChunk(chunk_address(index), state_data) != CHUNK_VALID) {
         break;
       }
+    }
+    PersistentData mirror;
+    if (index == 1 && ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID && \
+        (calibration != CHUNK_VALID || \
+            mirror.SameCalibration(*persistent_data))) {
+      // No State survived the sector's rewrite: the mirror's copy did.
+      ScanMirror(state_data);
     }
     if (calibration != CHUNK_VALID) {
       return STORAGE_CALIBRATION_LOST;
@@ -260,10 +281,17 @@ class ChunkStorage {
       return false;
     }
     HAL_FLASH_Unlock();
-    const bool saved = MirrorPersistentData() &&
-        EraseSector(sector_index, FLASH_STORAGE_BASE) &&
-        WriteChunk(chunk_address(0), persistent_data_) &&
-        WriteChunk(chunk_address(1), state_data_);
+    bool saved = MirrorPersistentData();
+    if (saved) {
+      // Without this copy, a cut loses only the State, as on stock.
+      const uint16_t index = ScanMirror(NULL);
+      if (mirror_address(index + 1) <= MIRROR_LAST) {
+        WriteChunk(mirror_address(index), state_data_);
+      }
+      saved = EraseSector(sector_index, FLASH_STORAGE_BASE) &&
+          WriteChunk(chunk_address(0), persistent_data_) &&
+          WriteChunk(chunk_address(1), state_data_);
+    }
     // Retry the whole sector on the next save after a flash failure.
     next_state_chunk_index_ = saved ? 2 : REWRITE_NEEDED;
     HAL_FLASH_Lock();
@@ -271,14 +299,15 @@ class ChunkStorage {
   }
 
   // Leaves a verified copy of the calibration about to be written in the
-  // mirror sector; only writes it if it is missing or different. A usable
-  // mirror is only erased while the sector holds a usable calibration: if
-  // it doesn't, the mirror's is copied there first.
+  // mirror sector; only writes it if it is missing, different, or has no
+  // State slot left. A usable mirror is only erased while the sector holds a
+  // usable calibration: if it doesn't, the mirror's is copied there first.
   bool MirrorPersistentData() {
     PersistentData mirror;
     const bool valid = ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID;
     if (valid && \
-        !memcmp(&mirror, persistent_data_, sizeof(PersistentData))) {
+        !memcmp(&mirror, persistent_data_, sizeof(PersistentData)) && \
+        mirror_address(ScanMirror(NULL) + 1) <= MIRROR_LAST) {
       return true;
     }
     if (valid && Usable(mirror) && !SectorUsable(mirror)) {
@@ -340,6 +369,22 @@ class ChunkStorage {
       }
     }
     return false;
+  }
+
+  // Copies the newest State copy in the mirror, if any, into state_data.
+  // Returns the slot after the last one used, past the end when full.
+  uint16_t ScanMirror(StateData* state_data) {
+    uint16_t index = 1;
+    for (; mirror_address(index + 1) <= MIRROR_LAST && \
+        !Flash::IsBlank(mirror_address(index), ChunkSize<StateData>());
+        ++index) {
+      StateData copy;
+      if (state_data && \
+          ReadChunk(mirror_address(index), &copy) == CHUNK_VALID) {
+        *state_data = copy;
+      }
+    }
+    return index;
   }
 
   // Reads a whole chunk in one masked read.
@@ -436,6 +481,11 @@ class ChunkStorage {
     } else {
       return FLASH_STORAGE_BASE + ChunkSize<PersistentData>() + ChunkSize<StateData>() * (index - 1);
     }
+  }
+
+  // The mirror's State slots are laid out as the sector's.
+  uint32_t mirror_address(size_t index) {
+    return MIRROR_BASE + chunk_address(index) - FLASH_STORAGE_BASE;
   }
 
   uint16_t Checksum(const void* data, size_t size) const {
