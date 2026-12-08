@@ -13,7 +13,7 @@ Same-rate mono/stereo changes and synth start/stop at 48 kHz are pop-free. Rate 
 
 SEED starts latched, as in stock, unless a profile chooses [Unlatched](#seed-at-power-on). LED brightness is a profile option, with no power-on gesture. The reset level stays stock; brown-out reset #165 is deferred.
 
-Delay-mode SEED latching can pop, as in stock. A Hygrostat profile can fade it instead ([Delay SEED latch fade](#delay-seed-latch-fade), #183).
+Delay-mode SEED latching fades instead of popping as stock does. A Hygrostat profile can switch at once, as stock ([Delay SEED latch fade](#delay-seed-latch-fade), #183).
 
 ## Fixes
 
@@ -450,7 +450,8 @@ saved byte.
 
 ### Delay SEED latch fade
 
-Hygrostat feature ID 26 chooses Switch at once (stock) / Fade. In delay mode
+Hygrostat feature ID 26 chooses Switch at once (stock) / Fade; the factory
+profile has Fixed Fade, and Off switches at once. In delay mode
 (SIZE fully clockwise), stock latching or unlatching SEED switches between
 tapped and knob timing in one sample, which can pop. Fade dips the delay taps
 for 10 ms, switches timing at silence and fades back in over 10 ms, without
