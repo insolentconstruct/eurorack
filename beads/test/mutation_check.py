@@ -417,7 +417,7 @@ cases = [
     'value = 0;'),
   ('TestRecordVersions', 'record', 'beads/settings.cc',
     '  if (!record_valid) {\n    record_ = status == STORAGE_NEW ? new_record : default_record;\n  }\n',
-    '\n'),
+    '  (void)new_record;\n'),
   ('TestProfileLocks', 'storage', 'beads/settings_storage.h',
     '    ReadCalibration(chunk_address(0), persistent_data_);\n    return RewriteSector();',
     '    ReadCalibration(chunk_address(0), persistent_data_);\n    return RestorePersistentData();'),
@@ -3824,7 +3824,7 @@ cases = [
     '    const bool loads = LoadRecord() && ReadPersistentData(&data) && \\\n',
     '    (void)data;\n    const bool loads = LoadRecord() && \\\n'),
   ('TestLoadsReadsAfresh', 'power_cut', 'beads/settings_storage.h',
-    '    next_record_index_ = next_record_index;\n', ''),
+    '    next_record_index_ = next_record_index;\n', '    (void)next_record_index;\n'),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '    stored_record_.version = 0;  // The next options save writes it again.\n',
     ''),
@@ -3839,7 +3839,7 @@ cases = [
   ('TestLoadsReadsAfresh', 'power_cut', 'beads/settings_storage.h',
     '    // Saves go on from the journal as they found it.\n'
     '    record_data_ = record_data;\n',
-    '    // Saves go on from the journal as they found it.\n'),
+    '    // Saves go on from the journal as they found it.\n    (void)record_data;\n'),
   ('TestSeedReplugDiscardsDelayedGate', 'firmware', 'beads/beads.cc',
     '    event_delay.Reset();',
     '    (void)0;'),
@@ -4077,6 +4077,10 @@ with tempfile.TemporaryDirectory(prefix='.mutation-', dir='beads/test') as tmp:
         assert 'ERROR: AddressSanitizer: global-buffer-overflow' in failure, \
             failure
         assert 'LPCSpeechSynth' in failure, failure
+      elif name == 'TestLoadsReadsAfresh' and '(void)record_data;' in after and (
+          'ERROR: AddressSanitizer: stack-use-after-return' in failure):
+        assert re.search(r'^ +#0 .*ChunkStorage.*::Loads\(', failure, re.MULTILINE), failure
+        assert "'loaded' " in failure, failure
       elif name == 'TestClockIdleCounter':
         assert re.search(r'delay_clock\.cc:\d+:\d+: runtime error: '
             r'signed integer overflow', failure), failure
