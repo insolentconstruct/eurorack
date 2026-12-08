@@ -261,8 +261,12 @@ void GainControl::ProcessRampOut(
       left_normalization, right_normalization, in, out, size);
   control->soft_clipping_amount_ = 0.0f;
   control->ramp_out_ = false;
-  // The block may have ramped the ceiling out: reselect rather than assume.
-  control->SelectProcess();
+  if (ceiling) {
+    control->SelectProcess();  // The block may have ramped the ceiling out.
+  } else {
+    control->process_ =
+        &GainControl::ProcessInternal<attenuation, false, false>;
+  }
 }
 
 void GainControl::set_soft_clipping_mode(SoftClippingMode soft_clipping_mode) {
