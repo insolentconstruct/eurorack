@@ -200,6 +200,37 @@ void TestClockDivisions() {
   }
 }
 
+// A 100 Hz clock that stops leaves no free-running grains (#469).
+void TestStoppedAudioRateClock() {
+  test_checker.Start("TestStoppedAudioRateClock");
+  TriggerGenerator generator;
+  generator.Init(kSampleRate);
+  int during = 0;
+  int after = 0;
+  const int kBlockSize = 12;
+  for (int frame = 0; frame < 3 * kSampleRate; frame += kBlockSize) {
+    GateFlags flags[kBlockSize];
+    TriggerGenerator::Output out[kBlockSize];
+    for (int i = 0; i < kBlockSize; ++i) {
+      const int phase = (frame + i) % 480;
+      flags[i] = frame >= kSampleRate ? GATE_FLAG_LOW
+          : phase == 0 ? GATE_FLAG_HIGH | GATE_FLAG_RISING
+          : phase < 240 ? GATE_FLAG_HIGH : GATE_FLAG_LOW;
+    }
+    generator.Render(SEED_BUTTON_STATE_LOCKED, flags, 1.0f, 0, 0, out,
+        kBlockSize);
+    for (int i = 0; i < kBlockSize; ++i) {
+      if (frame < kSampleRate) {
+        during += out[i].trigger;
+      } else if (frame >= kSampleRate + kSampleRate / 10) {
+        after += out[i].trigger;
+      }
+    }
+  }
+  CHECK(during >= 95 && during <= 101);
+  CHECK(after == 0);
+}
+
 void TestSeedGateEnable() {
   test_checker.Start("TestSeedGateEnable");
   for (int button = 0; button < 2; ++button) {
@@ -335,6 +366,7 @@ int main() {
   TestClockedNoonSilence();
   TestClockProbability();
   TestClockDivisions();
+  TestStoppedAudioRateClock();
   TestSeedGateEnable();
   TestManualNoonEdges();
   TestExponentialTriggerFm();
