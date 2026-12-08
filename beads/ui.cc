@@ -144,14 +144,6 @@ void Ui::Init(
   queue_.Init();
   
   fill(&press_time_[0], &press_time_[SWITCH_LAST], 0);
-  // Buttons held at power-up, SEED's reset included, act once released.
-  for (int i = 0; i < SWITCH_LAST; ++i) {
-    const Switch s = Switch(i);
-    suppressed_press_[i] = ignore_release_[i] = switches_.pressed_immediate(s);
-    if (suppressed_press_[i]) {
-      switches_.StartPressed(s);
-    }
-  }
   media_chord_ = SWITCH_LAST;
   pending_freeze_press_ = false;
   
@@ -181,6 +173,15 @@ void Ui::Init(
   
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     assignable_cv_pot_[i].Init(1.0f, 0.0f);
+  }
+
+  // Buttons held at power-up, SEED's reset included, act once released.
+  for (int i = 0; i < SWITCH_LAST; ++i) {
+    const Switch s = Switch(i);
+    suppressed_press_[i] = ignore_release_[i] = switches_.pressed_immediate(s);
+    if (suppressed_press_[i]) {
+      switches_.StartPressed(s);
+    }
   }
 }
 
