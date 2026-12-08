@@ -78,8 +78,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   (#477).
 - [A]+SEED's monophonic grains are refused with the red double flash where
   they aren't played: Spectral, Oliverb, Abyss, Plaits and Rings (#478).
+  OPTIONS.md lists the settings Oliverb, Abyss and the synths keep but
+  ignore.
 - Stereo Spectral freezes both channels at the same hop: each frame keeps
-  the controls it was ready with (#480).
+  the controls it was ready with, and both channels transform the same
+  frame (#480).
+- A calibration rejected at its last step no longer reaches the CVs for a
+  block; accepted values are copied in with interrupts masked (#481).
+- A thaw refused for a low supply is saved once the supply recovers, so the
+  discarded recording doesn't return at power-up (#483).
 - The Plaits drone follows Stereo width.
 - A State slot that refuses a write after one rewrite keeps later State
   saves in RAM until power-up, rather than erasing the sector on each save.
