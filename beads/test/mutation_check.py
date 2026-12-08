@@ -3457,7 +3457,7 @@ cases = [
     '  } else if (pot_touched) {', '  }\n  if (pot_touched) {'),
   ('TestChordPartialSave', 'options', 'beads/gesture_controller.cc',
     '  if (pot_touched && state_saved_) {\n'
-    '    SaveOptions();\n'
+    '    settings_->SaveOptions();\n'
     '  } else if (pot_touched) {',
     '  if (pot_touched && !state_saved_) {'),
   # The knobs unlocked after the action's save, as before.
@@ -3502,9 +3502,6 @@ cases = [
   ('TestCueClampAfterTick', 'options', 'beads/ui.cc',
     '    __disable_irq();\n    const uint32_t now = system_clock.milliseconds();\n',
     '    const uint32_t now = system_clock.milliseconds();\n    __disable_irq();\n'),
-  ('TestRefusedGestureSaves', 'options', 'beads/gesture_controller.cc',
-    '    SaveOptions();\n  } else if (pot_touched) {',
-    '    settings_->SaveOptions();\n  } else if (pot_touched) {'),
   ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
     '  if (settings_->options_refused() && !options_save_refused_) {',
     '  if (false) {'),
