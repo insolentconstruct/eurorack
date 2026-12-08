@@ -106,6 +106,7 @@ bool Settings::Init(bool recovery_mode) {
 bool Settings::Init(bool recovery_mode,
     const volatile uint8_t* profile_block) {
   options_save_generation_ = 0;
+  options_refused_ = false;
   profile_locked_ = !profile_.Init(profile_block);
   ConfigurePitchScales(&profile_.scale(0), profile_.scale_count(),
       profile_.custom_bank());
@@ -368,6 +369,7 @@ bool Settings::SaveOptions() {
     stored_state_.media = state_.media;
     if (!chunk_storage_.SaveState()) {
       stored_state_.media = media;
+      options_refused_ = true;
       return false;
     }
     start_quality_pending_ = false;
@@ -376,10 +378,12 @@ bool Settings::SaveOptions() {
   if (chunk_storage_.record_pending() ||
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
     if (!chunk_storage_.SaveRecord()) {
+      options_refused_ = true;
       return false;
     }
     stored_record_ = record_;
   }
+  options_refused_ = false;
   ++options_save_generation_;
   return true;
 }

@@ -974,6 +974,10 @@ void Ui::DoEvents() {
     }
   }
   
+  // A State save writes State even when its options record is refused.
+  if (settings_->options_refused() && !options_save_refused_) {
+    RefuseOptionsSave();
+  }
   if (options_save_refused_ &&
       settings_->options_save_generation() != refused_save_generation_) {
     options_save_refused_ = false;

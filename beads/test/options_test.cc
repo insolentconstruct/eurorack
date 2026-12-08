@@ -5376,6 +5376,20 @@ void TestRefusedGestureSaves() {
   CHECK(stuck.ui.options_save_refused_);
   stuck.Up(SWITCH_SEED);
   stuck.Up(SWITCH_MEDIA);
+  // The same mirror and a plain [A]+DRY/WET edit: [A]'s release writes
+  // State, refuses the width, and [A] blinks.
+  Rig amount(false);
+  amount.settings.set_stereo_width(128);
+  amount.settings.chunk_storage_.compaction_failed_ = true;
+  amount.settings.chunk_storage_.next_record_index_ = 0xffff;
+  const int slot = amount.settings.chunk_storage_.next_state_chunk_index_;
+  amount.Down(SWITCH_MEDIA);
+  amount.pot = 0.9f;
+  amount.Tick(20, true);
+  amount.Up(SWITCH_MEDIA);
+  CHECK(amount.settings.chunk_storage_.next_state_chunk_index_ == slot + 1);
+  CHECK(amount.settings.options_refused());
+  CHECK(amount.ui.options_save_refused_);
 }
 
 // A CV whose width or diffusion target goes away moves to FEEDBACK, the
