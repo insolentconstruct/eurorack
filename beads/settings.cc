@@ -173,6 +173,7 @@ bool Settings::Init(bool recovery_mode,
     record_ = default_record;
   }
   stored_record_ = record_;
+  record_durable_ = record_valid;
   if (!chunk_storage_.record_found()) {
     stored_record_.version = 0;  // The first save writes one.
   }
@@ -268,7 +269,7 @@ bool Settings::Init(bool recovery_mode,
   if (!state_.gain) {
     state_.gain = DefaultGain();
   }
-  CountRewrittenRecord();  // Boot's own rewrites, as any storage write.
+  CheckRecord();  // Boot's own rewrites, as any storage write.
   // A new module runs the factory test, unless SEED is held.
   return status != STORAGE_NEW || recovery_mode;
 }
@@ -305,7 +306,7 @@ bool Settings::SavePersistentData() {
   PackRecord();
   PackState();
   const bool saved = chunk_storage_.SavePersistentData();
-  CountRewrittenRecord();
+  CheckRecord();
   // Otherwise a refused record retries now, so its refusal can end.
   if (saved && (start_quality_pending_ || options_refused_)) {
     start_quality_pending_ = false;
@@ -314,17 +315,18 @@ bool Settings::SavePersistentData() {
   return saved;
 }
 
-// A mirror rewrite in the last storage write put the record back with it:
-// boot loads it from there, even if the rest of the write failed. One that
-// emptied the mirror and couldn't put it back leaves the options unsaved.
-void Settings::CountRewrittenRecord() {
-  if (chunk_storage_.TakeRecordRewritten()) {
+// After any storage write, what boot would load decides: the record in RAM
+// is saved, or a saved one was lost and the options are refused.
+void Settings::CheckRecord() {
+  if (chunk_storage_.Loads(record_)) {
     stored_record_ = record_;
+    record_durable_ = true;
     if (!start_quality_pending_) {
       options_refused_ = false;
       ++options_save_generation_;
     }
-  } else if (chunk_storage_.record_lost()) {
+  } else if (record_durable_ && !chunk_storage_.Loads(stored_record_)) {
+    record_durable_ = false;
     options_refused_ = true;
   }
 }
@@ -367,7 +369,7 @@ bool Settings::SaveState() {
     ApplyProfile();
     PackState();
     const bool saved = chunk_storage_.SaveState();
-    CountRewrittenRecord();
+    CheckRecord();
     if (!saved) {
       options_refused_ = true;  // The options wait for the start quality.
       return false;
@@ -379,7 +381,7 @@ bool Settings::SaveState() {
   SaveOptions();
   PackState();
   const bool saved = chunk_storage_.SaveState();
-  CountRewrittenRecord();
+  CheckRecord();
   return saved;
 }
 
@@ -391,7 +393,7 @@ bool Settings::SaveOptions() {
     const uint8_t media = stored_state_.media;
     stored_state_.media = state_.media;
     const bool saved = chunk_storage_.SaveState();
-    CountRewrittenRecord();
+    CheckRecord();
     if (!saved) {
       stored_state_.media = media;
       options_refused_ = true;
@@ -402,13 +404,12 @@ bool Settings::SaveOptions() {
   PackRecord();
   if (chunk_storage_.record_pending() ||
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
-    const bool saved = chunk_storage_.SaveRecord();
-    chunk_storage_.TakeRecordRewritten();  // A compaction's copy is this one.
-    if (!saved) {
+    if (!chunk_storage_.SaveRecord()) {
       options_refused_ = true;
       return false;
     }
     stored_record_ = record_;
+    record_durable_ = true;
   }
   options_refused_ = false;
   ++options_save_generation_;

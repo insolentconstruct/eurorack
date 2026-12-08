@@ -314,7 +314,7 @@ class Settings {
 
  private:
   void NormalizeOptions();
-  void CountRewrittenRecord();
+  void CheckRecord();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;
   void LoadOptions();
@@ -338,6 +338,7 @@ class Settings {
   OptionsRecord stored_record_;
   uint32_t options_save_generation_;
   bool options_refused_;
+  bool record_durable_;  // The stored record is what boot loads.
   Profile profile_;
   bool profile_locked_;
   bool start_quality_pending_;

@@ -142,8 +142,6 @@ class ChunkStorage {
     recovering_ = false;
     mirror_checked_ = false;
     compaction_failed_ = false;
-    record_rewritten_ = false;
-    record_lost_ = false;
 
     const StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
@@ -253,19 +251,29 @@ class ChunkStorage {
       saved = CompactMirror();
     }
     HAL_FLASH_Lock();
-    record_lost_ = record_lost_ && !saved;
     return saved;
   }
 
-  // Whether a mirror rewrite put the record back since the last call.
-  bool TakeRecordRewritten() {
-    const bool rewritten = record_rewritten_;
-    record_rewritten_ = false;
-    return rewritten;
+  // Whether boot would load this record: the latest before the first invalid
+  // slot, under a valid mirrored calibration.
+  bool Loads(const RecordData& record) {
+    PersistentData mirror;
+    if (ReadChunk(MIRROR_BASE, &mirror) != CHUNK_VALID) {
+      return false;
+    }
+    RecordData latest;
+    RecordData slot;
+    bool found = false;
+    for (uint16_t index = 1; record_address(index + 1) <= MIRROR_LAST;
+        ++index) {
+      if (ReadChunk(record_address(index), &slot) != CHUNK_VALID) {
+        break;
+      }
+      latest = slot;
+      found = true;
+    }
+    return found && !memcmp(&latest, &record, sizeof(RecordData));
   }
-
-  // An erase emptied the mirror and no record went back since.
-  inline bool record_lost() const { return record_lost_; }
 
   // Whether Init found a record, of any version.
   inline bool record_found() const { return record_found_; }
@@ -359,8 +367,6 @@ class ChunkStorage {
   bool AppendFirstRecord() {
     const bool saved = WriteChunk(record_address(1), record_data_);
     next_record_index_ = saved ? 2 : REWRITE_NEEDED;
-    record_rewritten_ = record_rewritten_ || saved;
-    record_lost_ = record_lost_ && !saved;
     return saved;
   }
 
@@ -466,8 +472,6 @@ class ChunkStorage {
   uint16_t next_state_chunk_index_;
   uint16_t next_record_index_;
   bool record_found_;
-  bool record_rewritten_;
-  bool record_lost_;
   // Both calibrations read equal since the last erase.
   bool mirror_checked_;
   // A compaction failed since power-up; the record stays in RAM.
@@ -611,18 +615,9 @@ bool ChunkStorage<sector_index, mirror_sector_index,
       const size_t size = FLASH_STORAGE_LAST - FLASH_STORAGE_BASE;
       SCB_InvalidateDCache_by_Addr((uint32_t*)(address), size);
       if (Flash::IsBlank(address, size)) {
-        record_lost_ = record_lost_ || index == mirror_sector_index;
         return true;
       }
     }
-  }
-  if (index == mirror_sector_index) {
-    // A failed erase may still have cut the calibration the record needs.
-    const size_t size = FLASH_STORAGE_LAST - FLASH_STORAGE_BASE;
-    SCB_InvalidateDCache_by_Addr((uint32_t*)(address), size);
-    PersistentData data;
-    record_lost_ = record_lost_ ||
-        ReadChunk(MIRROR_BASE, &data) != CHUNK_VALID;
   }
   return false;
 }

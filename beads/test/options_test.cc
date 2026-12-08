@@ -5347,14 +5347,37 @@ void TestCalibrationCarriesRefusedRecord() {
   cut.Init(false);
   CHECK(cut.stereo_width() != 128);
   CHECK(partial.ui.options_save_refused_);
-  // A record written again after a loss counts: later writes stay quiet.
-  Rig again(false);
-  again.settings.chunk_storage_.record_lost_ = true;
-  again.settings.set_stereo_width(128);
-  CHECK(again.settings.SaveOptions());
-  CHECK(again.settings.SaveState());
-  again.Tick(2, true);
-  CHECK(!again.ui.options_save_refused_);
+  // A stock module's blank mirror and erases refused without touching
+  // flash: no saved record was lost, so [A] stays quiet.
+  Rig stock(false);
+  memset(reinterpret_cast<void*>(0x081c0000), 255, 0x20000);
+  stock.settings.Init(false);
+  CHECK(!stock.settings.chunk_storage_.record_found());
+  stock.ui.Init(&stock.settings, &stock.gain, &stock.calibration,
+      &stock.backup);
+  stock.ui.LoadOptions();
+  stock.Tick(2, true);
+  stock.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  TestFlashFailures() = 1000;
+  stock.settings.SavePersistentData();
+  TestFlashFailures() = 0;
+  stock.Tick(2, true);
+  CHECK(!stock.ui.options_save_refused_);
+  // A partial erase that cuts the newest record slot: boot falls back to an
+  // older record, so [A] blinks.
+  Rig slot(false);
+  slot.settings.set_stereo_width(128);
+  CHECK(slot.settings.SaveOptions());
+  slot.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  TestFlash().partial_erase_word = slot.settings.chunk_storage_.record_address(
+      slot.settings.chunk_storage_.next_record_index_ - 1) & ~31u;
+  slot.settings.SavePersistentData();
+  TestFlashBudget() = -1;
+  slot.Tick(2, true);
+  Settings older;
+  older.Init(false);
+  CHECK(older.stereo_width() != 128);
+  CHECK(slot.ui.options_save_refused_);
   // Stock left a different calibration and no State: boot rebuilds the
   // mirror, with the supply dropping after each flash operation.
   Rig donor(false);
