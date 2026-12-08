@@ -5423,6 +5423,19 @@ void TestRefusedGestureSaves() {
   CHECK(amount.settings.chunk_storage_.next_state_chunk_index_ == slot + 1);
   CHECK(amount.settings.options_refused());
   CHECK(amount.ui.options_save_refused_);
+  // A new profile's start quality not yet saved: the amount waits for it,
+  // and [A] blinks when the supply refuses that State write.
+  Rig start(false);
+  start.settings.start_quality_pending_ = true;
+  start.settings.set_stereo_width(128);
+  start.Down(SWITCH_MEDIA);
+  start.pot = 0.9f;
+  start.Tick(20, true);
+  TestFlash().supply_low = true;
+  start.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(start.settings.options_refused());
+  CHECK(start.ui.options_save_refused_);
 }
 
 // A CV whose width or diffusion target goes away moves to FEEDBACK, the

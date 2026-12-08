@@ -167,14 +167,11 @@ bool GestureController::StepAssignment() {
   return true;
 }
 
-// A gesture's change that the settings refuse gets the options refusal cue.
+// Its record holds any refused option: no stale cue while it saves. A
+// refusal shows when DoEvents ends.
 void GestureController::SaveOptions() {
-  // Its record holds any refused batch: no stale cue or retry while it saves.
   ui_->options_save_refused_ = false;
-  ui_->retry_options_save_ = false;
-  if (!settings_->SaveOptions()) {
-    ui_->RefuseOptionsSave();
-  }
+  settings_->SaveOptions();
 }
 
 /* static */

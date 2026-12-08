@@ -349,6 +349,7 @@ bool Settings::SaveState() {
     ApplyProfile();
     PackState();
     if (!chunk_storage_.SaveState()) {
+      options_refused_ = true;  // The options wait for the start quality.
       return false;
     }
     start_quality_pending_ = false;

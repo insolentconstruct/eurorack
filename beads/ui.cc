@@ -92,8 +92,7 @@ void Ui::FlashOptionsPage(int page) {
 
 void Ui::RefuseOptionsSave() {
   // A save since the last refusal wrote the batch its retry was for.
-  if (options_save_refused_ &&
-      settings_->options_save_generation() != refused_save_generation_) {
+  if (settings_->options_save_generation() != refused_save_generation_) {
     retry_options_save_ = false;
   }
   refused_save_generation_ = settings_->options_save_generation();

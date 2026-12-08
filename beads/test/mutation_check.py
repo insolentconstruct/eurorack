@@ -3489,25 +3489,21 @@ cases = [
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
     '  AgeCue(now, &options_flash_time_);\n', ''),
   ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
-    '      retry_options_save_ = options_save_refused_;',
-    '      retry_options_save_ = true;'),
-  ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
-    '      settings_->options_save_generation() != refused_save_generation_) {\n'
+    '  if (settings_->options_save_generation() != refused_save_generation_) {\n'
     '    retry_options_save_ = false;',
-    '      settings_->options_save_generation() != refused_save_generation_) {\n'
+    '  if (settings_->options_save_generation() != refused_save_generation_) {\n'
     '    retry_options_save_ = retry_options_save_;'),
   ('TestRefusedGestureSaves', 'options', 'beads/gesture_controller.cc',
-    '  ui_->options_save_refused_ = false;\n  ui_->retry_options_save_ = false;\n',
-    ''),
+    '  ui_->options_save_refused_ = false;\n', ''),
   ('TestCueClampAfterTick', 'options', 'beads/ui.cc',
     '    __disable_irq();\n    const uint32_t now = system_clock.milliseconds();\n',
     '    const uint32_t now = system_clock.milliseconds();\n    __disable_irq();\n'),
   ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
     '  if (settings_->options_refused() && !options_save_refused_) {',
     '  if (false) {'),
-  ('TestRefusedGestureSaves', 'options', 'beads/gesture_controller.cc',
-    '  if (!settings_->SaveOptions()) {\n    ui_->RefuseOptionsSave();\n  }',
-    '  settings_->SaveOptions();'),
+  ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
+    '      options_refused_ = true;  // The options wait for the start quality.\n',
+    ''),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:
