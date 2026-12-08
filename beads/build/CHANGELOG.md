@@ -19,6 +19,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A FREEZE press or gate that arrives as an engine, quality or media change
   finishes fading out now holds the change (#432).
 
+- Buttons held at power-up do nothing until released, so SEED's settings
+  reset with [A] also held no longer turns on monophonic grains (#442).
+- [A] gestures whose save is refused (a profile that failed to load, or a
+  low supply) blink [A] slowly red, as options pages do (#448).
+- [A]+SEED after an [A]+knob edit writes State once (#443); an [M]+knob
+  edit can no longer be undone by a save running at the same moment (#440).
+- The Spectral refusal cue no longer covers the calibration rejection blink
+  (#444), and LED cues no longer replay after 49.7 days powered (#445).
+
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 
 - Known issue: with DENSITY at maximum decay, some Oliverb tails sustain after the input stops, even with FREEZE off. It depends on sample rate and pitch shift (#420).
