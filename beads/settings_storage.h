@@ -45,8 +45,8 @@
 // while the other holds a usable calibration, read back from flash; the only
 // exception is a store with no usable calibration anywhere.
 //
-// Before erasing, preserve State in the mirror or options in settings.
-// The calibration trailers identify which generation survived.
+// Neither erase can lose the newest State or record: the other sector gets
+// a copy first. The calibration trailers identify which generation survived.
 
 #ifndef BEADS_SETTINGS_STORAGE_H_
 #define BEADS_SETTINGS_STORAGE_H_
@@ -184,7 +184,7 @@ class ChunkStorage {
   }
 
   // Initialize blank storage or finish an interrupted first State write.
-  // Load the options before the caller can rewrite either sector.
+  // Options load first; the caller chooses calibration before any write.
   StorageStatus Init(
       PersistentData* persistent_data,
       StateData* state_data,
@@ -743,8 +743,8 @@ class ChunkStorage {
     return mirror_checked_ && RecordsInMirror();
   }
 
-  // Compact only under the current usable calibration from the settings
-  // sector. A failed compaction can defer further erases until power-up.
+  // Compact only under the settings sector's current usable calibration.
+  // After a failure none runs until power-up, or a stuck word erases per save.
   bool CompactMirror() {
     PersistentData data;
     if (ReadCalibration(chunk_address(0), &data) != CHUNK_VALID || \

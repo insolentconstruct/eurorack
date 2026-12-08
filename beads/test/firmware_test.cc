@@ -4523,6 +4523,7 @@ void TestFinalCalibrationPersistence() {
   // cut after each operation, including the State copy before each erase.
   int complete = 0;
   for (int hal = 0; hal < 2; ++hal) {
+    bool new_loaded = false;
     for (int cut = -1; cut < complete; ++cut) {
       const int failures = test_checker.failures();
       Rig r(false, false);
@@ -4612,6 +4613,11 @@ void TestFinalCalibrationPersistence() {
       r.Reboot(false);
       CHECK(SameCalibration(settings.persistent_data(), attempt) ||
           (!success && SameCalibration(settings.persistent_data(), measured)));
+      // Nothing is written at cut 0; once the new one loads, it always does.
+      const bool loads_new = SameCalibration(settings.persistent_data(), attempt);
+      CHECK(cut != 0 || !loads_new);
+      CHECK(cut <= 0 || !new_loaded || loads_new);
+      new_loaded = new_loaded || (cut >= 0 && loads_new);
       // The old State, or the new one once its copy is in S14: never the
       // defaults (#453).
       const uint8_t amount = settings.state().assignable_cv_amount[0];
@@ -4780,6 +4786,16 @@ void TestFactoryCalibrationRestart() {
   Settings loaded;
   CHECK(loaded.Init(false));
   CHECK(SameCalibration(loaded.persistent_data(), accepted));
+  // A refused save replies 0, and the calibration in flash stays.
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 7;
+  factory_test.Poll();
+  TestFlash().supply_low = true;
+  MainLoopStep();
+  TestFlash().supply_low = false;
+  CHECK(port.replied == 3 && port.replies[2] == 0);
+  Settings kept;
+  CHECK(kept.Init(false));
+  CHECK(SameCalibration(kept.persistent_data(), accepted));
 }
 
 // #347: with the profile refused, nothing can be saved: a recalibration

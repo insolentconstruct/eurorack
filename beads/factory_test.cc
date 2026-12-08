@@ -57,8 +57,7 @@ void FactoryTest::Init(
 
 void FactoryTest::DoEvents() {
   if (save_pending_) {
-    calibrator_->Save(accepted_);
-    debug_port_.Write(1);
+    debug_port_.Write(calibrator_->Save(accepted_));
     save_pending_ = false;
   }
 }

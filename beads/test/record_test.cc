@@ -615,6 +615,7 @@ void TestRecordAppendRefused() {
   // before the next settings-sector erase.
   refused_after = 13;
   s.SavePersistentData();
+  CHECK(refused_after == 0);
   CHECK(Release());
   CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
   CHECK(HoldsCalibration(kSector, recalibrated) && MirrorHolds(recalibrated));
