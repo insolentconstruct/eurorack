@@ -100,6 +100,13 @@ class PitchQuantizer {
   // While the scale is off: the next note is quantized afresh.
   inline void Reset() { scale_ = kNoScale; }
 
+  // Each block: any change of scale, even one not used yet, forgets the note.
+  inline void Follow(PitchScale scale) {
+    if (scale != scale_) {
+      scale_ = kNoScale;
+    }
+  }
+
   inline float Process(float pitch, PitchScale scale) {
     if (scale == scale_ && pitch >= lower_bound_ && pitch <= upper_bound_) {
       return note_;

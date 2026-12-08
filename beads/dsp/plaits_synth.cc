@@ -166,9 +166,7 @@ void PlaitsSynth::RenderBlock(
     FloatFrame* out,
     size_t size) {
 
-  if (pitch_scale_ == PITCH_SCALE_OFF) {
-    pitch_quantizer_.Reset();
-  }
+  pitch_quantizer_.Follow(pitch_scale_);
   Parameters p = parameters;
   p.pitch.base = p.pitch.base + (p.pitch.has_cv ? p.pitch.cv : 0.0f);
   p.pitch.has_cv = false;

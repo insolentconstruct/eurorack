@@ -897,6 +897,21 @@ void TestPlaitsScaleReset() {
       const PlaitsPatch& patch = synth.patch_[synth.active_voice_];
       CHECK(fabsf(patch.note - kPlaitsRootNote - notes[i]) < 1e-4f);
     }
+    // Another scale for one block with no note in it also forgets the note.
+    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+    c.p.pitch.base = 0.49f;
+    for (int block = 0; block < 4000; ++block) {
+      Block(c, out);
+    }
+    synth.set_pitch_scale(PITCH_SCALE_MAJOR);
+    c.p.pitch.base = 0.54f;
+    Block(c, out);
+    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+    for (int block = 0; block < 4000; ++block) {
+      Block(c, out);
+    }
+    const PlaitsPatch& patch = synth.patch_[synth.active_voice_];
+    CHECK(fabsf(patch.note - kPlaitsRootNote - 1.0f) < 1e-4f);
   }
   synth.set_pitch_scale(PITCH_SCALE_OFF);
 }

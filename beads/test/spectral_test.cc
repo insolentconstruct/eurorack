@@ -565,6 +565,28 @@ void TestSpectralPitchHysteresis() {
       CHECK(fabsf(frame.pitch - notes[i]) < 1e-6f);
     }
   }
+  // So does another scale for one block between two frames.
+  const float steps[3] = { 0.49f, 0.54f, 0.54f };
+  const PitchScale scales[3] = {
+    PITCH_SCALE_CHROMATIC, PITCH_SCALE_MAJOR, PITCH_SCALE_CHROMATIC
+  };
+  for (int i = 0; i < 3; ++i) {
+    processor.set_pitch_scale(scales[i]);
+    p.pitch.base = steps[i];
+    const size_t blocks = i == 1 ? 1 : 200;
+    for (size_t block = 0; block < blocks; ++block) {
+      FloatFrame in[12];
+      FloatFrame out[12];
+      bool freeze[12] = { };
+      for (size_t j = 0; j < 12; ++j) {
+        TestSignal(block * 12 + j, 48000.0f, &in[j]);
+      }
+      processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+          mix, in, out, 12);
+      processor.Buffer();
+    }
+  }
+  CHECK(frame.pitch == 1.0f);
   processor.set_pitch_scale(PITCH_SCALE_OFF);
 }
 
