@@ -1,4 +1,4 @@
-**Release candidate 2 “Haar”** — alternative Beads firmware. Standard options default to stock behaviour.
+**Release candidate 2 “Haar”** — alternative Beads firmware. Standard options default to stock behaviour, except that delay-mode SEED latching now fades instead of popping.
 
 **TL;DR:** a bug-fix release. Settings and options survive a power cut during any save, Spectral plays on while the module saves, and the pitch scale holds notes steady against CV noise. Oliverb tails now die away as in Clouds Parasites, and delay-mode SEED latching fades instead of popping. A module stuck on a white [A] after an update now has a clear way back. **Updating from RC1 with the same profile keeps everything; from Beta 3 or earlier, Drizzlet options, stereo width and diffusion reset to the profile's defaults. Calibration and stock settings carry over.**
 

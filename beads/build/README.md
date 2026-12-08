@@ -1,6 +1,6 @@
 # Drizzlet
 
-Drizzlet is alternative firmware for Mutable Instruments Beads, adding Plaits, spectral processing and grain controls. Release candidate 2 “Haar” builds on release candidate 1, which was tested on one module; see [TESTING.md](docs/TESTING.md). Install at your own risk. This is not a Mutable Instruments product. All settings save; standard defaults retain stock behaviour.
+Drizzlet is alternative firmware for Mutable Instruments Beads, adding Plaits, spectral processing and grain controls. Release candidate 2 “Haar” builds on release candidate 1, which was tested on one module; see [TESTING.md](docs/TESTING.md). Install at your own risk. This is not a Mutable Instruments product. All settings save; standard defaults retain stock behaviour, except that delay-mode SEED latching fades instead of popping.
 
 ## Downloads and installation
 
@@ -132,7 +132,7 @@ Hygrostat can replace the complete scale bank with up to 14 scales, each with 1�
 
 Synth reverb tail is a separate profile choice: Keep is the stock default; Fixed Clear clears the tail when leaving either synth by manual stop, input patching or processor changes. It adds no panel gesture or options-page slot. Sample-rate changes still restart the converter and briefly interrupt audio.
 
-Delay SEED latch fade is a separate profile choice: the factory profile fades; Off switches at once, as stock. Fixed Fade briefly dips the delay around a delay-mode SEED latch, unlatch or cable change, instead of popping. It adds no panel gesture or options-page slot.
+Delay SEED latch fade is a separate profile choice: the factory profile fades; Off switches at once, as stock. Fixed Fade briefly dips the delay around a delay-mode SEED latch or unlatch by hand, or SEED patched while latched, instead of popping; a clocked latch switches at once. It adds no panel gesture or options-page slot.
 
 Options page idle timeout is a separate profile choice: Off, the default, keeps the pages open until you close them; 5, 10, 20 or 30 s closes them after that long without a button press, page change or turn of an option knob on the page, keeping your changes.
 

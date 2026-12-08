@@ -6,9 +6,9 @@ Plaits, spectral processing and grain controls. Release candidate 2
 “Haar” builds on release candidate 1, which was tested on one module.
 See
 https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/TESTING.md
-for testing. Install at your own risk. This is not a Mutable
-Instruments product. All settings save. Standard defaults retain stock
-behaviour.
+for testing. Install at your own risk. This is not a Mutable Instruments
+product. All settings save. Standard defaults retain stock behaviour,
+except that delay-mode SEED latching fades instead of popping.
 
 Downloads and installation
 --------------------------
@@ -181,8 +181,9 @@ briefly interrupt audio.
 
 Delay SEED latch fade is a separate profile choice: the factory profile
 fades; Off switches at once, as stock. Fixed Fade briefly dips the delay
-around a delay-mode SEED latch, unlatch or cable change, instead of
-popping. It adds no panel gesture or options-page slot.
+around a delay-mode SEED latch or unlatch by hand, or SEED patched while
+latched, instead of popping; a clocked latch switches at once. It adds
+no panel gesture or options-page slot.
 
 Options page idle timeout is a separate profile choice: Off, the
 default, keeps the pages open until you close them; 5, 10, 20 or 30 s
