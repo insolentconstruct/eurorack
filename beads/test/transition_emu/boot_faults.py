@@ -43,6 +43,8 @@ import json
 import struct
 import sys
 
+from elftools.elf.elffile import ELFFile
+
 import transition_emu as te
 from transition_emu import unicorn, A
 
@@ -52,6 +54,7 @@ ADC1 = 0x40022000
 USART1_ISR = 0x40011000 + 0x1c
 TIM1, TIM3, TIM4 = 0x40010000, 0x40000400, 0x40000800
 SETTINGS, MIRROR = 0x081e0000, 0x081c0000
+UPDATE_BLOCK_SIZE = 64 * 1024
 FAULT_STACK = 0x2001f000
 SCB_VTOR = 0xE000ED08
 SCB_CCR = 0xE000ED14
@@ -66,6 +69,15 @@ class BootImage(te.Image):
   def member_offsets(self, elf):
     # Only symbols are used; stock ELFs lack Drizzlet's members.
     return {'EngineTransition': {n + '_': 0 for n in te.TRANSITION_MEMBERS}}
+
+  def settings_init(self):
+    for name in ('_ZN5beads8Settings4InitEb', '_ZN5beads8Settings4InitEv'):
+      if name in self.sym:
+        with open(self.path, 'rb') as f:
+          symbols = ELFFile(f).get_section_by_name('.symtab')
+          symbol = symbols.get_symbol_by_name(name)[0]
+          return self.address(name), symbol['st_size']
+    raise RuntimeError('Settings::Init not in %s' % self.path)
 
 
 def leds(m):
@@ -151,25 +163,14 @@ class Boot(object):
     if case.startswith('app_'):
       # app_block: a 64 KB write block left erased (the updater stopped, or
       # its erase was skipped). app_settings: only Settings::Init erased.
-      name = '_ZN5beads8Settings4InitEb'
-      if name not in image.sym:
-        name = '_ZN5beads8Settings4InitEv'
-      start = image.address(name)
+      start, length = image.settings_init()
       if case == 'app_block':
-        self.damage = (start & ~0xffff, 0x10000)
-      else:
-        self.damage = (start, self.size(name))
+        start &= ~(UPDATE_BLOCK_SIZE - 1)
+        length = UPDATE_BLOCK_SIZE
+      self.damage = (start, length)
       reset = image.address('Reset_Handler')
       self.damage_hook = uc.hook_add(unicorn.UC_HOOK_CODE, self.on_reset,
                                      begin=reset, end=reset)
-
-  def size(self, name):
-    from elftools.elf.elffile import ELFFile
-    elf = ELFFile(open(self.image.path, 'rb'))
-    for s in elf.get_section_by_name('.symtab').iter_symbols():
-      if s.name == name:
-        return s['st_size']
-    raise RuntimeError(name)
 
   def on_reset(self, uc, address, size, user):
     # After main's loop head is located: the damage is in flash at reset.
@@ -269,6 +270,8 @@ class Boot(object):
       result['boot_stage'] = self.stage()
       self.handler('HardFault_Handler')
       result['vector_ok'] = self.vector_ok
+      if self.case.startswith('app_'):
+        result['app_vectors_active'] = self.app_vectors_active
     elif result.get('outcome') == 'running':
       result['ready'] = bool(m.read(self.image.address('ready'), '<B')[0])
       # The UI pass must write the LED timers' compare registers.
@@ -304,7 +307,8 @@ class Boot(object):
     m = self.m
     # Before System::Init sets VTOR, a fault takes the updater's handler.
     vtor, = m.read(SCB_VTOR, '<I')
-    self.vector_ok = vtor == self.image.address('g_pfnVectors')
+    self.app_vectors_active = vtor == self.image.address('g_pfnVectors')
+    self.vector_ok = self.app_vectors_active
     if not self.vector_ok:
       return
     vector, = m.read(vtor + 12, '<I')
@@ -379,7 +383,7 @@ def bootloader(path):
 
 def candidate_ok(results):
   """What a fixed firmware must show: a bounded ADC1 calibration that
-  starts the module, and the cue at every stage and on each code fault."""
+  starts the module, and the cue at every stage and on app-handled faults."""
   ok = sorted(r['case'] for r in results) == sorted(CASES)
   for r in results:
     if r['case'] == 'adc1_calibration':
@@ -389,6 +393,10 @@ def candidate_ok(results):
     elif r['case'] == 'fault_cue':
       ok = ok and r['outcome'] == 'cue'
     elif r['case'] in ('app_block', 'app_settings'):
+      if r['case'] == 'app_block' and r.get('app_vectors_active') is False:
+        # The erased block can also contain System::Init, which sets VTOR.
+        ok = ok and r['outcome'] == 'fault' and r['leds']['white_only']
+        continue
       stage = 1 if r['case'] == 'app_settings' else r.get('boot_stage')
       ok = ok and stage in (0, 1, 2, 3) and r['outcome'] == 'fault' and \
           r.get('vector_ok') and \
@@ -435,6 +443,10 @@ def main(argv):
   json.dump({'elf': image.sha256, 'results': results}, open(argv[1], 'w'),
             indent=1)
   if any(r['outcome'] == 'wrong cue' for r in results):
+    return 1
+  if 'boot_stage' not in image.sym and any(
+      r['outcome'] != 'fault' or not r['leds']['white_only']
+      for r in results if r['case'].startswith('app_')):
     return 1
   return 0 if not candidate or candidate_ok(results) else 1
 
