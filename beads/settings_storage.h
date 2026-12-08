@@ -338,6 +338,11 @@ class ChunkStorage {
       if (saved) {
         record_slot_ = next_record_index_++;
         record_end_ = next_record_index_;
+        // Past a slot boot can't read, it would never load: compact.
+        if (!Loads(*record_data_)) {
+          saved = false;
+          next_record_index_ = REWRITE_NEEDED;
+        }
       } else {
         // The same slot failing again after a compaction, holding no record
         // another save put there, never programs: no more compactions until

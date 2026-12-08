@@ -590,6 +590,23 @@ void TestStockSameCalibration() {
   CHECK(back.Init(false) && back.state().gain == 9);
 }
 
+// Neither calibration usable: the boot plays the defaults, which a reboot
+// plays again, so [A] stays quiet.
+void TestDamagedBootQuiet() {
+  test_checker.Start("TestDamagedBootQuiet");
+  PrepareInUse();
+  const PersistentData implausible = Calibration(0.5f);
+  Blank(kSector, kCalibrationChunk);
+  PokeChunk(kSector, PersistentData::tag, &implausible, sizeof(implausible));
+  Blank(kMirror, kCalibrationChunk);
+  PokeChunk(kMirror, PersistentData::tag, &implausible, sizeof(implausible));
+  Settings s;
+  s.Init(false);
+  CHECK(s.chunk_storage_.record_found());
+  CHECK(s.write_locked());
+  CHECK(!s.options_refused());
+}
+
 // What a boot loads now, its own writes refused.
 OptionsRecord BootRecord() {
   Settings fresh;
@@ -664,6 +681,7 @@ int main() {
   TestCutBootRestore();
   TestStockSameCalibration();
   TestLoadsReadsAfresh();
+  TestDamagedBootQuiet();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   return test_checker.failures() ? 1 : 0;

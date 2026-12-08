@@ -227,6 +227,7 @@ bool Settings::Init(bool recovery_mode,
     chunk_storage_.Lock();
     stored_state_ = defaults;
     record_ = default_record;
+    record_durable_ = false;  // No saved options are in use.
     if (start_quality_unsaved) {
       record_.profile_identity = ~profile_.identity();
     }
@@ -338,6 +339,7 @@ void Settings::CheckRecord() {
   } else if (record_durable_ && !chunk_storage_.Loads(stored_record_)) {
     record_durable_ = false;
     options_refused_ = true;
+    stored_record_.version = 0;  // The next options save writes it again.
   }
 }
 

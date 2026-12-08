@@ -5432,7 +5432,38 @@ void TestCalibrationCarriesRefusedRecord() {
   worn_boot.Init(false);
   CHECK(worn_boot.stereo_width() != 128);
   CHECK(worn.ui.options_save_refused_);
+  // The retry writes the record again, past the worn slot, where boot can
+  // read it.
+  CHECK(worn.settings.SaveOptions());
+  CHECK(!worn.settings.options_refused());
+  Settings mended;
+  mended.Init(false);
+  CHECK(mended.stereo_width() == 128);
   TestFlashRepairAll();
+  // A changed retry too.
+  Rig changed(false);
+  changed.settings.set_stereo_width(128);
+  CHECK(changed.settings.SaveOptions());
+  TestFlashDamage(changed.settings.chunk_storage_.record_address(
+      changed.settings.chunk_storage_.record_slot_));
+  changed.settings.mutable_state()->gain = 77;
+  changed.settings.SaveState();
+  CHECK(changed.settings.options_refused());
+  changed.settings.set_stereo_width(100);
+  CHECK(changed.settings.SaveOptions());
+  CHECK(!changed.settings.options_refused());
+  Settings changed_boot;
+  changed_boot.Init(false);
+  CHECK(changed_boot.stereo_width() == 100);
+  TestFlashRepairAll();
+  // A new module's boot writes the default record: the first options save
+  // finds it saved and writes nothing.
+  memset(reinterpret_cast<void*>(0x081c0000), 255, 0x40000);
+  Settings fresh;
+  fresh.Init(false);
+  const uint32_t fresh_writes = test_writes;
+  CHECK(fresh.SaveOptions());
+  CHECK(test_writes == fresh_writes);
   // Stock left a different calibration and no State: boot rebuilds the
   // mirror, with the supply dropping after each flash operation.
   Rig donor(false);
@@ -5444,6 +5475,9 @@ void TestCalibrationCarriesRefusedRecord() {
   CHECK(cali <= sizeof(stock_cali));
   memcpy(stock_cali, reinterpret_cast<void*>(0x081e0000), cali);
   StockCalibrationChunk(stock_cali);
+  uint8_t* const staging = reinterpret_cast<uint8_t*>(0x081c0000 - kStagingSize);
+  static uint8_t staging_before[kStagingSize];
+  memcpy(staging_before, staging, kStagingSize);
   int boot_erases = 0;
   for (int n = 1; ; ++n) {
     Rig boot(false);
@@ -5452,8 +5486,7 @@ void TestCalibrationCarriesRefusedRecord() {
     memset(reinterpret_cast<void*>(0x081e0000), 255, 0x20000);
     memcpy(reinterpret_cast<void*>(0x081e0000), stock_cali, cali);
     // The staging area past the frozen buffer, blank as on a module.
-    memset(reinterpret_cast<void*>(0x081c0000 - kStagingSize), 255,
-        kStagingSize);
+    memset(staging, 255, kStagingSize);
     const uint32_t erases = TestFlashErases();
     TestFlash().supply_budget = n;
     boot.settings.Init(false);
@@ -5473,6 +5506,7 @@ void TestCalibrationCarriesRefusedRecord() {
     }
   }
   CHECK(boot_erases > 0);
+  memcpy(staging, staging_before, kStagingSize);  // Nothing staged carries on.
   // A State save that rewrites the sector and a damaged mirror carries a
   // refused [A]+DRY/WET width too.
   Rig full(false);
