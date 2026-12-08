@@ -1318,7 +1318,10 @@ void MonitorStateChange() {
     processor.set_spectral(active_processor_mode == PROCESSOR_SPECTRAL);
     SetResonatorAvailable();
     if (active_processor_mode != PROCESSOR_GRANULAR) {
+      // A thaw refused for a low supply is still saved later (#483).
+      const bool thaw_pending = background_buffer_backup.thaw_pending();
       background_buffer_backup.Init(&processor, &settings);
+      background_buffer_backup.set_thaw_pending(thaw_pending);
     }
     processor.Configure(Processor::Media(settings.state().media),
         normalization_detector.mono());

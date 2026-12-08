@@ -168,7 +168,8 @@ bool BackgroundBufferBackup::SaveState(bool frozen) {
 
 // One refused for a low supply is retried once it recovers (#483).
 void BackgroundBufferBackup::SaveThaw() {
-  thaw_pending_ = !SaveState(false) && Flash::SupplyLow();
+  const bool low = Flash::SupplyLow();
+  thaw_pending_ = !SaveState(false) && (low || Flash::SupplyLow());
 }
 
 void BackgroundBufferBackup::CommitSave() {

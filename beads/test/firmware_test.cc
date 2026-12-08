@@ -2153,6 +2153,42 @@ double RunSquare(Rig* r, int blocks) {
 
 // Engine fades clear recording; granular restores saved freezes.
 // Spectral must never start wavetable synthesis.
+// A thaw refused for a low supply is still saved after a trip to Spectral,
+// whose engine change restarts the backup (#483).
+void TestThawPendingAcrossEngines() {
+  test_checker.Start("TestThawPendingAcrossEngines");
+  Rig r(false, false);
+  WriteFrozenHeader(1234);
+  settings.mutable_state()->frozen = true;
+  CHECK(settings.SaveState());
+  r.Reboot(false);
+  CHECK(ui.freeze_button_state());
+  TestFlash().supply_low = true;
+  test_down[SWITCH_FREEZE] = true;
+  r.Tick(10, true);
+  test_down[SWITCH_FREEZE] = false;
+  r.Tick(10, true);
+  CHECK(!ui.freeze_button_state() && background_buffer_backup.thaw_pending());
+  RunSquare(&r, 2400);
+  settings.set_spectral(true);
+  SysTick_Handler();
+  for (int i = 0; i < 400 && !processor.spectral(); ++i) {
+    RunSquare(&r, 1);
+  }
+  CHECK(processor.spectral() && background_buffer_backup.thaw_pending());
+  TestFlash().supply_low = false;
+  settings.set_spectral(false);
+  SysTick_Handler();
+  for (int i = 0; i < 4000 && processor.spectral(); ++i) {
+    RunSquare(&r, 1);
+  }
+  RunSquare(&r, 2400);
+  CHECK(!processor.spectral());
+  CHECK(!background_buffer_backup.thaw_pending());
+  r.Reboot(false);
+  CHECK(!ui.freeze_button_state());
+}
+
 void TestSpectralEngine() {
   test_checker.Start("TestSpectralEngine");
   extern float& reverb_style_gain;
@@ -5880,6 +5916,7 @@ int main() {
   TestRandomIntervalsChain();
   TestRecentNotesChain();
   TestSelfPlayFrozenBackup();
+  TestThawPendingAcrossEngines();
   TestLegacyPackedStereoBackup();
   TestPlaitsSynthSelection();
   TestRingsSynthOwnership();

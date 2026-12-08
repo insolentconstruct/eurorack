@@ -55,6 +55,8 @@ class BackgroundBufferBackup {
   
   inline bool busy() const { return remaining_bytes_ || remaining_sectors_; }
   inline bool saving() const { return busy() || retry_pending_; }
+  inline bool thaw_pending() const { return thaw_pending_; }
+  inline void set_thaw_pending(bool pending) { thaw_pending_ = pending; }
   
   // One flash word; the stock firmware reads tag to mono only. padding and
   // reserved are zero; trimmed_frames is ignored by stock firmware.
