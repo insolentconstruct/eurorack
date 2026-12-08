@@ -188,6 +188,8 @@ class PlaitsSynth {
   bool clouds_style_;
 
   Reverb::CharacterState reverb_character_;
+  // Last, so the members above keep their offsets.
+  PitchQuantizer pitch_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(PlaitsSynth);
 };

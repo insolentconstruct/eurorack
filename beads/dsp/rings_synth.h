@@ -209,6 +209,8 @@ class RingsSynth {
   float feedback_;
 
   Reverb::CharacterState reverb_character_;
+  // Last, so the members above keep their offsets.
+  PitchQuantizer pitch_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(RingsSynth);
 };

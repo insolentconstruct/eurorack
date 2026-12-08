@@ -416,8 +416,12 @@ void Ui::Poll() {
   attack_mode_ = previewing
       ? AttackMode(options_.Value(FEATURE_ATTACKS)) : settings_->attack_mode();
   stereo_width_ = settings_->stereo_width();
-  pitch_scale_ = previewing
+  const PitchScale pitch_scale = previewing
       ? PitchScale(options_.Value(FEATURE_PITCH)) : settings_->pitch_scale();
+  if (pitch_scale != pitch_scale_) {
+    ForgetQuantizedNotes();  // Before the audio callback can see the scale.
+    pitch_scale_ = pitch_scale;
+  }
   intervals_mode_ = previewing
       ? RandomIntervals(options_.Value(FEATURE_INTERVALS))
       : settings_->random_intervals();

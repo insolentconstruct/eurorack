@@ -1311,6 +1311,24 @@ void TestQuantizedPitchChain() {
   CHECK(ui.pitch_scale() == PITCH_SCALE_FIFTHS);
 }
 
+// SysTick forgets every held quantized note when it publishes a new scale,
+// before the audio callback can play it (#441).
+void TestPitchScaleForgets() {
+  test_checker.Start("TestPitchScaleForgets");
+  Rig r(false, false);
+  settings.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  r.Settle();
+  const uint32_t epoch = quantized_notes_epoch;
+  r.Settle();
+  CHECK(quantized_notes_epoch == epoch);
+  settings.set_pitch_scale(PITCH_SCALE_MAJOR);
+  SysTick_Handler();
+  CHECK(ui.pitch_scale() == PITCH_SCALE_MAJOR);
+  CHECK(quantized_notes_epoch != epoch);
+  settings.set_pitch_scale(PITCH_SCALE_OFF);
+  r.Settle();
+}
+
 // Random intervals reaches the grains: with PITCH's attenurandomizer fully
 // counter-clockwise, grains differ by fifths and octaves only.
 void TestRandomIntervalsChain() {
@@ -2811,26 +2829,27 @@ void TestSeedLatchFadeProfile() {
   test_checker.Start("TestSeedLatchFadeProfile");
   Rig r(false, false);
   r.Settle();
+  // The factory profile fades (#183).
   CHECK(settings.profile().entry(FEATURE_SEED_LATCH_FADE).state ==
-      PROFILE_OFF);
+      PROFILE_FIXED);
   const DelayController& delay = processor.delay_controller_;
-  processor.set_seed_latch_fade(true);
-  MonitorStateChange();
-  CHECK(!delay.test_timing_fade());
-  FixedFeatureProfile(FEATURE_SEED_LATCH_FADE);
-  r.Settle();
   CHECK(delay.test_timing_fade());
   // A quality change turns it off until the next main loop pass.
   processor.Configure(Processor::MEDIA_CLEAN_TAPE, false);
   CHECK(!delay.test_timing_fade());
   r.Settle();
   CHECK(delay.test_timing_fade());
-  // The factory profile omits the entry, so a reboot returns to stock.
-  r.Reboot(false);
+  // A profile can still switch at once, as stock.
+  const uint8_t off[] = { FEATURE_SEED_LATCH_FADE, 0 };
+  FixedFeaturesProfile(off, 1);
   r.Settle();
   processor.set_seed_latch_fade(true);
   MonitorStateChange();
   CHECK(!delay.test_timing_fade());
+  // A reboot returns to the factory fade.
+  r.Reboot(false);
+  r.Settle();
+  CHECK(delay.test_timing_fade());
 }
 
 void RunBlocks(Rig* r, int blocks) {
@@ -5243,6 +5262,11 @@ void TestOptionFanOut() {
   test_checker.Start("TestOptionFanOut");
   Rig r(false, false);
   r.Settle();
+  // The factory profile fades a delay-mode SEED latch (#183); start from Off.
+  CHECK(processor.delay_controller_.timing_gain_ !=
+      DelayController::TIMING_FADE_OFF);
+  settings.SetFeatureValue(FEATURE_SEED_LATCH_FADE, 0);
+  MainLoopStep();
 
   // Main loop: one pass applies them, even while frozen or blanking. SEED
   // latch and TIME scan come from the page, which SysTick publishes first.
@@ -5604,6 +5628,7 @@ int main() {
   TestFineTimeCvProfile();
   TestPitchChain();
   TestQuantizedPitchChain();
+  TestPitchScaleForgets();
   TestRandomIntervalsChain();
   TestRecentNotesChain();
   TestSelfPlayFrozenBackup();

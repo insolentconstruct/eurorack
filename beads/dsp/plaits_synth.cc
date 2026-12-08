@@ -77,6 +77,7 @@ void PlaitsSynth::Init(uint16_t* reverb_buffer) {
   stereo_width_ = 0.0f;
   width_enabled_ = false;
   pitch_scale_ = PITCH_SCALE_OFF;
+  pitch_quantizer_.Init();
 }
 
 void PlaitsSynth::InitVoices(uint8_t* ram) {
@@ -138,7 +139,7 @@ void PlaitsSynth::StartNote(const Parameters& p, int model) {
   PlaitsPatch& patch = patch_[active_voice_];
   float pitch = p.pitch.value(NULL, 0, 24.0f, false);
   if (pitch_scale_ != PITCH_SCALE_OFF) {
-    pitch = QuantizePitch(pitch, pitch_scale_);
+    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
   }
   patch.model = model;
   patch.note = kPlaitsRootNote + pitch;
@@ -215,7 +216,7 @@ void PlaitsSynth::RenderBlock(
     PlaitsPatch& patch = patch_[active_voice_];
     float pitch = p.pitch.base;
     if (pitch_scale_ != PITCH_SCALE_OFF) {
-      pitch = QuantizePitch(pitch, pitch_scale_);
+      pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
     }
     patch.model = model;
     patch.note = kPlaitsRootNote + pitch;

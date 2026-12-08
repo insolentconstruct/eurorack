@@ -294,6 +294,36 @@ float TunedFrequency(const RandomizedParameter& pitch) {
   return processor.resonator_.frequency_ * processor.sample_rate();
 }
 
+// Across a midpoint the tuning holds its note until 1/16 of a step past it,
+// and a scale turned off and on again forgets it (#441).
+void TestResonatorScaleReset() {
+  test_checker.Start("TestResonatorScaleReset");
+  Init(Processor::MEDIA_DIGITAL, false, RESONATOR_AFTER_GRAINS);
+  processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  RandomizedParameter pitch;
+  memset(&pitch, 0, sizeof(pitch));
+  pitch.base = 0.49f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  pitch.base = 0.54f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+  processor.set_pitch_scale(PITCH_SCALE_OFF);
+  TunedFrequency(pitch);
+  ForgetQuantizedNotes();
+  processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
+  pitch.base = 0.46f;
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
+  pitch.base = 0.43f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  // Scales published while the resonator is not playing count too.
+  pitch.base = 0.54f;
+  ForgetQuantizedNotes();
+  ForgetQuantizedNotes();
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
+  processor.set_pitch_scale(PITCH_SCALE_OFF);
+}
+
 void TestResonatorPitch() {
   test_checker.Start("TestResonatorPitch");
   Init(Processor::MEDIA_DIGITAL, false, RESONATOR_AFTER_GRAINS);
@@ -2511,6 +2541,7 @@ int main() {
   TestResonatorDefaults();
   TestResonatorBank();
   TestResonatorPitch();
+  TestResonatorScaleReset();
   TestResonatorLevel();
   TestResonatorTonalLevel();
   TestResonatorAfterGrains();

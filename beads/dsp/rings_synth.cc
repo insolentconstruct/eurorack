@@ -64,6 +64,7 @@ void RingsSynth::Init(uint16_t* reverb_buffer) {
   stereo_width_ = 0.0f;
   width_enabled_ = false;
   pitch_scale_ = PITCH_SCALE_OFF;
+  pitch_quantizer_.Init();
   polyphony_ = 1;
   feedback_ = 0.0f;
   ComputeControls(0.0f, 0.5f, 0.5f, 0.5f, 0.5f, false, false, false, false,
@@ -153,7 +154,7 @@ void RingsSynth::RenderBlock(
   const bool pitch_patched = p.pitch.has_cv;
   float pitch = p.pitch.base + (pitch_patched ? p.pitch.cv : 0.0f);
   if (pitch_scale_ != PITCH_SCALE_OFF) {
-    pitch = QuantizePitch(pitch, pitch_scale_);
+    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
   }
 
   float expo_fm_amount = 20.0f * (fabsf(density.base - 0.5f) - 0.225f);

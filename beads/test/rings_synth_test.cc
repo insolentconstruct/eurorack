@@ -412,6 +412,56 @@ inline const uint8_t* Bytes(const PlaitsBlobSynthHeader& h) {
   return reinterpret_cast<const uint8_t*>(&h);
 }
 
+// The note the core last received.
+static float rendered_note;
+
+void NoteRender(void* context, RingsSynthControls* controls, float* out,
+                float* aux, size_t size) {
+  rendered_note = controls->performance_state.note;
+  HostRender(context, controls, out, aux, size);
+}
+
+// The note holds across a midpoint until 1/16 of a step past it; a scale
+// turned off and on again forgets it (#441).
+void TestRingsPitchHysteresis() {
+  test_checker.Start("TestRingsPitchHysteresis");
+  static uint16_t reverb_buffer[32768];
+  Ram ram(kPoison);
+  RingsSynth synth;
+  synth.Init(reverb_buffer);
+  synth.set_entries(&HostInit, &HostConfigure, &NoteRender);
+  synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+  synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  Parameters p;
+  memset(&p, 0, sizeof(p));
+  p.time.base = p.size.base = p.shape.base = 0.5f;
+  ModulatedParameter density;
+  memset(&density, 0, sizeof(density));
+  density.base = 0.5f;
+  Processor::MixParameters mix;
+  memset(&mix, 0, sizeof(mix));
+  bool freeze[kRingsBlockSize];
+  std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+  FloatFrame out[kRingsBlockSize];
+  // Chromatic, then Off and on again at the same pitch: a fresh note.
+  const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
+  const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
+  float root = 0.0f;
+  for (int i = 0; i < 5; ++i) {
+    if (i == 2 || i == 3) {
+      ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+    }
+    synth.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
+    p.pitch.base = pitches[i];
+    synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+        Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+    if (i == 0) {
+      root = rendered_note;
+    }
+    CHECK(fabsf(rendered_note - root - notes[i]) < 1e-4f);
+  }
+}
+
 void TestRingsSynthApp() {
   test_checker.Start("TestRingsSynthApp");
   const PlaitsBlobSynthHeader good = SynthHeader();
@@ -609,6 +659,7 @@ int main() {
   TestStrumPrecedence();
   TestPitchBound();
   TestRingsSynthApp();
+  TestRingsPitchHysteresis();
   TestSynthChoice();
   return test_checker.failures() ? 1 : 0;
 }

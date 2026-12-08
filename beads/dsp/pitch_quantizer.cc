@@ -111,6 +111,65 @@ static float QuantizeDegrees(float pitch, const float* degrees,
   return lower;
 }
 
+// The degree k steps from the root; k = size is the next period's root.
+static float Degree(const float* degrees, int size, float period, int k) {
+  const int periods = k >= 0 ? k / size : -((size - 1 - k) / size);
+  const int degree = k - periods * size;
+  return float(periods) * period + (degree ? degrees[degree] : 0.0f);
+}
+
+volatile uint32_t quantized_notes_epoch;
+
+void ForgetQuantizedNotes() {
+  ++quantized_notes_epoch;
+}
+
+float PitchQuantizer::Quantize(float pitch, PitchScale scale) {
+  epoch_ = quantized_notes_epoch;
+  scale_ = scale;
+  const float* degrees = NULL;
+  int size = 0;
+  float period = 12.0f;
+  if (scale == PITCH_SCALE_CHROMATIC) {
+    note_ = ceilf(pitch - 0.5f);
+    lower_bound_ = note_ - 0.5625f;
+    upper_bound_ = note_ + 0.5625f;
+    return note_;
+  } else if (custom_bank) {
+    if (scale >= PITCH_SCALE_FIFTHS && scale <= kMaxPitchScaleId &&
+        custom_scales[scale].size) {
+      degrees = custom_scales[scale].notes;
+      size = custom_scales[scale].size;
+      period = custom_scales[scale].period;
+    }
+  } else if (scale >= PITCH_SCALE_FIFTHS && scale < PITCH_SCALE_LAST) {
+    degrees = &kPitchScaleNotes[kPitchScales[scale - 1].offset];
+    size = kPitchScales[scale - 1].size;
+  }
+  if (!size) {
+    lower_bound_ = 1.0f;
+    upper_bound_ = 0.0f;
+    return pitch;
+  }
+  // As QuantizeDegrees, keeping the index of the chosen degree.
+  const float root = floorf(pitch / period) * period;
+  float lower = root;
+  int k = 0;
+  for (; k < size; ++k) {
+    const float upper = root + (k + 1 == size ? period : degrees[k + 1]);
+    if (pitch <= 0.5f * (lower + upper)) {
+      break;
+    }
+    lower = upper;
+  }
+  note_ = lower;
+  lower_bound_ = lower + 0.5625f * (
+      root + Degree(degrees, size, period, k - 1) - lower);
+  upper_bound_ = lower + 0.5625f * (
+      root + Degree(degrees, size, period, k + 1) - lower);
+  return note_;
+}
+
 float QuantizeFifths(float pitch) {
   return QuantizeDegrees(pitch, &kPitchScaleNotes[12], 2, 12.0f);
 }
@@ -167,6 +226,8 @@ static volatile size_t recent_notes_count;
 static float note_candidate;
 static uint32_t note_candidate_time;
 static uint32_t note_settle_time = kNoteSettleTime;
+static float glide_start;
+static uint32_t glide_start_time;
 
 void RememberNote(RandomIntervals intervals, bool patched, float cv,
     float amount, uint32_t now) {
@@ -180,14 +241,29 @@ void RememberNote(RandomIntervals intervals, bool patched, float cv,
     note_candidate = cv;
     note_candidate_time = now;
     note_settle_time = kNoteSettleTime;
+    glide_start = cv;
+    glide_start_time = now;
     return;
   }
   const float distance = fabsf(cv - note_candidate);
   if (distance > kNoteTolerance) {
-    const uint32_t drift_time = std::min(now - note_candidate_time,
-        kGlideSettleTime / 2);
-    note_settle_time = distance >= kNoteJump
-        ? kNoteSettleTime : std::max(kNoteSettleTime, 2 * drift_time);
+    const uint32_t held = now - note_candidate_time;
+    if (distance >= kNoteJump || held >= note_settle_time) {
+      glide_start = cv;
+      glide_start_time = now;
+    }
+    const uint32_t drift_time = std::min(held, kGlideSettleTime / 2);
+    uint32_t settle_time = std::max(kNoteSettleTime, 2 * drift_time);
+    // Twice the glide's average time per tolerance, so noise can't cut it.
+    const float glide = fabsf(cv - glide_start);
+    if (glide > 0.0f) {
+      const float average = 2.0f * kNoteTolerance *
+          float(now - glide_start_time);
+      settle_time = average >= glide * float(kGlideSettleTime)
+          ? kGlideSettleTime
+          : std::max(settle_time, uint32_t(average / glide));
+    }
+    note_settle_time = distance >= kNoteJump ? kNoteSettleTime : settle_time;
     note_candidate = cv;
     note_candidate_time = now;
     return;

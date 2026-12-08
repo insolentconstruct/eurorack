@@ -530,6 +530,72 @@ void TestSpectralBypasses() {
   CHECK(rms > 0.02);
 }
 
+// A frame's pitch holds its note across a midpoint until 1/16 of a step past
+// it; a scale turned off and on again forgets it (#441).
+void TestSpectralPitchHysteresis() {
+  test_checker.Start("TestSpectralPitchHysteresis");
+  InitProcessor(3, false, true);
+  Parameters p;
+  ModulatedParameter density;
+  Processor::MixParameters mix;
+  DefaultControls(&p, &density, &mix);
+  p.pitch.attenuverter = 0.0f;
+  processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  const SpectralParameters& frame = processor.spectral_processor_.parameters_;
+  // Chromatic, then Off and on again at the same pitch: a fresh note.
+  const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
+  const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
+  for (int i = 0; i < 5; ++i) {
+    if (i == 2 || i == 3) {
+      ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+    }
+    processor.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
+    p.pitch.base = pitches[i];
+    // Off for a single block between two frames is enough.
+    const size_t blocks = i == 2 ? 1 : 200;
+    for (size_t block = 0; block < blocks; ++block) {
+      FloatFrame in[12];
+      FloatFrame out[12];
+      bool freeze[12] = { };
+      for (size_t j = 0; j < 12; ++j) {
+        TestSignal(block * 12 + j, 48000.0f, &in[j]);
+      }
+      processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+          mix, in, out, 12);
+      processor.Buffer();
+    }
+    if (i != 2) {
+      CHECK(fabsf(frame.pitch - notes[i]) < 1e-6f);
+    }
+  }
+  // So does another scale for one block between two frames.
+  const float steps[3] = { 0.49f, 0.54f, 0.54f };
+  const PitchScale scales[3] = {
+    PITCH_SCALE_CHROMATIC, PITCH_SCALE_MAJOR, PITCH_SCALE_CHROMATIC
+  };
+  for (int i = 0; i < 3; ++i) {
+    if (i) {
+      ForgetQuantizedNotes();
+    }
+    processor.set_pitch_scale(scales[i]);
+    p.pitch.base = steps[i];
+    const size_t blocks = i == 1 ? 1 : 200;
+    for (size_t block = 0; block < blocks; ++block) {
+      FloatFrame in[12];
+      FloatFrame out[12];
+      bool freeze[12] = { };
+      for (size_t j = 0; j < 12; ++j) {
+        TestSignal(block * 12 + j, 48000.0f, &in[j]);
+      }
+      processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+          mix, in, out, 12);
+      processor.Buffer();
+    }
+  }
+  CHECK(frame.pitch == 1.0f);
+  processor.set_pitch_scale(PITCH_SCALE_OFF);
+}
+
 // Random values change only when a frame starts; knob values reach the
 // frame's controls through Clouds' mapping and the pitch scale.
 void TestFrameControls() {
@@ -690,6 +756,7 @@ int main(int argc, char** argv) {
     { "TestSpectralLevel", TestSpectralLevel },
     { "TestSpectralBypasses", TestSpectralBypasses },
     { "TestFrameControls", TestFrameControls },
+    { "TestSpectralPitchHysteresis", TestSpectralPitchHysteresis },
     { "TestEngineBuffers", TestEngineBuffers },
     { "TestStalledFrames", TestStalledFrames },
 #else
