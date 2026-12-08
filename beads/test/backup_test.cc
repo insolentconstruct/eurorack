@@ -975,6 +975,30 @@ void TestLowSupplyBackup() {
   CHECK(TestFlash().low_supply_writes == 0);
 }
 
+// A thaw refused for a low supply is saved once the supply is back, so the
+// discarded recording doesn't return at power-up (#483).
+void TestLowSupplyThaw() {
+  test_checker.Start("TestLowSupplyThaw");
+  TestFlashPowerUp();
+  Wipe();
+  Rig r;
+  r.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(r.Freeze(0) && r.settings.state().frozen);
+  TestFlash().supply_low = true;
+  for (int i = 0; i < 100; ++i) {
+    r.backup.Process(false);
+  }
+  CHECK(r.backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  r.backup.Process(false);
+  CHECK(!r.backup.thaw_pending_);
+  CHECK(TestFlash().low_supply_writes == 0);
+  Rig after;
+  CHECK(!after.Boot());
+}
+
 void TestSupplyDropBackup() {
   test_checker.Start("TestSupplyDropBackup");
   TestFlashPowerUp();
@@ -1230,6 +1254,7 @@ int main() {
   TestRetriedBufferErase();
   TestStuckBufferErase();
   TestLowSupplyBackup();
+  TestLowSupplyThaw();
   TestRetryWhileFrozen();
   TestBackupRetryLimit();
   TestBackupRetryStateSave();

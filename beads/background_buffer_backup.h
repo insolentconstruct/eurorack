@@ -94,6 +94,8 @@ class BackgroundBufferBackup {
   bool save_started_;
   bool previous_freeze_state_;
   volatile bool retry_pending_;
+  // A thaw save refused for a low supply, retried once it recovers.
+  bool thaw_pending_;
   bool commit_pending_;
   bool suspended_;
   

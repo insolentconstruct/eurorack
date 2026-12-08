@@ -74,6 +74,7 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   previous_freeze_state_ = false;
   retry_count_ = 0;
   retry_pending_ = false;
+  thaw_pending_ = false;
   commit_pending_ = false;
   remaining_sectors_ = 0;
   remaining_bytes_ = 0;
@@ -171,6 +172,7 @@ void BackgroundBufferBackup::CommitSave() {
   retry_pending_ = true;  // Keep the save indicator active during the write.
   if (SaveState(true)) {
     retry_pending_ = false;
+    thaw_pending_ = false;
     commit_pending_ = false;
   } else {
     settings_->mutable_state()->frozen = false;
@@ -298,10 +300,10 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     if (now - thaw_start_time_ >= kBackupResetDelay) {
       backup_delay_ = kBackupDelay;
     }
-    if (previous_freeze_state_) {
+    if (previous_freeze_state_ || (thaw_pending_ && !Flash::SupplyLow())) {
       // Abort current save op.
       remaining_sectors_ = remaining_bytes_ = 0;
-      SaveState(false);
+      thaw_pending_ = !SaveState(false) && Flash::SupplyLow();
     }
     retry_count_ = 0;
     retry_pending_ = false;
