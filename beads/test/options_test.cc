@@ -1845,6 +1845,67 @@ void TestWidthAssignSkipsSilentEngines() {
   r.settings.set_width_assigned(false);
 }
 
+// Diffusion on ASSIGN and monophonic grains are offered only where they
+// play (#478).
+void TestIgnoredSettingsSkipped() {
+  test_checker.Start("TestIgnoredSettingsSkipped");
+  const ProcessorMode modes[] = {
+    PROCESSOR_GRANULAR, PROCESSOR_OLIVERB, PROCESSOR_SPECTRAL
+  };
+  for (int synth = 0; synth < 2; ++synth) {
+    for (int m = 0; m < 3; ++m) {
+      Rig r(false);
+      r.settings.set_diffusion(0.4f);
+      r.ui.ObserveProcessor(modes[m], false);
+      r.ui.set_synth_mode(synth);
+      r.settings.mutable_state()->assignable_cv_destination = 2;
+      r.Tick(20, true);
+      r.Tap();
+      const bool heard = !synth && modes[m] != PROCESSOR_SPECTRAL;
+      CHECK(r.settings.diffusion_assigned() == heard);
+      CHECK(heard || r.settings.state().assignable_cv_destination == 0);
+    }
+  }
+  // In a synth, width hands over to FEEDBACK, not to diffusion.
+  {
+    Rig r(false);
+    r.settings.set_stereo_width(128);
+    r.settings.set_diffusion(0.4f);
+    r.ui.set_synth_mode(true);
+    r.settings.mutable_state()->assignable_cv_destination = 2;
+    r.Tick(20, true);
+    r.Tap();
+    CHECK(r.settings.width_assigned());
+    r.Tap();
+    CHECK(!r.settings.width_assigned() && !r.settings.diffusion_assigned());
+    CHECK(r.settings.state().assignable_cv_destination == 0);
+  }
+  // [A]+SEED toggles monophonic grains in the grains and the wavetable
+  // synth; elsewhere it is refused with the processor cue.
+  const ProcessorMode processors[] = {
+    PROCESSOR_GRANULAR, PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+  };
+  const SynthEngine synths[] = { SYNTH_BEADS, SYNTH_PLAITS, SYNTH_RINGS };
+  for (int i = 0; i < 7; ++i) {
+    Rig r(false);
+    if (i < 4) {
+      r.ui.ObserveProcessor(processors[i], false);
+    } else {
+      r.ui.set_synth_mode(true);
+      r.ui.set_playing_synth(synths[i - 4]);
+    }
+    const bool heard = i == 0 || i == 4;
+    const uint32_t writes = test_writes;
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_SEED);
+    CHECK(bool(r.settings.state().monophonic_mode) == heard);
+    CHECK(test_writes == writes + (heard ? 1 : 0));
+    CHECK(bool(r.ui.gestures_.cue_time()) == !heard);
+    r.Up(SWITCH_SEED);
+    r.Up(SWITCH_MEDIA);
+  }
+}
+
 void TestDiffusionGestureAndMeter() {
   test_checker.Start("TestDiffusionGestureAndMeter");
   Rig r(false);
@@ -5919,6 +5980,7 @@ int main() {
   TestOptionsZonesAndSaveBatch();
   TestWidthAssignCycle();
   TestWidthAssignSkipsSilentEngines();
+  TestIgnoredSettingsSkipped();
   TestAbyssSingleMixAssignment();
   TestWidthGestureAndMeter();
   TestDiffusionGestureAndMeter();

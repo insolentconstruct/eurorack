@@ -78,12 +78,12 @@ Scale (tap SEED to step through):
 
 ## Other gestures
 
-- **Monophonic grains:** Hold the quality button [A], then press SEED [C] to toggle. Best with the first two SHAPE settings (square and decay). The [A] LED is dimmed while on.
+- **Monophonic grains:** Hold the quality button [A], then press SEED [C] to toggle. Best with the first two SHAPE settings (square and decay). The [A] LED is dimmed while on. Only Granular and the wavetable synth play it; elsewhere [A] flashes red twice and the setting stays.
 - **Buffer trim:** By default, hold [A] and press FREEZE [B] to start a fresh recording window and clear the FREEZE latch in Granular. In Spectral, Oliverb and Abyss, FREEZE stays as it was and [A] flashes red twice. During Plaits or Rings play, this chord steps banks or polyphony. Otherwise it runs the profile's action.
 - **Plaits banks:** With the Plaits synth playing, FEEDBACK selects one of eight models and [A]+FREEZE [B] steps through the installed banks. The factory banks cycle green, red and yellow. [A] shows the bank colour and FREEZE stays as it was.
 - **Stereo width:** Hold [A] and turn DRY/WET; fully CCW is Stock. The [A] LED shows the width as a meter; releasing [A] saves it. Once on, [M] can route CV to it (all three mix LEDs pulsing).
 - **Manual gain:** Hold [A] and turn FEEDBACK to set the input gain by hand; the [A] LED shows it as a meter. With an input patched, holding [A] for 1.5 s and releasing it returns to automatic gain.
-- **Grain diffusion:** Hold [A] and turn REVERB; fully CCW is none. Once set, [M] can route CV to it (REVERB LED pulsing).
+- **Grain diffusion:** Hold [A] and turn REVERB; fully CCW is none. Once set, [M] can route CV to it (REVERB LED pulsing) in Granular and Oliverb; the synths and Spectral skip it. A target chosen there stays when you change engine, and is idle where diffusion isn't played (delay mode, Spectral, Abyss and the synths).
 - **Wavetable synth (Manual):** With Synth start on Manual, both inputs unplugged and FREEZE off, hold [A] for about a second and a half and release it to start or stop it.
 
 **Warning:** Don't hold SEED while powering on: it resets all settings to defaults (calibration is kept).
@@ -126,9 +126,9 @@ Grain stealing follows the 2021 and 2024 firmware by default; a Hygrostat profil
 
 In delay, a Hygrostat profile can give FEEDBACK a unity notch for sound on sound ([Delay feedback](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#delay-feedback)) and make DENSITY crossfade to a new delay time instead of bending the pitch ([Delay time](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#delay-time)).
 
-On page 5, choose where the resonator sits in the signal path. In Chord, each new grain strikes one of three voices at its own pitch ([Resonator](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#resonator)).
+On page 5, choose where the resonator sits in the signal path. Material and Ring time can be set with the resonator Off or in an engine without one; they take effect once a resonator plays. In Chord, each new grain strikes one of three voices at its own pitch ([Resonator](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#resonator)).
 
-Frozen feedback Evolving runs frozen grains, or frozen delay slices in delay mode, through a slowly moving all-pass loop; FEEDBACK sets how far they drift.
+Frozen feedback Evolving runs frozen grains, or frozen delay slices in delay mode, through a slowly moving all-pass loop; FEEDBACK sets how far they drift. Its timing is set in samples for 48 kHz, so at 32 and 24 kHz the drift, the fade-in and the loop's echoes are 1.5 and 2 times slower.
 
 Processor Spectral: Clouds' spectral processing replaces the grains. TIME picks the stored spectrum, SIZE warps it, SHAPE quantizes it and PITCH shifts it (following the pitch scale). DENSITY sets how quickly the spectrum is renewed, and scrambles its phases towards either end. Holding SEED glitches it; FREEZE holds it. There is no grain diffusion, stereo width, monophonic grains, Evolving, Attacks, Random pitch steps, TIME Scan, delay mode, buffer trim, FREEZE autosave or wavetable synth; the R gate follows the grain clock DENSITY would set. The new processor takes over when the page closes and FREEZE is off. A frozen buffer saved to flash comes back with Granular.
 

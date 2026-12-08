@@ -140,12 +140,15 @@ bool GestureController::StepAssignment() {
   const bool width_heard = ui_->synth_mode_ ||
       (ui_->active_processor_ != PROCESSOR_OLIVERB &&
        ui_->active_processor_ != PROCESSOR_SPECTRAL);
+  // Diffusion plays in the grains and Oliverb only (#478).
+  const bool diffusion_heard = !ui_->synth_mode_ &&
+      ui_->active_processor_ != PROCESSOR_SPECTRAL;
   // Resonator damping comes last, then FEEDBACK again.
   if (ui_->resonator_assigned_) {
     ui_->resonator_assigned_ = false;
   } else if (settings_->width_assigned()) {
     // One store moves the target from width to diffusion.
-    settings_->set_diffusion_assigned(true);
+    settings_->set_diffusion_assigned(diffusion_heard);
     if (!settings_->diffusion_assigned()) {
       settings_->set_width_assigned(false);
       ui_->resonator_assigned_ = ui_->resonator_available();
@@ -156,7 +159,7 @@ bool GestureController::StepAssignment() {
   } else if (state->assignable_cv_destination == 2 && ui_->stereo_width_ &&
              width_heard && settings_->profile().adjustable(FEATURE_WIDTH)) {
     settings_->set_width_assigned(true);
-  } else if (state->assignable_cv_destination == 2 &&
+  } else if (state->assignable_cv_destination == 2 && diffusion_heard &&
              settings_->diffusion_assignable() &&
              settings_->profile().adjustable(FEATURE_DIFFUSION)) {
     settings_->set_diffusion_assigned(true);
@@ -288,6 +291,12 @@ bool GestureController::DoAction(uint8_t slot) {
     }
   }
   if (feature == FEATURE_MONOPHONIC) {
+    // Only the grains and the wavetable synth play it (#478).
+    if (ui_->synth_mode_ ? ui_->playing_synth_ != SYNTH_BEADS
+        : ui_->active_processor_ != PROCESSOR_GRANULAR) {
+      WarnProcessor();
+      return true;
+    }
     State* state = settings_->mutable_state();
     if (settings_->profile().adjustable(feature)) {
       state->monophonic_mode = !state->monophonic_mode;
