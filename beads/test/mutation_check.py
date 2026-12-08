@@ -91,7 +91,10 @@ cases = [
     '      oliverb_media = media;\n      gain_control.set_soft_clipping_mode',
     '      gain_control.set_soft_clipping_mode'),
   ('TestOliverbQualityTapLive', 'firmware', 'beads/gain_control.cc',
-    '      control->soft_clipping_amount_ < 0.001f;', '      true;'),
+    '  ProcessInternal<attenuation, ceiling, true>(control, active, gain_setting,',
+    '  ProcessInternal<attenuation, ceiling, false>(control, active, gain_setting,'),
+  ('TestOliverbQualityTapLive', 'firmware', 'beads/gain_control.cc',
+    '  control->ramp_out_ = false;\n', ''),
   ('TestGainClippingOffOnInit', 'firmware', 'beads/gain_control.cc',
     '  if (soft_clipping_mode == SOFT_CLIPPING_MODE_OFF) {\n'
     '    soft_clipping_amount_ = 0.0f;  // Clip hard at once; only a live tap ramps.\n'
@@ -1637,8 +1640,8 @@ cases = [
     'if (attenuation && gain_setting) {',
     'if (false) {'),
   ('TestInputAttenuation', 'gain', 'beads/gain_control.cc',
-    'if (attenuation_) {',
-    'if (false) {'),
+    '][attenuation_][ceiling];',
+    '][false][ceiling];'),
   ('TestBetaOptionsLeds', 'options', 'beads/settings.cc',
     'values_[FEATURE_PITCH_NOTCH];',
     'values_[FEATURE_PITCH_NOTCH];\n  led_features_ = false;'),

@@ -33,6 +33,10 @@
 
 #include <algorithm>
 
+#ifndef TEST
+#include "stm32h7xx.h"
+#endif  // TEST
+
 #include "stmlib/dsp/dsp.h"
 #include "stmlib/dsp/parameter_interpolator.h"
 
@@ -55,7 +59,6 @@ void GainControl::Init(
   if (reset) {
     attenuation_ = false;
     ceiling_ = kStockCeiling;
-    SelectProcess();
     stable_agc_peak_ = agc_peak_ = peak_ = 0.5f;
     gain_ = 1.0f;
     soft_clipping_amount_ = 0.0f;
@@ -64,6 +67,8 @@ void GainControl::Init(
     soft_clipping_amount_ = 0.0f;  // Clip hard at once; only a live tap ramps.
   }
   soft_clipping_mode_ = soft_clipping_mode;
+  ramp_out_ = false;
+  SelectProcess();
 
   ignore_time_ = size_t(sample_rate * kIgnoreTime);
 
@@ -77,7 +82,7 @@ inline float GainControl::OptimalGain() const {
   return min(0.9f / min(agc_peak_, 0.9f), kMaxGain);
 }
 
-template<bool attenuation, bool ceiling>
+template<bool attenuation, bool ceiling, bool ramp_out>
 void GainControl::ProcessInternal(
     GainControl* control,
     bool active,
@@ -166,7 +171,7 @@ void GainControl::ProcessInternal(
       : control->manual_gain_;
 
   float soft_clipping_amount;
-  if (control->soft_clipping_mode_ == SOFT_CLIPPING_MODE_OFF) {
+  if (ramp_out || control->soft_clipping_mode_ == SOFT_CLIPPING_MODE_OFF) {
     soft_clipping_amount = 0.0f;
   } else if (control->soft_clipping_mode_ == SOFT_CLIPPING_MODE_ON) {
     soft_clipping_amount = 1.0f;
@@ -180,10 +185,6 @@ void GainControl::ProcessInternal(
     soft_clipping_amount = 0.0f;
   }
 
-  // Turning soft clipping off ramps it out before clipping hard.
-  const bool hard_clipping =
-      control->soft_clipping_mode_ == SOFT_CLIPPING_MODE_OFF &&
-      control->soft_clipping_amount_ < 0.001f;
   ParameterInterpolator gain_modulation(&control->gain_, gain, size);
   ParameterInterpolator soft_clipping_amount_modulation(
       &control->soft_clipping_amount_,
@@ -207,7 +208,7 @@ void GainControl::ProcessInternal(
     r *= gain;
     
     if (!control->auto_gain_) {
-      if (hard_clipping) {
+      if (!ramp_out && control->soft_clipping_mode_ == SOFT_CLIPPING_MODE_OFF) {
         CONSTRAIN(l, -1.0f, +1.0f)
         CONSTRAIN(r, -1.0f, +1.0f)
       } else {
@@ -234,15 +235,54 @@ void GainControl::ProcessInternal(
   }
 }
 
-void GainControl::SelectProcess() {
+template<bool attenuation, bool ceiling>
+void GainControl::ProcessRampOut(
+    GainControl* control,
+    bool active,
+    uint8_t gain_setting,
+    bool left_normalization,
+    bool right_normalization,
+    const Codec::Frame* in,
+    FloatFrame* out,
+    size_t size) {
+  ProcessInternal<attenuation, ceiling, true>(control, active, gain_setting,
+      left_normalization, right_normalization, in, out, size);
+  control->soft_clipping_amount_ = 0.0f;
+  control->ramp_out_ = false;
+  control->process_ = &GainControl::ProcessInternal<attenuation, ceiling, false>;
+}
+
+void GainControl::set_soft_clipping_mode(SoftClippingMode soft_clipping_mode) {
+  SelectProcess(&soft_clipping_mode);
+}
+
+void GainControl::SelectProcess(const SoftClippingMode* live_mode) {
+  static const ProcessFunction processes[2][2][2] = {
+    {
+      { &ProcessInternal<false, false, false>,
+        &ProcessInternal<false, true, false> },
+      { &ProcessInternal<true, false, false>,
+        &ProcessInternal<true, true, false> },
+    }, {
+      { &ProcessRampOut<false, false>, &ProcessRampOut<false, true> },
+      { &ProcessRampOut<true, false>, &ProcessRampOut<true, true> },
+    },
+  };
   const bool ceiling = ceiling_ < kStockCeiling;
-  if (attenuation_) {
-    process_ = ceiling ? &GainControl::ProcessInternal<true, true>
-        : &GainControl::ProcessInternal<true, false>;
-  } else {
-    process_ = ceiling ? &GainControl::ProcessInternal<false, true>
-        : &GainControl::ProcessInternal<false, false>;
+  // Publish the clipping mode and its one-block dispatch together.
+#ifndef TEST
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+#endif  // TEST
+  if (live_mode) {
+    ramp_out_ = *live_mode == SOFT_CLIPPING_MODE_OFF &&
+        soft_clipping_amount_ >= 0.001f;
+    soft_clipping_mode_ = *live_mode;
   }
+  process_ = processes[ramp_out_][attenuation_][ceiling];
+#ifndef TEST
+  __set_PRIMASK(primask);
+#endif  // TEST
 }
 
 void GainControl::Process(

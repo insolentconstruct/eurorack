@@ -2787,8 +2787,11 @@ void TestGainClippingOffOnInit() {
   }
   control.Process(true, 255, false, false, in, out, size);
   CHECK(control.soft_clipping_amount_ > 0.99f);
+  control.set_soft_clipping_mode(GainControl::SOFT_CLIPPING_MODE_OFF);
+  CHECK(control.ramp_out_);
 
   control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_OFF, false);
+  CHECK(!control.ramp_out_ && control.soft_clipping_amount_ == 0.0f);
   control.Process(true, 255, false, false, in, out, size);
   for (size_t i = 0; i < size; ++i) {
     float l = static_cast<float>(in[i].l) / 2147483648.0f * gain;
@@ -2820,8 +2823,12 @@ void TestOliverbQualityTapLive() {
         settings.mutable_state()->media = media[tap];
       }
       RunMainLoop();
+      if (ms == 1 && tap == 0) {
+        CHECK(gain_control.ramp_out_);
+      }
       for (int i = 0; i < 4; ++i) {
         r.Block();
+        CHECK(!gain_control.ramp_out_);
         for (size_t j = 0; j < codec.block_size_; ++j) {
           trace.push_back(r.out[j].l);
         }
