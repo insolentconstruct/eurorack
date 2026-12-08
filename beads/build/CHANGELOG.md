@@ -78,6 +78,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   (#477).
 - [A]+SEED's monophonic grains are refused with the red double flash where
   they aren't played: Spectral, Oliverb, Abyss, Plaits and Rings (#478).
+- Stereo Spectral freezes both channels at the same hop: each frame keeps
+  the controls it was ready with (#480).
 - The Plaits drone follows Stereo width.
 - A State slot that refuses a write after one rewrite keeps later State
   saves in RAM until power-up, rather than erasing the sector on each save.

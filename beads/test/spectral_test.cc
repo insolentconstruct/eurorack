@@ -742,6 +742,54 @@ void TestStalledFrames() {
   CHECK(s.ready_ == s.done_);
 }
 
+// A FREEZE that lands between the left and right frames of one hop (the
+// interrupt runs between them in the main loop) freezes both at that hop
+// (#480): a centred source stays centred. The input then stops; the frozen
+// spectrum plays on.
+void TestTornFreeze() {
+  test_checker.Start("TestTornFreeze");
+  InitProcessor(3, false, true);
+  Parameters p;
+  ModulatedParameter density;
+  Processor::MixParameters mix;
+  DefaultControls(&p, &density, &mix);
+  mix.feedback = 0.0f;
+  mix.reverb_amount = 0.0f;
+  SpectralParameters& live = processor.spectral_processor_.parameters_;
+  STFT* stft = processor.spectral_processor_.phase_vocoder_.stft_;
+  bool frozen = false;
+  double l = 0.0, r = 0.0, difference = 0.0;
+  for (size_t block = 0; block < 6000; ++block) {
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12];
+    for (size_t i = 0; i < 12; ++i) {
+      TestSignal(block * 12 + i, 48000.0f, &in[i]);
+      in[i].r = in[i].l = frozen ? 0.0f : in[i].l;
+      freeze[i] = frozen;
+    }
+    processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+        mix, in, out, 12);
+    if (!frozen && block >= 2000 && stft[0].ready_ != stft[0].done_) {
+      stft[0].Buffer();
+      live.freeze = frozen = true;
+      stft[1].Buffer();
+    }
+    processor.Buffer();
+    for (size_t i = 0; frozen && block >= 3000 && i < 12; ++i) {
+      l += out[i].l * out[i].l;
+      r += out[i].r * out[i].r;
+      difference += (out[i].l - out[i].r) * (out[i].l - out[i].r);
+    }
+  }
+  const double imbalance = 10.0 * log10(l / r);
+  const double decorrelation = 10.0 * log10(difference / (l + r));
+  printf("Torn freeze: L/R %.3f dB, difference %.1f dB\n",
+      imbalance, decorrelation);
+  CHECK(l > 1.0 && fabs(imbalance) < 0.1);
+  CHECK(decorrelation < -20.0);
+}
+
 int main(int argc, char** argv) {
   setbuf(stdout, NULL);
   const HostTest tests[] = {
@@ -759,6 +807,7 @@ int main(int argc, char** argv) {
     { "TestSpectralPitchHysteresis", TestSpectralPitchHysteresis },
     { "TestEngineBuffers", TestEngineBuffers },
     { "TestStalledFrames", TestStalledFrames },
+    { "TestTornFreeze", TestTornFreeze },
 #else
     { "TestCloudsReference", TestCloudsReference },
 #endif  // USE_ARM_FFT

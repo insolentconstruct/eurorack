@@ -31,6 +31,8 @@
 
 #include "stmlib/stmlib.h"
 
+#include "beads/dsp/pvoc/spectral_parameters.h"
+
 // #define USE_ARM_FFT
 
 #ifdef USE_ARM_FFT
@@ -40,8 +42,6 @@
 #endif  // USE_ARM_FFT
 
 namespace beads {
-
-struct SpectralParameters;
 
 const size_t kMaxFftSize = 4096;
 #ifdef USE_ARM_FFT
@@ -109,7 +109,8 @@ class STFT {
   size_t ready_;
   size_t done_;
 
-  const SpectralParameters* parameters_;
+  // Taken as each frame is ready, so both channels see the same (#480).
+  SpectralParameters parameters_;
 
   Modifier* modifier_;
 

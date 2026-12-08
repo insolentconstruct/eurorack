@@ -3890,6 +3890,8 @@ cases = [
   ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
     '    if (ui_->synth_mode_ ? ui_->playing_synth_ != SYNTH_BEADS\n',
     '    if (ui_->synth_mode_ ? false\n'),
+  ('TestTornFreeze', 'spectral', 'beads/dsp/pvoc/stft.cc',
+    '      parameters_ = parameters;\n', ''),
   ('TestWavTarget', 'wav_target', 'beads/makefile',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',
