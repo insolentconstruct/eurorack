@@ -40,6 +40,9 @@ const int kCalibrationAttempts = 3;
 /* static */
 uint16_t CvAdc::values_[CV_ADC_CHANNEL_LAST];
 
+/* static */
+bool CvAdc::calibrated_;
+
 bool CvAdc::Init() {
   return InitializeADC() && InitializeGPIO();
 }
@@ -137,13 +140,13 @@ bool CvAdc::InitializeADC() {
   __HAL_LINKDMA(&adc_, DMA_Handle, dma_adc_);
 
   // Calibrate the ADC; one that never calibrates must not stop the start-up.
-  bool calibrated = false;
-  for (int i = 0; i < kCalibrationAttempts && !calibrated; ++i) {
-    calibrated = HAL_ADCEx_Calibration_Start(&adc_,
-                                             ADC_CALIB_OFFSET_LINEARITY,
-                                             ADC_SINGLE_ENDED) == HAL_OK;
+  calibrated_ = false;
+  for (int i = 0; i < kCalibrationAttempts && !calibrated_; ++i) {
+    calibrated_ = HAL_ADCEx_Calibration_Start(&adc_,
+                                              ADC_CALIB_OFFSET_LINEARITY,
+                                              ADC_SINGLE_ENDED) == HAL_OK;
   }
-  if (!calibrated) {
+  if (!calibrated_) {
     // It won't convert either: hold every CV at 0 V (mid-scale).
     std::fill(&values_[0], &values_[CV_ADC_CHANNEL_LAST], 32768);
   }

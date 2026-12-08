@@ -128,6 +128,8 @@ cases = [
     'const int32_t divisor = 1;'),
   ('TestFaultCue', 'firmware', 'beads/beads.cc',
     '  boot_stage = BOOT_STAGE_RUNNING;\n', ''),
+  ('TestUncalibratedCvs', 'firmware', 'beads/cv_reader.cc',
+    '  if (!cv_.calibrated()) {\n    // A converter', '  if (false) {\n    // A converter'),
   ('TestFaultCue', 'firmware', 'beads/beads.cc',
     '  boot_stage = BOOT_STAGE_SOUNDS;\n', ''),
   ('TestFaultCue', 'firmware', 'beads/beads.cc',
