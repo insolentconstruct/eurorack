@@ -2,12 +2,8 @@
 
 Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
 
-## Unreleased
+## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.MM.DD]`, release candidate 2 "Haar")
 
-- Require zero open bugs and owner approval before publishing, and publish release candidates as GitHub pre-releases.
-
-- Keep presses that start during the storage warning suppressed until release,
-  and accept quick re-presses after the warning (#423).
 - Oliverb always runs at Parasites' 32 kHz, as Parasites does, whatever the
   quality. At 24 and 48 kHz its rescaled tank held some shimmer tails that
   Parasites lets die away, and let some of Parasites' held tails decay; both
@@ -15,9 +11,25 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   does, and FREEZE is the hold. In Oliverb the quality sets input clipping
   and the quality to return to, its LED shows the selected quality, and a
   quality change keeps the tail (#420).
-
+- The delay-mode SEED latch fade is on in the factory profile; a profile
+  can still switch at once, as stock (#183).
+- Grains from SEED latch Sync or Add edges and from Snap and trigger hits no
+  longer pan at random at DENSITY noon: with no randomness they play centred,
+  as a regular clock does (#438).
+- Plaits, Rings, Spectral and the resonator hold a quantized note through CV
+  noise at a scale midpoint, with Braids' hysteresis (#441).
+- Recent notes ignores CV noise during glides: glides of 0.13 semitone per
+  second or faster count only where they stop (#243).
+- Changing the gain ceiling while playing ramps the gain instead of
+  stepping it (#446).
+- The trigger divider keeps its interval arithmetic in range after hours
+  without a SEED edge (#451), and Plaits Speech no longer reads past its
+  phoneme table on the last consonant (#452).
 - A FREEZE press or gate that arrives as an engine, quality or media change
   finishes fading out now holds the change (#432).
+- A pause for a same-rate handoff (a quality change at one rate, a Processor
+  change, Plate or Bloom, a mono switch) lets the last queued fade blocks
+  play out instead of cutting them (#456).
 
 - Two startup failures no longer leave [A] silently white (#112). A CV
   converter that never calibrates gives up after three tries, with the CV
@@ -25,6 +37,29 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   one mix LED per startup stage reached. The firmware clears the updater's
   white as soon as its interface starts, so steady white means the firmware
   never got that far.
+- Buttons held at power-up do nothing until released, so SEED's settings
+  reset with [A] also held no longer turns on monophonic grains (#442).
+- Keep presses that start during the storage warning suppressed until release,
+  and accept quick re-presses after the warning (#423).
+- [A] gestures and [A]+knob amounts whose options save is refused (a
+  profile that failed to load, a low supply or a stuck mirror sector) blink
+  [A] slowly red, as options pages do (#448).
+- [A]+SEED after an [A]+knob edit writes State once (#443); an [M]+knob
+  edit can no longer be undone by a save running at the same moment (#440).
+- The Spectral refusal cue no longer covers the calibration rejection blink
+  (#444), and LED cues no longer replay after 49.7 days powered (#445).
+
+- A power cut during any save that erases a flash sector no longer resets the
+  settings or the Drizzlet options: the values from before the save or the
+  new ones load. Before each erase, the other sector gets a copy (#447, #453).
+  After going back to stock, two rare cases can roll stock saves back when
+  Drizzlet returns; see FEATURES.md, Saved data.
+- Spectral keeps playing through a flash erase instead of cutting out for a
+  second or two (#439).
+- The factory test's calibration is saved by the main loop rather than the
+  interrupt that receives the request, so it can't cut into another save (#464).
+
+- Require zero open bugs and owner approval before publishing, and publish release candidates as GitHub pre-releases.
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 

@@ -387,7 +387,7 @@ is options and storage indications, manual meters, boot cue, delay cue, pitch no
 quality/overwrite. Delay cues last 150 ms on both actual transitions. The boot
 cue is a 100 ms light-blue flash identifying Drizzlet, followed by 150 ms
 light-blue pulses separated by 150 ms gaps. One release constant sets the pulse
-count (three for Beta 3 and RC1). Audio startup runs during the cue. Notch indication
+count (three for Beta 3, RC1 and RC2). Audio startup runs during the cue. Notch indication
 lights [A] pure blue and follows the detune law's unison and octave plateaus and both two-octave knob
 ends before smoothing; it ignores CV, random pitch and quantization. A small
 hysteresis holds the cue at plateau edges. Live assignment LEDs retain stock

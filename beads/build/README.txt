@@ -2,8 +2,8 @@ Drizzlet
 ========
 
 Drizzlet is alternative firmware for Mutable Instruments Beads, adding
-Plaits, spectral processing and grain controls. Release candidate 1
-was tested on one module. See
+Plaits, spectral processing and grain controls. Release candidate 2
+“Haar” was tested on one module. See
 https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/TESTING.md
 for testing. Install at your own risk. This is not a Mutable
 Instruments product. All settings save. Standard defaults retain stock
@@ -128,8 +128,8 @@ are checked by host tests only. Page 4 provides LED brightness and SEED
 latch with stock starting values. Seven additional options are off in
 standard firmware:
 
-- Version at boot flashes light-blue, then three times (Beta 3 and
-  RC1), without delaying startup.
+- Version at boot flashes light-blue, then three times (Beta 3, RC1
+  and RC2), without delaying startup.
 - Delay indication flashes [A] red entering or leaving delay.
 - Pitch notch indication lights [A] blue at unison and octave knob
   plateaus, including both ends, independently of CV and randomness.
@@ -178,10 +178,10 @@ stop, input patching or processor changes. It adds no panel gesture or
 options-page slot. Sample-rate changes still restart the converter and
 briefly interrupt audio.
 
-Delay SEED latch fade is a separate profile choice: switching at once is
-the stock default; Fixed Fade briefly dips the delay around a delay-mode
-SEED latch, unlatch or cable change, instead of popping. It adds no
-panel gesture or options-page slot.
+Delay SEED latch fade is a separate profile choice: the factory profile
+fades; Off switches at once, as stock. Fixed Fade briefly dips the delay
+around a delay-mode SEED latch, unlatch or cable change, instead of
+popping. It adds no panel gesture or options-page slot.
 
 Options page idle timeout is a separate profile choice: Off, the
 default, keeps the pages open until you close them; 5, 10, 20 or 30 s
@@ -315,8 +315,8 @@ fourth. Recent notes, with PITCH patched, gives each new grain one of
 the last notes sent to PITCH, relative to the PITCH setting (a negative
 CV plays below it); turning the
 attenurandomizer further counter-clockwise chooses from more of them
-(up to eight); a glide faster than a tenth of a semitone per
-second counts where it stops. Unpatched it plays as Free. Free and
+(up to eight); a glide of 0.13 semitone per second or faster
+counts where it stops. Unpatched it plays as Free. Free and
 clockwise stay continuous before Pitch scale, which applies
 afterward and can change the interval. This affects granular
 playback and Beads wavetable grains, not the delay pitch, the continuous
@@ -523,17 +523,26 @@ yellow holds the eight models added in Plaits 1.2
 Saved data
 ----------
 
-Stock settings and calibration carry over; Drizzlet options, width
-and diffusion from earlier releases, Beta 2 and 3 included, reset to
-profile defaults. Frozen buffers remain stock-compatible. Disable
-monophonic grains before downgrading. Stock ignores Drizzlet options and
-loads trimmed buffers full-length; earlier Drizzlet reads new settings
-as stock.
+Stock settings and calibration carry over, and so do RC1's Drizzlet
+options; Drizzlet options, width and diffusion from Beta 3 and earlier
+reset to profile defaults. Frozen buffers remain stock-compatible.
+Disable monophonic grains before downgrading. Stock ignores Drizzlet
+options and loads trimmed buffers full-length; earlier Drizzlet reads
+new settings as stock. After a return to stock, two rare cases can roll
+stock saves back to older values when Drizzlet is reinstalled: saves
+made after a power cut that Drizzlet hadn't finished handling, and saves
+after a stock recalibration that measures exactly the old values.
 
 Reset and recovery
 ------------------
 
 Hold SEED at power-on only to reset settings; valid calibration is kept.
+
+A recalibration more than 25% from the factory values, or one made while
+an invalid profile keeps settings from being saved, is not saved: all
+LEDs blink for about a second, as for a rejected step, and the stored
+calibration stays in use. A rejected or abandoned calibration run leaves
+the stored calibration in use.
 
 Damaged calibration restores automatically from its copy; damaged frozen
 buffers are skipped. If both calibration copies are lost, all LEDs blink
@@ -542,7 +551,20 @@ saves nothing and restores no buffer.
 
 Power on holding SEED to repair. Blinking green [A] with mix LEDs lit
 means success; recalibrate. Fast red and mix blinking means failure;
-retry. If reinstalling fails to restore startup, consult
+retry.
+
+The updater lights [A] white at power-on and the firmware clears it once
+its interface starts. If [A] stays steady white, with every other LED
+dark, for more than a minute after the update file ends, the install
+didn't take. Reinstall in erase mode: hold FREEZE and [M] while powering
+on until FREEZE and SEED alternate, then play the file. If [A] still
+stays white, ST-Link recovery is needed (below). Outside the options
+page, a steady red [A] with every button dead means the firmware
+crashed; the lit mix LEDs show how far start-up got (none: hardware,
+one: settings, two: sounds or frozen buffer, three: running). Power on
+holding SEED, then reinstall.
+
+If reinstalling doesn't clear a crash, consult
 https://github.com/insolentconstruct/eurorack/releases/tag/
 storage-recovery-2026.10.27
 and its warnings.
