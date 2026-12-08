@@ -72,7 +72,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   silence (#474).
 - Plugging into SEED no longer fires a grain from an earlier gate (#475).
 - Thawing after a finished buffer save also doubles the wait for the next,
-  so a slow LFO on FREEZE can't wear the buffer sectors (#476).
+  so a slow LFO on FREEZE erases the buffer sectors at most about once
+  every five minutes instead of on every cycle (#476).
 - Evolving frozen feedback's slower timing at 32 and 24 kHz is documented
   (#477).
 - [A]+SEED's monophonic grains are refused with the red double flash where
