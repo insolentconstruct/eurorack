@@ -351,6 +351,17 @@ void TestSyncAddEdgeRegularity() {
       }
     }
   }
+  // Without an edge, Add's random grains keep the knob's regularity.
+  for (int s = 0; s < 2; ++s) {
+    TriggerGenerator generator;
+    generator.Init(kSampleRate);
+    GateFlags idle[12] = { };
+    TriggerGenerator::Output out[12];
+    generator.Render(states[s], idle, 0.9f, 0, 0, out, 12);
+    for (int i = 0; i < 12; ++i) {
+      CHECK(out[i].regularity == 0.0f);
+    }
+  }
   // Ignore starts no grain of its own and keeps the knob's regularity.
   TriggerGenerator generator;
   generator.Init(kSampleRate);

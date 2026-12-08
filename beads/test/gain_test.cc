@@ -205,6 +205,17 @@ void TestGainCeilingRamp() {
   // Ramped out, the stock gain path runs again.
   CHECK((control.process_ ==
       &GainControl::ProcessInternal<false, false, false>));
+  // Also when a manual-gain soft clipping ramp-out ends in the same block.
+  control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_ON, true);
+  control.set_ceiling(3);
+  Render(level, 128, 100, true);
+  control.set_ceiling(0);
+  control.ramped_ceiling_ = 39.0f;
+  control.set_soft_clipping_mode(GainControl::SOFT_CLIPPING_MODE_OFF);
+  CHECK((control.process_ == &GainControl::ProcessRampOut<false, true>));
+  Render(level, 128, 1, true);
+  CHECK((control.process_ ==
+      &GainControl::ProcessInternal<false, false, false>));
 }
 
 int main() {
