@@ -404,7 +404,8 @@ bool Settings::SaveOptions() {
   PackRecord();
   if (chunk_storage_.record_pending() ||
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
-    if (!chunk_storage_.SaveRecord()) {
+    // A refused write of the record boot already loads still saved it.
+    if (!chunk_storage_.SaveRecord() && !chunk_storage_.Loads(record_)) {
       options_refused_ = true;
       return false;
     }

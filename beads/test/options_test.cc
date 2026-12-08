@@ -5347,6 +5347,14 @@ void TestCalibrationCarriesRefusedRecord() {
   cut.Init(false);
   CHECK(cut.stereo_width() != 128);
   CHECK(partial.ui.options_save_refused_);
+  // A stuck mirror that still holds exactly the record asked for: saved.
+  Rig same(false);
+  same.settings.set_stereo_width(128);
+  CHECK(same.settings.SaveOptions());
+  same.settings.chunk_storage_.compaction_failed_ = true;
+  same.settings.chunk_storage_.next_record_index_ = 0xffff;
+  CHECK(same.settings.SaveOptions());
+  CHECK(!same.settings.options_refused());
   // A stock module's blank mirror and erases refused without touching
   // flash: no saved record was lost, so [A] stays quiet.
   Rig stock(false);
