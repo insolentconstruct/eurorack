@@ -2835,9 +2835,10 @@ cases = [
     'const uint8_t* bytes = static_cast<const uint8_t*>(data);',
     'const int8_t* bytes = static_cast<const int8_t*>(data);'),
   ('TestRecordJournal', 'record', 'beads/settings.cc',
-    '  SaveOptions();\n  PackState();\n  return chunk_storage_.SaveState();',
+    '  SaveOptions();\n  PackState();\n  const bool saved = chunk_storage_.SaveState();\n'
+    '  CountRewrittenRecord(saved);\n  return saved;',
     '  PackState();\n  const bool saved = chunk_storage_.SaveState();\n'
-    '  SaveOptions();\n  return saved;'),
+    '  CountRewrittenRecord(saved);\n  SaveOptions();\n  return saved;'),
   ('TestFactoryCaliGuard', 'record', 'beads/settings.cc',
     'const bool factory_values = loaded && \\',
     'const bool factory_values = false && \\'),
@@ -3483,7 +3484,12 @@ cases = [
   ('TestRefusalCueYieldsToPanic', 'options', 'beads/ui.h',
     '    gestures_.cue_time_ = 0;\n', ''),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
-    '  if (saved && chunk_storage_.TakeRecordRewritten()) {', '  if (false) {'),
+    '  if (chunk_storage_.TakeRecordRewritten() && saved) {', '  if (false) {'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  const bool saved = chunk_storage_.SaveState();\n'
+    '  CountRewrittenRecord(saved);\n'
+    '  return saved;',
+    '  return chunk_storage_.SaveState();'),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings_storage.h',
     '    record_rewritten_ = record_rewritten_ || saved;\n', ''),
   ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',

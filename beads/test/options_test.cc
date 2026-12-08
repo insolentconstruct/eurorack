@@ -5241,7 +5241,8 @@ void SupplyDrops() {
 }
 
 // A refused gesture, then a calibration save whose supply drops at each call
-// boundary: [A] blinks exactly while the record isn't durable.
+// boundary: [A] blinks exactly while the record isn't durable. A storage
+// rewrite that puts the record back counts as its save.
 void TestCalibrationCarriesRefusedRecord() {
   test_checker.Start("TestCalibrationCarriesRefusedRecord");
   int raised = 0;
@@ -5278,6 +5279,23 @@ void TestCalibrationCarriesRefusedRecord() {
     ++raised;
   }
   CHECK(raised > 4 && durable > 1);
+  // A State save that rewrites the sector and a damaged mirror carries a
+  // refused [A]+DRY/WET width too.
+  Rig full(false);
+  full.settings.set_stereo_width(128);
+  full.settings.chunk_storage_.compaction_failed_ = true;
+  full.settings.chunk_storage_.next_record_index_ = 0xffff;
+  full.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+  reinterpret_cast<uint8_t*>(0x081c0000)[6] ^= 1;
+  full.Down(SWITCH_MEDIA);
+  full.pot = 0.9f;
+  full.Tick(20, true);
+  full.Up(SWITCH_MEDIA);
+  CHECK(!full.settings.options_refused());
+  CHECK(!full.ui.options_save_refused_);
+  Settings loaded;
+  CHECK(loaded.Init(false));
+  CHECK(loaded.stereo_width() == full.settings.stereo_width());
 }
 
 // Gestures whose options save is refused show the options refusal cue

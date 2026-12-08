@@ -268,6 +268,7 @@ bool Settings::Init(bool recovery_mode,
   if (!state_.gain) {
     state_.gain = DefaultGain();
   }
+  chunk_storage_.TakeRecordRewritten();  // Boot's own rewrites are settled.
   // A new module runs the factory test, unless SEED is held.
   return status != STORAGE_NEW || recovery_mode;
 }
@@ -303,22 +304,25 @@ bool Settings::SavePersistentData() {
       0);
   PackRecord();
   PackState();
-  chunk_storage_.TakeRecordRewritten();
   const bool saved = chunk_storage_.SavePersistentData();
-  // A mirror rewrite wrote the record: a refused one is durable now.
-  if (saved && chunk_storage_.TakeRecordRewritten()) {
-    stored_record_ = record_;
-    if (!start_quality_pending_) {
-      options_refused_ = false;
-      ++options_save_generation_;
-    }
-  }
+  CountRewrittenRecord(saved);
   // Otherwise a refused record retries now, so its refusal can end.
   if (saved && (start_quality_pending_ || options_refused_)) {
     start_quality_pending_ = false;
     SaveOptions();
   }
   return saved;
+}
+
+// A mirror rewrite in the last storage write put the record back with it.
+void Settings::CountRewrittenRecord(bool saved) {
+  if (chunk_storage_.TakeRecordRewritten() && saved) {
+    stored_record_ = record_;
+    if (!start_quality_pending_) {
+      options_refused_ = false;
+      ++options_save_generation_;
+    }
+  }
 }
 
 bool Settings::ReadPersistentData(PersistentData* data) {
@@ -358,7 +362,9 @@ bool Settings::SaveState() {
     NormalizeOptions();
     ApplyProfile();
     PackState();
-    if (!chunk_storage_.SaveState()) {
+    const bool saved = chunk_storage_.SaveState();
+    CountRewrittenRecord(saved);
+    if (!saved) {
       options_refused_ = true;  // The options wait for the start quality.
       return false;
     }
@@ -368,7 +374,9 @@ bool Settings::SaveState() {
   }
   SaveOptions();
   PackState();
-  return chunk_storage_.SaveState();
+  const bool saved = chunk_storage_.SaveState();
+  CountRewrittenRecord(saved);
+  return saved;
 }
 
 bool Settings::SaveOptions() {
@@ -378,7 +386,9 @@ bool Settings::SaveOptions() {
   if (start_quality_pending_) {
     const uint8_t media = stored_state_.media;
     stored_state_.media = state_.media;
-    if (!chunk_storage_.SaveState()) {
+    const bool saved = chunk_storage_.SaveState();
+    CountRewrittenRecord(saved);
+    if (!saved) {
       stored_state_.media = media;
       options_refused_ = true;
       return false;
@@ -388,7 +398,9 @@ bool Settings::SaveOptions() {
   PackRecord();
   if (chunk_storage_.record_pending() ||
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
-    if (!chunk_storage_.SaveRecord()) {
+    const bool saved = chunk_storage_.SaveRecord();
+    chunk_storage_.TakeRecordRewritten();  // A compaction's copy is this one.
+    if (!saved) {
       options_refused_ = true;
       return false;
     }

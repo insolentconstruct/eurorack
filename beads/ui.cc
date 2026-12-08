@@ -136,6 +136,7 @@ void Ui::Init(
   options_flash_page_ = 0;
   options_save_refused_ = false;
   options_save_time_ = 0;
+  refused_save_generation_ = 0;
   retry_options_save_ = false;
   options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
