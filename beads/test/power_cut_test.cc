@@ -492,6 +492,16 @@ void TestCutEarlierFullJournal() {
   const Scenario scenario = { "TestCutEarlierFullJournal",
       &PrepareFullEarlierJournal, &ActOptions, false };
   Run(scenario);
+  // A staging slot that refuses its first word is passed over.
+  PrepareFullEarlierJournal();
+  TestFlash().refused_word = 0x081c0000 - kStagingSize;
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_pitch_scale(PITCH_SCALE_SHRI);
+  CHECK(s.SaveOptions());
+  TestFlash().refused_word = 0;
+  Settings loaded;
+  CHECK(loaded.Init(false) && loaded.pitch_scale() == PITCH_SCALE_SHRI);
 }
 
 void TestCutStaleMirror() {
