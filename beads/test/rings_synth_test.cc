@@ -448,6 +448,9 @@ void TestRingsPitchHysteresis() {
   const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
   float root = 0.0f;
   for (int i = 0; i < 5; ++i) {
+    if (i == 2 || i == 3) {
+      ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+    }
     synth.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
     p.pitch.base = pitches[i];
     synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,

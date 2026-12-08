@@ -379,16 +379,9 @@ static void CheckHysteresis(PitchScale scale, float from, float to) {
     CHECK(quantizer.Process(upper_midpoint + margin, scale) == above);
     CHECK(quantizer.Process(upper_midpoint - wobble, scale) == above);
     CHECK(quantizer.Process(upper_midpoint - margin, scale) == note);
-    // After a reset, as when the scale goes off and on, it starts afresh.
-    quantizer.Reset();
-    CHECK(quantizer.Process(upper_midpoint + wobble, scale) == above);
-    quantizer.Reset();
-    CHECK(quantizer.Process(upper_midpoint, PITCH_SCALE_OFF) == upper_midpoint);
-    // A block on another scale, even unused, also starts afresh.
+    // A newly published scale, even one never played, forgets the note.
     quantizer.Process(upper_midpoint - wobble, scale);
-    quantizer.Follow(scale == PITCH_SCALE_MAJOR ? PITCH_SCALE_MINOR
-                                                : PITCH_SCALE_MAJOR);
-    quantizer.Follow(scale);
+    ForgetQuantizedNotes();
     CHECK(quantizer.Process(upper_midpoint + wobble, scale) == above);
     (void)below;
   }

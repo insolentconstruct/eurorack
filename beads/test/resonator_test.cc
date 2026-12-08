@@ -306,14 +306,21 @@ void TestResonatorScaleReset() {
   CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
   pitch.base = 0.54f;
   CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
   processor.set_pitch_scale(PITCH_SCALE_OFF);
   TunedFrequency(pitch);
+  ForgetQuantizedNotes();
   processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
   CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
   pitch.base = 0.46f;
   CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
   pitch.base = 0.43f;
   CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  // Scales published while the resonator is not playing count too.
+  pitch.base = 0.54f;
+  ForgetQuantizedNotes();
+  ForgetQuantizedNotes();
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
   processor.set_pitch_scale(PITCH_SCALE_OFF);
 }
 

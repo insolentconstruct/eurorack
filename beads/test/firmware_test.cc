@@ -1206,6 +1206,24 @@ void TestQuantizedPitchChain() {
   CHECK(ui.pitch_scale() == PITCH_SCALE_FIFTHS);
 }
 
+// SysTick forgets every held quantized note when it publishes a new scale,
+// before the audio callback can play it (#441).
+void TestPitchScaleForgets() {
+  test_checker.Start("TestPitchScaleForgets");
+  Rig r(false, false);
+  settings.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  r.Settle();
+  const uint32_t epoch = quantized_notes_epoch;
+  r.Settle();
+  CHECK(quantized_notes_epoch == epoch);
+  settings.set_pitch_scale(PITCH_SCALE_MAJOR);
+  SysTick_Handler();
+  CHECK(ui.pitch_scale() == PITCH_SCALE_MAJOR);
+  CHECK(quantized_notes_epoch != epoch);
+  settings.set_pitch_scale(PITCH_SCALE_OFF);
+  r.Settle();
+}
+
 // Random intervals reaches the grains: with PITCH's attenurandomizer fully
 // counter-clockwise, grains differ by fifths and octaves only.
 void TestRandomIntervalsChain() {
@@ -5410,6 +5428,7 @@ int main() {
   TestFineTimeCvProfile();
   TestPitchChain();
   TestQuantizedPitchChain();
+  TestPitchScaleForgets();
   TestRandomIntervalsChain();
   TestRecentNotesChain();
   TestSelfPlayFrozenBackup();

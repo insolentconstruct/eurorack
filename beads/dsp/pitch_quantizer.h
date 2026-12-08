@@ -84,6 +84,11 @@ void ConfigurePitchScales(const PitchScaleDefinition* scales, size_t count,
 float QuantizePitch(float pitch, PitchScale scale);
 float QuantizeFifths(float pitch);
 
+// SysTick, before it publishes a new scale: every held note is forgotten,
+// including in paths that are not playing.
+void ForgetQuantizedNotes();
+extern volatile uint32_t quantized_notes_epoch;
+
 // Braids' quantizer hysteresis: a note holds 1/16 of a step past each midpoint.
 class PitchQuantizer {
  public:
@@ -92,23 +97,15 @@ class PitchQuantizer {
 
   void Init() {
     scale_ = kNoScale;
+    epoch_ = 0;
     note_ = 0.0f;
     lower_bound_ = 1.0f;
     upper_bound_ = 0.0f;
   }
 
-  // While the scale is off: the next note is quantized afresh.
-  inline void Reset() { scale_ = kNoScale; }
-
-  // Each block: any change of scale, even one not used yet, forgets the note.
-  inline void Follow(PitchScale scale) {
-    if (scale != scale_) {
-      scale_ = kNoScale;
-    }
-  }
-
   inline float Process(float pitch, PitchScale scale) {
-    if (scale == scale_ && pitch >= lower_bound_ && pitch <= upper_bound_) {
+    if (epoch_ == quantized_notes_epoch && scale == scale_ &&
+        pitch >= lower_bound_ && pitch <= upper_bound_) {
       return note_;
     }
     return Quantize(pitch, scale);
@@ -119,6 +116,7 @@ class PitchQuantizer {
 
   static const uint8_t kNoScale = 0xff;
   uint8_t scale_;
+  uint32_t epoch_;
   float note_;
   float lower_bound_;
   float upper_bound_;

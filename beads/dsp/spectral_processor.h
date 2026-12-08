@@ -107,7 +107,6 @@ class SpectralProcessor {
   bool mono_;
   int draw_counter_;
   PitchScale pitch_scale_;
-  PitchQuantizer pitch_quantizer_;
 
   float feedback_;
   float sample_rate_;
@@ -121,6 +120,8 @@ class SpectralProcessor {
 
   stmlib::SampleRateConverter<stmlib::SRC_DOWN, 2, 48> src_down_[2];
   stmlib::SampleRateConverter<stmlib::SRC_UP, 2, 48> src_up_[2];
+  // Last, so the members above keep their offsets.
+  PitchQuantizer pitch_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(SpectralProcessor);
 };

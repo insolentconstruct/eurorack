@@ -887,6 +887,9 @@ void TestPlaitsScaleReset() {
     const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
     const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
     for (int i = 0; i < 5; ++i) {
+      if (i == 2 || i == 3) {
+        ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+      }
       synth.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
       c.p.pitch.base = pitches[i];
       // About 4.6 notes a second at DENSITY 0.3: a second holds several.
@@ -903,9 +906,11 @@ void TestPlaitsScaleReset() {
     for (int block = 0; block < 4000; ++block) {
       Block(c, out);
     }
+    ForgetQuantizedNotes();
     synth.set_pitch_scale(PITCH_SCALE_MAJOR);
     c.p.pitch.base = 0.54f;
     Block(c, out);
+    ForgetQuantizedNotes();
     synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
     for (int block = 0; block < 4000; ++block) {
       Block(c, out);

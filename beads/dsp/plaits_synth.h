@@ -185,10 +185,11 @@ class PlaitsSynth {
   float stereo_width_;
   bool width_enabled_;
   PitchScale pitch_scale_;
-  PitchQuantizer pitch_quantizer_;
   bool clouds_style_;
 
   Reverb::CharacterState reverb_character_;
+  // Last, so the members above keep their offsets.
+  PitchQuantizer pitch_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(PlaitsSynth);
 };

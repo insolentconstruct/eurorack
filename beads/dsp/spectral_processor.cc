@@ -114,8 +114,6 @@ void SpectralProcessor::Process(
   }
   parameters_.freeze = freeze_block;
   parameters_.gate = gate;
-  // Frames draw the pitch: follow the scale in every block between them.
-  pitch_quantizer_.Follow(pitch_scale_);
 
   // The attenurandomizers draw once per frame.
   const size_t d_size = size / size_t(ratio_);

@@ -691,7 +691,6 @@ class Processor {
   ModalResonator resonator_;
   // It starts afresh at each new rate.
   float resonator_sample_rate_;
-  PitchQuantizer resonator_quantizer_;
   ResonatorControls resonator_controls_;
   bool resonator_controls_set_;
   // In the feedback, the resonance kept for the next block, and the grains'
@@ -720,6 +719,8 @@ class Processor {
 
   // The grains' level, which a grain's strike in a chord follows.
   float grain_level_;
+  // Last, so the members above keep their offsets.
+  PitchQuantizer resonator_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };

@@ -118,7 +118,14 @@ static float Degree(const float* degrees, int size, float period, int k) {
   return float(periods) * period + (degree ? degrees[degree] : 0.0f);
 }
 
+volatile uint32_t quantized_notes_epoch;
+
+void ForgetQuantizedNotes() {
+  ++quantized_notes_epoch;
+}
+
 float PitchQuantizer::Quantize(float pitch, PitchScale scale) {
+  epoch_ = quantized_notes_epoch;
   scale_ = scale;
   const float* degrees = NULL;
   int size = 0;
