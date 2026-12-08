@@ -206,7 +206,7 @@ class ChunkStorage {
     mirror_checked_ = false;
     compaction_failed_ = false;
     failed_slot_ = 0;
-    state_failed_ = sector_failed_ = false;
+    rewrite_failed_ = sector_failed_ = false;
 
     StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
@@ -790,17 +790,15 @@ class ChunkStorage {
         : MirrorGeneration();
     trailer.marker = SECTOR_MARKER;
     next_state_chunk_index_ = REWRITE_NEEDED;
-    if (!WriteCalibration(sector_index, FLASH_STORAGE_BASE, data, trailer)) {
+    if (!WriteCalibration(sector_index, FLASH_STORAGE_BASE, data, trailer) || \
+        !WriteChunk(chunk_address(1), &state)) {
+      // A word refused by the last rewrite too never programs: no more
+      // rewrites until power-up. The State stays carried or copied.
+      sector_failed_ = rewrite_failed_ && !Flash::SupplyLow();
+      rewrite_failed_ = true;
       return false;
     }
-    if (!WriteChunk(chunk_address(1), &state)) {
-      // The calibration carries the State. A first State refused after the
-      // last rewrite too never programs: no more rewrites until power-up.
-      sector_failed_ = state_failed_ && !Flash::SupplyLow();
-      state_failed_ = true;
-      return false;
-    }
-    state_failed_ = false;
+    rewrite_failed_ = false;
     next_state_chunk_index_ = 2;
     sector_rewritten_ = true;
     return true;
@@ -1111,8 +1109,8 @@ class ChunkStorage {
   bool compaction_failed_;
   // The journal slot whose last append failed, 0 for none.
   uint16_t failed_slot_;
-  // The last rewrite's first State failed; then the one before it too.
-  bool state_failed_;
+  // The last rewrite failed; then the one before it too.
+  bool rewrite_failed_;
   bool sector_failed_;
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.

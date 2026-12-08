@@ -2029,28 +2029,31 @@ void TestPlaitsBanks() {
 // once more, until power-up.
 void TestStuckFirstState() {
   test_checker.Start("TestStuckFirstState");
-  Setup(Calibration(0.05f), 3);
-  Settings s;
-  CHECK(s.Init(false));
-  while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
-    s.SaveState();
+  for (int word = 0; word < 2; ++word) {
+    Setup(Calibration(0.05f), 3);
+    Settings s;
+    CHECK(s.Init(false));
+    while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+      s.SaveState();
+    }
+    // The first State, or a calibration word.
+    TestFlash().refused_word = word ? kSector + 64 : StateChunk(1);
+    const uint32_t erases = TestFlashErases();
+    for (int i = 0; i < 10; ++i) {
+      s.mutable_state()->gain = uint8_t(40 + i);
+      s.SaveState();
+    }
+    CHECK(TestFlashErases() <= erases + 2);
+    TestFlash().refused_word = 0;
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    CHECK(loaded.state().gain == 40 || loaded.state().gain == 41);
+    loaded.mutable_state()->gain = 60;
+    loaded.SaveState();
+    Settings again;
+    CHECK(again.Init(false) && again.state().gain == 60);
+    CHECK(StockLoads(Calibration(0.05f), again.state()));
   }
-  TestFlash().refused_word = StateChunk(1);
-  const uint32_t erases = TestFlashErases();
-  for (int i = 0; i < 10; ++i) {
-    s.mutable_state()->gain = uint8_t(40 + i);
-    s.SaveState();
-  }
-  CHECK(TestFlashErases() <= erases + 2);
-  Settings loaded;
-  CHECK(loaded.Init(false) && !loaded.write_locked());
-  CHECK(loaded.state().gain == 40 || loaded.state().gain == 41);
-  TestFlash().refused_word = 0;
-  loaded.mutable_state()->gain = 60;
-  loaded.SaveState();
-  Settings again;
-  CHECK(again.Init(false) && again.state().gain == 60);
-  CHECK(StockLoads(Calibration(0.05f), again.state()));
 }
 
 int main() {
