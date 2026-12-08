@@ -206,6 +206,7 @@ class ChunkStorage {
     mirror_checked_ = false;
     compaction_failed_ = false;
     failed_slot_ = 0;
+    state_failed_ = sector_failed_ = false;
 
     StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
@@ -572,9 +573,12 @@ class ChunkStorage {
     if (ReadCopy(&copy) != CHUNK_VALID) {
       return true;
     }
+    // Unmarked: the copy's rewrite is pending while the calibration chunk
+    // and the first State it replaced are both still there.
     return marked
         ? trailer.generation >= copy.generation
-        : CalibrationCrc() != copy.crc;
+        : CalibrationCrc() != copy.crc || \
+            Checksum(&state, sizeof(StateData)) != copy.first;
   }
 
   // The States in the settings sector, up to the first invalid one.
@@ -785,10 +789,18 @@ class ChunkStorage {
         ? NextGeneration()
         : MirrorGeneration();
     trailer.marker = SECTOR_MARKER;
-    if (!WriteCalibration(sector_index, FLASH_STORAGE_BASE, data, trailer) || \
-        !WriteChunk(chunk_address(1), &state)) {
+    next_state_chunk_index_ = REWRITE_NEEDED;
+    if (!WriteCalibration(sector_index, FLASH_STORAGE_BASE, data, trailer)) {
       return false;
     }
+    if (!WriteChunk(chunk_address(1), &state)) {
+      // The calibration carries the State. A first State refused after the
+      // last rewrite too never programs: no more rewrites until power-up.
+      sector_failed_ = state_failed_ && !Flash::SupplyLow();
+      state_failed_ = true;
+      return false;
+    }
+    state_failed_ = false;
     next_state_chunk_index_ = 2;
     sector_rewritten_ = true;
     return true;
@@ -1010,7 +1022,16 @@ class ChunkStorage {
 
   // Reads a whole chunk in one masked read.
   template<typename T>
-  ChunkStatus ReadChunk(uint32_t address, T* data);
+  inline ChunkStatus ReadChunk(uint32_t address, T* data) {
+    return ReadData(address, T::tag, sizeof(T), data);
+  }
+
+  // One copy of the masked read and checks, for every record type.
+  ChunkStatus ReadData(
+      uint32_t address,
+      uint32_t tag,
+      size_t size,
+      void* data);
 
   // Programs the chunk only onto blank flash, and checks it reads back.
   template<typename T>
@@ -1090,6 +1111,9 @@ class ChunkStorage {
   bool compaction_failed_;
   // The journal slot whose last append failed, 0 for none.
   uint16_t failed_slot_;
+  // The last rewrite's first State failed; then the one before it too.
+  bool state_failed_;
+  bool sector_failed_;
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.
   bool locked_;
@@ -1153,6 +1177,9 @@ template<
     typename RecordData>
 bool ChunkStorage<sector_index, mirror_sector_index,
     PersistentData, StateData, RecordData>::RewriteSector() {
+  if (sector_failed_) {
+    return false;  // Kept in RAM until power-up.
+  }
   // A calibration out of range never replaces a usable one: that one stays.
   if (!Usable(*persistent_data_)) {
     PersistentData data;
@@ -1248,24 +1275,27 @@ template<
     typename PersistentData,
     typename StateData,
     typename RecordData>
-template<typename T>
 typename ChunkStorage<sector_index, mirror_sector_index,
     PersistentData, StateData, RecordData>::ChunkStatus
 ChunkStorage<sector_index, mirror_sector_index,
-    PersistentData, StateData, RecordData>::ReadChunk(
+    PersistentData, StateData, RecordData>::ReadData(
     uint32_t address,
-    T* data) {
-  struct {
-    ChunkHeader h;
-    T data;
-  } chunk;
-  if (!Flash::Read(address, &chunk, sizeof(chunk))) {
+    uint32_t tag,
+    size_t size,
+    void* data) {
+  // Large enough for the calibration, the largest record.
+  uint32_t words[(sizeof(ChunkHeader) + sizeof(PersistentData) + 3) / 4];
+  ChunkHeader h;
+  if (sizeof(h) + size > sizeof(words) || \
+      !Flash::Read(address, words, sizeof(h) + size)) {
     return CHUNK_UNREADABLE;
   }
-  if (chunk.h.tag == T::tag &&
-      chunk.h.size == sizeof(T) &&
-      Checksum(&chunk.data, sizeof(T)) == chunk.h.checksum) {
-    memcpy(data, &chunk.data, sizeof(T));
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(words);
+  memcpy(&h, bytes, sizeof(h));
+  if (h.tag == tag &&
+      h.size == size &&
+      Checksum(&bytes[sizeof(h)], size) == h.checksum) {
+    memcpy(data, &bytes[sizeof(h)], size);
     return CHUNK_VALID;
   } else {
     return CHUNK_INVALID;

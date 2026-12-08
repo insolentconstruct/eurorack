@@ -152,7 +152,9 @@ def read_state(sector, mirror=None, staging=None):
         elif marked:
             in_sector = marked[3] >= copy[1]
         else:
-            in_sector = state is not None and zlib.crc32(sector[:CALI_CHUNK]) != copy[2]
+            first = read_chunk(sector, CALI_CHUNK, STAT, STATE_SIZE)
+            in_sector = state is not None and (zlib.crc32(sector[:CALI_CHUNK]) != copy[2] or
+                                               checksum(first) != copy[3])
         if not in_sector:
             state = copy[0]
     if state is None:
