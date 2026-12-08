@@ -55,6 +55,9 @@ class Switches {
   
   inline bool up(Switch s) const { return switch_state_[s] == 0xff; }
 
+  // A switch held from the start: its release debounces, with no press.
+  inline void StartPressed(Switch s) { switch_state_[s] = 0x00; }
+
   inline bool released(Switch s) const {
     return switch_state_[s] == 0x7f;
   }

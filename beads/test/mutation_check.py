@@ -3445,6 +3445,11 @@ cases = [
   ('TestAssignEditDuringSave', 'options', 'beads/settings.cc',
     '  __disable_irq();\n  // One store, so',
     '  // One store, so'),
+  ('TestButtonsHeldAtPowerUp', 'options', 'beads/ui.cc',
+    'suppressed_press_[i] = ignore_release_[i] = switches_.pressed_immediate(s);',
+    'suppressed_press_[i] = ignore_release_[i] = false;'),
+  ('TestButtonsHeldAtPowerUp', 'options', 'beads/ui.cc',
+    '      switches_.StartPressed(s);\n', ''),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

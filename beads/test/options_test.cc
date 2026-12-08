@@ -4943,6 +4943,54 @@ void TestAssignEditDuringSave() {
   CHECK(!TestPrimask());
 }
 
+// Buttons held at power-up are ignored until released: SEED's settings
+// reset with [A] held keeps monophonic grains off (#442).
+void TestButtonsHeldAtPowerUp() {
+  test_checker.Start("TestButtonsHeldAtPowerUp");
+  // The last holds are shorter than SEED's latching press.
+  const Switch held[][2] = {
+    { SWITCH_SEED, SWITCH_MEDIA },
+    { SWITCH_ASSIGN, SWITCH_LAST },
+    { SWITCH_MEDIA, SWITCH_LAST },
+    { SWITCH_FREEZE, SWITCH_LAST },
+    { SWITCH_SEED, SWITCH_LAST },
+    { SWITCH_SEED, SWITCH_FREEZE },
+  };
+  // Also with the first sample after power-up bouncing open.
+  for (size_t j = 0; j < 2 * sizeof(held) / sizeof(held[0]); ++j) {
+    const size_t i = j / 2;
+    Rig r(false);
+    const State before = r.settings.state();
+    const uint32_t writes = test_writes;
+    test_down[held[i][0]] = true;
+    if (held[i][1] != SWITCH_LAST) {
+      test_down[held[i][1]] = true;
+    }
+    r.ui.Init(&r.settings, &r.gain, &r.calibration, &r.backup);
+    r.ui.LoadOptions();
+    if (j & 1) {
+      TestGpioHighOnce() = held[i][0];
+    }
+    r.Tick(i < 4 ? 4100 : 1000, true);
+    test_down[held[i][0]] = false;
+    if (held[i][1] != SWITCH_LAST) {
+      test_down[held[i][1]] = false;
+    }
+    r.Tick(20, true);
+    CHECK(test_writes == writes);
+    CHECK(!memcmp(&r.settings.state(), &before, sizeof(State)));
+    CHECK(!r.ui.freeze_button_state_ && !r.ui.seed_button_state_);
+    CHECK(r.ui.seed_button_locked_);
+    CHECK(!r.ui.options_.active());
+    // Once released, the chord acts as usual.
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_SEED);
+    r.Up(SWITCH_SEED);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.state().monophonic_mode);
+  }
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -5042,5 +5090,6 @@ int main() {
   TestOptionsEntryChoices();
   TestGestureCharacterization();
   TestAssignEditDuringSave();
+  TestButtonsHeldAtPowerUp();
   return test_checker.failures() ? 1 : 0;
 }
