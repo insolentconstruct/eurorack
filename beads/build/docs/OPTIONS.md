@@ -136,6 +136,8 @@ Processor Oliverb is Parasites' Oliverb adapted for Beads, a pitch-shifting reve
 
 In Oliverb, DRY/WET crossfades, FEEDBACK sets modulation rate and REVERB sets modulation depth. Assign CV can still reach those knobs. FREEZE mutes the reverb input, sets loop gain to one and opens the damping filters. Pitch shift and modulation continue. SEED has no audio effect, and OUT R is silent in gate mode.
 
+Oliverb and Abyss keep the Granular settings for when Granular returns: Reverb character, Pitch scale, Synth and Synth start, Frozen feedback, Delay mode, Random pitch steps, Attacks, SEED latch and the page-5 resonator settings can still be edited there but have no effect in them. The resonator settings also do nothing in Spectral and the synths.
+
 Oliverb always runs at Parasites' 32 kHz. In Oliverb the quality sets input clipping and the quality to return to, and its LED shows the selected quality; changing it keeps the tail. Release FREEZE to change Processor or quality. The shared reverb tail resets at handoff. Returning from Oliverb keeps a suspended recording when its engine, quality and input channel count still match. See [Abyss](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/ABYSS.md) for its controls.
 
 If a Hygrostat profile assigns Processor to [A]+SEED or [A]+FREEZE, hold [A] and press the assigned button to switch to Spectral. Repeat to return to the previous engine. After booting into Spectral, the shortcut returns to Granular. Each selection saves. Once the new engine is ready, [A] shows its Processor colour, then returns to quality. Two red flashes signal a refused switch, for example while FREEZE is held or an engine is switching. During Plaits or Rings play, [A]+FREEZE still steps the bank or polyphony.

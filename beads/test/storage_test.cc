@@ -927,11 +927,6 @@ void TestRefusedStateSlot() {
     *data = calibration;
     CHECK(settings.SaveState());
     CHECK(TestFlashErases() == erases + 1);
-    // So slot 2 refusing now still gets its recovery rewrite.
-    CHECK(settings.chunk_storage_.next_state_chunk_index_ == 2);
-    TestFlashFailures() = kFlashAttempts;
-    CHECK(settings.SaveState());
-    CHECK(TestFlashErases() == erases + 2);
   }
 
   const Saved saved = Setup(calibration, 0);

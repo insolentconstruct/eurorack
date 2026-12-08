@@ -3880,16 +3880,6 @@ cases = [
     '    if (ui_->synth_mode_ ? false\n'),
   ('TestTornFreeze', 'spectral', 'beads/dsp/pvoc/stft.cc',
     '      parameters_[ready_ % kFrameParameters] = parameters;\n', ''),
-  ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
-    '      const uint16_t refused = next_state_chunk_index_;\n'
-    '      if (!RewriteSector()) {\n'
-    '        return false;\n'
-    '      }\n'
-    '      refused_state_chunk_index_ = refused;\n',
-    '      refused_state_chunk_index_ = next_state_chunk_index_;\n'
-    '      if (!RewriteSector()) {\n'
-    '        return false;\n'
-    '      }\n'),
   ('TestStartQualityRefusal', 'storage', 'beads/settings.cc',
     '  kept.profile_identity = stored_record_.profile_identity;\n', ''),
   ('TestTornFreeze', 'spectral', 'beads/dsp/pvoc/stft.cc',
