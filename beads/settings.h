@@ -293,6 +293,10 @@ class Settings {
     return persistent_data_;
   }
 
+  inline bool CalibrationPlausible(const PersistentData& data) const {
+    return CalibrationPlausible(data, factory_);
+  }
+
   // Damaged storage found at power-up: settings change in RAM only.
   inline bool storage_damaged() const {
     return chunk_storage_.storage_damaged();
