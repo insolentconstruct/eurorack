@@ -616,6 +616,14 @@ bool ChunkStorage<sector_index, mirror_sector_index,
       }
     }
   }
+  if (index == mirror_sector_index) {
+    // A failed erase may still have cut the calibration the record needs.
+    const size_t size = FLASH_STORAGE_LAST - FLASH_STORAGE_BASE;
+    SCB_InvalidateDCache_by_Addr((uint32_t*)(address), size);
+    PersistentData data;
+    record_lost_ = record_lost_ ||
+        ReadChunk(MIRROR_BASE, &data) != CHUNK_VALID;
+  }
   return false;
 }
 

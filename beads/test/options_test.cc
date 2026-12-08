@@ -5332,6 +5332,21 @@ void TestCalibrationCarriesRefusedRecord() {
   TestFlashFailures() = 0;
   untouched.Tick(2, true);
   CHECK(!untouched.ui.options_save_refused_);
+  // An erase that cuts the mirror's calibration and fails: boot can't read
+  // the record there, so [A] blinks.
+  Rig partial(false);
+  partial.settings.set_stereo_width(128);
+  CHECK(partial.settings.SaveOptions());
+  partial.settings.mutable_persistent_data()->adc_calibration[0].offset *=
+      1.01f;
+  TestFlash().partial_erase_word = 0x081c0000;
+  partial.settings.SavePersistentData();
+  TestFlashBudget() = -1;
+  partial.Tick(2, true);
+  Settings cut;
+  cut.Init(false);
+  CHECK(cut.stereo_width() != 128);
+  CHECK(partial.ui.options_save_refused_);
   // A record written again after a loss counts: later writes stay quiet.
   Rig again(false);
   again.settings.chunk_storage_.record_lost_ = true;
