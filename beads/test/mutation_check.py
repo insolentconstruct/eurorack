@@ -2161,6 +2161,9 @@ cases = [
   ('TestRestartOrder', 'codec', 'beads/drivers/codec.cc',
     '  Pause();\n  memset(tx_dma_buffer_, 0, sizeof(tx_dma_buffer_));\n',
     '  Pause();\n'),
+  ('TestDmaAddresses', 'codec', 'beads/drivers/codec.cc',
+    '          reinterpret_cast<uintptr_t>(&IDR_PORT->IDR),',
+    '          uint32_t(reinterpret_cast<uintptr_t>(&IDR_PORT->IDR)),'),
   ('TestPauseFinishesQueuedBlocks', 'codec', 'beads/drivers/codec.cc',
     '  callback_ = &Silence;\n#ifndef TEST',
     '  callback_ = &Silence;\n'

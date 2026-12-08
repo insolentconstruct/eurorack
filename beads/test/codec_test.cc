@@ -34,7 +34,8 @@
 
 using namespace beads;
 
-GPIO_TypeDef fake_gpio_b;
+static GPIO_TypeDef gpio_b;
+GPIO_TypeDef* fake_gpio_b = &gpio_b;
 GPIO_TypeDef fake_gpio_c;
 GPIO_TypeDef fake_gpio_e;
 SAI_Block_TypeDef fake_sai_tx;
@@ -192,10 +193,10 @@ HAL_StatusTypeDef HAL_DMA_Abort(DMA_HandleTypeDef* dma) {
 }
 
 HAL_StatusTypeDef HAL_DMA_Start(DMA_HandleTypeDef* dma,
-    uint32_t source, uint32_t destination, uint32_t size) {
+    uintptr_t source, uintptr_t destination, uint32_t size) {
   const Device device = DmaDevice(dma);
   if (device == TX) {
-    tx_buffer = reinterpret_cast<Codec::Frame*>(uintptr_t(source));
+    tx_buffer = reinterpret_cast<Codec::Frame*>(source);
     CHECK(destination == uintptr_t(&fake_sai_tx.DR));
   } else if (device == RX) {
     CHECK(source == uintptr_t(&fake_sai_rx.DR));
@@ -330,6 +331,17 @@ void TestStartUnchanged() {
   CHECK(events[2].callback_attached);
   CHECK(events[7].clocks);
   CHECK(tick == 0);
+}
+
+void TestDmaAddresses() {
+  test_checker.Start("TestDmaAddresses");
+  // The host harness keeps globals below 4 GB. Use a stack register here.
+  GPIO_TypeDef registers;
+  fake_gpio_b = &registers;
+  ResetHarness();
+  CHECK(codec.Start(48000, 24, &Process));
+  CHECK(codec.Restart(48000, 32000, 16, &Process));
+  fake_gpio_b = &gpio_b;
 }
 
 void TestRestartNullCallback() {
@@ -486,6 +498,7 @@ void TestPauseFinishesQueuedBlocks() {
 int main() {
   TestRestartOrder();
   TestStartUnchanged();
+  TestDmaAddresses();
   TestRestartNullCallback();
   TestRestartInitFailure();
   TestRestartDmaFailure();

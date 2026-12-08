@@ -250,21 +250,21 @@ bool Codec::Start(
 
   HAL_DMA_Start(
       &dma_sai_idr_,
-      (uint32_t)&IDR_PORT->IDR,
-      (uint32_t)idr_buffer_,
+      reinterpret_cast<uintptr_t>(&IDR_PORT->IDR),
+      reinterpret_cast<uintptr_t>(idr_buffer_),
       buffer_size_in_words);
   HAL_DMAEx_EnableMuxRequestGenerator(&dma_sai_idr_);
 
   HAL_DMA_Start(
       &dma_sai_tx_,
-      (uint32_t)(&tx_dma_buffer_[0]),
-      (uint32_t)&sai_tx_.Instance->DR,
+      reinterpret_cast<uintptr_t>(&tx_dma_buffer_[0]),
+      reinterpret_cast<uintptr_t>(&sai_tx_.Instance->DR),
       buffer_size_in_words);
 
   HAL_DMA_Start(
       &dma_sai_rx_,
-      (uint32_t)&sai_rx_.Instance->DR,
-      (uint32_t)(&rx_dma_buffer_[0]),
+      reinterpret_cast<uintptr_t>(&sai_rx_.Instance->DR),
+      reinterpret_cast<uintptr_t>(&rx_dma_buffer_[0]),
       buffer_size_in_words);
 
   // Enable TC and HT interrupts for the DMA associated with data reception.
@@ -286,19 +286,19 @@ bool Codec::StartDma(size_t block_size) {
 
   if (HAL_DMA_Start(
           &dma_sai_idr_,
-          (uint32_t)&IDR_PORT->IDR,
-          (uint32_t)idr_buffer_,
+          reinterpret_cast<uintptr_t>(&IDR_PORT->IDR),
+          reinterpret_cast<uintptr_t>(idr_buffer_),
           buffer_size_in_words) != HAL_OK ||
       HAL_DMAEx_EnableMuxRequestGenerator(&dma_sai_idr_) != HAL_OK ||
       HAL_DMA_Start(
           &dma_sai_tx_,
-          (uint32_t)(&tx_dma_buffer_[0]),
-          (uint32_t)&sai_tx_.Instance->DR,
+          reinterpret_cast<uintptr_t>(&tx_dma_buffer_[0]),
+          reinterpret_cast<uintptr_t>(&sai_tx_.Instance->DR),
           buffer_size_in_words) != HAL_OK ||
       HAL_DMA_Start(
           &dma_sai_rx_,
-          (uint32_t)&sai_rx_.Instance->DR,
-          (uint32_t)(&rx_dma_buffer_[0]),
+          reinterpret_cast<uintptr_t>(&sai_rx_.Instance->DR),
+          reinterpret_cast<uintptr_t>(&rx_dma_buffer_[0]),
           buffer_size_in_words) != HAL_OK) {
     return false;
   }
