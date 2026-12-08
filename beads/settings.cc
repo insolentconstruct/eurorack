@@ -165,6 +165,9 @@ bool Settings::Init(bool recovery_mode,
   chunk_storage_.set_calibration_check(&CalibrationPlausible, &factory_);
   StorageStatus status = chunk_storage_.Init(
       &persistent_data_, &stored_state_, &record_, profile_locked_);
+  // Bytes 10-23 are written as zero, as stock writes them, from the boot on.
+  fill(&stored_state_.padding[0],
+      &stored_state_.padding[sizeof(stored_state_.padding)], 0);
   // Another version's record, or none, gives the profile's defaults.
   const bool record_valid = chunk_storage_.record_found() && \
       record_.version == kOptionsRecordVersion;

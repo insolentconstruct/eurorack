@@ -1,0 +1,419 @@
+// Copyright 2026 Insolent Construct.
+//
+// Author: Insolent Construct (insolentconstruct@gmail.com)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+// See http://creativecommons.org/licenses/MIT/ for more information.
+//
+// -----------------------------------------------------------------------------
+//
+// Power cuts at every erase and program of each save that erases a sector,
+// clean or tearing the operation they land on (#447, #453). After each cut:
+// the calibration, State and options are the old or the new ones, never the
+// defaults; a second boot agrees; the next save works; stock firmware loads,
+// appends and recalibrates over the result, and this firmware reads it back.
+
+#include "beads/test/storage_fixtures.h"
+
+const PersistentData kOld = Calibration(0.07f);
+const PersistentData kNew = Calibration(-0.06f);
+const uint32_t kBank = 0x08100000;
+const uint32_t kBankSize = 0x100000;
+const int kTears = 4;
+
+static uint8_t image[kBankSize];
+
+void SaveImage() {
+  CHECK(TestFlash().num_damaged == 0);
+  Peek(image, kBank, kBankSize);
+}
+
+void RestoreImage() {
+  Wipe();
+  Poke(kBank, image, kBankSize);
+}
+
+bool SameValues(const Settings& a, const Settings& b) {
+  return !memcmp(&a.state(), &b.state(), sizeof(State)) && \
+      SameOptions(a, Of(b)) && \
+      SameCalibration(a, b.persistent_data());
+}
+
+struct Scenario {
+  const char* name;
+  void (*prepare)();
+  // Called on a booted Settings; with boot set, Init is the operation.
+  void (*act)(Settings* s);
+  bool boot;
+};
+
+void Boot(Settings* s) {
+  CHECK(s->Init(false));
+}
+
+// After the cut: old or new values, stable, and every later step clean.
+void CheckAfterCut(const Saved& old_values, const Saved& new_values,
+    const PersistentData& old_cal, const PersistentData& new_cal,
+    const char* name, int cut, int tear) {
+  Settings b;
+  const bool booted = b.Init(false);
+  const bool ok = booted && !b.write_locked() && \
+      (SameCalibration(b, old_cal) || SameCalibration(b, new_cal)) && \
+      (SameState(b, old_values) || SameState(b, new_values)) && \
+      (SameOptions(b, old_values) || SameOptions(b, new_values));
+  if (!CHECK(ok)) {
+    printf("  %s: cut %d tear %d: booted %d locked %d cal %d/%d "
+        "state %d/%d options %d/%d media %d gain %d\n",
+        name, cut, tear, booted, b.write_locked(),
+        SameCalibration(b, old_cal), SameCalibration(b, new_cal),
+        SameState(b, old_values), SameState(b, new_values),
+        SameOptions(b, old_values), SameOptions(b, new_values),
+        b.state().media, b.state().gain);
+    return;
+  }
+  Settings again;
+  CHECK(again.Init(false) && SameValues(again, b));
+
+  // The next save is durable.
+  again.set_pitch_scale(PITCH_SCALE_PELOG);
+  again.mutable_state()->gain = 99;
+  again.SaveState();
+  Settings saved;
+  CHECK(saved.Init(false) && !saved.write_locked());
+  CHECK(saved.pitch_scale() == PITCH_SCALE_PELOG);
+  CHECK(saved.state().gain == 99);
+
+  // Stock loads the settings sector, appends, and this firmware reads it.
+  PersistentData d;
+  State st;
+  memset(&d, 0, sizeof(d));
+  memset(&st, 0, sizeof(st));
+  StockStorage stock;
+  CHECK(stock.Init(&d, &st));
+  CHECK(!memcmp(d.adc_calibration, saved.persistent_data().adc_calibration,
+      sizeof(d.adc_calibration)));
+  CHECK(!memcmp(&st, &saved.state(), sizeof(State)));
+  st.gain = 7;
+  stock.SaveState();
+  Settings returned;
+  CHECK(returned.Init(false) && returned.state().gain == 7);
+  CHECK(returned.pitch_scale() == PITCH_SCALE_PELOG);
+
+  // A stock recalibration over it: this firmware takes it and keeps the
+  // options.
+  memset(&d, 0, sizeof(d));
+  StockStorage recalibrating;
+  CHECK(recalibrating.Init(&d, &st));
+  const PersistentData stock_cal = Calibration(0.03f);
+  memcpy(d.adc_calibration, stock_cal.adc_calibration,
+      sizeof(d.adc_calibration));
+  memset(d.padding, 0, sizeof(d.padding));
+  recalibrating.SavePersistentData();
+  Settings after_stock;
+  CHECK(after_stock.Init(false) && !after_stock.write_locked());
+  CHECK(SameCalibration(after_stock, stock_cal));
+  CHECK(after_stock.state().gain == 7);
+  CHECK(after_stock.pitch_scale() == PITCH_SCALE_PELOG);
+}
+
+void Run(const Scenario& scenario) {
+  test_checker.Start(scenario.name);
+  scenario.prepare();
+  SaveImage();
+
+  // Fault-free: the old and new values, and the operations to cut.
+  RestoreImage();
+  Settings s;
+  if (!scenario.boot) {
+    Boot(&s);
+  }
+  Settings before;
+  Wipe();
+  Poke(kBank, image, kBankSize);
+  TestFlashBudget() = 0;  // Read only.
+  before.Init(false);
+  TestFlashBudget() = -1;
+  const Saved old_values = Of(before);
+  const PersistentData old_cal = before.persistent_data();
+  RestoreImage();
+  if (!scenario.boot) {
+    Boot(&s);
+  }
+  const uint32_t operations = test_writes + TestFlashErases();
+  scenario.act(&s);
+  const int count = int(test_writes + TestFlashErases() - operations);
+  Settings after;
+  CHECK(after.Init(false));
+  const Saved new_values = Of(after);
+  const PersistentData new_cal = after.persistent_data();
+  printf("  %d operations\n", count);
+
+  for (int cut = 0; cut <= count; ++cut) {
+    for (int tear = 0; tear < (cut < count ? kTears : 1); ++tear) {
+      RestoreImage();
+      Settings t;
+      if (!scenario.boot) {
+        Boot(&t);
+      }
+      Keep(old_cal, new_cal);
+      TestFlashBudget() = cut;
+      TestFlashTear() = tear;
+      scenario.act(&t);
+      TestFlashBudget() = -1;
+      TestFlashTear() = 0;
+      if (!CHECK(Release())) {
+        printf("  %s: cut %d tear %d lost the calibration\n",
+            scenario.name, cut, tear);
+      }
+      CheckAfterCut(old_values, new_values, old_cal, new_cal,
+          scenario.name, cut, tear);
+    }
+  }
+}
+
+// A module in use: calibration, saves, options in the journal.
+void PrepareInUse() {
+  Setup(kOld, 6);
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_pitch_scale(PITCH_SCALE_MINOR);
+  s.set_clouds_style(true);
+  s.SaveState();
+}
+
+// The settings sector full: the next State save rewrites it.
+void PrepareRollover() {
+  PrepareInUse();
+  Settings s;
+  CHECK(s.Init(false));
+  int i = 0;
+  while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+    s.mutable_state()->gain = uint8_t(++i);
+    s.SaveState();
+  }
+}
+
+void ActRollover(Settings* s) {
+  s->mutable_state()->media = (s->state().media + 1) & 3;
+  s->SaveState();
+}
+
+// The journal down to its reserved slots: the next options save compacts.
+void PrepareCompaction() {
+  PrepareInUse();
+  Settings s;
+  CHECK(s.Init(false));
+  FillJournal(&s);
+  CHECK(s.chunk_storage_.next_record_index_ + kReservedSlots ==
+      s.chunk_storage_.copy_end_);
+}
+
+void ActOptions(Settings* s) {
+  s->set_output_limiter_mode(OUTPUT_LIMITER_OFF);
+  s->set_pitch_scale(PITCH_SCALE_SHRI);
+  s->SaveOptions();
+}
+
+void ActRecalibrate(Settings* s) {
+  memcpy(s->mutable_persistent_data()->adc_calibration,
+      kNew.adc_calibration, sizeof(kNew.adc_calibration));
+  s->SavePersistentData();
+}
+
+// #317: the settings sector blank, its restore at boot failed.
+void PrepareMirrorOnly() {
+  PrepareInUse();
+  Blank(kSector, kSectorSize);
+}
+
+void BootFailingRestore(Settings* s) {
+  const int budget = TestFlashBudget();
+  TestFlashBudget() = 0;
+  CHECK(s->Init(false));
+  TestFlashBudget() = budget;
+}
+
+void ActMirrorOnlyRecalibrate(Settings* s) {
+  BootFailingRestore(s);
+  ActRecalibrate(s);
+}
+
+// A rollover cut right after its erase: the boot restores the State from
+// the copy.
+void PrepareCutRollover() {
+  PrepareRollover();
+  SaveImage();
+  for (int budget = 1; budget < 16; ++budget) {
+    RestoreImage();
+    Settings s;
+    CHECK(s.Init(false));
+    TestFlashBudget() = budget;
+    ActRollover(&s);
+    TestFlashBudget() = -1;
+    if (Flash::IsBlank(kSector, kSectorSize)) {
+      return;
+    }
+  }
+  CHECK(false);
+}
+
+void ActBoot(Settings* s) {
+  s->Init(false);
+}
+
+// RC1's layout: no trailers, a journal of 2,046 records with no free slot.
+void PrepareFullEarlierJournal() {
+  Wipe();
+  PokeChunk(kSector, PersistentData::tag, &kOld, sizeof(kOld));
+  State state;
+  Settings defaults;
+  TestFlashBudget() = 0;
+  defaults.Init(false);
+  TestFlashBudget() = -1;
+  state = defaults.state();
+  state.gain = 0;
+  for (int i = 1; i <= 7; ++i) {
+    state.media = i & 3;
+    PokeChunk(StateChunk(i), State::tag, &state, sizeof(state));
+  }
+  PokeChunk(kMirror, PersistentData::tag, &kOld, sizeof(kOld));
+  OptionsRecord record = defaults.record_;
+  for (int i = 1; i <= kRecordSlots; ++i) {
+    record.values[0] = uint8_t(1 + i % 9);
+    PokeChunk(RecordChunk(i), OptionsRecord::tag, &record, sizeof(record));
+  }
+}
+
+// Stock firmware's sectors, the settings sector full, no mirror.
+void PrepareStockFull() {
+  Wipe();
+  PersistentData d = kOld;
+  State st;
+  memset(&st, 0, sizeof(st));
+  StockStorage stock;
+  stock.Init(&d, &st);
+  d = kOld;
+  stock.SavePersistentData();
+  for (int i = 0; i < kStateChunks - 1; ++i) {
+    st.media = 3;
+    st.gain = uint8_t(i);
+    stock.SaveState();
+  }
+  TestFlash().wide_sectors = 0;
+  Settings s;
+  CHECK(s.Init(false));
+  s.SaveOptions();  // The mirror and the first record.
+}
+
+// Stock reads a calibration chunk carrying the snapshot as its own: same
+// tag, size and checksum check, same calibration.
+void TestStockReadsSnapshot() {
+  test_checker.Start("TestStockReadsSnapshot");
+  PrepareRollover();
+  Settings s;
+  CHECK(s.Init(false));
+  ActRollover(&s);
+  uint8_t chunk[kCalibrationChunk];
+  Peek(chunk, kSector, sizeof(chunk));
+  bool carried = false;
+  for (size_t i = 8 + sizeof(kOld.adc_calibration); i < sizeof(chunk); ++i) {
+    carried = carried || chunk[i] != 0;
+  }
+  CHECK(carried);
+  CHECK(HoldsCalibration(kSector, kOld));
+  CHECK(StockLoads(kOld, s.state()));
+  PersistentData d;
+  State st;
+  memset(&d, 0, sizeof(d));
+  memset(&st, 0, sizeof(st));
+  StockStorage stock;
+  CHECK(stock.Init(&d, &st));
+  // Stock's own calibration save writes zero padding: no trailer left.
+  d = kNew;
+  stock.SavePersistentData();
+  Peek(chunk, kSector, sizeof(chunk));
+  for (size_t i = 8 + sizeof(kNew.adc_calibration); i < sizeof(chunk); ++i) {
+    CHECK(chunk[i] == 0);
+  }
+  Settings back;
+  CHECK(back.Init(false) && SameCalibration(back, kNew));
+  CHECK(SameOptions(back, Of(s)));
+}
+
+void TestCutRollover() {
+  const Scenario scenario = { "TestCutRollover", &PrepareRollover,
+      &ActRollover, false };
+  Run(scenario);
+}
+
+void TestCutCompaction() {
+  const Scenario scenario = { "TestCutCompaction", &PrepareCompaction,
+      &ActOptions, false };
+  Run(scenario);
+}
+
+void TestCutRecalibration() {
+  const Scenario scenario = { "TestCutRecalibration", &PrepareInUse,
+      &ActRecalibrate, false };
+  Run(scenario);
+}
+
+void TestCutMirrorOnly() {
+  const Scenario scenario = { "TestCutMirrorOnly", &PrepareMirrorOnly,
+      &ActMirrorOnlyRecalibrate, true };
+  Run(scenario);
+}
+
+// An RC1 journal with no free slot: the record staged before the erase.
+void TestCutEarlierFullJournal() {
+  const Scenario scenario = { "TestCutEarlierFullJournal",
+      &PrepareFullEarlierJournal, &ActOptions, false };
+  Run(scenario);
+}
+
+void TestCutStockRollover() {
+  const Scenario scenario = { "TestCutStockRollover", &PrepareStockFull,
+      &ActRollover, false };
+  Run(scenario);
+}
+
+void TestCutBootRestore() {
+  const Scenario scenario = { "TestCutBootRestore", &PrepareCutRollover,
+      &ActBoot, true };
+  Run(scenario);
+}
+
+int main() {
+  if (!CHECK(MapBank2())) {
+    return 1;
+  }
+  (void)snapshot;
+  TestStockReadsSnapshot();
+  TestCutRollover();
+  TestCutCompaction();
+  TestCutRecalibration();
+  TestCutMirrorOnly();
+  TestCutEarlierFullJournal();
+  TestCutStockRollover();
+  TestCutBootRestore();
+  test_checker.Start("main");
+  CHECK(TestFlash().violations == 0);
+  return test_checker.failures() ? 1 : 0;
+}

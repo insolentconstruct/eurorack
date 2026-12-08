@@ -4272,14 +4272,12 @@ void TestFinalCalibrationPersistence() {
       Storage;
   Storage& storage = settings.chunk_storage_;
   const size_t cali_bytes = storage.ChunkSize<PersistentData>();
-  const int cali_words = cali_bytes / storage.BLOCK_SIZE;
-  // S15 repair, then S14 CALI/options, then S15 CALI/STAT.
-  const int settings_erased = 3 + 2 * cali_words +
-      storage.ChunkSize<OptionsRecord>() / storage.BLOCK_SIZE;
-  const int complete = settings_erased + cali_words +
-      storage.ChunkSize<State>() / storage.BLOCK_SIZE;
+  // S15 repair carrying the State, then S14 CALI/options, then S15
+  // CALI/STAT, each S15 rewrite after a State copy in S14: counted by the
+  // first, uncut pass, then cut after each operation.
+  int complete = 0;
   for (int hal = 0; hal < 2; ++hal) {
-    for (int cut = 0; cut <= complete; ++cut) {
+    for (int cut = -1; cut < complete; ++cut) {
       const int failures = test_checker.failures();
       Rig r(false, false);
       r.cv_patched[CV_ADC_CHANNEL_DENSITY] = true;
@@ -4316,7 +4314,7 @@ void TestFinalCalibrationPersistence() {
       CHECK(Settings::CalibrationPlausible(attempt, settings.factory_));
       CHECK(!SameCalibration(measured, attempt));
 
-      const bool success = cut == complete;
+      const bool success = cut < 0;
       ui.mode_ = Ui::MODE_CALIBRATION_4;
       const uint32_t operations = TestFlashErases() + test_writes;
       if (!success) {
@@ -4333,13 +4331,18 @@ void TestFinalCalibrationPersistence() {
       CHECK(TestFlashErases() + test_writes == operations);
       test_down[SWITCH_MEDIA] = false;
       r.Advance(20);
-      CHECK(TestFlashErases() + test_writes - operations == uint32_t(cut));
+      const uint32_t done = TestFlashErases() + test_writes - operations;
+      if (success) {
+        complete = int(done);
+      } else {
+        CHECK(done == uint32_t(cut));
+      }
       CHECK(!hal || success || TestFlashBudget() == 0);
       CHECK(hal || success || TestFlash().supply_low);
-      const PersistentData& expected = cut >= settings_erased
-          ? attempt : measured;
       CHECK(ui.mode_ == (success ? Ui::MODE_NORMAL : Ui::MODE_PANIC));
-      CHECK(SameCalibration(settings.persistent_data(), expected));
+      // The old or the new calibration, the new one once saved.
+      CHECK(SameCalibration(settings.persistent_data(), attempt) ||
+          (!success && SameCalibration(settings.persistent_data(), measured)));
       if (!success) {
         for (int phase = 0; phase < 2; ++phase) {
           ui.UpdateLeds();
@@ -4357,11 +4360,14 @@ void TestFinalCalibrationPersistence() {
       TestFlashBudget() = -1;
       TestFlashPowerUp();
       r.Reboot(false);
-      CHECK(SameCalibration(settings.persistent_data(), expected));
-      // The first erase removes the old STAT; the last word writes the new one.
-      const uint8_t expected_amount =
-          success ? new_amount : cut == 0 ? old_amount : default_amount;
-      CHECK(settings.state().assignable_cv_amount[0] == expected_amount);
+      CHECK(SameCalibration(settings.persistent_data(), attempt) ||
+          (!success && SameCalibration(settings.persistent_data(), measured)));
+      // The old State, or the new one once its copy is in S14: never the
+      // defaults (#453).
+      const uint8_t amount = settings.state().assignable_cv_amount[0];
+      CHECK(success ? amount == new_amount : (amount == old_amount ||
+          (cut > 0 && amount == new_amount)));
+      CHECK(amount != default_amount || default_amount == old_amount);
       if (test_checker.failures() != failures) {
         printf("Calibration cut after %d operations (%s)\n",
             cut, hal ? "HAL" : "PVD");

@@ -151,14 +151,39 @@ a record and leave the settings sector alone; a change to both writes the
 record first. Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
-A full journal (2,046 slots) or a damaged slot compacts sector 14: erase, then
-the settings sector's calibration, copied from flash and only if usable and
-the one in use, then the latest record. A power cut there leaves the settings
-sector untouched and may reset the options. A recalibration puts the record
-back in the mirror before the settings sector is erased. If the settings
-sector holds exactly the factory calibration while the mirror holds another
-plausible one, as a stock-storage firmware can leave after an interrupted
-rewrite, the mirror's comes back. SEED at power-up resets the options too.
+
+A power cut never resets the settings or the options (#447, #453): it leaves
+the values from before the save or the ones it was writing. Before the settings
+sector is erased, sector 14 gets a copy of the State, filling its slots down
+from the last (64-byte `SCPY` slots: State, generation, CRC-32 of the
+calibration chunk being replaced). Before sector 14 is erased, the settings
+sector is rewritten first: its calibration chunk's padding (bytes 48–119 of
+`CALI`, written as zero by stock and never read by it) then carries the newest
+options record, the State and two generations. Each sector's calibration
+padding names its generation, so a boot after a cut never takes a half-erased
+sector's old contents as current. Calibration bytes, the chunk layout and the
+stock State are unchanged; stock reads, appends and recalibrates over it.
+
+A full journal (records up to four slots short of the copies) or a damaged slot
+compacts sector 14: the settings sector first, then the erase, the
+calibration, copied from flash and only if usable and the one in use, then the
+latest record. Compaction erases both sectors once per about 2,040 options
+saves. A rollover of the settings sector adds one State copy; a recalibration
+erases up to three times. If the settings sector holds exactly the factory
+calibration while the mirror holds another plausible one, as a stock-storage
+firmware can leave after an interrupted rewrite, the mirror's comes back. SEED
+at power-up resets the options too.
+
+When sector 14 can't take a State copy first (a journal from RC1 or earlier
+filled to its last slot), or its calibration differs from the settings
+sector's (a stock recalibration), the newest record is staged in the last 16 KB
+of sector 13, past the frozen recording, before sector 14 is erased.
+
+Compatibility notes: after going back to stock firmware, a stock calibration
+save or stock saves made after a power cut that Drizzlet hadn't yet completed
+can be ignored or rolled back to the values before that cut when Drizzlet
+returns. A power cut during an RC1 recalibration, followed by the update, can
+put the options at risk once at the first compaction.
 
 The profile table in `beads/profile.cc` owns identities and allowed controls.
 Missing or invalid profiles use the release layout and lock settings writes;
