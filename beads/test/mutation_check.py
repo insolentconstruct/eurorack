@@ -771,6 +771,9 @@ cases = [
   ('TestGainNoiseAmplification', 'gain', 'beads/gain_control.cc',
     'kMaxGain = 40.0f;',
     'kMaxGain = 20.0f;'),
+  ('TestStoppedAudioRateClock', 'trigger', 'beads/dsp/trigger_generator.cc',
+    'elapsed_since_last_pulse_ >= 4 * audio_rate_interval_',
+    'elapsed_since_last_pulse_ >= 400 * audio_rate_interval_'),
   ('TestDensityModulation', 'trigger', 'beads/dsp/trigger_generator.cc',
     'density += linear_fm;',
     'density -= linear_fm;'),
@@ -1263,11 +1266,20 @@ cases = [
     'if (hold || transition.blanking()) {',
     'if ((hold && !ui.freeze_led_state()) || transition.blanking()) {'),
   ('TestFreezeAtHandoff', 'firmware', 'beads/beads.cc',
-    '      ui.freeze_button_state() || freeze_input.Read();',
-    '      ui.freeze_button_state();'),
+    '      (ui.freeze_button_state() || freeze_input.Read()));',
+    '      ui.freeze_button_state());'),
   ('TestFreezeAtHandoff', 'firmware', 'beads/beads.cc',
-    '      ui.freeze_button_state() || freeze_input.Read();',
-    '      freeze_input.Read();'),
+    '      (ui.freeze_button_state() || freeze_input.Read()));',
+    '      freeze_input.Read());'),
+  ('TestSynthSwapClearsReverb', 'firmware', 'beads/engine_transition.cc',
+    '      plaits_synth_->SetReverbCharacter(character, true);',
+    '      plaits_synth_->SetReverbCharacter(character, false);'),
+  ('TestSynthSwapClearsReverb', 'firmware', 'beads/engine_transition.cc',
+    '  if (playing != playing_synth_) {\n    const uint8_t',
+    '  if (true) {\n    const uint8_t'),
+  ('TestFreezeAtBoot', 'firmware', 'beads/beads.cc',
+    '      (transition.codec_running() &&\n',
+    '      (true &&\n'),
   ('TestOverwriteIndicator', 'firmware', 'beads/beads.cc',
     'play_oliverb || synth_mode || processor.spectral()\n      ? 1.0f : processor.overwrite_reserve()',
     '1.0f'),
@@ -1457,8 +1469,8 @@ cases = [
     'const int kFlashAttempts = 3;',
     'const int kFlashAttempts = 1;'),
   ('TestStorageFailedProgram', 'options', 'beads/settings_storage.h',
-   '      if (WriteChunk(address, state_data_)) {',
-   '      WriteChunk(address, state_data_);\n      if (true) {'),
+    '      const bool saved = WriteChunk(address, state_data_);',
+    '      WriteChunk(address, state_data_);\n      const bool saved = true;'),
   ('TestMaskedReader', 'storage', 'beads/drivers/flash.h',
     '      SCB->CFSR = SCB_CFSR_PRECISERR_Msk | SCB_CFSR_BFARVALID_Msk;',
     '      SCB->CFSR = SCB_CFSR_PRECISERR_Msk;'),
@@ -1564,9 +1576,15 @@ cases = [
     '    return false;'),
   ('TestLowSupply', 'storage', 'beads/settings_storage.h',
     '    if (Flash::SupplyLow()) {\n'
+    '      if (skipped_for_low_supply) {\n'
+    '        *skipped_for_low_supply = true;\n'
+    '      }\n'
     '      return false;  // Kept in RAM; the next save writes it.\n'
     '    }\n',
     ''),
+  ('TestLowSupply', 'storage', 'beads/settings.cc',
+    '  if (!skipped_for_low_supply) {\n    CheckRecord();\n  }',
+    '  CheckRecord();'),
   ('TestSupplyDrop', 'storage', 'beads/settings_storage.h',
     '    if (Flash::SupplyLow()) {\n      return false;\n    }\n    ClearErrors();\n    FLASH_EraseInitTypeDef',
     '    ClearErrors();\n    FLASH_EraseInitTypeDef'),
@@ -2082,7 +2100,15 @@ cases = [
   ('TestAttackTriggers', 'firmware', 'beads/dsp/processor.h',
     '      triggers[0].trigger = true;', '      triggers[0].trigger = false;'),
   ('TestAttackTriggers', 'firmware', 'beads/beads.cc',
-    '(!freeze_block || attack_trigger_mode) &&', '!freeze_block &&'),
+    '  if (!play_oliverb && attack_mode && !transition.blanking() &&\n'
+    '      !synth_mode',
+    '  if (!play_oliverb && attack_mode && !transition.blanking() &&\n'
+    '      !freeze_block && !synth_mode'),
+  ('TestSnapAfterThaw', 'firmware', 'beads/beads.cc',
+    '  if (!play_oliverb && attack_mode && !transition.blanking() &&\n'
+    '      !synth_mode',
+    '  if (!play_oliverb && attack_mode && !transition.blanking() &&\n'
+    '      (!freeze_block || attack_trigger_mode) && !synth_mode'),
   ('TestAttackTriggers', 'firmware', 'beads/beads.cc',
     'processor.set_attack_trigger(attack_trigger);',
     'processor.set_attack_trigger(false);'),
@@ -2495,6 +2521,10 @@ cases = [
   ('TestGridSelection', 'wave_terrain_grid', 'beads/blob/models/wave_terrain_engine.cc',
     '            grids_ + (terrain_index - 8) * grid_size, x, y);',
     '            grids_ + (terrain_index - 7) * grid_size, x, y);'),
+  ('TestResonatorReconfigure', 'resonator', 'beads/dsp/processor.cc',
+    '  reverb_.Reset(sr);\n  // The resonator restarts from silence, also at the same rate (#474).\n'
+    '  resonator_sample_rate_ = resonator_loop_feedback_ = 0.0f;\n',
+    '  reverb_.Reset(sr);\n'),
   # Modal resonator (resonator_test).
   ('TestResonatorSaved', 'storage', 'beads/settings.cc',
     '  25,  // Resonator material.', '  0,  // Resonator material.'),
@@ -2612,7 +2642,8 @@ cases = [
     '                  : 0)));',
     '                  : OPTION_FLAG_RESONATOR_GRAINS)));'),
   ('TestResonatorSpectralReset', 'resonator', 'beads/dsp/processor_options.cc',
-    '      resonator_sample_rate_ = 0.0f;\n', ''),
+    '  if (spectral_) {\n    QuantizeDrySignal',
+    '  if (spectral_ && !resonator) {\n    QuantizeDrySignal'),
   # Chord placement (resonator_test).
   ('TestResonatorChordVoices', 'resonator', 'beads/dsp/modal_resonator.cc',
     '  if (closest < kChordNoteTolerance && quiet < kChordRetuneLevel) {',
@@ -2971,10 +3002,11 @@ cases = [
     'const uint8_t* bytes = static_cast<const uint8_t*>(data);',
     'const int8_t* bytes = static_cast<const int8_t*>(data);'),
   ('TestRecordJournal', 'record', 'beads/settings.cc',
-    '  SaveOptions();\n  PackState();\n  const bool saved = chunk_storage_.SaveState();\n'
-    '  CheckRecord();\n  return saved;',
-    '  PackState();\n  const bool saved = chunk_storage_.SaveState();\n'
-    '  CheckRecord();\n  SaveOptions();\n  return saved;'),
+    '  SaveOptions();\n  PackState();\n  bool skipped_for_low_supply = false;\n'
+    '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);',
+    '  PackState();\n  bool skipped_for_low_supply = false;\n'
+    '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);\n'
+    '  SaveOptions();'),
   ('TestFactoryCaliGuard', 'record', 'beads/settings.cc',
     'const bool factory_values = loaded && \\',
     'const bool factory_values = false && \\'),
@@ -3190,6 +3222,14 @@ cases = [
     '    settings_->set_diffusion_assigned(true);\n'
     '    ui_->resonator_assigned_ = !settings_->diffusion_assigned() &&\n'
     '        ui_->resonator_available();\n'),
+  ('TestWidthAssignSkipsSilentEngines', 'options', 'beads/gesture_controller.cc',
+    '             width_heard && settings_->profile()',
+    '             (width_heard || true) && settings_->profile()'),
+  ('TestWidthAssignSkipsSilentEngines', 'options', 'beads/gesture_controller.cc',
+    '  const bool width_heard = ui_->synth_mode_ ||',
+    '  const bool width_heard ='),
+  ('TestSynthPlayableSets', 'options', 'beads/options.cc',
+    '  if (!playable_synths_) {\n    return value;\n  }\n', ''),
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
     '  } else if (pot_touched) {\n'
@@ -3206,6 +3246,9 @@ cases = [
   ('TestControlMapping', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '  patch->damping = sustain ? 1.0f : dry_wet;',
     '  patch->damping = dry_wet;'),
+  ('TestFullDamping', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    '  CONSTRAIN(patch->damping, 0.0f, kRingsMaxDamping);',
+    '  CONSTRAIN(patch->damping, 0.0f, 1.0f);'),
   ('TestControlMapping', 'rings_synth', 'beads/dsp/rings_synth.cc',
     'const float hysteresis = chord - chord_ > 0.0f ? -0.1f : +0.1f;',
     'const float hysteresis = 0.0f;'),
@@ -3638,10 +3681,8 @@ cases = [
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '  CheckRecord();  // Boot\'s own rewrites, as any storage write.\n', ''),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
-    '  const bool saved = chunk_storage_.SaveState();\n'
-    '  CheckRecord();\n'
-    '  return saved;',
-    '  return chunk_storage_.SaveState();'),
+    '  if (!skipped_for_low_supply) {\n    CheckRecord();\n  }\n  return saved;',
+    '  return saved;'),
   ('TestRejectionTakesTheLeds', 'options', 'beads/ui.cc',
     '  // A rejection blink may follow: it has the LEDs to itself.\n'
     '  gestures_.cue_time_ = 0;\n', ''),
@@ -3794,6 +3835,24 @@ cases = [
     '    // Saves go on from the journal as they found it.\n'
     '    record_data_ = record_data;\n',
     '    // Saves go on from the journal as they found it.\n'),
+  ('TestSeedReplugDiscardsDelayedGate', 'firmware', 'beads/beads.cc',
+    '    event_delay.Reset();',
+    '    (void)0;'),
+  ('TestDiffuserReconfigure', 'processor', 'beads/dsp/processor.cc',
+    '  attack_input_.Reset();\n  diffuser_.Init(diffuser_buffer_);',
+    '  attack_input_.Reset();'),
+  ('TestDroneStereoWidth', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    '    SetPan(0.5f + (width_enabled_ ? stereo_width_ * drone_pan_ : 0.0f));\n',
+    ''),
+  ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
+    '      if (next_state_chunk_index_ == refused_state_chunk_index_ ||\n'
+    '          Flash::SupplyLow()) {',
+    '      if (Flash::SupplyLow()) {'),
+  ('TestWavTarget', 'wav_target', 'beads/makefile',
+    '# A release update includes the sound region after the application.\n'
+    '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',
+    '# A release update includes the sound region after the application.\n'
+    '.PHONY: wav\nifeq ($(PLAITS_BLOBS),2)'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

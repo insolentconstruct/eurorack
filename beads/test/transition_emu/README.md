@@ -70,9 +70,10 @@ It is excluded from the default erased-region scenarios. Release publication
 waits for these checks; JSON evidence is retained per shard.
 
 CI also checks `saved_clouds`, which boots with a saved Clouds-style reverb
-record and verifies that audio starts at full fade gain. With the release
-region installed, `chiptune_drone` checks the gate and output on Chiptune drone
-exit, with and without a preceding note.
+record and verifies that audio starts at full fade gain, and `freeze_boot`,
+which boots with the FREEZE gate high and nothing frozen saved and verifies
+that audio starts. With the release region installed, `chiptune_drone` checks
+the gate and output on Chiptune drone exit, with and without a preceding note.
 
 `boot_faults.py APP.elf OUT.json` boots any application ELF, stock or
 Drizzlet, from the updater's hand-off (every LED compare at 0, so [A] white)

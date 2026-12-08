@@ -1229,6 +1229,15 @@ void TestSynthPlayableSets() {
   r.pot = .1f;
   r.Tick(1001, true);
   CHECK(r.settings.synth() == SYNTH_PLAITS);
+  // With none playable, the knob keeps the saved synth (#473).
+  r.ui.set_playable_synths(0);
+  for (int i = 0; i <= 10; ++i) {
+    r.pot = float(i) / 10.0f;
+    r.Tick(1, true);
+    CHECK(r.ui.synth() == SYNTH_PLAITS);
+  }
+  r.Tick(1001, true);
+  CHECK(r.settings.synth() == SYNTH_PLAITS);
 }
 
 // Spectral and the synth start are separate record bytes.
@@ -1808,6 +1817,33 @@ void TestWidthAssignCycle() {
           (enabled ? expected[i] : (i + 1) % 3));
     }
   }
+}
+
+// Oliverb and Spectral play no width: [A] skips it there, but not while a
+// synth plays (#472).
+void TestWidthAssignSkipsSilentEngines() {
+  test_checker.Start("TestWidthAssignSkipsSilentEngines");
+  Rig r(false);
+  r.settings.set_stereo_width(128);
+  const ProcessorMode modes[] = {
+    PROCESSOR_OLIVERB, PROCESSOR_SPECTRAL, PROCESSOR_GRANULAR
+  };
+  for (int synth = 0; synth < 2; ++synth) {
+    for (int m = 0; m < 3; ++m) {
+      r.ui.ObserveProcessor(modes[m], false);
+      r.ui.set_synth_mode(synth);
+      r.settings.set_width_assigned(false);
+      r.settings.mutable_state()->assignable_cv_destination = 2;
+      r.Tick(20, true);
+      r.Down(SWITCH_ASSIGN);
+      r.Up(SWITCH_ASSIGN);
+      const bool heard = synth || modes[m] == PROCESSOR_GRANULAR;
+      CHECK(r.settings.width_assigned() == heard);
+      CHECK(heard || r.settings.state().assignable_cv_destination == 0);
+    }
+  }
+  r.ui.set_synth_mode(false);
+  r.settings.set_width_assigned(false);
 }
 
 void TestDiffusionGestureAndMeter() {
@@ -5890,6 +5926,7 @@ int main() {
   TestOptionsConfirmations();
   TestOptionsZonesAndSaveBatch();
   TestWidthAssignCycle();
+  TestWidthAssignSkipsSilentEngines();
   TestAbyssSingleMixAssignment();
   TestWidthGestureAndMeter();
   TestDiffusionGestureAndMeter();

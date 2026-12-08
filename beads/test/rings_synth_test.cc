@@ -25,7 +25,8 @@
 // -----------------------------------------------------------------------------
 //
 // The Rings synth core and Beads' controls for it: sizes, zeroed RAM,
-// configuration, control mapping, strum precedence and the pitch bound.
+// configuration, control mapping, full damping, strum precedence and the
+// pitch bound.
 
 #include <algorithm>
 #include <cctype>
@@ -184,10 +185,13 @@ void TestControlMapping() {
   CHECK(c.performance_state.fm == 0.0f);
   CHECK(c.performance_state.internal_exciter);
   CHECK(c.performance_state.chord == kNumChords - 1);
-  // FREEZE holds the longest decay.
+  // FREEZE holds the longest decay the resonator's Q table reaches (#468).
   synth.ComputeControls(
       0.0f, 0.5f, 0.5f, 0.5f, 0.2f, true, false, false, false, &c);
-  CHECK(c.patch.damping == 1.0f);
+  CHECK(c.patch.damping == kRingsMaxDamping);
+  synth.ComputeControls(
+      0.0f, 0.5f, 0.5f, 0.5f, 1.2f, false, false, false, false, &c);
+  CHECK(c.patch.damping == kRingsMaxDamping);
   // The pitch stays inside Rings' own reach.
   synth.ComputeControls(
       200.0f, 0.5f, 0.5f, 0.5f, 0.2f, false, false, false, false, &c);
@@ -246,6 +250,40 @@ void TestControlMapping() {
     previous = zone;
   }
   CHECK(previous == kNumRingsZones - 1);
+}
+
+// FREEZE and DRY/WET fully clockwise render every zone at full damping: the
+// sanitizers stop on a read past a table's end (#468).
+void TestFullDamping() {
+  test_checker.Start("TestFullDamping");
+  RingsSynth synth;
+  synth.Init();
+  for (int sustain = 0; sustain < 2; ++sustain) {
+    for (int zone = 0; zone < kNumRingsZones; ++zone) {
+      const RingsSynthTarget t = zone < kNumRingsModels
+          ? Target(RINGS_CORE_PART, zone, 1, kRingsDefaultFx)
+          : Target(RINGS_CORE_STRING_SYNTH, 0, 1, zone - kNumRingsModels);
+      Ram ram(0);
+      void* core = ram.Build();
+      RingsSynthControls c;
+      synth.ComputeControls(0.0f, 0.4f, 0.5f, 0.5f, 1.0f, sustain, false,
+                            false, false, &c);
+      CHECK(c.patch.damping < 1.0f);
+      CHECK(HostConfigure(core, &t, &c, true));
+      float peak = 0.0f;
+      for (int b = 0; b < 200; ++b) {
+        c.performance_state.internal_strum = false;
+        c.performance_state.strum = b % 100 == 1;
+        float out[kRingsBlockSize];
+        float aux[kRingsBlockSize];
+        HostRender(core, &c, out, aux, kRingsBlockSize);
+        for (size_t i = 0; i < kRingsBlockSize; ++i) {
+          peak = max(peak, fabsf(out[i]) + fabsf(aux[i]));
+        }
+      }
+      CHECK(peak > 0.001f);
+    }
+  }
 }
 
 // One block through the core's strummer; returns whether it strummed.
@@ -656,6 +694,7 @@ int main() {
   TestZeroedRam();
   TestConfigure();
   TestControlMapping();
+  TestFullDamping();
   TestStrumPrecedence();
   TestPitchBound();
   TestRingsSynthApp();

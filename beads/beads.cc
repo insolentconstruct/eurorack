@@ -271,6 +271,13 @@ stmlib::DelayLine<Codec::Event, 256> event_delay;
 
 #endif  // BEADS_EXTENDED_AUDIO
 
+inline void ProcessNormalization(
+    const Codec::Event& event, const Codec::Frame& input) {
+  if (normalization_detector.Process(event, input, cv_reader.cv_values())) {
+    event_delay.Reset();
+  }
+}
+
 inline float OliverbControl(const RandomizedParameter& control, float lo, float hi) {
   float value = control.base;
   if (control.has_cv) {
@@ -308,10 +315,7 @@ inline void ProcessAudio(
 
 
   // Normalization detection.
-  normalization_detector.Process(
-      events[size - 1],
-      in[size - 1],
-      cv_reader.cv_values());
+  ProcessNormalization(events[size - 1], in[size - 1]);
   
   // CV Reading
   cv_reader.Read();
@@ -333,11 +337,11 @@ inline void ProcessAudio(
   if (!play_oliverb && attack_mode != processor.attack_input()->mode()) {
     processor.SetAttacks(attack_mode, ui.attack_threshold());
   }
-  // Snap and trigger keeps listening while frozen, only to start grains.
+  // Both keep listening while frozen, so the first attack after a thaw is
+  // heard (#471); there, only Snap and trigger acts, to start grains.
   const bool attack_trigger_mode = attack_mode == ATTACK_MODE_SNAP_AND_TRIGGER;
   bool attack_onset = false;
   if (!play_oliverb && attack_mode && !transition.blanking() &&
-      (!freeze_block || attack_trigger_mode) &&
       !synth_mode && processor.attack_recording()) {
     attack_onset = processor.attack_input()->Process(
         in,
@@ -792,8 +796,7 @@ void ProcessAbyss(
   FloatFrame input[kMaxCodecBlockSize];
   FloatFrame output[kMaxCodecBlockSize];
   bool freeze[kMaxCodecBlockSize];
-  normalization_detector.Process(
-      events[size - 1], in[size - 1], cv_reader.cv_values());
+  ProcessNormalization(events[size - 1], in[size - 1]);
   cv_reader.Read();
   for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
     ui.ProcessPot(Ui::MixParameter(i), cv_reader.pot(
@@ -1029,7 +1032,7 @@ void Init() {
   plaits_synth.Init(reverb_buffer);
   rings_synth.Init(reverb_buffer);
   playable_synths = SynthMask(true, true, false);
-  transition.Init(&codec, &plaits_synth, &rings_synth, &ui,
+  transition.Init(&codec, &synth, &plaits_synth, &rings_synth, &ui,
       delay_buffer_1, kBank0Size);
   background_buffer_backup.Init(&processor, &settings);
 
@@ -1175,9 +1178,11 @@ void MonitorStateChange() {
       kRingsPolyphonies[settings.FeatureValue(FEATURE_RINGS_POLYPHONY)]);
   const SynthEngine wanted = EffectiveSynth(ui.synth(), playable_synths);
   ui.set_synth_fault(wanted == SYNTH_SILENT);
-  // FREEZE pressed or gated since the last block holds before it shows.
+  // FREEZE pressed or gated since the last block holds a handoff before it
+  // shows; the first codec start is no handoff.
   const bool hold = ui.should_ignore_state_change() ||
-      ui.freeze_button_state() || freeze_input.Read();
+      (transition.codec_running() &&
+      (ui.freeze_button_state() || freeze_input.Read()));
   // A settled zone or polyphony change reconfigures Rings off the interrupt,
   // also while FREEZE sustains it.
   if (synth_mode && transition.codec_running() &&

@@ -184,7 +184,7 @@ struct Rig {
     Reboot(false);
   }
 
-  void Reboot(bool seed) {
+  void Reboot(bool seed, bool freeze = false) {
     ready = false;
     PowerOnObject(&background_buffer_backup);
     PowerOnObject(&calibrator);
@@ -203,6 +203,7 @@ struct Rig {
     previous_seed = GATE_FLAG_LOW;
     std::fill(test_down, test_down + 4, false);
     test_down[SWITCH_SEED] = seed;
+    test_down[SWITCH_FREEZE] = freeze;
     test_freeze_input = test_seed_input = false;
     Init();
     CHECK(codec.idle_stops_ == 0);
@@ -339,6 +340,28 @@ void TestSynthSwitchBeforeCodecStart() {
   CHECK(playing_synth == SYNTH_BEADS);
   CHECK(codec.callback_ == &Process && !synth_mode);
   CHECK(bank_owner == SYNTH_SILENT);
+}
+
+// A live swap starts the new synth's reverb on an empty tank; the playing
+// synth keeps its tail (#470).
+void TestSynthSwapClearsReverb() {
+  test_checker.Start("TestSynthSwapClearsReverb");
+  extern uint16_t reverb_buffer[32768];
+  Rig r(false, false);
+  r.Settle();
+  SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
+  std::fill(&reverb_buffer[0], &reverb_buffer[32768], 0x1234);
+  plaits_synth.reverb_.lp_1_ = 0.5f;
+  SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
+  CHECK(std::count(&reverb_buffer[0], &reverb_buffer[32768], 0) == 32768);
+  CHECK(plaits_synth.reverb_.lp_1_ == 0.0f);
+  std::fill(&reverb_buffer[0], &reverb_buffer[32768], 0x1234);
+  SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
+  CHECK(reverb_buffer[100] == 0x1234);
+  synth.reverb_.lp_2_ = 0.5f;
+  SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
+  CHECK(reverb_buffer[100] == 0 && synth.reverb_.lp_2_ == 0.0f);
+  r.Settle();
 }
 
 void TestSynthEntryCancelsBackup() {
@@ -2393,6 +2416,32 @@ void TestFreezeAtHandoff() {
   r.Settle();
 }
 
+// FREEZE gated or held from power-up, with no frozen recording, still starts
+// the audio (#467).
+void TestFreezeAtBoot() {
+  test_checker.Start("TestFreezeAtBoot");
+  Rig r(false, false);
+  for (int button = 0; button < 2; ++button) {
+    r.Reboot(false, button);
+    // Init never reads the gate pin; it is high from the first main pass.
+    test_freeze_input = !button;
+    CHECK(!codec.running_ && !transition.codec_running());
+    std::vector<int32_t> peaks;
+    r.peaks = &peaks;
+    for (int ms = 0; ms < 600; ++ms) {
+      r.audio = ms & 1 ? 0x20000000 : -0x20000000;
+      r.Tick(1, true);
+    }
+    r.peaks = NULL;
+    CHECK(codec.running_ && codec.callback_ == &Process);
+    CHECK(peaks.size() > 2000 && peaks.back() > 0x08000000);
+    CHECK(button || ui.freeze_led_state());
+    test_freeze_input = false;
+    test_down[SWITCH_FREEZE] = false;
+    r.Settle();
+  }
+}
+
 // A change at the same sample rate keeps the converter clocked (#53): only
 // rate changes use the reset-held restart sequence.
 void TestCodecRestartRetry() {
@@ -2741,6 +2790,57 @@ void TestPitchNotchLaw() {
           ui.leds_.intensity_[LED_MEDIA_B] == 255) == expected[i]);
     }
   }
+}
+
+void TestSeedReplugDiscardsDelayedGate() {
+  test_checker.Start("TestSeedReplugDiscardsDelayedGate");
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  r.Settle();
+  // Control the detector's decision independently of the audio callback.
+  normalization_detector.Stop();
+  bool& normalized = normalization_detector.normalized_[
+      NORMALIZATION_DETECTOR_CHANNEL_SEED];
+  r.seed_patched = true;
+  normalized = false;
+  test_seed_input = true;
+  r.Block();
+  CHECK(!ui.seed_led_state_);
+
+  r.seed_patched = false;
+  test_seed_input = false;
+  normalization_detector.prescaler_count_ = 1;
+  normalization_detector.decision_count_ =
+      NormalizationDetector::kProbeSequenceDuration - 1;
+  normalization_detector.mismatch_count_[NORMALIZATION_DETECTOR_CHANNEL_SEED] = 0;
+  r.Block();
+  CHECK(normalized);
+  normalization_detector.Stop();
+  r.seed_patched = true;
+  normalized = false;
+
+  const int pulses = processor.trigger_generator_.pulse_count_;
+  for (int i = 0; i < 12; ++i) {
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+  CHECK(processor.trigger_generator_.pulse_count_ == pulses);
+
+  // A new patched pulse still traverses the 2.5 ms delay.
+  test_seed_input = true;
+  r.Block();
+  test_seed_input = false;
+  for (int i = 0; i < 8; ++i) {
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+  r.Block();
+  CHECK(ui.seed_led_state_);
+  r.Block();
+  CHECK(ui.seed_led_state_);
+  r.Block();
+  CHECK(!ui.seed_led_state_);
+  CHECK(processor.trigger_generator_.pulse_count_ == (pulses + 1) % 48);
 }
 
 // Off identity is checked against the release executable's existing audio
@@ -3229,6 +3329,33 @@ void TestAttackTriggers() {
     }
   }
   PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+}
+
+// Snap keeps ageing its reference while frozen: a hit just after a thaw, no
+// louder than the level before FREEZE, is marked (#471).
+void TestSnapAfterThaw() {
+  test_checker.Start("TestSnapAfterThaw");
+  Rig r(false, false);
+  settings.set_attack_mode(ATTACK_MODE_SNAP);
+  settings.SaveState();
+  r.Reboot(false);
+  r.audio = 0x10000000;
+  r.Settle();
+  CHECK(processor.attack_input_.mode() == ATTACK_MODE_SNAP);
+  const AttackDetector& detector = processor.processor_digital_.attacks_;
+  ui.set_freeze_button_state(true);
+  r.Tick(20, true);
+  r.audio = 0x1000000;
+  r.Tick(1000, true);
+  const uint32_t frozen_marks = detector.count_;
+  ui.set_freeze_button_state(false);
+  RunBlocks(&r, 8);
+  CHECK(detector.count_ == frozen_marks);
+  r.audio = 0x10000000;
+  RunBlocks(&r, 4);
+  CHECK(detector.count_ > frozen_marks);
+  r.audio = 0x1000000;
+  r.Settle();
 }
 
 // With SEED patched, a hit adds a grain whatever the latch does with the
@@ -5664,6 +5791,7 @@ int main() {
   TestSynthFadeSurvivesTimerReset();
   TestSynthSwapResume();
   TestSynthSwitchBeforeCodecStart();
+  TestSynthSwapClearsReverb();
   TestSynthEntryCancelsBackup();
   TestRequestedSelfPlay();
   TestManualSelfPlayIdleQuality();
@@ -5699,14 +5827,17 @@ int main() {
   TestSpectralEraseStall();
   TestCodecRestartFade();
   TestFreezeAtHandoff();
+  TestFreezeAtBoot();
   TestCodecRestartRetry();
   TestCodecKeepsClocks();
   TestSynthLevel();
   TestSynthStopClearsReverb();
   TestPitchNotchLaw();
+  TestSeedReplugDiscardsDelayedGate();
   TestSeedLatchPatched();
   TestAttackTriggers();
   TestAttackTriggersPatched();
+  TestSnapAfterThaw();
   TestSeedLatchFadeProfile();
   TestManualGainProfile();
   TestOliverbRate();

@@ -153,6 +153,7 @@ class PlaitsSynth {
       size_t size);
 
   void StartNote(const Parameters& p, int model);
+  void SetPan(float pan);
 
   TriggerGenerator trigger_generator_;
 
@@ -168,6 +169,7 @@ class PlaitsSynth {
   int active_voice_;
   bool noon_;
   bool drone_;
+  float drone_pan_;
 
   RandomWalkModulation harmonics_modulation_;
   RandomWalkModulation timbre_modulation_;

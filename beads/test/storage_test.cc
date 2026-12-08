@@ -910,6 +910,52 @@ void TestRepairPowerLoss() {
   }
 }
 
+void TestRefusedStateSlot() {
+  test_checker.Start("TestRefusedStateSlot");
+  const PersistentData calibration = Calibration(0.1f);
+  {
+    Setup(calibration, 0);
+    Settings settings;
+    CHECK(settings.Init(false));
+    const uint32_t erases = TestFlashErases();
+    LoseCalibration(0);
+    TestFlashDamage(StateChunk(2));
+    PersistentData* data = settings.mutable_persistent_data();
+    data->adc_calibration[CV_ADC_CHANNEL_PITCH].offset = 84.0f;
+    CHECK(!settings.SaveState());
+    CHECK(TestFlashErases() == erases);
+
+    // A refused rewrite must leave room to recover a torn record later.
+    TestFlashRepairAll();
+    TestFlashDamage(StateChunk(2));
+    *data = calibration;
+    CHECK(settings.SaveState());
+    CHECK(TestFlashErases() == erases + 1);
+  }
+
+  const Saved saved = Setup(calibration, 0);
+  Settings settings;
+  CHECK(settings.Init(false));
+  CHECK(settings.chunk_storage_.next_state_chunk_index_ == 2);
+  const uint32_t erases = TestFlashErases();
+
+  TestFlashFailures() = kFlashAttempts;
+  CHECK(settings.SaveState());  // Compaction writes the state to slot 1.
+  CHECK(TestFlashErases() == erases + 1);
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    TestFlashFailures() = kFlashAttempts;
+    CHECK(!settings.SaveState());
+    CHECK(TestFlashErases() == erases + 1);
+  }
+  Settings loaded;
+  CHECK(loaded.Init(false) && SameState(loaded, saved));
+
+  // If the refusal was transient, the same slot can be appended again.
+  CHECK(settings.SaveState());
+  CHECK(settings.chunk_storage_.next_state_chunk_index_ == 3);
+  CHECK(TestFlashErases() == erases + 1);
+}
+
 void TestMirrorWrites() {
   test_checker.Start("TestMirrorWrites");
   const PersistentData calibration = Calibration(0.1f);
@@ -1015,11 +1061,13 @@ void TestLowSupply() {
     CHECK(s.Init(false));
     const uint16_t next = s.chunk_storage_.next_state_chunk_index_;
     Take(&snapshot);
+    const int reads = TestFlash().masked_reads;
     TestFlash().supply_low = true;
     for (int i = 0; i < kStateChunks + 5; ++i) {
       s.mutable_state()->gain = uint8_t(i);
       s.SaveState();
     }
+    CHECK(TestFlash().masked_reads == reads);
     CHECK(Unchanged(snapshot));
     CHECK(s.chunk_storage_.next_state_chunk_index_ == next);
     TestFlash().supply_low = false;
@@ -2104,6 +2152,7 @@ int main() {
   TestRepair();
   TestRepairFailures();
   TestRepairPowerLoss();
+  TestRefusedStateSlot();
   TestMirrorWrites();
   TestLowSupply();
   TestSupplyDrop();

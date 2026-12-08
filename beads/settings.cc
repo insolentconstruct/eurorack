@@ -402,8 +402,12 @@ bool Settings::SaveState() {
   }
   SaveOptions();
   PackState();
-  const bool saved = chunk_storage_.SaveState();
-  CheckRecord();
+  bool skipped_for_low_supply = false;
+  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
+  // A State save refused before touching flash cannot change what boot loads.
+  if (!skipped_for_low_supply) {
+    CheckRecord();
+  }
   return saved;
 }
 

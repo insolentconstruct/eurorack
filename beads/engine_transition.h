@@ -53,8 +53,8 @@ class EngineTransition {
   EngineTransition() { }
   ~EngineTransition() { }
 
-  void Init(Codec* codec, PlaitsSynth* plaits_synth, RingsSynth* rings_synth,
-      Ui* ui, uint8_t* bank, size_t bank_size);
+  void Init(Codec* codec, Synth* synth, PlaitsSynth* plaits_synth,
+      RingsSynth* rings_synth, Ui* ui, uint8_t* bank, size_t bank_size);
 
   inline bool Blanking(Codec::Frame* out, size_t size) {
     if (!codec_transition_frames_) {
@@ -165,6 +165,7 @@ class EngineTransition {
   SynthEngine playing_synth_;
   SynthEngine bank_owner_;
   Codec* codec_;
+  Synth* synth_;
   PlaitsSynth* plaits_synth_;
   RingsSynth* rings_synth_;
   Ui* ui_;

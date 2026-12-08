@@ -623,8 +623,12 @@ void Options::UpdateZone(float pot, int* zone) {
 }
 
 // Three playable synths take the zones and two the halves; with one, any
-// edit selects it (a saved synth that cannot play stays until then).
+// edit selects it (a saved synth that cannot play stays until then). With
+// none, the value stays (#473).
 uint8_t Options::PlayableSynth(float pot, int zone, uint8_t value) const {
+  if (!playable_synths_) {
+    return value;
+  }
   const uint8_t first = NextSynth(SYNTH_LAST - 1, playable_synths_);
   const uint8_t second = NextSynth(first, playable_synths_);
   if (NextSynth(second, playable_synths_) != first) {

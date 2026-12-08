@@ -150,6 +150,10 @@ void PlaitsSynth::StartNote(const Parameters& p, int model) {
   const float pan = width_enabled_
       ? 0.5f + stereo_width_ * (Random::GetFloat() - 0.5f)
       : 0.5f;
+  SetPan(pan);
+}
+
+void PlaitsSynth::SetPan(float pan) {
   gain_l_[active_voice_] = kPlaitsVoiceGain * (1.0f - pan) * (1.0f + pan);
   gain_r_[active_voice_] = kPlaitsVoiceGain * pan * (2.0f - pan);
 }
@@ -199,6 +203,8 @@ void PlaitsSynth::RenderBlock(
   const bool noon = !seed_input && d >= 0.48f && d <= 0.52f;
   if (noon && !noon_) {
     drone_ = true;
+    // Use a fixed position for this drone without advancing the shared RNG.
+    drone_pan_ = float(Random::state() >> 16) / 65536.0f - 0.5f;
   }
   noon_ = noon;
   drone_ = drone_ && noon && !trigger;
@@ -213,6 +219,7 @@ void PlaitsSynth::RenderBlock(
   if (trigger) {
     StartNote(p, model);
   } else if (drone_) {
+    SetPan(0.5f + (width_enabled_ ? stereo_width_ * drone_pan_ : 0.0f));
     PlaitsPatch& patch = patch_[active_voice_];
     float pitch = p.pitch.base;
     if (pitch_scale_ != PITCH_SCALE_OFF) {

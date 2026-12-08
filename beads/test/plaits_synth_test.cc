@@ -499,6 +499,45 @@ void TestFreezeSustains() {
 
 // On drone exit via DENSITY or SEED, the old voice decays through its gate
 // without steps larger than the drone's own (#354).
+void TestDroneStereoWidth() {
+  test_checker.Start("TestDroneStereoWidth");
+  Reset();
+  Controls controls;
+  controls.mix.reverb_amount = 0.0f;
+  FloatFrame out[kBlockSize];
+  for (int block = 0; block < 32; ++block) {
+    Block(controls, out);
+  }
+  CHECK(synth.drone_);
+  for (const FloatFrame& frame : out) {
+    CHECK(frame.l == frame.r);
+  }
+
+  synth.set_stereo_width(1.0f, true);
+  Block(controls, out);
+  float wide = 0.0f;
+  for (const FloatFrame& frame : out) {
+    wide = std::max(wide, fabsf(frame.l - frame.r));
+  }
+  CHECK(wide > 0.001f);
+  const int voice = synth.active_voice_;
+  const float left = synth.gain_l_[voice];
+  const float right = synth.gain_r_[voice];
+  Block(controls, out);
+  CHECK(synth.gain_l_[voice] == left && synth.gain_r_[voice] == right);
+
+  synth.set_stereo_width(0.5f, true);
+  Block(controls, out);
+  CHECK(fabsf((synth.gain_l_[voice] - synth.gain_r_[voice]) -
+      0.5f * (left - right)) < 0.00001f);
+
+  synth.set_stereo_width(0.0f, false);
+  Block(controls, out);
+  for (const FloatFrame& frame : out) {
+    CHECK(frame.l == frame.r);
+  }
+}
+
 void TestDroneEndDecays() {
   test_checker.Start("TestDroneEndDecays");
   for (int ending = 0; ending < 2; ++ending) {
@@ -936,6 +975,7 @@ int main() {
   TestBankDetents();
   TestFreezeSustains();
   TestChiptuneDroneEnd();
+  TestDroneStereoWidth();
   TestDroneEndDecays();
   TestEveryModelRenders();
   TestQuantizationBounds();
