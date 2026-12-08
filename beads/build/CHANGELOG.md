@@ -37,8 +37,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   one mix LED per startup stage reached. The firmware clears the updater's
   white as soon as its interface starts, so steady white means the firmware
   never got that far.
-- Buttons held at power-up do nothing until released, so SEED's settings
-  reset with [A] also held no longer turns on monophonic grains (#442).
+- Buttons held at power-up start no panel gesture until released; SEED's
+  settings reset still works, and with [A] also held it no longer turns on
+  monophonic grains (#442).
 - Keep presses that start during the storage warning suppressed until release,
   and accept quick re-presses after the warning (#423).
 - [A] gestures and [A]+knob amounts whose options save is refused (a

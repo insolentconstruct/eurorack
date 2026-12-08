@@ -21,7 +21,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 - **Recent notes** ignores CV noise during glides: a steady glide of 0.13 semitone per second or faster counts only where it stops.
 - **Grain panning:** with no randomness, grains from SEED latch Sync or Add edges and from Snap and trigger hits play centred at DENSITY noon, as a regular clock does, instead of panning at random.
 - **Startup:** two startup faults no longer leave [A] white with every button dead. A CV converter that never calibrates is given up after three tries, with the CV inputs read as 0 V. A crash after clock setup shows a steady red [A], with one mix LED per startup stage reached.
-- **Buttons held at power-up** do nothing until released, so holding SEED and [A] to reset the settings no longer turns on monophonic grains.
+- **Buttons held at power-up** start no panel gesture until released: holding SEED and [A] still resets the settings, and no longer also turns on monophonic grains.
 - **FREEZE** pressed just as an engine, quality or media change finishes fading out now holds the change.
 - **Handoffs:** a quality change at the same sample rate, a Processor change, Plate or Bloom, or a mono switch no longer cuts the end of the fade-out.
 - **Refused saves:** [A] gestures and [A]+knob amounts that can't be saved blink [A] slowly red, as the options pages do.
