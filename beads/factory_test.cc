@@ -52,6 +52,14 @@ void FactoryTest::Init(
   normalization_detector_ = normalization_detector;
   calibrator_ = calibrator;
   switches_ = switches;
+  save_pending_ = false;
+}
+
+void FactoryTest::DoEvents() {
+  if (save_pending_) {
+    save_pending_ = false;
+    calibrator_->Save();
+  }
 }
 
 void FactoryTest::Start() {
@@ -118,7 +126,7 @@ bool FactoryTest::Calibrate(int step) {
       {
         bool success = calibrator_->Calibrate(CV_ADC_CHANNEL_DENSITY, 1, 0.6f);
         if (success) {
-          calibrator_->Save();
+          save_pending_ = true;
         }
         return success;
       }

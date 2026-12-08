@@ -88,6 +88,10 @@ class FactoryTest {
       size_t size);
   
   bool Calibrate(int step);
+
+  // Main loop: saves a calibration the test bench's request completed. The
+  // request arrives in SysTick, which must not write flash under a save.
+  void DoEvents();
   
   inline bool running() const { return instance_ != NULL; }
   static FactoryTest* GetInstance() { return instance_; }
@@ -103,6 +107,7 @@ class FactoryTest {
   NormalizationDetector* normalization_detector_;
   Calibrator* calibrator_;
   const Switches* switches_;
+  volatile bool save_pending_;
   
   DISALLOW_COPY_AND_ASSIGN(FactoryTest);
 };

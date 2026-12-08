@@ -1412,6 +1412,7 @@ int main(void) {
 
   while (1) {
     ui.DoEvents();
+    factory_test.DoEvents();
     MonitorStateChange();
     if (!synth_mode && !processor.spectral()) {
       background_buffer_backup.Process(ui.freeze_led_state());

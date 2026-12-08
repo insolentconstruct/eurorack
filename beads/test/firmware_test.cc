@@ -122,6 +122,7 @@ void RigBlock(Rig* r);
 
 void MainLoopStep() {
   ui.DoEvents();
+  factory_test.DoEvents();
   MonitorStateChange();
   if (!synth_mode && !processor.spectral()) {
     background_buffer_backup.Process(ui.freeze_led_state());
@@ -4534,7 +4535,8 @@ void TestUnfinishedCalibrationKept() {
 }
 
 // The factory test may repeat its last step: the completed run stays in the
-// calibrator, so the repeat saves the same offsets and pitch again.
+// calibrator, so the repeat saves the same offsets and pitch again. Its
+// requests arrive in SysTick; the main loop saves.
 void TestFactoryCalibrationRepeat() {
   test_checker.Start("TestFactoryCalibrationRepeat");
   Rig r(false, false);
@@ -4553,10 +4555,17 @@ void TestFactoryCalibrationRepeat() {
   CHECK(factory_test.Calibrate(5) && factory_test.Calibrate(6));
   r.cv[CV_ADC_CHANNEL_DENSITY] -= 13107;
   r.Settle();
+  // The request, handled in SysTick, writes nothing: the main loop saves.
+  const uint32_t operations = test_writes + TestFlashErases();
   CHECK(factory_test.Calibrate(7));
+  CHECK(test_writes + TestFlashErases() == operations);
+  CHECK(SameCalibration(settings.persistent_data(), stored));
+  MainLoopStep();
+  CHECK(test_writes + TestFlashErases() > operations);
   const PersistentData measured = settings.persistent_data();
   CHECK(!SameCalibration(measured, stored));
   CHECK(factory_test.Calibrate(7));
+  MainLoopStep();
   CHECK(SameCalibration(settings.persistent_data(), measured));
   Settings loaded;
   CHECK(loaded.Init(false));
