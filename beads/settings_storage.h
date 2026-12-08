@@ -142,6 +142,7 @@ class ChunkStorage {
     recovering_ = false;
     mirror_checked_ = false;
     compaction_failed_ = false;
+    record_rewritten_ = false;
 
     const StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
@@ -254,6 +255,13 @@ class ChunkStorage {
     return saved;
   }
 
+  // Whether a mirror rewrite put the record back since the last call.
+  bool TakeRecordRewritten() {
+    const bool rewritten = record_rewritten_;
+    record_rewritten_ = false;
+    return rewritten;
+  }
+
   // Whether Init found a record, of any version.
   inline bool record_found() const { return record_found_; }
 
@@ -346,6 +354,7 @@ class ChunkStorage {
   bool AppendFirstRecord() {
     const bool saved = WriteChunk(record_address(1), record_data_);
     next_record_index_ = saved ? 2 : REWRITE_NEEDED;
+    record_rewritten_ = record_rewritten_ || saved;
     return saved;
   }
 
@@ -451,6 +460,7 @@ class ChunkStorage {
   uint16_t next_state_chunk_index_;
   uint16_t next_record_index_;
   bool record_found_;
+  bool record_rewritten_;
   // Both calibrations read equal since the last erase.
   bool mirror_checked_;
   // A compaction failed since power-up; the record stays in RAM.

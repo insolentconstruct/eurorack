@@ -303,8 +303,17 @@ bool Settings::SavePersistentData() {
       0);
   PackRecord();
   PackState();
+  chunk_storage_.TakeRecordRewritten();
   const bool saved = chunk_storage_.SavePersistentData();
-  // A refused record retries with it, so its refusal can end.
+  // A mirror rewrite wrote the record: a refused one is durable now.
+  if (saved && chunk_storage_.TakeRecordRewritten()) {
+    stored_record_ = record_;
+    if (!start_quality_pending_) {
+      options_refused_ = false;
+      ++options_save_generation_;
+    }
+  }
+  // Otherwise a refused record retries now, so its refusal can end.
   if (saved && (start_quality_pending_ || options_refused_)) {
     start_quality_pending_ = false;
     SaveOptions();

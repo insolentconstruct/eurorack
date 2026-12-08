@@ -5236,6 +5236,50 @@ void TestCueClampAfterTick() {
   CHECK(raised > 4);
 }
 
+void SupplyDrops() {
+  TestFlash().supply_low = true;
+}
+
+// A refused gesture, then a calibration save whose supply drops at each call
+// boundary: [A] blinks exactly while the record isn't durable.
+void TestCalibrationCarriesRefusedRecord() {
+  test_checker.Start("TestCalibrationCarriesRefusedRecord");
+  int raised = 0;
+  int durable = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    Rig r(false);
+    r.ui.set_playable_synths(SynthMask(true, true, true));
+    PlaySynth(&r, true, false);
+    r.settings.set_synth(SYNTH_RINGS);
+    r.ui.set_playing_synth(SYNTH_RINGS);
+    r.Tick(1, true);
+    TestFlash().supply_low = true;
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_FREEZE);
+    r.Up(SWITCH_FREEZE);
+    r.Up(SWITCH_MEDIA);
+    TestFlash().supply_low = false;
+    CHECK(r.ui.options_save_refused_);
+    r.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+    boundaries = 0;
+    boundary_interrupt = &SupplyDrops;
+    r.settings.SavePersistentData();
+    boundary_interrupt = NULL;
+    TestFlash().supply_low = false;
+    r.Tick(2, true);
+    Settings loaded;
+    loaded.Init(false);
+    const bool saved = loaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1;
+    durable += saved;
+    CHECK(r.ui.options_save_refused_ == !saved);
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+  }
+  CHECK(raised > 4 && durable > 1);
+}
+
 // Gestures whose options save is refused show the options refusal cue
 // rather than a confirmation (#448).
 void TestRefusedGestureSaves() {
@@ -5467,7 +5511,8 @@ void TestRefusedGestureSaves() {
   CHECK(reloaded.Init(false));
   CHECK(reloaded.FeatureValue(FEATURE_BRIGHTNESS) == 3);
   CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
-  // A refused gesture, then a calibration save carries its record.
+  // A refused gesture, then a calibration save that leaves the mirror as it
+  // was: the record retries with it.
   Rig cal(false);
   cal.ui.set_playable_synths(SynthMask(true, true, true));
   PlaySynth(&cal, true, false);
@@ -5481,7 +5526,6 @@ void TestRefusedGestureSaves() {
   cal.Up(SWITCH_MEDIA);
   TestFlash().supply_low = false;
   CHECK(cal.ui.options_save_refused_);
-  cal.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
   CHECK(cal.settings.SavePersistentData());
   cal.Tick(2, true);
   CHECK(!cal.settings.options_refused());
@@ -5630,6 +5674,7 @@ int main() {
   TestCuesSurviveClockWrap();
   TestCueClampAfterTick();
   TestRefusedGestureSaves();
+  TestCalibrationCarriesRefusedRecord();
   TestLostCvTargetFallsBackToFeedback();
   return test_checker.failures() ? 1 : 0;
 }
