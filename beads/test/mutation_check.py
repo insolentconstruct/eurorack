@@ -3501,6 +3501,9 @@ cases = [
   ('TestDiffuserReconfigure', 'processor', 'beads/dsp/processor.cc',
     '  attack_input_.Reset();\n  diffuser_.Init(diffuser_buffer_);',
     '  attack_input_.Reset();'),
+  ('TestDroneStereoWidth', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    '    SetPan(0.5f + (width_enabled_ ? stereo_width_ * drone_pan_ : 0.0f));\n',
+    ''),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:
