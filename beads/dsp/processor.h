@@ -415,6 +415,9 @@ class Processor {
   }
 
   inline void set_pitch_scale(PitchScale scale) {
+    if (scale != processor_digital_.pitch_scale()) {
+      resonator_quantizer_.Reset();
+    }
     processor_digital_.set_pitch_scale(scale);
     processor_vintage_digital_.set_pitch_scale(scale);
     processor_clean_tape_.set_pitch_scale(scale);

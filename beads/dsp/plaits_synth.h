@@ -127,6 +127,9 @@ class PlaitsSynth {
   }
 
   inline void set_pitch_scale(PitchScale scale) {
+    if (scale != pitch_scale_) {
+      pitch_quantizer_.Reset();
+    }
     pitch_scale_ = scale;
   }
 

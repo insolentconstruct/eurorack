@@ -379,6 +379,9 @@ static void CheckHysteresis(PitchScale scale, float from, float to) {
     CHECK(quantizer.Process(upper_midpoint + margin, scale) == above);
     CHECK(quantizer.Process(upper_midpoint - wobble, scale) == above);
     CHECK(quantizer.Process(upper_midpoint - margin, scale) == note);
+    // After a reset, as when the scale goes off and on, it starts afresh.
+    quantizer.Reset();
+    CHECK(quantizer.Process(upper_midpoint + wobble, scale) == above);
     (void)below;
   }
   // A change of scale requantizes at once.

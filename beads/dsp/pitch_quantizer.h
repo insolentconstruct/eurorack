@@ -97,6 +97,9 @@ class PitchQuantizer {
     upper_bound_ = 0.0f;
   }
 
+  // A scale turned off and on again starts afresh.
+  inline void Reset() { scale_ = PITCH_SCALE_OFF; }
+
   inline float Process(float pitch, PitchScale scale) {
     if (scale == scale_ && pitch >= lower_bound_ && pitch <= upper_bound_) {
       return note_;
