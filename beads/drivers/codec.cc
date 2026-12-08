@@ -320,6 +320,7 @@ bool Codec::Restart(
 
   // Play silence while the old clocks keep running.
   Pause();
+  memset(tx_dma_buffer_, 0, sizeof(tx_dma_buffer_));
   // Assert reset with synchronized clocks (PCM3060, p.16).
   CODEC_RESET_GPIO_PORT->BSRR = CODEC_RESET_GPIO_PIN << 16U;
   if (previous_sample_rate) {
@@ -373,11 +374,27 @@ void Codec::Stop() {
   block_size_ = 0;
 }
 
+#ifdef APPLICATION
+// Pause cleared out_buffer_, which Fill then plays.
+static void Silence(const Codec::Event*, const Codec::Frame*, Codec::Frame*,
+    size_t) { }
+#endif  // APPLICATION
+
 void Codec::Pause() {
+#ifdef APPLICATION
+  // The queued blocks finish a fade; the blocks after them are silent.
+#ifndef TEST
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+#endif  // TEST
+  memset(out_buffer_, 0, sizeof(out_buffer_));
+  callback_ = &Silence;
+#ifndef TEST
+  __set_PRIMASK(primask);
+#endif  // TEST
+#else
   callback_ = NULL;
   memset(tx_dma_buffer_, 0, sizeof(tx_dma_buffer_));
-#ifdef APPLICATION
-  memset(out_buffer_, 0, sizeof(out_buffer_));
 #endif  // APPLICATION
 }
 
