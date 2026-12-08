@@ -56,6 +56,15 @@ const uint32_t kGestureCueTime = 500;
 const uint32_t kOptionsRetryTime = 1000;
 const uint16_t kMediaChord = SWITCH_LAST;
 const uint32_t kSwitchDebounceTime = 7;
+// Stale cues stay this old, so the 49.7-day clock wrap can't replay them.
+const uint32_t kCueAgeLimit = 0x80000000;
+
+template<typename T>
+static inline void AgeCue(uint32_t now, T* time) {
+  if (now - *time >= kCueAgeLimit) {
+    *time = now - kCueAgeLimit;
+  }
+}
 
 // Marbles' 4:1 slow/fast blink ratio.
 static bool PulseLit(PulsePattern pulses, uint32_t elapsed) {
@@ -442,6 +451,12 @@ const Leds::Color Ui::media_palette_[4] = {
 
 void Ui::UpdateLeds() {
   leds_.Clear();
+
+  const uint32_t now = system_clock.milliseconds();
+  AgeCue(now, &delay_cue_time_);
+  AgeCue(now, &boot_cue_time_);
+  AgeCue(now, &gestures_.cue_time_);
+  AgeCue(now, &options_flash_time_);
   
   int triangle = (system_clock.milliseconds() & 2047) >> 2;
   triangle = triangle >= 256 ? 511 - triangle : triangle;

@@ -3477,6 +3477,14 @@ cases = [
   ('TestRefusalCueYieldsToPanic', 'options', 'beads/ui.cc',
     'mode_ != MODE_PANIC && !showing_storage_status()) ||',
     '!showing_storage_status()) ||'),
+  ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
+    '  AgeCue(now, &delay_cue_time_);\n', ''),
+  ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
+    '  AgeCue(now, &boot_cue_time_);\n', ''),
+  ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
+    '  AgeCue(now, &gestures_.cue_time_);\n', ''),
+  ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
+    '  AgeCue(now, &options_flash_time_);\n', ''),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

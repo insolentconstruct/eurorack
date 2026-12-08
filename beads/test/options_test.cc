@@ -5139,6 +5139,66 @@ void TestRefusalCueYieldsToPanic() {
   CHECK(lit > 0);
 }
 
+// A cue shown once doesn't show again when the millisecond clock wraps
+// after 49.7 days of SysTick (#445).
+void TestCuesSurviveClockWrap() {
+  test_checker.Start("TestCuesSurviveClockWrap");
+  for (int cue = 0; cue < 4; ++cue) {
+    Rig r(false);
+    r.settings.SetFeatureValue(FEATURE_VERSION, cue == 1);
+    r.settings.SetFeatureValue(FEATURE_DELAY_CUE, cue == 0);
+    r.ui.Init(&r.settings, &r.gain, &r.calibration, &r.backup);
+    r.ui.LoadOptions();
+    r.Tick(40, true);
+    if (cue == 0) {
+      r.ui.set_delay_active(true);
+    } else if (cue == 2) {
+      r.ui.gestures_.WarnProcessor();
+    } else if (cue == 3) {
+      r.ui.FlashOptionsPage(0);
+    }
+    r.Tick(2000, true);
+    uint8_t quiet[LED_LAST];
+    memcpy(quiet, r.ui.leds_.intensity_, sizeof(quiet));
+    // Four steps of SysTick passes, to 1 ms after the cue on the next lap.
+    for (int step = 0; step < 4; ++step) {
+      stmlib::system_clock.count_ += 0x40000000 - 501;
+      r.Tick(1, true);
+    }
+    r.Tick(1, true);
+    CHECK(stmlib::system_clock.milliseconds() == 41);
+    const Led leds[] = {
+      LED_MEDIA_R, LED_MEDIA_G, LED_MEDIA_B,
+      LED_ASSIGN_1, LED_ASSIGN_2, LED_ASSIGN_3
+    };
+    for (size_t i = 0; i < sizeof(leds) / sizeof(leds[0]); ++i) {
+      CHECK(r.ui.leds_.intensity_[leds[i]] == quiet[leds[i]]);
+    }
+  }
+}
+
+// SysTick passes during a queue pass that saves after an earlier refusal.
+Rig* polled_rig = NULL;
+int stale_refusals = 0;
+int refusal_polls = 0;
+
+void RefusalTick() {
+  static bool polling = false;
+  if (polling) {
+    return;
+  }
+  polling = true;
+  Ui& ui = polled_rig->ui;
+  ui.Poll();
+  if (polled_rig->settings.options_save_generation() !=
+      ui.refused_save_generation_) {
+    ++refusal_polls;
+    stale_refusals += ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+        !ui.leds_.intensity_[LED_MEDIA_G];
+  }
+  polling = false;
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -5243,5 +5303,6 @@ int main() {
   TestChordKnobEditDuringSave();
   TestChordPartialSave();
   TestRefusalCueYieldsToPanic();
+  TestCuesSurviveClockWrap();
   return test_checker.failures() ? 1 : 0;
 }
