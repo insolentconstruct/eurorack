@@ -1,7 +1,7 @@
 # Testing
 
-The 24 host programs in the table below hold 525 named test sections and
-4,321 assertion sites; the mutation check has 1,103 deliberate fault patterns.
+The 24 host programs in the table below hold 527 named test sections and
+4,330 assertion sites; the mutation check has 1,109 deliberate fault patterns.
 On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
 and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
 passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
@@ -45,10 +45,10 @@ permanent Plaits model and library IDs in `profile-features.json`.
 |---|---|
 | Reproducible build | App, bootloader, synth-data region, full image, combo and WAV must match pinned SHA-256 hashes. The RC1 proof uses the bootloader decoder and compares the payload against `image.bin` padded with erased bytes to a whole block. |
 | `beads/test/options.mk` | Options page: entry, pages (optional pages 5-7: order, wrap, LED masks), knob zones, one-second save-on-settle, close gestures, the optional page preview and opening page (off by default; walk skipped at once on every page, first used page and knob, held entry, idle timeout, unchanged saves), the optional idle timeout (off by default; restarts, jitter, slow cumulative turns, holds, clock wrap, unchanged and pending saves), settings format. Stock UI: [M] routing, amounts and LEDs, the autosave chord and display, SEED latch gestures, quality cycling, the [A] gain hold (acting on release), manual gain and meter, the input-level blink, the FREEZE LED while saving, recovery mode keeping calibration, input patch detection, the quality lock while frozen, the trigger-output chord, the overwrite indicator, a corrupted calibration rewritten once. Limiter arithmetic and mode switching. Monophonic grain gesture, LED cue and saving; engine setting (zones, LED, applied when the page closes), storage and the [A] hold; pitch and reverb option storage, zones and scale cycling; Random pitch steps' three zones, colours and saving; trim gesture and FREEZE gate. Settings saves until the flash sector fills and rolls over, with power cut at each of the six rewrite steps: options and calibration survive a clean rollover, and the windows where the stock storage loses them are pinned. Settings storage (#149): a stale flash error flag, refused or stuck erases, refused programs and a non-blank free slot never write over old records, and normal saves match stmlib's byte for byte; the Plaits bank gesture: stepping, wrap, saving, the profile's starting bank, its [A] cue, FREEZE kept, buffer trim in granular and the wavetable synth, and custom profiles with Synth start or monophonic grains on [A]+FREEZE |
-| `beads/test/pitch_quantizer.mk` | Major and Minor pentatonic grids and nearest-note boundaries, negative pitches, octave wrapping and ties; randomized pitch on scale notes, including microtonal scales; custom bank boundaries, repeat intervals and finite pitch ratios at the full synth input range; hysteresis for the continuous synths: noise at a midpoint holds the note, which changes 1/16 of a step past it, built-in and custom scales; Recent notes: a note counts once the CV settles (stepped after 10 ms; glides from 6.7 down to 0.12 semitone per second, with noise, an RC glide and vibrato add no notes on the way; the bench melody with 0.1 to 1 s glides and 0.02 semitone RMS noise at 4 readings per ms), draws stay within the newest one to eight notes, Free when unpatched, the scale applied afterwards, Free and Fifths and octaves unchanged |
+| `beads/test/pitch_quantizer.mk` | Major and Minor pentatonic grids and nearest-note boundaries, negative pitches, octave wrapping and ties; randomized pitch on scale notes, including microtonal scales; custom bank boundaries, repeat intervals and finite pitch ratios at the full synth input range; hysteresis for the continuous synths: noise at a midpoint holds the note, which changes 1/16 of a step past it, built-in and custom scales, afresh after a reset (Plaits and the resonator reset when the scale goes off and on); Recent notes: a note counts once the CV settles (stepped after 10 ms; glides from 6.7 down to 0.12 semitone per second, with noise, an RC glide and vibrato add no notes on the way; the bench melody with 0.1 to 1 s glides and 0.02 semitone RMS noise at 4 readings per ms), draws stay within the newest one to eight notes, Free when unpatched, the scale applied afterwards, Free and Fifths and octaves unchanged |
 | `beads/test/clouds.mk` | Stock output hashes, Clouds-style output and switching, diffuser impulse energy and stereo channels |
-| `beads/test/gain.mk` | Input gain with sanitizers: the learning window, headroom after a level rise, digital and tape clipping, and gain on quiet inputs; a gain ceiling changed while playing ramps both ways |
-| `beads/test/trigger.mk` | Grain triggering with sanitizers: free-running rates at both ends of DENSITY, silence at noon (free and clocked), clock probability and divisions, SEED and gate enabling, one grain per press or gate at noon, density FM, and SEED latch Sync as a hard sync (a grain per edge, also with a clock faster than DENSITY's rate and at noon); Sync and Add edges as regular as a clock; hours without an edge keep the divider arithmetic in range |
+| `beads/test/gain.mk` | Input gain with sanitizers: the learning window, headroom after a level rise, digital and tape clipping, and gain on quiet inputs; a gain ceiling changed while playing ramps both ways, then returns to the stock path |
+| `beads/test/trigger.mk` | Grain triggering with sanitizers: free-running rates at both ends of DENSITY, silence at noon (free and clocked), clock probability and divisions, SEED and gate enabling, one grain per press or gate at noon, density FM, and SEED latch Sync as a hard sync (a grain per edge, also with a clock faster than DENSITY's rate and at noon); Sync and Add edges as regular as a clock; hours without an edge keep the divider arithmetic in range and still resynchronize |
 | `beads/test/granular.mk` | Grain playback and attenurandomizers with sanitizers: TIME, direction, SIZE, SHAPE, the PITCH notches and the smooth PITCH law, patched and unpatched knob laws, random distributions and the shared random stream; through the processor, parameters fixed at grain start, envelopes, voice stealing and the grain count, PITCH CV response, random pan, and CV channel separation; monophonic grains fading earlier grains; quantized grain pitch and trimmed-window reads; Recent notes grains |
 | `beads/test/delay.mk` | Frozen delay with sanitizers: clocked delay with short and start-up clock intervals, free-running delay with FM from −0.7 to +0.5, slice changes only at slice boundaries, every clock divider ratio, and the clock's idle counter stopping at its limit; every tap reads a valid delay. Also DENSITY and its CV, the secondary tap, SEED clocking and its crossfade, TIME multipliers, SHAPE envelopes (one shape per sample, equal to the stock per-tap envelopes) and TIME's random modulation |
 | `beads/test/abyss.mk` | Impulse delay, tail decay, FREEZE retention, onset shaping, shimmer and dry bypass at 48, 32 and 24 kHz. No DC held while frozen. PITCH notch, subtle detune, fifth and octave in both directions. |
@@ -80,22 +80,22 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
 | firmware | 91 | 926 |
-| gain | 8 | 37 |
+| gain | 8 | 38 |
 | granular | 28 | 128 |
 | mix | 14 | 73 |
 | oliverb | 4 | 5 |
 | options | 92 | 1,007 |
-| pitch_quantizer | 9 | 92 |
-| plaits_synth | 16 | 80 |
+| pitch_quantizer | 9 | 93 |
+| plaits_synth | 17 | 83 |
 | processor | 11 | 45 |
 | profile | 12 | 154 |
 | record | 27 | 241 |
-| resonator | 34 | 250 |
+| resonator | 35 | 253 |
 | spectral | 12 | 47 |
 | storage | 41 | 528 |
-| trigger | 14 | 44 |
+| trigger | 14 | 45 |
 | wavetable | 14 | 68 |
-| **Total** | **525** | **4,321** |
+| **Total** | **527** | **4,330** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
