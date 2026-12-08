@@ -201,7 +201,8 @@ void TestQuantizationBounds() {
           Controls c;
           c.mix.feedback = ModelCentre(model);
           c.density.base = 0.2f;
-          c.p.pitch.base = high ? 48.0f : -48.0f;
+          // PITCH's +/-24 plus the CV's +/-60 semitones.
+          c.p.pitch.base = high ? 84.0f : -84.0f;
           c.p.time.base = (corner & 1) ? 1.0f : 0.0f;
           c.p.size.base = (corner & 2) ? 1.0f : 0.0f;
           c.p.shape.base = (corner & 4) ? 1.0f : 0.0f;
