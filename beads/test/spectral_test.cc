@@ -530,6 +530,41 @@ void TestSpectralBypasses() {
   CHECK(rms > 0.02);
 }
 
+// A frame's pitch holds its note across a midpoint until 1/16 of a step past
+// it; the main loop's reset forgets it (#441).
+void TestSpectralPitchHysteresis() {
+  test_checker.Start("TestSpectralPitchHysteresis");
+  InitProcessor(3, false, true);
+  Parameters p;
+  ModulatedParameter density;
+  Processor::MixParameters mix;
+  DefaultControls(&p, &density, &mix);
+  p.pitch.attenuverter = 0.0f;
+  processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  const SpectralParameters& frame = processor.spectral_processor_.parameters_;
+  const float pitches[4] = { 0.49f, 0.54f, 0.54f, 0.43f };
+  const float notes[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
+  for (int i = 0; i < 4; ++i) {
+    if (i == 2) {
+      processor.ResetPitchQuantizers();
+    }
+    p.pitch.base = pitches[i];
+    for (size_t block = 0; block < 200; ++block) {
+      FloatFrame in[12];
+      FloatFrame out[12];
+      bool freeze[12] = { };
+      for (size_t j = 0; j < 12; ++j) {
+        TestSignal(block * 12 + j, 48000.0f, &in[j]);
+      }
+      processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+          mix, in, out, 12);
+      processor.Buffer();
+    }
+    CHECK(frame.pitch == notes[i]);
+  }
+  processor.set_pitch_scale(PITCH_SCALE_OFF);
+}
+
 // Random values change only when a frame starts; knob values reach the
 // frame's controls through Clouds' mapping and the pitch scale.
 void TestFrameControls() {
@@ -690,6 +725,7 @@ int main(int argc, char** argv) {
     { "TestSpectralLevel", TestSpectralLevel },
     { "TestSpectralBypasses", TestSpectralBypasses },
     { "TestFrameControls", TestFrameControls },
+    { "TestSpectralPitchHysteresis", TestSpectralPitchHysteresis },
     { "TestEngineBuffers", TestEngineBuffers },
     { "TestStalledFrames", TestStalledFrames },
 #else

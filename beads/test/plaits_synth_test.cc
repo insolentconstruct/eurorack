@@ -873,14 +873,32 @@ void TestLastConsonant() {
   }
 }
 
-// The main loop's reset forgets the held note (#441).
+// The drone and new notes hold their note across a midpoint until 1/16 of a
+// step past it; the main loop's reset forgets it (#441).
 void TestPlaitsScaleReset() {
   test_checker.Start("TestPlaitsScaleReset");
-  synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
-  CHECK(synth.pitch_quantizer_.Process(0.49f, PITCH_SCALE_CHROMATIC) == 0.0f);
-  CHECK(synth.pitch_quantizer_.Process(0.54f, PITCH_SCALE_CHROMATIC) == 0.0f);
-  synth.ResetPitchQuantizer();
-  CHECK(synth.pitch_quantizer_.Process(0.54f, PITCH_SCALE_CHROMATIC) == 1.0f);
+  for (int drone = 0; drone < 2; ++drone) {
+    Reset();
+    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+    Controls c;
+    c.density.base = drone ? 0.5f : 0.3f;
+    FloatFrame out[kBlockSize];
+    const float pitches[4] = { 0.49f, 0.54f, 0.54f, 0.43f };
+    const float notes[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
+    for (int i = 0; i < 4; ++i) {
+      if (i == 2) {
+        synth.ResetPitchQuantizer();
+      }
+      c.p.pitch.base = pitches[i];
+      // About 4.6 notes a second at DENSITY 0.3: a second holds several.
+      for (int block = 0; block < 4000; ++block) {
+        Block(c, out);
+      }
+      CHECK(synth.drone_ == bool(drone));
+      const PlaitsPatch& patch = synth.patch_[synth.active_voice_];
+      CHECK(fabsf(patch.note - kPlaitsRootNote - notes[i]) < 1e-4f);
+    }
+  }
   synth.set_pitch_scale(PITCH_SCALE_OFF);
 }
 

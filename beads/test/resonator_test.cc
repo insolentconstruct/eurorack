@@ -294,18 +294,24 @@ float TunedFrequency(const RandomizedParameter& pitch) {
   return processor.resonator_.frequency_ * processor.sample_rate();
 }
 
-// The main loop's reset forgets the held note (#441).
+// Across a midpoint the tuning holds its note until 1/16 of a step past it,
+// and the main loop's reset forgets the held note (#441).
 void TestResonatorScaleReset() {
   test_checker.Start("TestResonatorScaleReset");
   Init(Processor::MEDIA_DIGITAL, false, RESONATOR_AFTER_GRAINS);
   processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
-  CHECK(processor.resonator_quantizer_.Process(0.49f,
-      PITCH_SCALE_CHROMATIC) == 0.0f);
-  CHECK(processor.resonator_quantizer_.Process(0.54f,
-      PITCH_SCALE_CHROMATIC) == 0.0f);
+  RandomizedParameter pitch;
+  memset(&pitch, 0, sizeof(pitch));
+  pitch.base = 0.49f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  pitch.base = 0.54f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
   processor.ResetPitchQuantizers();
-  CHECK(processor.resonator_quantizer_.Process(0.54f,
-      PITCH_SCALE_CHROMATIC) == 1.0f);
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
+  pitch.base = 0.46f;
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
+  pitch.base = 0.43f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
   processor.set_pitch_scale(PITCH_SCALE_OFF);
 }
 

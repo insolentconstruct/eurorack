@@ -91,17 +91,14 @@ class PitchQuantizer {
   ~PitchQuantizer() { }
 
   void Init() {
-    scale_ = PITCH_SCALE_OFF;
+    scale_ = kNoScale;
     note_ = 0.0f;
     lower_bound_ = 1.0f;
     upper_bound_ = 0.0f;
   }
 
-  // Forget the held note: the next call quantizes afresh.
-  inline void Reset() {
-    lower_bound_ = 1.0f;
-    upper_bound_ = 0.0f;
-  }
+  // Main loop: one store, so the next call, Off included, quantizes afresh.
+  inline void Reset() { scale_ = kNoScale; }
 
   inline float Process(float pitch, PitchScale scale) {
     if (scale == scale_ && pitch >= lower_bound_ && pitch <= upper_bound_) {
@@ -113,7 +110,8 @@ class PitchQuantizer {
  private:
   float Quantize(float pitch, PitchScale scale);
 
-  PitchScale scale_;
+  static const uint8_t kNoScale = 0xff;
+  uint8_t scale_;
   float note_;
   float lower_bound_;
   float upper_bound_;

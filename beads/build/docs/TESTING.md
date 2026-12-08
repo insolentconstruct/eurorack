@@ -1,7 +1,7 @@
 # Testing
 
-The 24 host programs in the table below hold 528 named test sections and
-4,336 assertion sites; the mutation check has 1,113 deliberate fault patterns.
+The 24 host programs in the table below hold 529 named test sections and
+4,339 assertion sites; the mutation check has 1,118 deliberate fault patterns.
 On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
 and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
 passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
@@ -59,7 +59,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/mix.mk` | Mixing with sanitizers: feedback into the recording, feedback saturation per quality, dry/wet, reverb after dry/wet and its tail when the send is closed, stereo output from a mono recording, feedback echoes in delay mode; the Mix law's stock and gentle gains and rendered grain levels; Reverb input Grains (no reverb fully dry, the dry neither sent nor ducked, delay and spectral); the options block matching the stock block bit for bit with no option on (every quality, mono, Clouds-style, diffusion, delay mode, spectral, gate output) |
 | `beads/test/firmware.mk` | The firmware's own start-up, main loop and audio callback (`beads.cc`, unmodified) with hardware stubs and sanitizers: the wavetable synth after 10 s and on a [A] hold, mono/stereo switching, the quality lock while frozen, the overwrite indicator, the trigger output, CV routing, the power-on reset and corrupted-calibration branches, the pitch chain from CV input, and leaving the wavetable synth with a frozen buffer; pitch-scale CV routing and reverb switching; a saved pitch scale reaching wavetable synth grains (Automatic and Manual, random and CV, across a reboot) while the continuous oscillator stays unquantized; switching to and from the spectral engine (fade, cleared recording, frozen buffer kept in flash and restored with granular, no wavetable synth, no flash writes while frozen). A check keeps the test's copy of the main loop identical to `main()`'s; the Plaits banks from a blank sector, [A]+FREEZE to the played model, power cycles and a profile's starting bank; Mix law and Reverb input set at power-on by the profile, Off by default, both synths unchanged; Recent notes from PITCH CV through the main loop to the grains; Snap and trigger with SEED unpatched (a grain per hit on top of DENSITY's, frozen too, no marks while frozen, none at FREEZE changes; delay knob timing and both synths unaffected); a Processor change while frozen playing on until FREEZE is released; slow [A] gestures (width, diffusion, trim, Plaits bank) not pre-empted by the hold; custom layouts with Monophonic or Buffer trim on the [A] hold, or Synth start without a gesture, refused; the Resonator profile choice setting each placement at power-on, Off by default, both synths unchanged; page 5 placing it live and setting Material and Ring time, saved across a power cycle, exact profile values replacing curated ones; [M] reaching resonator damping after REVERB, the CV moving damping and not FEEDBACK, its LEDs, cleared when the resonator turns off, when a synth starts and at power-up; a SEED press striking it through the callback, not the press that unlatches SEED, and a patched latched jack's edge; a calibration run that doesn't complete (a step rejected after the offsets or the pitch, or left by the autosave chord, with a sector rewrite during it) changing nothing in use or in flash; the rejection blink for a recalibration while the profile is refused; the factory test repeating its last step; Oliverb starting the codec at 32 kHz for every quality with the quality's input clipping, and a quality change in Oliverb and back keeping the tail sample for sample, with the clipping change ramped under live input; switching from tape to digital through a non-reset gain initialization clips hard from the first sample; block traces of Oliverb handoffs at each rate and their hold under panel or jack FREEZE |
 | `beads/test/codec.mk` | Real codec driver with a fake HAL: reset asserted during old clocks, 2048 old-rate frames before clock removal, new clocks stable before reset release, silent TX and callback detached throughout, unchanged boot start, null callback and SAI initialization failures; the one-frame output delay: output equals input shifted by one frame, the carried frame stored before the callback |
-| `beads/test/spectral.mk` | Spectral engine with sanitizers: CMSIS and ShyFFT conventions (imaginary sign, Nyquist slot, inverse scaling); the 4096-point FFT set-up equal to CMSIS' generic one; the port against Clouds' own phase vocoder fed the same input and parameters: identical with ShyFFT, 94/77/63 dB agreement with CMSIS in plain settings (coarse quantization and glitches turn rounding into whole steps); every quality, mono and stereo, through the whole processor with pinned hashes; diffuser and delay mode off; controls drawn once per frame, freeze, glitch and the pitch scale; the recording cleared on engine changes |
+| `beads/test/spectral.mk` | Spectral engine with sanitizers: CMSIS and ShyFFT conventions (imaginary sign, Nyquist slot, inverse scaling); the 4096-point FFT set-up equal to CMSIS' generic one; the port against Clouds' own phase vocoder fed the same input and parameters: identical with ShyFFT, 94/77/63 dB agreement with CMSIS in plain settings (coarse quantization and glitches turn rounding into whole steps); every quality, mono and stereo, through the whole processor with pinned hashes; diffuser and delay mode off; controls drawn once per frame, freeze, glitch and the pitch scale, with its hysteresis at a midpoint; the recording cleared on engine changes |
 | `beads/test/delay_mode.mk` | Delay mode through the processor with sanitizers: continuous playback with SIZE fully clockwise, the fade when switching modes, the pitch shifter and its bypass at noon, the delay bandwidth control and SIZE CV |
 | `beads/test/attack.mk` | Attacks: hit detection on the input and its three sensitivities, marks in the recording, grain starts moved onto them, Off leaving the grains alone; a hit at noon with no randomness plays centred, latched or not, at every quality |
 | `beads/test/feedback_diffuser.mk` | Evolving frozen feedback: a stable loop, running only while FREEZE is on, cleared after a fade |
@@ -86,16 +86,16 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | oliverb | 4 | 5 |
 | options | 92 | 1,007 |
 | pitch_quantizer | 9 | 94 |
-| plaits_synth | 17 | 83 |
+| plaits_synth | 17 | 82 |
 | processor | 11 | 45 |
 | profile | 12 | 154 |
 | record | 27 | 241 |
-| resonator | 35 | 253 |
-| spectral | 12 | 47 |
+| resonator | 35 | 255 |
+| spectral | 13 | 48 |
 | storage | 41 | 528 |
-| trigger | 14 | 46 |
+| trigger | 14 | 47 |
 | wavetable | 14 | 68 |
-| **Total** | **528** | **4,336** |
+| **Total** | **529** | **4,339** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -188,8 +188,9 @@ The Rings synth blob (development only, `beads/blob/ABI.md` "Synth blobs"):
   zeroed before `init` renders as fresh RAM, refused targets keep the
   configuration, Beads' controls (clamps, FREEZE, Rings' chord hysteresis,
   FEEDBACK's twelve zones), strum precedence for every SEED/PITCH patching
-  (triggers, PITCH steps, the 10 ms inhibit), and the pitch bound against the
-  active chord tables read from Rings' source.
+  (triggers, PITCH steps, the 10 ms inhibit), the pitch bound against the
+  active chord tables read from Rings' source, and the scale's hysteresis at
+  a midpoint.
 - `rings_vanilla.py` (G1): Rings' sources equal Mutable Instruments master
   except the four allowed edits, also after preprocessing; five faults caught.
 - `rings_emu/build.sh`: the blob at block 12 and 24, refused when built from
