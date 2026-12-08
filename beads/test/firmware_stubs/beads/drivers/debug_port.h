@@ -39,6 +39,7 @@ struct TestDebugPortState {
   int read;
   uint8_t replies[8];
   int replied;
+  void (*on_reply)();
 };
 
 inline TestDebugPortState& TestDebugPort() {
@@ -60,6 +61,9 @@ class DebugPort {
       s.replies[s.replied] = value;
     }
     ++s.replied;
+    if (s.on_reply) {
+      s.on_reply();
+    }
   }
 };
 

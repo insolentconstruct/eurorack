@@ -729,12 +729,14 @@ extern volatile uint8_t boot_stage;
 void ShowFault();
 TIM_TypeDef test_tim[3];
 uint8_t stages_read = 0;
+uint8_t staging_stages_read = 0;
 
-// The stage of each masked read, by region: settings, or the frozen buffer.
-// The staging area between them is read by both.
+// The stage of each masked read, by region: settings, the frozen buffer, or
+// the staging area between them, which both read.
 void RecordStage() {
   const uint32_t start = TestFlash().range_start;
   if (start >= 0x081c0000 - kStagingSize && start < 0x081c0000) {
+    staging_stages_read |= 1 << boot_stage;
     return;
   }
   const bool settings_read = start >= 0x081c0000;
@@ -790,13 +792,14 @@ void TestFaultCue() {
   // SEED repair scans the frozen buffer's sectors in their own stage.
   TestFlashDamage(0x08100000 + 32);
   boot_stage = 0;
-  stages_read = 0;
+  stages_read = staging_stages_read = 0;
   TestFlash().on_read = &RecordStage;
   r.Reboot(true);
   TestFlash().on_read = NULL;
   CHECK(boot_stage == 3);
   CHECK((stages_read & 0x0f) == (1 << 1));
   CHECK((stages_read >> 4) == (1 << 2));
+  CHECK(staging_stages_read == ((1 << 1) | (1 << 2)));
   for (int stage = 0; stage < 4; ++stage) {
     boot_stage = stage;
     // The updater's hand-off: every compare at 0, the quality LED white.
@@ -4581,6 +4584,15 @@ void TestFactoryCalibrationRepeat() {
   CHECK(SameCalibration(loaded.persistent_data(), measured));
 }
 
+PersistentData factory_accepted;
+bool factory_reply_durable = false;
+
+void CheckFactoryReply() {
+  PersistentData durable;
+  factory_reply_durable = settings.ReadPersistentData(&durable) && \
+      SameCalibration(durable, factory_accepted);
+}
+
 // Over the serial port: the last step replies once the main loop has saved
 // what it accepted; a queued or panel restart meanwhile changes nothing.
 void TestFactoryCalibrationRestart() {
@@ -4594,16 +4606,21 @@ void TestFactoryCalibrationRestart() {
   port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 7;
   port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 3;
   factory_test.Poll();
-  PersistentData accepted = stored;
+  PersistentData& accepted = factory_accepted;
+  accepted = stored;
   std::copy(calibrator.calibration_data(),
       calibrator.calibration_data() + CV_ADC_CHANNEL_LAST,
       accepted.adc_calibration);
   CHECK(!SameCalibration(accepted, stored));
+  factory_reply_durable = false;
+  port.on_reply = &CheckFactoryReply;
   factory_test.Poll();
   CHECK(port.read == 1 && port.replied == 0);
   calibrator.Start();  // The panel's calibration chord.
   MainLoopStep();
+  port.on_reply = NULL;
   CHECK(port.replied == 1 && port.replies[0] == 1);
+  CHECK(factory_reply_durable);
   CHECK(SameCalibration(settings.persistent_data(), accepted));
   factory_test.Poll();
   CHECK(port.read == 2 && port.replied == 2 && port.replies[1] == 1);
