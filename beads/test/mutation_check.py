@@ -2393,6 +2393,10 @@ cases = [
   ('TestGridSelection', 'wave_terrain_grid', 'beads/blob/models/wave_terrain_engine.cc',
     '            grids_ + (terrain_index - 8) * grid_size, x, y);',
     '            grids_ + (terrain_index - 7) * grid_size, x, y);'),
+  ('TestResonatorReconfigure', 'resonator', 'beads/dsp/processor.cc',
+    '  reverb_.Reset(sr);\n  // The resonator restarts from silence, also at the same rate (#474).\n'
+    '  resonator_sample_rate_ = resonator_loop_feedback_ = 0.0f;\n',
+    '  reverb_.Reset(sr);\n'),
   # Modal resonator (resonator_test).
   ('TestResonatorSaved', 'storage', 'beads/settings.cc',
     '  25,  // Resonator material.', '  0,  // Resonator material.'),
@@ -2510,7 +2514,8 @@ cases = [
     '                  : 0)));',
     '                  : OPTION_FLAG_RESONATOR_GRAINS)));'),
   ('TestResonatorSpectralReset', 'resonator', 'beads/dsp/processor_options.cc',
-    '      resonator_sample_rate_ = 0.0f;\n', ''),
+    '  if (spectral_) {\n    QuantizeDrySignal',
+    '  if (spectral_ && !resonator) {\n    QuantizeDrySignal'),
   # Chord placement (resonator_test).
   ('TestResonatorChordVoices', 'resonator', 'beads/dsp/modal_resonator.cc',
     '  if (closest < kChordNoteTolerance && quiet < kChordRetuneLevel) {',

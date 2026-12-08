@@ -126,6 +126,8 @@ void Processor::Configure(Media media, bool mono) {
   trigger_generator_.Init(sr);
   delay_controller_.Init(sr, max_delay * (mono ? 2 : 1));
   reverb_.Reset(sr);
+  // The resonator restarts from silence, also at the same rate (#474).
+  resonator_sample_rate_ = resonator_loop_feedback_ = 0.0f;
 }
 #endif  // BEADS_FIXED_REVERB_DECAY || BEADS_EXTENDED_REVERB
 
