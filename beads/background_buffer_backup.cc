@@ -139,8 +139,10 @@ bool BackgroundBufferBackup::Valid(const BufferBackupHeader& header) const {
     return false;
   }
   // Stock writes no CRC, nor its header last: one cut short would load (#484).
-  if (header.crc_tag != kCrcTag ||
-      header.trimmed_frames >
+  if (header.crc_tag != kCrcTag) {
+    return false;
+  }
+  if (header.trimmed_frames >
       uint32_t(kMaxDelay[header.media] << header.mono)) {
     return false;
   }

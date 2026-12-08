@@ -3902,8 +3902,8 @@ cases = [
     '    if (previous_freeze_state_ || (thaw_pending_ && !Flash::SupplyLow())) {',
     '    if (previous_freeze_state_) {'),
   ('TestStock', 'backup', 'beads/background_buffer_backup.cc',
-    '  if (header.crc_tag != kCrcTag ||\n',
-    '  if (header.crc_tag != kCrcTag) {\n    return true;\n  }\n  if (\n'),
+    '  if (header.crc_tag != kCrcTag) {\n    return false;',
+    '  if (header.crc_tag != kCrcTag) {\n    return true;'),
   ('TestWavTarget', 'wav_target', 'beads/makefile',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',
