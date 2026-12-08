@@ -320,11 +320,11 @@ inline void ProcessAudio(
   if (!play_oliverb && attack_mode != processor.attack_input()->mode()) {
     processor.SetAttacks(attack_mode, ui.attack_threshold());
   }
-  // Snap and trigger keeps listening while frozen, only to start grains.
+  // Both keep listening while frozen, so the first attack after a thaw is
+  // heard (#471); there, only Snap and trigger acts, to start grains.
   const bool attack_trigger_mode = attack_mode == ATTACK_MODE_SNAP_AND_TRIGGER;
   bool attack_onset = false;
   if (!play_oliverb && attack_mode && !transition.blanking() &&
-      (!freeze_block || attack_trigger_mode) &&
       !synth_mode && processor.attack_recording()) {
     attack_onset = processor.attack_input()->Process(
         in,

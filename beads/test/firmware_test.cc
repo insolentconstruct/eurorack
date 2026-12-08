@@ -3158,6 +3158,33 @@ void TestAttackTriggers() {
   PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
 }
 
+// Snap keeps ageing its reference while frozen: a hit just after a thaw, no
+// louder than the level before FREEZE, is marked (#471).
+void TestSnapAfterThaw() {
+  test_checker.Start("TestSnapAfterThaw");
+  Rig r(false, false);
+  settings.set_attack_mode(ATTACK_MODE_SNAP);
+  settings.SaveState();
+  r.Reboot(false);
+  r.audio = 0x10000000;
+  r.Settle();
+  CHECK(processor.attack_input_.mode() == ATTACK_MODE_SNAP);
+  const AttackDetector& detector = processor.processor_digital_.attacks_;
+  ui.set_freeze_button_state(true);
+  r.Tick(20, true);
+  r.audio = 0x1000000;
+  r.Tick(1000, true);
+  const uint32_t frozen_marks = detector.count_;
+  ui.set_freeze_button_state(false);
+  RunBlocks(&r, 8);
+  CHECK(detector.count_ == frozen_marks);
+  r.audio = 0x10000000;
+  RunBlocks(&r, 4);
+  CHECK(detector.count_ > frozen_marks);
+  r.audio = 0x1000000;
+  r.Settle();
+}
+
 // With SEED patched, a hit adds a grain whatever the latch does with the
 // cable, and never reaches the cable's divider or Ignore.
 void TestAttackTriggersPatched() {
@@ -5561,6 +5588,7 @@ int main() {
   TestSeedLatchPatched();
   TestAttackTriggers();
   TestAttackTriggersPatched();
+  TestSnapAfterThaw();
   TestSeedLatchFadeProfile();
   TestManualGainProfile();
   TestOliverbRate();

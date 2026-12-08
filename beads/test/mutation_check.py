@@ -1982,7 +1982,15 @@ cases = [
   ('TestAttackTriggers', 'firmware', 'beads/dsp/processor.h',
     '      triggers[0].trigger = true;', '      triggers[0].trigger = false;'),
   ('TestAttackTriggers', 'firmware', 'beads/beads.cc',
-    '(!freeze_block || attack_trigger_mode) &&', '!freeze_block &&'),
+    '  if (!play_oliverb && attack_mode && !transition.blanking() &&\n'
+    '      !synth_mode',
+    '  if (!play_oliverb && attack_mode && !transition.blanking() &&\n'
+    '      !freeze_block && !synth_mode'),
+  ('TestSnapAfterThaw', 'firmware', 'beads/beads.cc',
+    '  if (!play_oliverb && attack_mode && !transition.blanking() &&\n'
+    '      !synth_mode',
+    '  if (!play_oliverb && attack_mode && !transition.blanking() &&\n'
+    '      (!freeze_block || attack_trigger_mode) && !synth_mode'),
   ('TestAttackTriggers', 'firmware', 'beads/beads.cc',
     'processor.set_attack_trigger(attack_trigger);',
     'processor.set_attack_trigger(false);'),
