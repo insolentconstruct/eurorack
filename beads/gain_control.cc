@@ -165,10 +165,10 @@ void GainControl::ProcessInternal(
   }
   
   const float optimal_gain = control->OptimalGain();
-  if (ceiling) {
+  float& ramped = control->ramped_ceiling_;
+  if (ceiling && ramped != control->ceiling_) {
     // Ramp a changed ceiling by about 0.2 dB per 4 kHz block.
     const float step = 1.0f + 100.0f * hz;
-    float& ramped = control->ramped_ceiling_;
     ramped = ramped < control->ceiling_
         ? min(ramped * step, control->ceiling_)
         : max(ramped / step, control->ceiling_);
@@ -261,7 +261,8 @@ void GainControl::ProcessRampOut(
       left_normalization, right_normalization, in, out, size);
   control->soft_clipping_amount_ = 0.0f;
   control->ramp_out_ = false;
-  control->process_ = &GainControl::ProcessInternal<attenuation, ceiling, false>;
+  // The block may have ramped the ceiling out: reselect rather than assume.
+  control->SelectProcess();
 }
 
 void GainControl::set_soft_clipping_mode(SoftClippingMode soft_clipping_mode) {
@@ -280,13 +281,13 @@ void GainControl::SelectProcess(const SoftClippingMode* live_mode) {
       { &ProcessRampOut<true, false>, &ProcessRampOut<true, true> },
     },
   };
-  const bool ceiling = ramped_ceiling_ < kStockCeiling ||
-      ceiling_ < kStockCeiling;
   // Publish the clipping mode and its one-block dispatch together.
 #ifndef TEST
   const uint32_t primask = __get_PRIMASK();
   __disable_irq();
 #endif  // TEST
+  const bool ceiling = ramped_ceiling_ < kStockCeiling ||
+      ceiling_ < kStockCeiling;
   if (live_mode) {
     ramp_out_ = *live_mode == SOFT_CLIPPING_MODE_OFF &&
         soft_clipping_amount_ >= 0.001f;

@@ -29,7 +29,9 @@
 #include <algorithm>
 #include <cmath>
 
+#define private public
 #include "beads/gain_control.h"
+#undef private
 #include "beads/test/test_checker.h"
 
 using namespace beads;
@@ -200,6 +202,9 @@ void TestGainCeilingRamp() {
     CHECK(largest < 1.06f);
     CHECK(fabsf(gain - targets[t]) < 0.001f);
   }
+  // Ramped out, the stock gain path runs again.
+  CHECK((control.process_ ==
+      &GainControl::ProcessInternal<false, false, false>));
 }
 
 int main() {
