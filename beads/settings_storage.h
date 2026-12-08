@@ -525,9 +525,11 @@ class ChunkStorage {
     for (uint16_t index = 1; staging_address(index + 1) <= MIRROR_BASE;
         ++index) {
       const uint32_t address = staging_address(index);
-      if (Flash::IsBlank(address, ChunkSize<StagedRecord>())) {
+      // A slot that refuses a word is passed over: each is read on its own.
+      if (Flash::IsBlank(address, ChunkSize<StagedRecord>()) && \
+          WriteChunk(address, data)) {
         *slot = index;
-        return WriteChunk(address, data);
+        return true;
       }
     }
     return false;
