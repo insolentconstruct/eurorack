@@ -250,6 +250,8 @@ Of 117 behaviours in the Beads manual, the module page and the [April 2021 updat
 
 A Drizzlet release requires zero open issues labelled `bug`. The `release-gate` job lists open bugs and blocks approval if any are open. Configure the owner as the sole required reviewer for the protected `release` environment and disable administrator bypass before pushing a release tag. The owner reviews the gate summary before approving. Publishing checks the open bug list again and requires its digest to match the one recorded before approval.
 
+Before the gate, run a bug-class sweep against the release candidate with the sweep brief from [the bug-class catalogue](TODO-catalogue-link). It searches the candidate class by class, proves each hit, gets an independent second read, and drops known issues. File every confirmed defect as an issue labelled `bug`, so the release gate blocks approval while any remains open.
+
 External checks; scripts and results are not in this repository.
 
 | Check | Result |
