@@ -305,6 +305,7 @@ def main(argv):
     parser.add_argument("--calibration-copy", help="current calibration copy sector dump")
     parser.add_argument("--options", help="calibration copy sector dump to take the options from")
     parser.add_argument("--staging", help="staging area dump (16 KB at 0x081BC000) taken with --options")
+    parser.add_argument("--staging-now", help="the staging area as it is now")
     parser.add_argument("--now", help="the settings sector as it is now")
     parser.add_argument("--mirror-out", help="calibration copy sector image to write (must not exist)")
     parser.add_argument("out", help="image to write (must not exist)")
@@ -351,14 +352,19 @@ def main(argv):
     if args.calibration_copy:
         with open(args.calibration_copy, "rb") as f:
             copy_dump = f.read()
-    staging_dump = None
+    staging_dump = staging_now = None
     if args.staging:
         with open(args.staging, "rb") as f:
             staging_dump = f.read()
+    if args.staging_now:
+        with open(args.staging_now, "rb") as f:
+            staging_now = f.read()
     state = read_state(settings_dump, options_dump, staging_dump)
     if not usable(calibration):
         raise ValueError("the calibration is more than 25% from the factory values")
-    base = generation(calibration_dump, settings_dump, options_dump, now, copy_dump, staging_dump)
+    # Above the live sectors' generations too: nothing left in them stays newer.
+    base = generation(calibration_dump, settings_dump, options_dump, now, copy_dump, staging_dump,
+                      staging_now)
     record = options(options_dump, settings_dump, staging_dump) if options_dump else None
     # Settings only: the copy sector's journal still counts (mirror generation 0).
     image = build(calibration, state, record, base + 1, base + 2 if args.mirror_out else 0)

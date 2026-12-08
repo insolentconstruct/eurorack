@@ -382,6 +382,24 @@ void PrepareFactoryRecalibrationTorn() {
   CHECK(false);
 }
 
+// Stock firmware's settings sector, a few saves in, no mirror.
+void PrepareStock() {
+  Wipe();
+  PersistentData d = kOld;
+  State st;
+  memset(&st, 0, sizeof(st));
+  StockStorage stock;
+  stock.Init(&d, &st);
+  d = kOld;
+  stock.SavePersistentData();
+  for (int i = 0; i < 5; ++i) {
+    st.media = 3;
+    st.gain = uint8_t(i + 1);
+    stock.SaveState();
+  }
+  TestFlash().wide_sectors = 0;
+}
+
 // Stock firmware's sectors, the settings sector full, no mirror.
 void PrepareStockFull() {
   Wipe();
@@ -495,6 +513,13 @@ void TestCutFactoryRestore() {
   Run(scenario);
 }
 
+void TestCutStockRecalibration() {
+  test_checker.Start("TestCutStockRecalibration");
+  const Scenario scenario = { "TestCutStockRecalibration", &PrepareStock,
+      &ActRecalibrate, false };
+  Run(scenario);
+}
+
 void TestCutStockRollover() {
   test_checker.Start("TestCutStockRollover");
   const Scenario scenario = { "TestCutStockRollover", &PrepareStockFull,
@@ -528,6 +553,7 @@ int main() {
   TestCutStaleMirror();
   TestCutStagedRestore();
   TestCutFactoryRestore();
+  TestCutStockRecalibration();
   TestCutStockRollover();
   TestCutBootRestore();
   test_checker.Start("main");
