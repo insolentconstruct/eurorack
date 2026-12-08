@@ -39,7 +39,7 @@ Processor selects Granular (green), Spectral (yellow), Oliverb (red) or Abyss (p
 
 With PITCH modulation at zero, Abyss PITCH is off near noon. Either side adds subtle detune in both directions. Farther out, the fifth and octave shift up clockwise and down counterclockwise. PITCH CV follows the same sweep. Upward shimmer rolls off near the quality's upper frequency limit. ASSIGN cycles Gravity, Mix and Tone.
 
-Oliverb is Clouds Parasites' modulated pitch-shifting reverb. TIME sets pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls modulation rate and REVERB controls modulation depth. FREEZE holds the loop while pitch shift and modulation continue. With DENSITY at maximum decay, some tails sustain after the input stops with FREEZE off (GitHub issue #420).
+Oliverb is Parasites' Oliverb adapted for Beads, a modulated pitch-shifting reverb. It always runs at Parasites' 32 kHz; the quality sets input clipping and the quality to return to. TIME sets pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls modulation rate and REVERB controls modulation depth. FREEZE holds the loop while pitch shift and modulation continue. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold.
 
 Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. At DENSITY noon with SEED unpatched, the last voice drones. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
 
@@ -88,7 +88,7 @@ In Granular, hold [A] and press FREEZE to restart the recording window at zero l
 
 ## Recording and switching
 
-Releasing FREEZE resumes recording with a crossfade. Quality changes, input changes between mono and stereo, leaving wavetable synth, and power-up without a saved buffer start an empty recording. Switching without changing sample rate is pop-free, including synth switching at 48 kHz. Quality changes involving 32 or 24 kHz still briefly silence the output and stop synth reverb.
+Releasing FREEZE resumes recording with a crossfade. Quality changes outside Oliverb, input changes between mono and stereo, leaving wavetable synth, and power-up without a saved buffer start an empty recording. Switching without changing sample rate is pop-free, including synth switching at 48 kHz. Quality changes that switch the codec rate still briefly silence the output and stop synth reverb. Oliverb stays at 32 kHz, so its quality changes keep playing.
 
 SEED starts latched. Latching it in stock delay can pop (#183); a Hygrostat profile can fade it instead (below). The unresponsive-module report (#112) is unresolved; this release is not a demonstrated cure.
 

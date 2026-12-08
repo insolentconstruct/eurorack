@@ -29,7 +29,7 @@
   },
   {
     "name": "abyss",
-    "run": "make -j2 -f beads/test/abyss.mk test"
+    "run": "make -j2 -f beads/test/abyss.mk test\nmake -j2 -f beads/test/oliverb.mk test"
   },
   {
     "name": "firmware-controls",

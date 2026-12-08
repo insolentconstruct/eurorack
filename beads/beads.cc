@@ -469,7 +469,7 @@ inline void ProcessAudio(
 #endif  // DWT_CALIBRATION
     oliverb.Process(controls, freeze, float_in, float_out, size);
     oliverb_limiter.ProcessOutput(float_out, size, ui.output_limiter_mode(),
-        float(oliverb.sample_rate()));
+        float(kOliverbSampleRate));
     if (m.output_gate) {
       for (size_t i = 0; i < size; ++i) {
         float_out[i].l = (float_out[i].l + float_out[i].r) * 0.5f;
@@ -887,10 +887,19 @@ Codec::FillBufferCallback AudioCallback(bool synth) {
   return &Process;
 }
 
+// The quality's input clipping, also kept by Oliverb.
+GainControl::SoftClippingMode SoftClipping(Processor::Media media) {
+  return media == Processor::MEDIA_DIRTY_TAPE
+      ? GainControl::SOFT_CLIPPING_MODE_ON
+      : (media == Processor::MEDIA_CLEAN_TAPE
+            ? GainControl::SOFT_CLIPPING_MODE_DYNAMIC
+            : GainControl::SOFT_CLIPPING_MODE_OFF);
+}
+
 void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
   const Processor::Media media = oliverb_mode ? oliverb_media : processor.media();
   const int sr = new_synth_mode ? 48000
-      : oliverb_mode ? oliverb.sample_rate() : int(processor.sample_rate());
+      : oliverb_mode ? kOliverbSampleRate : int(processor.sample_rate());
   if (new_synth_mode && background_buffer_backup.saving()) {
     background_buffer_backup.Process(false);
   }
@@ -906,14 +915,7 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
     transition.set_bank_owner(SYNTH_SILENT);
   }
 
-  gain_control.Init(
-      float(sr),
-      media == Processor::MEDIA_DIRTY_TAPE
-          ? GainControl::SOFT_CLIPPING_MODE_ON
-          : (media == Processor::MEDIA_CLEAN_TAPE
-                ? GainControl::SOFT_CLIPPING_MODE_DYNAMIC
-                : GainControl::SOFT_CLIPPING_MODE_OFF),
-      reset_gain_control);
+  gain_control.Init(float(sr), SoftClipping(media), reset_gain_control);
   normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
   event_delay.Init();
 
@@ -1166,6 +1168,13 @@ void MonitorStateChange() {
       transition.Cancel();
       return;
     }
+    // Oliverb plays on at 32 kHz; the quality only sets input clipping.
+    if (oliverb_mode && wants_oliverb) {
+      oliverb_media = media;
+      gain_control.set_soft_clipping_mode(SoftClipping(media));
+      transition.Cancel();
+      return;
+    }
     if (!transition.Fade()) {
       return;
     }
@@ -1182,10 +1191,10 @@ void MonitorStateChange() {
       }
       active_processor_mode = PROCESSOR_OLIVERB;
       oliverb_media = media;
-      const float sr = Processor::SampleRate(media);
-      oliverb.Init(reverb_buffer, int(sr));
+      oliverb.Init(reverb_buffer);
       oliverb_limiter.Init(
-          1.0f / (sr * kReverbLimiterRelease), kReverbLimiterThreshold);
+          1.0f / (float(kOliverbSampleRate) * kReverbLimiterRelease),
+          kReverbLimiterThreshold);
     } else {
       active_processor_mode = wanted_processor;
       const bool resume_mono = normalization_detector.mono();

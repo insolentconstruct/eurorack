@@ -351,7 +351,9 @@ DETAILS = [
     "wavetable synth; the R gate follows the grain clock DENSITY would set. "
     "The new processor takes over when the page closes and FREEZE is off. "
     "A frozen buffer saved to flash comes back with Granular.",
-    "Processor Oliverb uses Clouds Parasites' pitch-shifting reverb. TIME sets "
+    "Processor Oliverb is Parasites' Oliverb adapted for Beads, a pitch-shifting "
+    "reverb. As in Parasites, high DENSITY can self-oscillate; FREEZE is the "
+    "hold. TIME sets "
     "pre-delay, SIZE sets tank size, PITCH shifts the feedback by "
     "up to two octaves each way. DENSITY and DENSITY CV set decay. SHAPE sweeps "
     "from low-pass to high-pass through noon. The Diffusion setting and assigned Diffusion CV "
@@ -362,8 +364,10 @@ DETAILS = [
     "FREEZE mutes the reverb input, sets loop gain to one and opens the "
     "damping filters. Pitch shift and modulation continue. SEED has no audio "
     "effect, and OUT R is silent in gate mode.",
-    "Oliverb runs at the quality's native codec rate. Release FREEZE to "
-    "change Processor or quality. The shared reverb tail resets at handoff. "
+    "Oliverb always runs at Parasites' 32 kHz. In Oliverb the quality sets "
+    "input clipping and the quality to return to, and its LED shows the "
+    "selected quality; changing it keeps the tail. Release FREEZE to change "
+    "Processor or quality. The shared reverb tail resets at handoff. "
     "Returning from Oliverb keeps a suspended recording when its engine, "
     "quality and input channel count still match. See [Abyss](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/ABYSS.md) "
     "for its controls.",

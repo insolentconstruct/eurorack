@@ -25,7 +25,7 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Parasites Oliverb, adapted for Beads' native codec rates.
+// Parasites' Oliverb adapted for Beads, at Parasites' 32 kHz.
 
 #ifndef BEADS_DSP_FX_OLIVERB_H_
 #define BEADS_DSP_FX_OLIVERB_H_
@@ -37,6 +37,9 @@
 #include "beads/resources.h"
 
 namespace beads {
+
+// The codec runs at Parasites' rate while Oliverb plays.
+const int kOliverbSampleRate = 32000;
 
 class Oliverb {
  public:
@@ -55,26 +58,12 @@ class Oliverb {
   Oliverb() { }
   ~Oliverb() { }
 
-  inline int sample_rate() const { return sample_rate_; }
-
-  void Init(uint16_t* buffer, int sample_rate) {
-    sample_rate_ = sample_rate;
-    switch (sample_rate_) {
-      case 24000:
-        render_ = &Oliverb::Render<3, 4>;
-        break;
-      case 32000:
-        render_ = &Oliverb::Render<1, 1>;
-        break;
-      default:
-        render_ = &Oliverb::Render<3, 2>;
-        break;
-    }
+  void Init(uint16_t* buffer) {
     engine_.Init(buffer);
     engine_.SetLFOFrequency(LFO_1, 0.0f);
     engine_.SetLFOFrequency(LFO_2, 0.0f);
     smooth_size_ = 0.0f;
-    pre_delay_ = 0.018f * float(sample_rate_);
+    pre_delay_ = 0.018f * float(kOliverbSampleRate);
     pitch_phase_ = 0.0f;
     lp_1_ = lp_2_ = hp_1_ = hp_2_ = 0.0f;
     random_state_ = 1;
@@ -85,7 +74,7 @@ class Oliverb {
 
   void Process(const Controls& controls, const bool* freeze,
       const FloatFrame* in, FloatFrame* out, size_t size) {
-    (this->*render_)(controls, freeze, in, out, size);
+    Render(controls, freeze, in, out, size);
   }
 
  private:
@@ -143,34 +132,19 @@ class Oliverb {
     c->InterpolateHermite(delay, offset, gain);
   }
 
-  template<int numerator, int denominator>
-  static float ScaleCoefficient(float coefficient) {
-    if (numerator == denominator) {
-      return coefficient;
-    }
-    // Raise the pole to 2/3 at 48 kHz, or 4/3 at 24 kHz.
-    const float pole = 1.0f - coefficient;
-    float root = 0.5f + 0.5f * pole;
-    for (int i = 0; i < 4; ++i) {
-      root = (2.0f * root + pole / (root * root)) * (1.0f / 3.0f);
-    }
-    return 1.0f - (denominator == 2 ? root * root : pole * root);
-  }
-
-  template<int numerator, int denominator>
   void Render(const Controls& controls, const bool* freeze,
       const FloatFrame* in, FloatFrame* out, size_t size) {
-    typedef E::Reserve<113 * numerator / denominator,
-      E::Reserve<162 * numerator / denominator,
-      E::Reserve<241 * numerator / denominator,
-      E::Reserve<399 * numerator / denominator,
-      E::Reserve<1253 * numerator / denominator,
-      E::Reserve<1738 * numerator / denominator,
-      E::Reserve<3411 * numerator / denominator,
-      E::Reserve<1513 * numerator / denominator,
-      E::Reserve<1363 * numerator / denominator,
-      E::Reserve<4782 * numerator / denominator,
-      E::Reserve<4802 * numerator / denominator> > > > > > > > > > > Memory;
+    typedef E::Reserve<113,
+      E::Reserve<162,
+      E::Reserve<241,
+      E::Reserve<399,
+      E::Reserve<1253,
+      E::Reserve<1738,
+      E::Reserve<3411,
+      E::Reserve<1513,
+      E::Reserve<1363,
+      E::Reserve<4782,
+      E::Reserve<4802> > > > > > > > > > > Memory;
     E::DelayLine<Memory, 0> ap1;
     E::DelayLine<Memory, 1> ap2;
     E::DelayLine<Memory, 2> ap3;
@@ -184,26 +158,22 @@ class Oliverb {
     E::DelayLine<Memory, 10> pre_delay;
     E::Context c;
 
-    const float scale = float(numerator) / float(denominator);
     const float size_target = 0.05f + 0.94f * controls.size;
-    const float delay_target = controls.pre_delay * sample_rate_;
-    const float smoothing = ScaleCoefficient<numerator, denominator>(0.01f);
+    const float delay_target = controls.pre_delay * kOliverbSampleRate;
     const float diffusion = 0.3f + 0.5f * controls.diffusion;
-    const float depth = controls.mod_depth * 300.0f * scale;
+    const float depth = controls.mod_depth * 300.0f;
     const float abs_pitch = fabsf(controls.pitch);
     const float ratio = stmlib::SemitonesToRatio(controls.pitch);
     float shift = (abs_pitch - 0.3f) / 0.4f;
     CONSTRAIN(shift, 0.0f, 1.0f);
     const float decay = controls.decay * 1.3f + 0.15f * abs_pitch / 24.0f;
-    const float lowpass = 0.03f + 0.9f *
+    const float lp = 0.03f + 0.9f *
         std::min(1.0f, 2.0f * controls.texture);
-    const float highpass = 0.01f + 0.2f *
+    const float hp = 0.01f + 0.2f *
         std::max(0.0f, 2.0f * controls.texture - 1.0f);
-    const float lp = ScaleCoefficient<numerator, denominator>(lowpass);
-    const float hp = ScaleCoefficient<numerator, denominator>(highpass);
     float slope = controls.mod_rate * controls.mod_rate;
     slope *= slope * slope;
-    slope /= 200.0f * scale;
+    slope /= 200.0f;
     for (size_t i = 1; i < 9; ++i) {
       lfo_[i].SetSlope(slope);
     }
@@ -214,9 +184,9 @@ class Oliverb {
 
     for (size_t i = 0; i < size; ++i) {
       engine_.Start(&c);
-      ONE_POLE(smooth_size_, size_target, smoothing);
-      ONE_POLE(pre_delay_, delay_target, smoothing);
-      const float window = (128.0f + (3410.0f - 128.0f) * smooth_size_) * scale;
+      ONE_POLE(smooth_size_, size_target, 0.01f);
+      ONE_POLE(pre_delay_, delay_target, 0.01f);
+      const float window = 128.0f + (3410.0f - 128.0f) * smooth_size_;
       pitch_phase_ += (1.0f - ratio) / window;
       if (pitch_phase_ >= 1.0f) {
         pitch_phase_ -= 1.0f;
@@ -233,8 +203,8 @@ class Oliverb {
       }
 
       // Parasites leaves the diffuser's fixed LFO at zero.
-      c.Interpolate(ap1, 10.0f * scale, 1.0f);
-      c.Write(ap1, 100 * numerator / denominator, 0.0f);
+      c.Interpolate(ap1, 10.0f, 1.0f);
+      c.Write(ap1, 100, 0.0f);
 
       const float mono = (in[i].l + in[i].r) * 0.5f;
       c.Load(freeze[i] ? 0.0f : mono);
@@ -301,9 +271,6 @@ class Oliverb {
   }
 
   E engine_;
-  void (Oliverb::*render_)(const Controls&, const bool*,
-      const FloatFrame*, FloatFrame*, size_t);
-  int sample_rate_;
   float smooth_size_;
   float pre_delay_;
   float pitch_phase_;

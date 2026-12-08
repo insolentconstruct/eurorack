@@ -8,6 +8,13 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - Keep presses that start during the storage warning suppressed until release,
   and accept quick re-presses after the warning (#423).
+- Oliverb always runs at Parasites' 32 kHz, as Parasites does, whatever the
+  quality. At 24 and 48 kHz its rescaled tank held some shimmer tails that
+  Parasites lets die away, and let some of Parasites' held tails decay; both
+  now follow Parasites. High DENSITY still self-oscillates where Parasites
+  does, and FREEZE is the hold. In Oliverb the quality sets input clipping
+  and the quality to return to, its LED shows the selected quality, and a
+  quality change keeps the tail (#420).
 
 - A FREEZE press or gate that arrives as an engine, quality or media change
   finishes fading out now holds the change (#432).

@@ -71,15 +71,22 @@ class GainControl {
       FloatFrame* out,
       size_t size);
 
+  void set_soft_clipping_mode(SoftClippingMode soft_clipping_mode);
+
   inline void set_attenuation(bool enabled) {
-    attenuation_ = enabled;
-    SelectProcess();
+    if (attenuation_ != enabled) {
+      attenuation_ = enabled;
+      SelectProcess();
+    }
   }
 
   void set_ceiling(uint8_t value) {
     const float gains[] = { 40.0f, 15.848932f, 7.943282f, 3.981072f };
-    ceiling_ = value < 4 ? gains[value] : kStockCeiling;
-    SelectProcess();
+    const float ceiling = value < 4 ? gains[value] : kStockCeiling;
+    if (ceiling_ != ceiling) {
+      ceiling_ = ceiling;
+      SelectProcess();
+    }
   }
 
   inline float peak() const { return peak_; }
@@ -98,8 +105,19 @@ class GainControl {
   }
 
  private:
-  template<bool attenuation, bool ceiling>
+  template<bool attenuation, bool ceiling, bool ramp_out>
   static void ProcessInternal(
+      GainControl* control,
+      bool active,
+      uint8_t gain,
+      bool left_normalization,
+      bool right_normalization,
+      const Codec::Frame* in,
+      FloatFrame* out,
+      size_t size);
+
+  template<bool attenuation, bool ceiling>
+  static void ProcessRampOut(
       GainControl* control,
       bool active,
       uint8_t gain,
@@ -113,7 +131,7 @@ class GainControl {
       bool, uint8_t, bool, bool, const Codec::Frame*, FloatFrame*, size_t);
 
   float OptimalGain() const;
-  void SelectProcess();
+  void SelectProcess(const SoftClippingMode* live_mode = NULL);
 
   static const float kStockCeiling;
   float peak_;
@@ -126,6 +144,7 @@ class GainControl {
   
   bool auto_gain_;
   bool attenuation_;
+  bool ramp_out_;
   float manual_gain_;
   
   float one_hertz_;
