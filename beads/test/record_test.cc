@@ -1289,6 +1289,38 @@ void TestRefusedSecondSlot() {
   }
 }
 
+// A calibration word in the mirror sector that refuses every program: the
+// failed compaction isn't retried by the settings sector's rollovers, which
+// would erase the mirror sector at every save.
+void TestStuckMirrorCalibration() {
+  test_checker.Start("TestStuckMirrorCalibration");
+  Setup(kCalibration, 5);
+  Settings s;
+  CHECK(s.Init(false));
+  TestFlash().refused_word = kMirror + 64;
+  Keep(kCalibration, kCalibration);
+  s.chunk_storage_.next_record_index_ = 0xffff;  // The next save compacts.
+  s.set_pitch_scale(PITCH_SCALE_MINOR);
+  CHECK(!s.SaveOptions());
+  int saves = 0;
+  while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks &&
+      saves < 5000) {
+    s.SaveState();
+    ++saves;
+  }
+  const uint32_t erases = TestFlashErases();
+  for (int i = 0; i < 10; ++i) {
+    s.mutable_state()->gain = uint8_t(i + 1);
+    s.SaveState();
+  }
+  CHECK(TestFlashErases() == erases);
+  CHECK(Release());
+  TestFlash().refused_word = 0;
+  Settings loaded;
+  CHECK(loaded.Init(false) && !loaded.write_locked());
+  CHECK(SameCalibration(loaded, kCalibration));
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -1322,6 +1354,7 @@ int main() {
   TestStuckSlotRollover();
   TestStuckCopySlot();
   TestRefusedSecondSlot();
+  TestStuckMirrorCalibration();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   CHECK(TestFlash().wide_sectors == 0);

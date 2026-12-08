@@ -184,7 +184,8 @@ A sector-15 rewrite never trades the calibration in use for sector 14's.
 
 Compatibility notes: after going back to stock firmware, stock saves made after
 a power cut that Drizzlet hadn't yet completed can be rolled back to the values
-before that cut when Drizzlet returns.
+before that cut when Drizzlet returns; so can stock saves after a stock
+recalibration that measures exactly the old values.
 
 The profile table in `beads/profile.cc` owns identities and allowed controls.
 Missing or invalid profiles use the release layout and lock settings writes;

@@ -206,7 +206,7 @@ class ChunkStorage {
     mirror_checked_ = false;
     compaction_failed_ = false;
     failed_slot_ = 0;
-    rewrite_failed_ = sector_failed_ = false;
+    rewrite_failed_ = sector_failed_ = mirror_failed_ = false;
 
     StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
@@ -356,6 +356,12 @@ class ChunkStorage {
     }
     HAL_FLASH_Lock();
     return saved;
+  }
+
+  // The newest State is a copy: its settings sector rewrite was cut short.
+  bool state_pending() {
+    StateCopy copy;
+    return PendingCopy(&copy);
   }
 
   // The newest record or State is only in the staging area, past the frozen
@@ -916,6 +922,9 @@ class ChunkStorage {
   // holds goes to the settings sector first, protected by an equal mirrored
   // calibration, or by a newer one a recalibration cut short left there.
   bool WriteMirror(const PersistentData& data, bool rewrite) {
+    if (mirror_failed_) {
+      return false;  // Not again until power-up.
+    }
     PersistentData mirror;
     StateCopy copy;
     const bool valid = ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID;
@@ -969,6 +978,7 @@ class ChunkStorage {
     trailer.marker = MIRROR_MARKER;
     if (!WriteCalibration(
             mirror_sector_index, MIRROR_BASE, data, trailer)) {
+      mirror_failed_ = !Flash::SupplyLow();
       return false;
     }
     AppendFirstRecord();  // Calibration first: the record may stay in RAM.
@@ -1112,6 +1122,8 @@ class ChunkStorage {
   // The last rewrite failed; then the one before it too.
   bool rewrite_failed_;
   bool sector_failed_;
+  // The mirror sector's calibration failed since power-up.
+  bool mirror_failed_;
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.
   bool locked_;
