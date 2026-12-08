@@ -3507,9 +3507,6 @@ cases = [
   ('TestRejectionTakesTheLeds', 'options', 'beads/ui.cc',
     '  // A rejection blink may follow: it has the LEDs to itself.\n'
     '  gestures_.cue_time_ = 0;\n', ''),
-  ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
-    '  if (saved && (start_quality_pending_ || options_refused_)) {',
-    '  if (saved && start_quality_pending_) {'),
   ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
     '  if (settings_->options_save_generation() != refused_save_generation_) {',
     '  if (true) {'),

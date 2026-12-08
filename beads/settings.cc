@@ -307,8 +307,7 @@ bool Settings::SavePersistentData() {
   PackState();
   const bool saved = chunk_storage_.SavePersistentData();
   CheckRecord();
-  // Otherwise a refused record retries now, so its refusal can end.
-  if (saved && (start_quality_pending_ || options_refused_)) {
+  if (saved && start_quality_pending_) {
     start_quality_pending_ = false;
     SaveOptions();
   }

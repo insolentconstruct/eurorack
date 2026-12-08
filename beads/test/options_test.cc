@@ -5714,7 +5714,7 @@ void TestRefusedGestureSaves() {
   CHECK(reloaded.FeatureValue(FEATURE_BRIGHTNESS) == 3);
   CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
   // A refused gesture, then a calibration save that leaves the mirror as it
-  // was: the record retries with it.
+  // was: the options stay unsaved, and [A] blinks until a save writes them.
   Rig cal(false);
   cal.ui.set_playable_synths(SynthMask(true, true, true));
   PlaySynth(&cal, true, false);
@@ -5730,7 +5730,11 @@ void TestRefusedGestureSaves() {
   CHECK(cal.ui.options_save_refused_);
   CHECK(cal.settings.SavePersistentData());
   cal.Tick(2, true);
-  CHECK(!cal.settings.options_refused());
+  CHECK(cal.ui.options_save_refused_);
+  CHECK(reloaded.Init(false));
+  CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 0);
+  CHECK(cal.settings.SaveOptions());
+  cal.Tick(2, true);
   CHECK(!cal.ui.options_save_refused_);
   CHECK(reloaded.Init(false));
   CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
