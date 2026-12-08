@@ -56,7 +56,7 @@ class CvAdc {
   }
   const uint16_t* values() { return values_; }
   bool calibrated() const { return calibrated_; }
-  static inline bool calibrated_ = true;
+  static bool calibrated_;
   static uint16_t values_[CV_ADC_CHANNEL_LAST];
 };
 
