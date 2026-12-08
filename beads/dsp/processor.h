@@ -414,10 +414,12 @@ class Processor {
     processor_dirty_tape_.set_stereo_width(width, enabled);
   }
 
+  // Main loop: a scale turned off and on again requantizes afresh.
+  inline void ResetPitchQuantizers() {
+    resonator_quantizer_.Reset();
+    spectral_processor_.ResetPitchQuantizer();
+  }
   inline void set_pitch_scale(PitchScale scale) {
-    if (scale != processor_digital_.pitch_scale()) {
-      resonator_quantizer_.Reset();
-    }
     processor_digital_.set_pitch_scale(scale);
     processor_vintage_digital_.set_pitch_scale(scale);
     processor_clean_tape_.set_pitch_scale(scale);

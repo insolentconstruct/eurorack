@@ -294,7 +294,7 @@ float TunedFrequency(const RandomizedParameter& pitch) {
   return processor.resonator_.frequency_ * processor.sample_rate();
 }
 
-// Turning the scale off and on forgets the held note (#441).
+// The main loop's reset forgets the held note (#441).
 void TestResonatorScaleReset() {
   test_checker.Start("TestResonatorScaleReset");
   Init(Processor::MEDIA_DIGITAL, false, RESONATOR_AFTER_GRAINS);
@@ -303,8 +303,7 @@ void TestResonatorScaleReset() {
       PITCH_SCALE_CHROMATIC) == 0.0f);
   CHECK(processor.resonator_quantizer_.Process(0.54f,
       PITCH_SCALE_CHROMATIC) == 0.0f);
-  processor.set_pitch_scale(PITCH_SCALE_OFF);
-  processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  processor.ResetPitchQuantizers();
   CHECK(processor.resonator_quantizer_.Process(0.54f,
       PITCH_SCALE_CHROMATIC) == 1.0f);
   processor.set_pitch_scale(PITCH_SCALE_OFF);

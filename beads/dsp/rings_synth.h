@@ -146,11 +146,10 @@ class RingsSynth {
     width_enabled_ = enabled;
   }
   inline void set_pitch_scale(PitchScale scale) {
-    if (scale != pitch_scale_) {
-      pitch_quantizer_.Reset();
-    }
     pitch_scale_ = scale;
   }
+  // Main loop: a scale turned off and on again requantizes afresh.
+  inline void ResetPitchQuantizer() { pitch_quantizer_.Reset(); }
 
   // FEEDBACK's zone and the saved polyphony, as the core's target. The core
   // that does not play keeps its last model or FX.

@@ -82,11 +82,10 @@ class SpectralProcessor {
   }
 
   inline void set_pitch_scale(PitchScale scale) {
-    if (scale != pitch_scale_) {
-      pitch_quantizer_.Reset();
-    }
     pitch_scale_ = scale;
   }
+  // Main loop: a scale turned off and on again requantizes afresh.
+  inline void ResetPitchQuantizer() { pitch_quantizer_.Reset(); }
 
  private:
   void DrawParameters(

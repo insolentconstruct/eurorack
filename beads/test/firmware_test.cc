@@ -1206,6 +1206,31 @@ void TestQuantizedPitchChain() {
   CHECK(ui.pitch_scale() == PITCH_SCALE_FIFTHS);
 }
 
+// The main loop resets every quantizer when the scale changes, so a scale
+// turned off and on again does not keep a stale note (#441).
+void TestPitchQuantizerReset() {
+  test_checker.Start("TestPitchQuantizerReset");
+  Rig r(false, false);
+  settings.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  r.Settle();
+  PitchQuantizer* quantizers[4] = {
+    &processor.resonator_quantizer_,
+    &processor.spectral_processor_.pitch_quantizer_,
+    &rings_synth.pitch_quantizer_,
+    &plaits_synth.pitch_quantizer_
+  };
+  for (int i = 0; i < 4; ++i) {
+    CHECK(quantizers[i]->Process(0.49f, PITCH_SCALE_CHROMATIC) == 0.0f);
+  }
+  settings.set_pitch_scale(PITCH_SCALE_OFF);
+  r.Settle();
+  settings.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  r.Settle();
+  for (int i = 0; i < 4; ++i) {
+    CHECK(quantizers[i]->Process(0.54f, PITCH_SCALE_CHROMATIC) == 1.0f);
+  }
+}
+
 // Random intervals reaches the grains: with PITCH's attenurandomizer fully
 // counter-clockwise, grains differ by fifths and octaves only.
 void TestRandomIntervalsChain() {
@@ -5410,6 +5435,7 @@ int main() {
   TestFineTimeCvProfile();
   TestPitchChain();
   TestQuantizedPitchChain();
+  TestPitchQuantizerReset();
   TestRandomIntervalsChain();
   TestRecentNotesChain();
   TestSelfPlayFrozenBackup();

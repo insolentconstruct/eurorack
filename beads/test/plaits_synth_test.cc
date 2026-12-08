@@ -873,14 +873,13 @@ void TestLastConsonant() {
   }
 }
 
-// Turning the scale off and on forgets the held note (#441).
+// The main loop's reset forgets the held note (#441).
 void TestPlaitsScaleReset() {
   test_checker.Start("TestPlaitsScaleReset");
   synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
   CHECK(synth.pitch_quantizer_.Process(0.49f, PITCH_SCALE_CHROMATIC) == 0.0f);
   CHECK(synth.pitch_quantizer_.Process(0.54f, PITCH_SCALE_CHROMATIC) == 0.0f);
-  synth.set_pitch_scale(PITCH_SCALE_OFF);
-  synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  synth.ResetPitchQuantizer();
   CHECK(synth.pitch_quantizer_.Process(0.54f, PITCH_SCALE_CHROMATIC) == 1.0f);
   synth.set_pitch_scale(PITCH_SCALE_OFF);
 }
