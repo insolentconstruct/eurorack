@@ -1028,7 +1028,8 @@ void Init() {
   
   gain_control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_OFF, true);
 
-  const bool recovery_mode = ui.pressed_immediate(SWITCH_SEED);
+  // The sample Ui::Init took: a held SEED starts its history pressed.
+  const bool recovery_mode = ui.switches().pressed(SWITCH_SEED);
   boot_stage = BOOT_STAGE_SETTINGS;
   const bool freshly_baked = !settings.Init(recovery_mode);
   ui.LoadOptions();

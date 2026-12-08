@@ -679,6 +679,15 @@ void TestStartupBranches() {
   CHECK(settings.state().media == 3 && settings.state().gain == 0);
   CHECK(settings.persistent_data().adc_calibration[0].offset == 0.987f);
   CHECK(!factory_test.running());
+  // SEED read open by Ui::Init, down a moment later: one reading decides,
+  // so no reset and no ignored press (#442).
+  settings.mutable_state()->media = 1;
+  settings.SaveState();
+  TestGpioHighOnce() = SEED_SW_GPIO_PIN;
+  r.Reboot(true);
+  CHECK(TestGpioHighOnce() == -1);
+  CHECK(settings.state().media == 1);
+  CHECK(!ui.suppressed_press_[SWITCH_SEED]);
   // A new module's blank storage starts the factory test.
   memset(reinterpret_cast<void*>(0x08100000), 255, 0x100000);
   r.Reboot(false);

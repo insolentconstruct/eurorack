@@ -106,6 +106,7 @@ bool Settings::Init(bool recovery_mode) {
 bool Settings::Init(bool recovery_mode,
     const volatile uint8_t* profile_block) {
   options_save_generation_ = 0;
+  options_refused_ = false;
   profile_locked_ = !profile_.Init(profile_block);
   ConfigurePitchScales(&profile_.scale(0), profile_.scale_count(),
       profile_.custom_bank());
@@ -172,6 +173,7 @@ bool Settings::Init(bool recovery_mode,
     record_ = default_record;
   }
   stored_record_ = record_;
+  record_durable_ = record_valid;
   if (!chunk_storage_.record_found()) {
     stored_record_.version = 0;  // The first save writes one.
   }
@@ -267,6 +269,7 @@ bool Settings::Init(bool recovery_mode,
   if (!state_.gain) {
     state_.gain = DefaultGain();
   }
+  CheckRecord();  // Boot's own rewrites, as any storage write.
   // A new module runs the factory test, unless SEED is held.
   return status != STORAGE_NEW || recovery_mode;
 }
@@ -303,11 +306,28 @@ bool Settings::SavePersistentData() {
   PackRecord();
   PackState();
   const bool saved = chunk_storage_.SavePersistentData();
+  CheckRecord();
   if (saved && start_quality_pending_) {
     start_quality_pending_ = false;
     SaveOptions();
   }
   return saved;
+}
+
+// After any storage write, what boot would load decides: the record in RAM
+// is saved, or a saved one was lost and the options are refused.
+void Settings::CheckRecord() {
+  if (chunk_storage_.Loads(record_)) {
+    stored_record_ = record_;
+    record_durable_ = true;
+    if (!start_quality_pending_) {
+      options_refused_ = false;
+      ++options_save_generation_;
+    }
+  } else if (record_durable_ && !chunk_storage_.Loads(stored_record_)) {
+    record_durable_ = false;
+    options_refused_ = true;
+  }
 }
 
 bool Settings::ReadPersistentData(PersistentData* data) {
@@ -327,6 +347,9 @@ bool Settings::ReadPersistentData(PersistentData* data) {
 }
 
 void Settings::NormalizeOptions() {
+  // Masked, so an [M] edit in SysTick can't land between the read and stores.
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   // One store, so the audio interrupt never sees the target cleared.
   cv_target_ = width_assigned() && stereo_width() &&
       profile_.adjustable(FEATURE_WIDTH) ? 1
@@ -335,6 +358,7 @@ void Settings::NormalizeOptions() {
   if (cv_target_) {
     state_.assignable_cv_destination = 0;
   }
+  __set_PRIMASK(primask);
 }
 
 // Usually write options first, then append the stock State.
@@ -343,7 +367,10 @@ bool Settings::SaveState() {
     NormalizeOptions();
     ApplyProfile();
     PackState();
-    if (!chunk_storage_.SaveState()) {
+    const bool saved = chunk_storage_.SaveState();
+    CheckRecord();
+    if (!saved) {
+      options_refused_ = true;  // The options wait for the start quality.
       return false;
     }
     start_quality_pending_ = false;
@@ -352,7 +379,9 @@ bool Settings::SaveState() {
   }
   SaveOptions();
   PackState();
-  return chunk_storage_.SaveState();
+  const bool saved = chunk_storage_.SaveState();
+  CheckRecord();
+  return saved;
 }
 
 bool Settings::SaveOptions() {
@@ -362,8 +391,11 @@ bool Settings::SaveOptions() {
   if (start_quality_pending_) {
     const uint8_t media = stored_state_.media;
     stored_state_.media = state_.media;
-    if (!chunk_storage_.SaveState()) {
+    const bool saved = chunk_storage_.SaveState();
+    CheckRecord();
+    if (!saved) {
       stored_state_.media = media;
+      options_refused_ = true;
       return false;
     }
     start_quality_pending_ = false;
@@ -371,11 +403,15 @@ bool Settings::SaveOptions() {
   PackRecord();
   if (chunk_storage_.record_pending() ||
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
-    if (!chunk_storage_.SaveRecord()) {
+    // A refused write of the record boot already loads still saved it.
+    if (!chunk_storage_.SaveRecord() && !chunk_storage_.Loads(record_)) {
+      options_refused_ = true;
       return false;
     }
     stored_record_ = record_;
+    record_durable_ = true;
   }
+  options_refused_ = false;
   ++options_save_generation_;
   return true;
 }

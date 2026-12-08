@@ -254,6 +254,27 @@ class ChunkStorage {
     return saved;
   }
 
+  // Whether boot would load this record: the latest before the first invalid
+  // slot, under a valid mirrored calibration.
+  bool Loads(const RecordData& record) {
+    PersistentData mirror;
+    if (ReadChunk(MIRROR_BASE, &mirror) != CHUNK_VALID) {
+      return false;
+    }
+    RecordData latest;
+    RecordData slot;
+    bool found = false;
+    for (uint16_t index = 1; record_address(index + 1) <= MIRROR_LAST;
+        ++index) {
+      if (ReadChunk(record_address(index), &slot) != CHUNK_VALID) {
+        break;
+      }
+      latest = slot;
+      found = true;
+    }
+    return found && !memcmp(&latest, &record, sizeof(RecordData));
+  }
+
   // Whether Init found a record, of any version.
   inline bool record_found() const { return record_found_; }
 

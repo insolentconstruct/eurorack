@@ -1203,8 +1203,11 @@ cases = [
     'm.output_gate = settings.state().gate_output_mode;',
     'm.output_gate = false;'),
   ('TestStartupBranches', 'firmware', 'beads/beads.cc',
-    'const bool recovery_mode = ui.pressed_immediate(SWITCH_SEED);',
+    'const bool recovery_mode = ui.switches().pressed(SWITCH_SEED);',
     'const bool recovery_mode = false;'),
+  ('TestStartupBranches', 'firmware', 'beads/beads.cc',
+    'const bool recovery_mode = ui.switches().pressed(SWITCH_SEED);',
+    'const bool recovery_mode = ui.pressed_immediate(SWITCH_SEED);'),
   ('TestCallbackCvRouting', 'firmware', 'beads/beads.cc',
     'p.time.cv = cv_reader.cv(CV_ADC_CHANNEL_TIME);',
     'p.time.cv = cv_reader.cv(CV_ADC_CHANNEL_SIZE);'),
@@ -1718,7 +1721,7 @@ cases = [
     '(settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % 4);'),
   ('TestPlaitsBankGesture', 'options', 'beads/gesture_controller.cc',
     'settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);\n'
-    '  settings_->SaveOptions();',
+    '  SaveOptions();',
     'settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);'),
   ('TestPlaitsBankGesture', 'options', 'beads/ui.cc',
     'const uint32_t kGestureCueTime = 500;',
@@ -2036,7 +2039,7 @@ cases = [
   ('TestProfileToggles', 'options', 'beads/gesture_controller.cc',
     '    settings_->SetFeatureValue(feature, value);\n'
     '    ui_->options_.PublishGesture(feature, value);\n'
-    '    settings_->SaveOptions();\n'
+    '    SaveOptions();\n'
     '    const OptionValue cue',
     '    settings_->SetFeatureValue(feature, value);\n'
     '    ui_->options_.PublishGesture(feature, value);\n'
@@ -2859,9 +2862,10 @@ cases = [
     'const uint8_t* bytes = static_cast<const uint8_t*>(data);',
     'const int8_t* bytes = static_cast<const int8_t*>(data);'),
   ('TestRecordJournal', 'record', 'beads/settings.cc',
-    '  SaveOptions();\n  PackState();\n  return chunk_storage_.SaveState();',
+    '  SaveOptions();\n  PackState();\n  const bool saved = chunk_storage_.SaveState();\n'
+    '  CheckRecord();\n  return saved;',
     '  PackState();\n  const bool saved = chunk_storage_.SaveState();\n'
-    '  SaveOptions();\n  return saved;'),
+    '  CheckRecord();\n  SaveOptions();\n  return saved;'),
   ('TestFactoryCaliGuard', 'record', 'beads/settings.cc',
     'const bool factory_values = loaded && \\',
     'const bool factory_values = false && \\'),
@@ -3011,7 +3015,8 @@ cases = [
     'switches_.up(SWITCH_MEDIA) &&\n      switches_.up(media_chord_)',
     '(switches_.up(SWITCH_MEDIA) || switches_.up(media_chord_))'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
-    '  ++options_save_generation_;', ''),
+    '  options_refused_ = false;\n  ++options_save_generation_;\n  return true;',
+    '  options_refused_ = false;\n  return true;'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/ui.cc',
     '    retry_options_save_ = false;\n  } else if (options_save_refused_',
     '    FlashOptionsPage(options_save_page_);\n'
@@ -3077,10 +3082,10 @@ cases = [
     '        ui_->resonator_available();\n'),
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
-    '  if (pot_touched) {\n'
+    '  } else if (pot_touched) {\n'
     '    settings_->SaveState();\n'
     '  }\n',
-    ''),
+    '  }\n'),
   ('TestStrumPrecedence', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '  s->internal_strum = !trigger && !seed_patched;',
     '  s->internal_strum = !seed_patched;'),
@@ -3213,7 +3218,7 @@ cases = [
     '  cue_.color = kOptionColors[0];'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);\n'
-    '  settings_->SaveOptions();',
+    '  SaveOptions();',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);'),
   ('TestSynthActionSteps', 'options', 'beads/gesture_controller.cc',
     '? NextSynth(current, ui_->playable_synths_) : !current;',
@@ -3469,6 +3474,93 @@ cases = [
   ('TestSpectralRefusals', 'firmware', 'beads/gesture_controller.cc',
     'uint32_t(now - cue_time_) < kOptionsSecondFlashEnd',
     'uint32_t(now - cue_time_) < 1'),
+  ('TestAssignEditDuringSave', 'options', 'beads/settings.cc',
+    '  __disable_irq();\n  // One store, so',
+    '  // One store, so'),
+  ('TestButtonsHeldAtPowerUp', 'options', 'beads/ui.cc',
+    'suppressed_press_[i] = ignore_release_[i] = switches_.pressed_immediate(s);',
+    'suppressed_press_[i] = ignore_release_[i] = false;'),
+  ('TestButtonsHeldAtPowerUp', 'options', 'beads/ui.cc',
+    '      switches_.StartPressed(s);\n', ''),
+  ('TestChordSavesStateOnce', 'options', 'beads/gesture_controller.cc',
+    '  } else if (pot_touched) {', '  }\n  if (pot_touched) {'),
+  ('TestChordPartialSave', 'options', 'beads/gesture_controller.cc',
+    '  if (pot_touched && state_saved_) {\n'
+    '    settings_->SaveOptions();\n'
+    '  } else if (pot_touched) {',
+    '  if (pot_touched && !state_saved_) {'),
+  # The knobs unlocked after the action's save, as before.
+  ('TestChordKnobEditDuringSave', 'options', 'beads/gesture_controller.cc',
+    '    ui_->assignable_cv_pot_[i].Unlock();\n'
+    '  }\n'
+    '  __set_PRIMASK(primask);\n'
+    '  state_saved_ = false;\n'
+    '  DoAction(slot);\n',
+    '  }\n'
+    '  __set_PRIMASK(primask);\n'
+    '  state_saved_ = false;\n'
+    '  DoAction(slot);\n'
+    '  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {\n'
+    '    ui_->assignable_cv_pot_[i].Unlock();\n'
+    '  }\n'),
+  ('TestChordKnobEditDuringSave', 'options', 'beads/gesture_controller.cc',
+    '  __disable_irq();\n  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {',
+    '  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {'),
+  ('TestRefusalCueYieldsToPanic', 'options', 'beads/gesture_controller.cc',
+    '  if (ui_->mode_ == Ui::MODE_PANIC) {\n    return;', '  if (false) {\n    return;'),
+  ('TestRefusalCueYieldsToPanic', 'options', 'beads/ui.h',
+    '    gestures_.cue_time_ = 0;\n', ''),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  if (chunk_storage_.Loads(record_)) {', '  if (false) {'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '    if (!chunk_storage_.SaveRecord() && !chunk_storage_.Loads(record_)) {',
+    '    if (!chunk_storage_.SaveRecord()) {'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  } else if (record_durable_ && !chunk_storage_.Loads(stored_record_)) {',
+    '  } else if (false) {'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  } else if (record_durable_ && !chunk_storage_.Loads(stored_record_)) {',
+    '  } else if (!chunk_storage_.Loads(stored_record_)) {'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings_storage.h',
+    '    return found && !memcmp(&latest, &record, sizeof(RecordData));',
+    '    return found;'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  CheckRecord();  // Boot\'s own rewrites, as any storage write.\n', ''),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  const bool saved = chunk_storage_.SaveState();\n'
+    '  CheckRecord();\n'
+    '  return saved;',
+    '  return chunk_storage_.SaveState();'),
+  ('TestRejectionTakesTheLeds', 'options', 'beads/ui.cc',
+    '  // A rejection blink may follow: it has the LEDs to itself.\n'
+    '  gestures_.cue_time_ = 0;\n', ''),
+  ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
+    '  if (settings_->options_save_generation() != refused_save_generation_) {',
+    '  if (true) {'),
+  ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
+    '  AgeCue(now, &delay_cue_time_);\n', ''),
+  ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
+    '  AgeCue(now, &boot_cue_time_);\n', ''),
+  ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
+    '  AgeCue(now, &gestures_.cue_time_);\n', ''),
+  ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
+    '  AgeCue(now, &options_flash_time_);\n', ''),
+  ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
+    '  if (settings_->options_save_generation() != refused_save_generation_) {\n'
+    '    retry_options_save_ = false;',
+    '  if (settings_->options_save_generation() != refused_save_generation_) {\n'
+    '    retry_options_save_ = retry_options_save_;'),
+  ('TestRefusedGestureSaves', 'options', 'beads/gesture_controller.cc',
+    '  ui_->options_save_refused_ = false;\n', ''),
+  ('TestCueClampAfterTick', 'options', 'beads/ui.cc',
+    '    __disable_irq();\n    const uint32_t now = system_clock.milliseconds();\n',
+    '    const uint32_t now = system_clock.milliseconds();\n    __disable_irq();\n'),
+  ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
+    '  if (settings_->options_refused() && !options_save_refused_) {',
+    '  if (false) {'),
+  ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
+    '      options_refused_ = true;  // The options wait for the start quality.\n',
+    ''),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

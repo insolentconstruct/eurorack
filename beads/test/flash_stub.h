@@ -24,8 +24,8 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Bank 2 error flags, uncorrectable ECC errors and the core registers the
-// masked reader uses, shared by the HAL stubs.
+// Bank 2 error flags, uncorrectable ECC errors, the core registers the
+// masked reader uses and PRIMASK, shared by the HAL stubs.
 //
 // A read covering a damaged flash word sets DBECCERR, and counts as a fault
 // unless FAULTMASK and BFHFNMIGN are set. With the guard on, the pages
@@ -261,6 +261,34 @@ inline void __set_FAULTMASK(uint32_t faultmask) {
 
 inline void __DSB() { }
 inline void __ISB() { }
+
+// PRIMASK. An interrupt the test raises while it is set runs once it clears.
+typedef void (*TestInterrupt)();
+inline uint32_t& TestPrimask() {
+  static uint32_t primask = 0;
+  return primask;
+}
+inline TestInterrupt& TestPendingInterrupt() {
+  static TestInterrupt pending = 0;
+  return pending;
+}
+inline void TestRaiseInterrupt(TestInterrupt handler) {
+  if (TestPrimask()) {
+    TestPendingInterrupt() = handler;
+  } else {
+    handler();
+  }
+}
+inline uint32_t __get_PRIMASK() { return TestPrimask(); }
+inline void __disable_irq() { TestPrimask() = 1; }
+inline void __set_PRIMASK(uint32_t primask) {
+  TestPrimask() = primask;
+  const TestInterrupt pending = TestPendingInterrupt();
+  if (!primask && pending) {
+    TestPendingInterrupt() = 0;
+    pending();
+  }
+}
 
 inline void SCB_InvalidateDCache_by_Addr(uint32_t* address, int32_t size) {
   TestFlashState& f = TestFlash();

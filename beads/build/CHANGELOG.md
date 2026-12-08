@@ -25,6 +25,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   one mix LED per startup stage reached. The firmware clears the updater's
   white as soon as its interface starts, so steady white means the firmware
   never got that far.
+- Buttons held at power-up do nothing until released, so SEED's settings
+  reset with [A] also held no longer turns on monophonic grains (#442).
+- [A] gestures and [A]+knob amounts whose options save is refused (a
+  profile that failed to load, a low supply or a stuck mirror sector) blink
+  [A] slowly red, as options pages do (#448).
+- [A]+SEED after an [A]+knob edit writes State once (#443); an [M]+knob
+  edit can no longer be undone by a save running at the same moment (#440).
+- The Spectral refusal cue no longer covers the calibration rejection blink
+  (#444), and LED cues no longer replay after 49.7 days powered (#445).
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 

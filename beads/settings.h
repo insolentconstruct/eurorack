@@ -130,6 +130,8 @@ class Settings {
   inline uint32_t options_save_generation() const {
     return options_save_generation_;
   }
+  // The last options save, a State save's included, was refused.
+  inline bool options_refused() const { return options_refused_; }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);
@@ -312,6 +314,7 @@ class Settings {
 
  private:
   void NormalizeOptions();
+  void CheckRecord();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;
   void LoadOptions();
@@ -334,6 +337,8 @@ class Settings {
   OptionsRecord record_;
   OptionsRecord stored_record_;
   uint32_t options_save_generation_;
+  bool options_refused_;
+  bool record_durable_;  // The stored record is what boot loads.
   Profile profile_;
   bool profile_locked_;
   bool start_quality_pending_;

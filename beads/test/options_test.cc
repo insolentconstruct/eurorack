@@ -62,6 +62,9 @@ using namespace beads;
 const Settings* watched_settings = NULL;
 uint32_t watched_targets = 0;
 
+// Raises a SysTick pass at a chosen call boundary in the UI or settings.
+void RaiseAtBoundary();
+
 extern "C" {
 
 void __cyg_profile_func_enter(void*, void*)
@@ -73,12 +76,14 @@ void __cyg_profile_func_enter(void*, void*) {
   if (watched_settings) {
     watched_targets |= 1 << watched_settings->cv_target_;
   }
+  RaiseAtBoundary();
 }
 
 void __cyg_profile_func_exit(void*, void*) {
   if (watched_settings) {
     watched_targets |= 1 << watched_settings->cv_target_;
   }
+  RaiseAtBoundary();
 }
 
 }  // extern "C"
@@ -4883,6 +4888,891 @@ void TestGainCeilingPage() {
   }
 }
 
+// The SysTick pass raised at call boundary edit_boundary, counting from 1.
+TestInterrupt boundary_interrupt = NULL;
+int edit_boundary = 0;
+int boundaries = 0;
+
+void RaiseAtBoundary() {
+  // A negative edit_boundary raises it at every boundary.
+  if (boundary_interrupt &&
+      (++boundaries == edit_boundary || edit_boundary < 0)) {
+    TestRaiseInterrupt(boundary_interrupt);
+  }
+}
+
+// The SysTick [M]+knob edit an options save could undo (#440).
+Settings* edited_settings = NULL;
+
+void AssignEdit() {
+  edited_settings->set_width_assigned(false);
+  edited_settings->mutable_state()->assignable_cv_destination = 3;
+}
+
+// An [M]+knob edit raised at each call boundary of an options save survives
+// it: the save holds SysTick off while it reads and stores the target.
+void TestAssignEditDuringSave() {
+  test_checker.Start("TestAssignEditDuringSave");
+  Rig r(false);
+  r.settings.set_stereo_width(128);
+  TestFlash().supply_low = true;  // The save stops after normalizing.
+  // A save made with interrupts already masked leaves them masked.
+  TestPrimask() = 1;
+  r.settings.SaveOptions();
+  CHECK(TestPrimask() == 1);
+  TestPrimask() = 0;
+  edited_settings = &r.settings;
+  int raised = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    r.settings.set_width_assigned(true);
+    CHECK(r.settings.width_assigned());
+    boundaries = 0;
+    boundary_interrupt = &AssignEdit;
+    r.settings.SaveOptions();
+    boundary_interrupt = NULL;
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+    CHECK(!TestPendingInterrupt());
+    CHECK(!r.settings.width_assigned());
+    CHECK(r.settings.state().assignable_cv_destination == 3);
+  }
+  TestFlash().supply_low = false;
+  CHECK(raised > 4);
+  CHECK(!TestPrimask());
+}
+
+// Buttons held at power-up are ignored until released: SEED's settings
+// reset with [A] held keeps monophonic grains off (#442).
+void TestButtonsHeldAtPowerUp() {
+  test_checker.Start("TestButtonsHeldAtPowerUp");
+  // The last holds are shorter than SEED's latching press.
+  const Switch held[][2] = {
+    { SWITCH_SEED, SWITCH_MEDIA },
+    { SWITCH_ASSIGN, SWITCH_LAST },
+    { SWITCH_MEDIA, SWITCH_LAST },
+    { SWITCH_FREEZE, SWITCH_LAST },
+    { SWITCH_SEED, SWITCH_LAST },
+    { SWITCH_SEED, SWITCH_FREEZE },
+  };
+  // Also with the first sample after power-up bouncing open.
+  for (size_t j = 0; j < 2 * sizeof(held) / sizeof(held[0]); ++j) {
+    const size_t i = j / 2;
+    Rig r(false);
+    const State before = r.settings.state();
+    const uint32_t writes = test_writes;
+    test_down[held[i][0]] = true;
+    if (held[i][1] != SWITCH_LAST) {
+      test_down[held[i][1]] = true;
+    }
+    r.ui.Init(&r.settings, &r.gain, &r.calibration, &r.backup);
+    r.ui.LoadOptions();
+    if (j & 1) {
+      TestGpioHighOnce() = held[i][0];
+    }
+    r.Tick(i < 4 ? 4100 : 1000, true);
+    test_down[held[i][0]] = false;
+    if (held[i][1] != SWITCH_LAST) {
+      test_down[held[i][1]] = false;
+    }
+    r.Tick(20, true);
+    CHECK(test_writes == writes);
+    CHECK(!memcmp(&r.settings.state(), &before, sizeof(State)));
+    CHECK(!r.ui.freeze_button_state_ && !r.ui.seed_button_state_);
+    CHECK(r.ui.seed_button_locked_);
+    CHECK(!r.ui.options_.active());
+    // Once released, the chord acts as usual.
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_SEED);
+    r.Up(SWITCH_SEED);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.state().monophonic_mode);
+  }
+}
+
+// [A]+SEED's monophonic toggle saves an [A]+knob edit in the same State
+// record, not a second one (#443).
+void TestChordSavesStateOnce() {
+  test_checker.Start("TestChordSavesStateOnce");
+  // Without the monophonic action, the knob's edit still saves.
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
+  for (int other = 0; other < 2; ++other) {
+    Rig r(false);
+    if (other) {
+      ApplyCustomProfile(&r, b);
+    }
+    const uint32_t writes = test_writes;
+    const int slot = r.settings.chunk_storage_.next_state_chunk_index_;
+    r.Down(SWITCH_MEDIA);
+    r.feedback = 0.8f;
+    r.Tick(20, true);
+    r.Down(SWITCH_SEED);
+    r.Up(SWITCH_SEED);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.chunk_storage_.next_state_chunk_index_ == slot + 1);
+    CHECK(test_writes - writes == (other ? 1 + kRecordWords : 1));
+    Settings loaded;
+    CHECK(other ? loaded.Init(false, b) : loaded.Init(false));
+    CHECK(loaded.state().gain == 205);
+    CHECK(loaded.state().monophonic_mode == !other);
+  }
+}
+
+void SupplyRecovers() {
+  TestFlash().supply_low = false;
+}
+
+// The supply recovers at each call boundary of the chord's saves: once the
+// action's State save lands, an [A]+DRY/WET width edit does too.
+void TestChordPartialSave() {
+  test_checker.Start("TestChordPartialSave");
+  int raised = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    Rig r(false);
+    r.settings.set_stereo_width(128);
+    r.Down(SWITCH_MEDIA);
+    r.pot = 0.9f;
+    r.Tick(20, true);
+    test_down[SWITCH_SEED] = true;
+    r.Tick(8, false);
+    TestFlash().supply_low = true;
+    boundaries = 0;
+    boundary_interrupt = &SupplyRecovers;
+    r.ui.DoEvents();
+    boundary_interrupt = NULL;
+    TestFlash().supply_low = false;
+    const bool action_saved = r.ui.gestures_.state_saved_;
+    r.Up(SWITCH_SEED);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.state().monophonic_mode);
+    Settings loaded;
+    CHECK(loaded.Init(false));
+    if (action_saved) {
+      CHECK(loaded.state().monophonic_mode);
+      CHECK(loaded.stereo_width() == r.settings.stereo_width());
+    }
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+  }
+  CHECK(raised > 4);
+}
+
+// SysTick turning FEEDBACK further while [A] is still held.
+Rig* ticked_rig = NULL;
+
+void KnobTick() {
+  ticked_rig->feedback = 0.3f;
+  ticked_rig->ui.ProcessPot(Ui::MIX_PARAMETER_FEEDBACK, 0.3f);
+  ticked_rig->ui.Poll();
+}
+
+// A SysTick pass at each call boundary of the chord's dispatch: the edit it
+// makes reaches flash, or the knob no longer edits. Monophonic grains save
+// an edit already made; a profile toggle saves no State while the knob's
+// first move arrives.
+void TestChordKnobEditDuringSave() {
+  test_checker.Start("TestChordKnobEditDuringSave");
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
+  for (int first = 0; first < 2; ++first) {
+    int raised = 0;
+    for (edit_boundary = 1; ; ++edit_boundary) {
+      Rig r(false);
+      if (first) {
+        ApplyCustomProfile(&r, b);
+      }
+      r.Down(SWITCH_MEDIA);
+      r.feedback = first ? 0.5f : 0.8f;
+      r.Tick(20, true);
+      test_down[SWITCH_SEED] = true;
+      r.Tick(8, false);  // The chord waits in the queue.
+      ticked_rig = &r;
+      boundaries = 0;
+      boundary_interrupt = &KnobTick;
+      r.ui.DoEvents();
+      boundary_interrupt = NULL;
+      CHECK(first ? r.settings.clouds_style()
+          : r.settings.state().monophonic_mode);
+      r.Up(SWITCH_SEED);
+      r.Up(SWITCH_MEDIA);
+      Settings loaded;
+      CHECK(first ? loaded.Init(false, b) : loaded.Init(false));
+      CHECK(loaded.state().gain == r.settings.state().gain);
+      if (boundaries < edit_boundary) {
+        break;
+      }
+      ++raised;
+    }
+    CHECK(raised > 4);
+  }
+}
+
+// The Spectral refusal cue leaves the calibration rejection blink whole
+// (#444).
+void TestRefusalCueYieldsToPanic() {
+  test_checker.Start("TestRefusalCueYieldsToPanic");
+  Rig r(false);
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_PROCESSOR, 0, 0, ACTION_SEED);
+  ApplyCustomProfile(&r, b);
+  // A refusal cue already showing ends when the blink starts; the chord
+  // during the blink is refused without one.
+  r.ui.gestures_.WarnProcessor();
+  CHECK(r.ui.gestures_.cue_time());
+  r.ui.Panic();
+  r.Down(SWITCH_MEDIA);
+  r.Down(SWITCH_SEED);
+  r.Up(SWITCH_SEED);
+  r.Up(SWITCH_MEDIA);
+  CHECK(r.settings.processor_mode() == PROCESSOR_GRANULAR);
+  CHECK(!r.ui.gestures_.cue_time());
+  int lit = 0;
+  for (int tick = 0; tick < 600; ++tick) {
+    r.Tick(1, true);
+    const uint8_t freeze = r.ui.leds_.intensity_[LED_FREEZE];
+    lit += freeze != 0;
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == freeze);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == freeze);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] == freeze);
+  }
+  CHECK(r.ui.mode_ == Ui::MODE_PANIC);
+  CHECK(lit > 0);
+}
+
+// A cue shown once doesn't show again when the millisecond clock wraps
+// after 49.7 days of SysTick (#445).
+void TestCuesSurviveClockWrap() {
+  test_checker.Start("TestCuesSurviveClockWrap");
+  for (int cue = 0; cue < 4; ++cue) {
+    Rig r(false);
+    r.settings.SetFeatureValue(FEATURE_VERSION, cue == 1);
+    r.settings.SetFeatureValue(FEATURE_DELAY_CUE, cue == 0);
+    r.ui.Init(&r.settings, &r.gain, &r.calibration, &r.backup);
+    r.ui.LoadOptions();
+    r.Tick(40, true);
+    if (cue == 0) {
+      r.ui.set_delay_active(true);
+    } else if (cue == 2) {
+      r.ui.gestures_.WarnProcessor();
+    } else if (cue == 3) {
+      r.ui.FlashOptionsPage(0);
+    }
+    r.Tick(2000, true);
+    uint8_t quiet[LED_LAST];
+    memcpy(quiet, r.ui.leds_.intensity_, sizeof(quiet));
+    // Four steps of SysTick passes, to 1 ms after the cue on the next lap.
+    for (int step = 0; step < 4; ++step) {
+      stmlib::system_clock.count_ += 0x40000000 - 501;
+      r.Tick(1, true);
+    }
+    r.Tick(1, true);
+    CHECK(stmlib::system_clock.milliseconds() == 41);
+    const Led leds[] = {
+      LED_MEDIA_R, LED_MEDIA_G, LED_MEDIA_B,
+      LED_ASSIGN_1, LED_ASSIGN_2, LED_ASSIGN_3
+    };
+    for (size_t i = 0; i < sizeof(leds) / sizeof(leds[0]); ++i) {
+      CHECK(r.ui.leds_.intensity_[leds[i]] == quiet[leds[i]]);
+    }
+  }
+}
+
+// SysTick passes during a queue pass that saves after an earlier refusal.
+Rig* polled_rig = NULL;
+int stale_refusals = 0;
+int refusal_polls = 0;
+
+void RefusalTick() {
+  static bool polling = false;
+  if (polling) {
+    return;
+  }
+  polling = true;
+  Ui& ui = polled_rig->ui;
+  ui.Poll();
+  if (polled_rig->settings.options_save_generation() !=
+      ui.refused_save_generation_) {
+    ++refusal_polls;
+    stale_refusals += ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+        !ui.leds_.intensity_[LED_MEDIA_G];
+  }
+  polling = false;
+}
+
+// SysTick opening an options page during DoEvents' cue clamp.
+Rig* flashed_rig = NULL;
+uint32_t flashed_at = 0;
+
+void FlashTick() {
+  stmlib::system_clock.Tick();
+  flashed_at = stmlib::system_clock.milliseconds();
+  flashed_rig->ui.FlashOptionsPage(0);
+}
+
+// A flash SysTick starts at any call boundary of the clamp's pass is kept
+// whole: the clamp reads the clock with SysTick held off.
+void TestCueClampAfterTick() {
+  test_checker.Start("TestCueClampAfterTick");
+  int raised = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    Rig r(false);
+    r.ui.cue_age_time_ = stmlib::system_clock.milliseconds() - 1000;
+    flashed_rig = &r;
+    flashed_at = 0;
+    boundaries = 0;
+    boundary_interrupt = &FlashTick;
+    r.ui.DoEvents();
+    boundary_interrupt = NULL;
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+    CHECK(flashed_at && r.ui.options_flash_time_ == flashed_at);
+  }
+  CHECK(raised > 4);
+}
+
+void SupplyDrops() {
+  TestFlash().supply_low = true;
+}
+
+// A refused gesture, then a calibration save whose supply drops at each call
+// boundary: [A] blinks exactly while the record isn't durable. A storage
+// rewrite that puts the record back counts as its save.
+// A refused Rings step, then a calibration save; the supply drops at call
+// boundary `boundary` or after `operations` flash operations. Returns false
+// once neither is reached.
+bool CalibrationSaveWithDrop(int boundary, int operations, int* durable) {
+  Rig r(false);
+  r.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&r, true, false);
+  r.settings.set_synth(SYNTH_RINGS);
+  r.ui.set_playing_synth(SYNTH_RINGS);
+  r.Tick(1, true);
+  TestFlash().supply_low = true;
+  r.Down(SWITCH_MEDIA);
+  r.Down(SWITCH_FREEZE);
+  r.Up(SWITCH_FREEZE);
+  r.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(r.ui.options_save_refused_);
+  r.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  edit_boundary = boundary;
+  boundaries = 0;
+  boundary_interrupt = boundary ? &SupplyDrops : NULL;
+  TestFlash().supply_budget = operations;
+  r.settings.SavePersistentData();
+  boundary_interrupt = NULL;
+  const bool reached = operations ? TestFlash().supply_low
+      : boundaries >= boundary;
+  TestFlash().supply_budget = 0;
+  TestFlash().supply_low = false;
+  r.Tick(2, true);
+  Settings loaded;
+  loaded.Init(false);
+  const bool saved = loaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1;
+  *durable += saved;
+  CHECK(r.ui.options_save_refused_ == !saved);
+  return reached;
+}
+
+void TestCalibrationCarriesRefusedRecord() {
+  test_checker.Start("TestCalibrationCarriesRefusedRecord");
+  int raised = 0;
+  int durable = 0;
+  while (CalibrationSaveWithDrop(raised + 1, 0, &durable)) {
+    ++raised;
+  }
+  CHECK(raised > 4 && durable > 1);
+  // The same after each flash operation, the mirror's record included.
+  int operations = 0;
+  durable = 0;
+  while (CalibrationSaveWithDrop(0, operations + 1, &durable)) {
+    ++operations;
+  }
+  CHECK(operations > 4 && durable > 1);
+  // A saved width, then a State save whose sector rewrite must rebuild the
+  // mirror: the supply drops after each flash operation.
+  for (int n = 1; ; ++n) {
+    Rig rebuild(false);
+    rebuild.settings.set_stereo_width(128);
+    CHECK(rebuild.settings.SaveOptions());
+    rebuild.settings.mutable_persistent_data()->adc_calibration[0].offset *=
+        1.01f;
+    rebuild.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+    TestFlash().supply_budget = n;
+    rebuild.settings.SaveState();
+    const bool reached = TestFlash().supply_low;
+    TestFlash().supply_budget = 0;
+    TestFlash().supply_low = false;
+    rebuild.Tick(2, true);
+    Settings reloaded;
+    reloaded.Init(false);
+    CHECK(rebuild.ui.options_save_refused_ ==
+        (reloaded.stereo_width() != 128));
+    if (!reached) {
+      CHECK(n > 4);
+      break;
+    }
+  }
+  // Erases refused without touching flash leave the saved width alone, and
+  // [A] quiet.
+  Rig untouched(false);
+  untouched.settings.set_stereo_width(128);
+  CHECK(untouched.settings.SaveOptions());
+  untouched.settings.mutable_persistent_data()->adc_calibration[0].offset *=
+      1.01f;
+  untouched.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+  TestFlashFailures() = 1000;
+  untouched.settings.SaveState();
+  TestFlashFailures() = 0;
+  untouched.Tick(2, true);
+  CHECK(!untouched.ui.options_save_refused_);
+  // An erase that cuts the mirror's calibration and fails: boot can't read
+  // the record there, so [A] blinks.
+  Rig partial(false);
+  partial.settings.set_stereo_width(128);
+  CHECK(partial.settings.SaveOptions());
+  partial.settings.mutable_persistent_data()->adc_calibration[0].offset *=
+      1.01f;
+  TestFlash().partial_erase_word = 0x081c0000;
+  partial.settings.SavePersistentData();
+  TestFlashBudget() = -1;
+  partial.Tick(2, true);
+  Settings cut;
+  cut.Init(false);
+  CHECK(cut.stereo_width() != 128);
+  CHECK(partial.ui.options_save_refused_);
+  // A stuck mirror that still holds exactly the record asked for: saved.
+  Rig same(false);
+  same.settings.set_stereo_width(128);
+  CHECK(same.settings.SaveOptions());
+  same.settings.chunk_storage_.compaction_failed_ = true;
+  same.settings.chunk_storage_.next_record_index_ = 0xffff;
+  CHECK(same.settings.SaveOptions());
+  CHECK(!same.settings.options_refused());
+  // A stock module's blank mirror and erases refused without touching
+  // flash: no saved record was lost, so [A] stays quiet.
+  Rig stock(false);
+  memset(reinterpret_cast<void*>(0x081c0000), 255, 0x20000);
+  stock.settings.Init(false);
+  CHECK(!stock.settings.chunk_storage_.record_found());
+  stock.ui.Init(&stock.settings, &stock.gain, &stock.calibration,
+      &stock.backup);
+  stock.ui.LoadOptions();
+  stock.Tick(2, true);
+  stock.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  TestFlashFailures() = 1000;
+  stock.settings.SavePersistentData();
+  TestFlashFailures() = 0;
+  stock.Tick(2, true);
+  CHECK(!stock.ui.options_save_refused_);
+  // A partial erase that cuts the newest record slot: boot falls back to an
+  // older record, so [A] blinks.
+  Rig slot(false);
+  slot.settings.set_stereo_width(128);
+  CHECK(slot.settings.SaveOptions());
+  slot.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  TestFlash().partial_erase_word = slot.settings.chunk_storage_.record_address(
+      slot.settings.chunk_storage_.next_record_index_ - 1) & ~31u;
+  slot.settings.SavePersistentData();
+  TestFlashBudget() = -1;
+  slot.Tick(2, true);
+  Settings older;
+  older.Init(false);
+  CHECK(older.stereo_width() != 128);
+  CHECK(slot.ui.options_save_refused_);
+  // Stock left a different calibration and no State: boot rebuilds the
+  // mirror, with the supply dropping after each flash operation.
+  Rig donor(false);
+  donor.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  CHECK(donor.settings.SavePersistentData());
+  const size_t cali = donor.settings.chunk_storage_.chunk_address(1) -
+      0x081e0000;
+  uint8_t stock_cali[256];
+  CHECK(cali <= sizeof(stock_cali));
+  memcpy(stock_cali, reinterpret_cast<void*>(0x081e0000), cali);
+  int boot_erases = 0;
+  for (int n = 1; ; ++n) {
+    Rig boot(false);
+    boot.settings.set_stereo_width(128);
+    CHECK(boot.settings.SaveOptions());
+    memset(reinterpret_cast<void*>(0x081e0000), 255, 0x20000);
+    memcpy(reinterpret_cast<void*>(0x081e0000), stock_cali, cali);
+    const uint32_t erases = TestFlashErases();
+    TestFlash().supply_budget = n;
+    boot.settings.Init(false);
+    const bool reached = TestFlash().supply_low;
+    TestFlash().supply_budget = 0;
+    TestFlash().supply_low = false;
+    boot_erases += TestFlashErases() - erases;
+    boot.ui.Init(&boot.settings, &boot.gain, &boot.calibration, &boot.backup);
+    boot.ui.LoadOptions();
+    boot.Tick(2, true);
+    Settings reloaded;
+    reloaded.Init(false);
+    CHECK(boot.ui.options_save_refused_ ==
+        (reloaded.stereo_width() != boot.settings.stereo_width()));
+    if (!reached) {
+      break;
+    }
+  }
+  CHECK(boot_erases > 0);
+  // A State save that rewrites the sector and a damaged mirror carries a
+  // refused [A]+DRY/WET width too.
+  Rig full(false);
+  full.settings.set_stereo_width(128);
+  full.settings.chunk_storage_.compaction_failed_ = true;
+  full.settings.chunk_storage_.next_record_index_ = 0xffff;
+  full.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+  reinterpret_cast<uint8_t*>(0x081c0000)[6] ^= 1;
+  full.Down(SWITCH_MEDIA);
+  full.pot = 0.9f;
+  full.Tick(20, true);
+  full.Up(SWITCH_MEDIA);
+  CHECK(!full.settings.options_refused());
+  CHECK(!full.ui.options_save_refused_);
+  Settings loaded;
+  CHECK(loaded.Init(false));
+  CHECK(loaded.stereo_width() == full.settings.stereo_width());
+}
+
+// SysTick at a call boundary of a rejected calibration step.
+Rig* calibrated_rig = NULL;
+int stale_panic_frames = 0;
+
+void PanicTick() {
+  Ui& ui = calibrated_rig->ui;
+  ui.Poll();
+  if (ui.mode_ == Ui::MODE_PANIC) {
+    const uint8_t freeze = ui.leds_.intensity_[LED_FREEZE];
+    stale_panic_frames += ui.leds_.intensity_[LED_MEDIA_R] != freeze ||
+        ui.leds_.intensity_[LED_MEDIA_G] != freeze ||
+        ui.leds_.intensity_[LED_MEDIA_B] != freeze;
+  }
+}
+
+// A refusal cue showing when a calibration step is rejected never draws
+// over the rejection blink, at any call boundary of the step.
+void TestRejectionTakesTheLeds() {
+  test_checker.Start("TestRejectionTakesTheLeds");
+  int raised = 0;
+  stale_panic_frames = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    Rig r(false);
+    r.ui.mode_ = Ui::MODE_CALIBRATION_2;
+    r.ui.gestures_.WarnProcessor();
+    r.calibration.reject = true;
+    calibrated_rig = &r;
+    boundaries = 0;
+    boundary_interrupt = &PanicTick;
+    r.ui.NextCalibrationStep();
+    boundary_interrupt = NULL;
+    CHECK(r.ui.mode_ == Ui::MODE_PANIC);
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+  }
+  CHECK(raised > 2);
+  CHECK(stale_panic_frames == 0);
+}
+
+// Gestures whose options save is refused show the options refusal cue
+// rather than a confirmation (#448).
+void TestRefusedGestureSaves() {
+  test_checker.Start("TestRefusedGestureSaves");
+  // A profile that fails to load: nothing saves.
+  uint8_t b[kProfileSize];
+  for (size_t i = 0; i < kProfileSize; ++i) {
+    b[i] = kProfileBlock[i];
+  }
+  b[16] ^= 1;
+  Rig r(false);
+  r.settings.Init(false, b);
+  CHECK(r.settings.profile_locked());
+  r.ui.Init(&r.settings, &r.gain, &r.calibration, &r.backup);
+  r.ui.LoadOptions();
+  r.Tick(40, true);
+  r.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&r, true, false);
+  r.settings.set_synth(SYNTH_RINGS);
+  r.ui.set_playing_synth(SYNTH_RINGS);
+  r.Tick(1, true);
+  const uint32_t writes = test_writes;
+  r.Down(SWITCH_MEDIA);
+  r.Down(SWITCH_FREEZE);
+  CHECK(r.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
+  CHECK(test_writes == writes);
+  CHECK(r.ui.options_save_refused_);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == 255);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == 0);
+  r.Up(SWITCH_FREEZE);
+  r.Up(SWITCH_MEDIA);
+  // A page's batch shows the same cue, without the saved flash.
+  Rig page(false);
+  page.settings.Init(false, b);
+  page.ui.Init(&page.settings, &page.gain, &page.calibration, &page.backup);
+  page.ui.LoadOptions();
+  page.Tick(40, true);
+  page.EnterPage(3);
+  const uint32_t entry = page.ui.options_flash_time_;
+  page.feedback = 0.99f;
+  page.Tick(1100, true);
+  CHECK(page.settings.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  CHECK(page.ui.options_save_refused_);
+  CHECK(page.ui.options_flash_time_ == entry);
+  // A supply too low to write: refused until a later save succeeds.
+  Rig low(false);
+  CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
+  ApplyCustomProfile(&low, b);
+  TestFlash().supply_low = true;
+  low.Down(SWITCH_MEDIA);
+  low.Down(SWITCH_SEED);
+  low.Up(SWITCH_SEED);
+  low.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(low.settings.clouds_style());
+  CHECK(low.ui.options_save_refused_);
+  CHECK(low.settings.SaveOptions());
+  low.Tick(2, true);
+  CHECK(!low.ui.options_save_refused_);
+  Settings loaded;
+  CHECK(loaded.Init(false, b));
+  CHECK(loaded.clouds_style());
+  // A page saved earlier neither retries nor flashes for a refused gesture.
+  Rig retry(false);
+  retry.EnterPage(3);
+  retry.feedback = 0.99f;
+  retry.Tick(1100, true);
+  CHECK(!retry.ui.options_save_refused_);
+  retry.Down(SWITCH_FREEZE);
+  retry.Up(SWITCH_FREEZE);
+  retry.Tick(1100, true);
+  retry.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&retry, true, false);
+  retry.settings.set_synth(SYNTH_RINGS);
+  retry.ui.set_playing_synth(SYNTH_RINGS);
+  retry.Tick(1, true);
+  const uint32_t saved = retry.ui.options_flash_time_;
+  TestFlash().supply_low = true;
+  retry.Down(SWITCH_MEDIA);
+  retry.Down(SWITCH_FREEZE);
+  retry.Up(SWITCH_FREEZE);
+  retry.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(retry.ui.options_save_refused_);
+  retry.Tick(1100, true);
+  CHECK(retry.ui.options_flash_time_ == saved);
+  CHECK(retry.ui.options_save_refused_);
+  // A save between a page's refusal and a gesture's ends the page's retry,
+  // within one pass of the event queue too.
+  Rig pass(false);
+  pass.EnterPage(3);
+  TestFlash().supply_low = true;
+  pass.feedback = 0.99f;
+  pass.Tick(1100, true);
+  CHECK(pass.ui.options_save_refused_ && pass.ui.retry_options_save_);
+  pass.Down(SWITCH_FREEZE);
+  pass.Up(SWITCH_FREEZE);
+  pass.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&pass, true, false);
+  pass.settings.set_synth(SYNTH_RINGS);
+  pass.ui.set_playing_synth(SYNTH_RINGS);
+  pass.Tick(1, true);
+  const uint32_t flashed = pass.ui.options_flash_time_;
+  // Two [A]+FREEZE steps: the first saves, the second finds the supply low.
+  const Switch steps[] = {
+    SWITCH_MEDIA, SWITCH_FREEZE, SWITCH_FREEZE, SWITCH_MEDIA,
+    SWITCH_MEDIA, SWITCH_FREEZE
+  };
+  for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+    test_down[steps[i]] = !test_down[steps[i]];
+    pass.Tick(8, false);
+  }
+  TestFlash().supply_low = false;
+  TestFlash().supply_budget = kRecordWords;
+  pass.ui.DoEvents();
+  CHECK(pass.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 2);
+  CHECK(pass.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  TestFlash().supply_budget = 0;
+  pass.Up(SWITCH_FREEZE);
+  pass.Up(SWITCH_MEDIA);
+  pass.Tick(1100, true);
+  CHECK(pass.ui.options_flash_time_ == flashed);
+  CHECK(pass.ui.options_save_refused_);
+  // Once a gesture's save succeeds, SysTick no longer shows the refusal,
+  // even before the queue pass ends.
+  Rig after(false);
+  after.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&after, true, false);
+  after.settings.set_synth(SYNTH_RINGS);
+  after.ui.set_playing_synth(SYNTH_RINGS);
+  // The second step shows green, one voice, not red.
+  after.settings.SetFeatureValue(FEATURE_RINGS_POLYPHONY, 1);
+  after.Tick(1, true);
+  TestFlash().supply_low = true;
+  after.Down(SWITCH_MEDIA);
+  after.Down(SWITCH_FREEZE);
+  after.Up(SWITCH_FREEZE);
+  after.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(after.ui.options_save_refused_);
+  // Past the step's own cue, into the refusal's second lit pulse.
+  after.Tick(2000, true);
+  CHECK(after.ui.options_save_refused_);
+  const Switch queued[] = {
+    SWITCH_MEDIA, SWITCH_FREEZE, SWITCH_FREEZE, SWITCH_MEDIA,
+    SWITCH_SEED
+  };
+  for (size_t i = 0; i < sizeof(queued) / sizeof(queued[0]); ++i) {
+    test_down[queued[i]] = !test_down[queued[i]];
+    after.Tick(8, false);
+  }
+  polled_rig = &after;
+  edit_boundary = -1;
+  boundaries = 0;
+  boundary_interrupt = &RefusalTick;
+  after.ui.DoEvents();
+  boundary_interrupt = NULL;
+  CHECK(!after.ui.options_save_refused_);
+  CHECK(after.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 0);
+  CHECK(refusal_polls > 0);
+  CHECK(stale_refusals == 0);
+  after.Up(SWITCH_SEED);
+  // A mirror that refuses the record while State still saves: the chord
+  // saves monophonic grains, its [A]+DRY/WET width retry fails, [A] blinks.
+  Rig stuck(false);
+  stuck.settings.set_stereo_width(128);
+  stuck.Down(SWITCH_MEDIA);
+  stuck.pot = 0.9f;
+  stuck.Tick(20, true);
+  stuck.settings.chunk_storage_.compaction_failed_ = true;
+  stuck.settings.chunk_storage_.next_record_index_ = 0xffff;
+  stuck.Down(SWITCH_SEED);
+  CHECK(stuck.ui.gestures_.state_saved_);
+  CHECK(stuck.ui.options_save_refused_);
+  stuck.Up(SWITCH_SEED);
+  stuck.Up(SWITCH_MEDIA);
+  // The same mirror and a plain [A]+DRY/WET edit: [A]'s release writes
+  // State, refuses the width, and [A] blinks.
+  Rig amount(false);
+  amount.settings.set_stereo_width(128);
+  amount.settings.chunk_storage_.compaction_failed_ = true;
+  amount.settings.chunk_storage_.next_record_index_ = 0xffff;
+  const int slot = amount.settings.chunk_storage_.next_state_chunk_index_;
+  amount.Down(SWITCH_MEDIA);
+  amount.pot = 0.9f;
+  amount.Tick(20, true);
+  amount.Up(SWITCH_MEDIA);
+  CHECK(amount.settings.chunk_storage_.next_state_chunk_index_ == slot + 1);
+  CHECK(amount.settings.options_refused());
+  CHECK(amount.ui.options_save_refused_);
+  // A new profile's start quality not yet saved: the amount waits for it,
+  // and [A] blinks when the supply refuses that State write.
+  Rig start(false);
+  start.settings.start_quality_pending_ = true;
+  start.settings.set_stereo_width(128);
+  start.Down(SWITCH_MEDIA);
+  start.pot = 0.9f;
+  start.Tick(20, true);
+  TestFlash().supply_low = true;
+  start.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(start.settings.options_refused());
+  CHECK(start.ui.options_save_refused_);
+  // A page refused, then a gesture refused before any save: the page's
+  // retry writes both once the supply is back.
+  Rig both(false);
+  both.EnterPage(3);
+  TestFlash().supply_low = true;
+  both.feedback = 0.99f;
+  both.Tick(1100, true);
+  CHECK(both.ui.retry_options_save_);
+  both.Down(SWITCH_FREEZE);
+  both.Up(SWITCH_FREEZE);
+  both.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&both, true, false);
+  both.settings.set_synth(SYNTH_RINGS);
+  both.ui.set_playing_synth(SYNTH_RINGS);
+  both.Tick(1, true);
+  both.Down(SWITCH_MEDIA);
+  both.Down(SWITCH_FREEZE);
+  both.Up(SWITCH_FREEZE);
+  both.Up(SWITCH_MEDIA);
+  CHECK(both.ui.options_save_refused_ && both.ui.retry_options_save_);
+  TestFlash().supply_low = false;
+  both.Tick(1100, true);
+  CHECK(!both.ui.options_save_refused_);
+  Settings reloaded;
+  CHECK(reloaded.Init(false));
+  CHECK(reloaded.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
+  // A refused gesture, then a calibration save that leaves the mirror as it
+  // was: the options stay unsaved, and [A] blinks until a save writes them.
+  Rig cal(false);
+  cal.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&cal, true, false);
+  cal.settings.set_synth(SYNTH_RINGS);
+  cal.ui.set_playing_synth(SYNTH_RINGS);
+  cal.Tick(1, true);
+  TestFlash().supply_low = true;
+  cal.Down(SWITCH_MEDIA);
+  cal.Down(SWITCH_FREEZE);
+  cal.Up(SWITCH_FREEZE);
+  cal.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(cal.ui.options_save_refused_);
+  CHECK(cal.settings.SavePersistentData());
+  cal.Tick(2, true);
+  CHECK(cal.ui.options_save_refused_);
+  CHECK(reloaded.Init(false));
+  CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 0);
+  CHECK(cal.settings.SaveOptions());
+  cal.Tick(2, true);
+  CHECK(!cal.ui.options_save_refused_);
+  CHECK(reloaded.Init(false));
+  CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
+}
+
+// A CV whose width or diffusion target goes away moves to FEEDBACK, the
+// [M] cycle's next stop and the destination stock reads from the same
+// State (#455).
+void TestLostCvTargetFallsBackToFeedback() {
+  test_checker.Start("TestLostCvTargetFallsBackToFeedback");
+  for (int diffusion = 0; diffusion < 2; ++diffusion) {
+    Rig r(false);
+    r.settings.set_stereo_width(128);
+    r.settings.set_diffusion(0.4f);
+    r.settings.mutable_state()->assignable_cv_destination = 2;
+    r.Tick(20, true);
+    r.Tap();
+    if (diffusion) {
+      r.Tap();
+    }
+    CHECK(diffusion ? r.settings.diffusion_assigned()
+        : r.settings.width_assigned());
+    CHECK(r.settings.state().assignable_cv_destination == 0);
+    r.Down(SWITCH_MEDIA);
+    float* pot = diffusion ? &r.reverb : &r.pot;
+    *pot = 0.0f;
+    r.Tick(20, true);
+    r.Up(SWITCH_MEDIA);
+    CHECK(!r.settings.width_assigned() && !r.settings.diffusion_assigned());
+    CHECK(r.settings.state().assignable_cv_destination == 0);
+    CHECK(r.settings.stored_state_.assignable_cv_destination == 0);
+    r.Tick(1, true);
+    CHECK(r.ui.leds_.intensity_[LED_ASSIGN_1] == 128);
+    CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_2]);
+    CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_3]);
+  }
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -4981,5 +5871,17 @@ int main() {
   TestOptionsIdleTimeout();
   TestOptionsEntryChoices();
   TestGestureCharacterization();
+  TestAssignEditDuringSave();
+  TestButtonsHeldAtPowerUp();
+  TestChordSavesStateOnce();
+  TestChordKnobEditDuringSave();
+  TestChordPartialSave();
+  TestRefusalCueYieldsToPanic();
+  TestRejectionTakesTheLeds();
+  TestCuesSurviveClockWrap();
+  TestCueClampAfterTick();
+  TestRefusedGestureSaves();
+  TestCalibrationCarriesRefusedRecord();
+  TestLostCvTargetFallsBackToFeedback();
   return test_checker.failures() ? 1 : 0;
 }
