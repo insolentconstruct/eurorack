@@ -3486,7 +3486,15 @@ cases = [
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '  if (chunk_storage_.TakeRecordRewritten()) {', '  if (false) {'),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
-    '  } else if (chunk_storage_.record_pending()) {', '  } else if (false) {'),
+    '  } else if (chunk_storage_.record_lost()) {', '  } else if (false) {'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings_storage.h',
+    '        record_lost_ = record_lost_ || index == mirror_sector_index;\n', ''),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings_storage.h',
+    '    HAL_FLASH_Lock();\n    record_lost_ = record_lost_ && !saved;\n',
+    '    HAL_FLASH_Lock();\n'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  CountRewrittenRecord();  // Boot\'s own rewrites, as any storage write.\n',
+    '  chunk_storage_.TakeRecordRewritten();\n'),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '  const bool saved = chunk_storage_.SaveState();\n'
     '  CountRewrittenRecord();\n'

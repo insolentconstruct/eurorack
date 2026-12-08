@@ -268,7 +268,7 @@ bool Settings::Init(bool recovery_mode,
   if (!state_.gain) {
     state_.gain = DefaultGain();
   }
-  chunk_storage_.TakeRecordRewritten();  // Boot's own rewrites are settled.
+  CountRewrittenRecord();  // Boot's own rewrites, as any storage write.
   // A new module runs the factory test, unless SEED is held.
   return status != STORAGE_NEW || recovery_mode;
 }
@@ -316,7 +316,7 @@ bool Settings::SavePersistentData() {
 
 // A mirror rewrite in the last storage write put the record back with it:
 // boot loads it from there, even if the rest of the write failed. One that
-// erased the mirror and couldn't put it back leaves the options unsaved.
+// emptied the mirror and couldn't put it back leaves the options unsaved.
 void Settings::CountRewrittenRecord() {
   if (chunk_storage_.TakeRecordRewritten()) {
     stored_record_ = record_;
@@ -324,7 +324,7 @@ void Settings::CountRewrittenRecord() {
       options_refused_ = false;
       ++options_save_generation_;
     }
-  } else if (chunk_storage_.record_pending()) {
+  } else if (chunk_storage_.record_lost()) {
     options_refused_ = true;
   }
 }

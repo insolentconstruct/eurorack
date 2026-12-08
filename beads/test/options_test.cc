@@ -5319,6 +5319,63 @@ void TestCalibrationCarriesRefusedRecord() {
       break;
     }
   }
+  // Erases refused without touching flash leave the saved width alone, and
+  // [A] quiet.
+  Rig untouched(false);
+  untouched.settings.set_stereo_width(128);
+  CHECK(untouched.settings.SaveOptions());
+  untouched.settings.mutable_persistent_data()->adc_calibration[0].offset *=
+      1.01f;
+  untouched.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+  TestFlashFailures() = 1000;
+  untouched.settings.SaveState();
+  TestFlashFailures() = 0;
+  untouched.Tick(2, true);
+  CHECK(!untouched.ui.options_save_refused_);
+  // A record written again after a loss counts: later writes stay quiet.
+  Rig again(false);
+  again.settings.chunk_storage_.record_lost_ = true;
+  again.settings.set_stereo_width(128);
+  CHECK(again.settings.SaveOptions());
+  CHECK(again.settings.SaveState());
+  again.Tick(2, true);
+  CHECK(!again.ui.options_save_refused_);
+  // Stock left a different calibration and no State: boot rebuilds the
+  // mirror, with the supply dropping after each flash operation.
+  Rig donor(false);
+  donor.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  CHECK(donor.settings.SavePersistentData());
+  const size_t cali = donor.settings.chunk_storage_.chunk_address(1) -
+      0x081e0000;
+  uint8_t stock_cali[256];
+  CHECK(cali <= sizeof(stock_cali));
+  memcpy(stock_cali, reinterpret_cast<void*>(0x081e0000), cali);
+  int boot_erases = 0;
+  for (int n = 1; ; ++n) {
+    Rig boot(false);
+    boot.settings.set_stereo_width(128);
+    CHECK(boot.settings.SaveOptions());
+    memset(reinterpret_cast<void*>(0x081e0000), 255, 0x20000);
+    memcpy(reinterpret_cast<void*>(0x081e0000), stock_cali, cali);
+    const uint32_t erases = TestFlashErases();
+    TestFlash().supply_budget = n;
+    boot.settings.Init(false);
+    const bool reached = TestFlash().supply_low;
+    TestFlash().supply_budget = 0;
+    TestFlash().supply_low = false;
+    boot_erases += TestFlashErases() - erases;
+    boot.ui.Init(&boot.settings, &boot.gain, &boot.calibration, &boot.backup);
+    boot.ui.LoadOptions();
+    boot.Tick(2, true);
+    Settings reloaded;
+    reloaded.Init(false);
+    CHECK(boot.ui.options_save_refused_ ==
+        (reloaded.stereo_width() != boot.settings.stereo_width()));
+    if (!reached) {
+      break;
+    }
+  }
+  CHECK(boot_erases > 0);
   // A State save that rewrites the sector and a damaged mirror carries a
   // refused [A]+DRY/WET width too.
   Rig full(false);
