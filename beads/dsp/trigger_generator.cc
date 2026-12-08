@@ -152,13 +152,14 @@ void TriggerGenerator::RenderDivider(
     if (trigger) {
       // If we haven't seen a pulse for a long time (4s), resynchronize
       // the pulse counter with the first pulse.
-      if (elapsed_since_last_pulse_ >= divider_reset_interval_) {
+      if (elapsed_since_last_pulse_ >= divider_reset_interval_ ||
+          elapsed_since_last_pulse_ >= kMaxElapsed) {
         pulse_count_ = 0;
         phase_ = 0.0f;
       }
-      divider_reset_interval_ = min(max(
+      divider_reset_interval_ = max(
           default_reset_interval_,
-          4 * elapsed_since_last_pulse_), kMaxElapsed);
+          4 * elapsed_since_last_pulse_);
 
       // If the pulses are coming fast (> 48 Hz), enable audio rate tracking.
       // When audio rate tracking is enabled, we no longer align with the phase

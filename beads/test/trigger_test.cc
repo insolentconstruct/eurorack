@@ -401,8 +401,8 @@ void TestLongGapCounters() {
     CHECK(generator.divider_reset_interval_ > 0);
     CHECK(generator.pulse_count_ == 1 || s == 1);
   }
-  // A gap under 46 minutes at 48 kHz keeps its stock interval; after an
-  // hour, a gap of hours still resynchronizes the divider.
+  // Gaps keep their stock interval (an hour sets four); after an hour, a gap
+  // of hours still resynchronizes the divider.
   TriggerGenerator generator;
   generator.Init(kSampleRate);
   generator.elapsed_since_last_pulse_ = 1 << 26;
@@ -413,6 +413,7 @@ void TestLongGapCounters() {
   CHECK(generator.divider_reset_interval_ == 4 * (1 << 26));
   generator.elapsed_since_last_pulse_ = 60 * 60 * kSampleRate;
   generator.Render(SEED_BUTTON_STATE_LOCKED, &edge, 0.2f, 0, 0, &out, 1);
+  CHECK(generator.divider_reset_interval_ == 4 * 60 * 60 * kSampleRate);
   generator.pulse_count_ = 5;
   generator.elapsed_since_last_pulse_ = INT_MAX - 6;
   generator.Render(SEED_BUTTON_STATE_LOCKED, &low, 0.2f, 0, 0, &out, 1);
