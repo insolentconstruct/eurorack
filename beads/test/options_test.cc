@@ -5378,6 +5378,39 @@ void TestRefusedGestureSaves() {
   stuck.Up(SWITCH_MEDIA);
 }
 
+// A CV whose width or diffusion target goes away moves to FEEDBACK, the
+// [M] cycle's next stop and the destination stock reads from the same
+// State (#455).
+void TestLostCvTargetFallsBackToFeedback() {
+  test_checker.Start("TestLostCvTargetFallsBackToFeedback");
+  for (int diffusion = 0; diffusion < 2; ++diffusion) {
+    Rig r(false);
+    r.settings.set_stereo_width(128);
+    r.settings.set_diffusion(0.4f);
+    r.settings.mutable_state()->assignable_cv_destination = 2;
+    r.Tick(20, true);
+    r.Tap();
+    if (diffusion) {
+      r.Tap();
+    }
+    CHECK(diffusion ? r.settings.diffusion_assigned()
+        : r.settings.width_assigned());
+    CHECK(r.settings.state().assignable_cv_destination == 0);
+    r.Down(SWITCH_MEDIA);
+    float* pot = diffusion ? &r.reverb : &r.pot;
+    *pot = 0.0f;
+    r.Tick(20, true);
+    r.Up(SWITCH_MEDIA);
+    CHECK(!r.settings.width_assigned() && !r.settings.diffusion_assigned());
+    CHECK(r.settings.state().assignable_cv_destination == 0);
+    CHECK(r.settings.stored_state_.assignable_cv_destination == 0);
+    r.Tick(1, true);
+    CHECK(r.ui.leds_.intensity_[LED_ASSIGN_1] == 128);
+    CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_2]);
+    CHECK(!r.ui.leds_.intensity_[LED_ASSIGN_3]);
+  }
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -5484,5 +5517,6 @@ int main() {
   TestRefusalCueYieldsToPanic();
   TestCuesSurviveClockWrap();
   TestRefusedGestureSaves();
+  TestLostCvTargetFallsBackToFeedback();
   return test_checker.failures() ? 1 : 0;
 }
