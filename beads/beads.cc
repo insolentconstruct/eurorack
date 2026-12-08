@@ -31,6 +31,7 @@
 #include "beads/cv_reader.h"
 #include "beads/drivers/codec.h"
 #include "beads/drivers/debug_pin.h"
+#include "beads/drivers/flash.h"
 #include "beads/drivers/freeze_input.h"
 #include "beads/drivers/seed_input.h"
 #include "beads/drivers/system.h"
@@ -220,9 +221,21 @@ void SysTick_Handler() {
   if (!ready) {
     return;
   }
+  // An erase holds up the main loop: compute its spectral frames meanwhile.
+  if (Flash::Erasing()) {
+    HAL_NVIC_SetPendingIRQ(TIM7_IRQn);
+  }
   ui.Poll();
   if (!skip_factory_test) {
     factory_test.Poll();
+  }
+}
+
+// TIM7 is unused: its interrupt, at the lowest priority, stands in for the
+// main loop while an erase blocks it.
+void TIM7_IRQHandler() {
+  if (Flash::Erasing()) {
+    processor.Buffer();
   }
 }
 
@@ -992,6 +1005,8 @@ void Init() {
 #endif  // PLAITS_BLOBS
   System sys;
   sys.Init(true);
+  HAL_NVIC_SetPriority(TIM7_IRQn, 15, 0);
+  HAL_NVIC_EnableIRQ(TIM7_IRQn);
 #ifdef DWT_CALIBRATION
   dwt_calibration::Init();
 #endif  // DWT_CALIBRATION
