@@ -1,7 +1,7 @@
 # Testing
 
-The 26 host programs in the table below hold 581 named test sections and
-4,735 assertion sites; the mutation check has 1,216 deliberate fault patterns.
+The 26 host programs in the table below hold 583 named test sections and
+4,757 assertion sites; the mutation check has 1,225 deliberate fault patterns.
 On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
 and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
 passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
@@ -53,7 +53,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/delay.mk` | Frozen delay with sanitizers: clocked delay with short and start-up clock intervals, free-running delay with FM from −0.7 to +0.5, slice changes only at slice boundaries, every clock divider ratio, and the clock's idle counter stopping at its limit; every tap reads a valid delay. Also DENSITY and its CV, the secondary tap, SEED clocking and its crossfade, TIME multipliers, SHAPE envelopes (one shape per sample, equal to the stock per-tap envelopes) and TIME's random modulation |
 | `beads/test/abyss.mk` | Impulse delay, tail decay, FREEZE retention, onset shaping, shimmer and dry bypass at 48, 32 and 24 kHz. No DC held while frozen (a chord, and a 30 Hz worst case). PITCH notch, subtle detune, fifth and octave in both directions. |
 | `beads/test/oliverb.mk` | Oliverb at Parasites' 32 kHz: shimmer settings that held at 24 or 48 kHz die away, a setting Parasites holds still self-oscillates, FREEZE holds, and an output hash equal to the earlier 32 kHz path |
-| `beads/test/backup.mk` | Frozen-buffer save format byte by byte; no save before 10 s of FREEZE and a clean cancel; stock saves load; out-of-range headers refused when loading; corrupted audio or header refused on saves carrying the CRC tag; power lost at 428 points (including half-erased sectors) never restores a partial save; flash errors at 103 points abandon cleanly; trimmed and empty buffer saves, older saves, invalid lengths and trim under a FREEZE gate; settings saved during a save; the backoff after cut-short saves, its cap and resets, across the clock wrapping and after a restored frozen buffer |
+| `beads/test/backup.mk` | Frozen-buffer save format byte by byte; no save before 10 s of FREEZE and a clean cancel; stock saves load; out-of-range headers refused when loading; corrupted audio or header refused on saves carrying the CRC tag; power lost at 428 points (including half-erased sectors) never restores a partial save; flash errors at 103 points abandon cleanly; trimmed and empty buffer saves, older saves, invalid lengths and trim under a FREEZE gate; settings saved during a save; the backoff after finished and cut-short saves and slow FREEZE cycles, its cap and resets, across the clock wrapping and after a restored frozen buffer |
 | `beads/test/wavetable.mk` | Synth mode with sanitizers: last-bank, last-wave reads stay inside the table, and the guard row matches the last wave; the FM bank's four frequency ratios; FEEDBACK's bank selection and its hysteresis; dry/wet, FREEZE, the output resolution of each quality, 1 V/octave and pitch spread, and the dry sine level at octaves from C3 to C9; quantized synth grains; stereo width in rendered grains (Stock, zero, small and full displacement, CV clamped at both ends, grains keep the width they started with) |
 | `beads/test/processor.mk` | The whole audio processor with sanitizers: each quality's sample rate, bit depth and buffer length, mono and stereo; FREEZE from the button and the gate; frozen grains keep playing; the crossfade when recording resumes; trim dispatch for every quality, mono and stereo |
 | `beads/test/mix.mk` | Mixing with sanitizers: feedback into the recording, feedback saturation per quality, dry/wet, reverb after dry/wet and its tail when the send is closed, stereo output from a mono recording, feedback echoes in delay mode; the Mix law's stock and gentle gains and rendered grain levels; Reverb input Grains (no reverb fully dry, the dry neither sent nor ducked, delay and spectral); the options block matching the stock block bit for bit with no option on (every quality, mono, Clouds-style, diffusion, delay mode, spectral, gate output) |
@@ -74,31 +74,31 @@ permanent Plaits model and library IDs in `profile-features.json`.
 |---|---:|---:|
 | abyss | 9 | 44 |
 | attack | 5 | 24 |
-| backup | 32 | 207 |
+| backup | 33 | 215 |
 | clouds | 5 | 17 |
 | codec | 9 | 82 |
 | delay | 12 | 47 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 100 | 991 |
+| firmware | 100 | 996 |
 | gain | 8 | 40 |
 | granular | 28 | 128 |
 | mix | 14 | 73 |
 | oliverb | 4 | 5 |
-| options | 105 | 1,159 |
+| options | 106 | 1,167 |
 | pitch_quantizer | 9 | 94 |
 | plaits_synth | 18 | 89 |
 | power_cut | 16 | 70 |
 | processor | 12 | 48 |
 | profile | 12 | 154 |
-| record | 31 | 275 |
+| record | 31 | 276 |
 | resonator | 36 | 260 |
 | spectral | 13 | 49 |
 | storage | 44 | 564 |
 | trigger | 15 | 49 |
 | wav_target | 1 | 6 |
 | wavetable | 14 | 68 |
-| **Total** | **581** | **4,735** |
+| **Total** | **583** | **4,757** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

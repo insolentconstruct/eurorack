@@ -1231,9 +1231,12 @@ cases = [
   ('TestBackupBackoff', 'backup', 'beads/background_buffer_backup.cc',
     'kMaxBackupDelay = 320000',
     'kMaxBackupDelay = 640000'),
-  ('TestBackupCompletionReset', 'backup', 'beads/background_buffer_backup.cc',
-    '    save_started_ = false;\n    backup_delay_ = kBackupDelay;',
-    '    save_started_ = false;'),
+  ('TestBackupCompletionBackoff', 'backup', 'beads/background_buffer_backup.cc',
+    '    commit_pending_ = false;\n  } else {',
+    '    commit_pending_ = false;\n    backup_delay_ = kBackupDelay;\n  } else {'),
+  ('TestSlowFreezeCycles', 'backup', 'beads/background_buffer_backup.cc',
+    '    commit_pending_ = false;\n  } else {',
+    '    commit_pending_ = false;\n    save_started_ = false;\n    backup_delay_ = kBackupDelay;\n  } else {'),
   ('TestBackupThawReset', 'backup', 'beads/background_buffer_backup.cc',
     'kBackupResetDelay = 60000',
     'kBackupResetDelay = 59000'),
@@ -3216,7 +3219,7 @@ cases = [
     '  time_scan_ = false\n      ? options_.Value(FEATURE_TIME_SCAN)'),
   # Width to diffusion in one store.
   ('TestWidthToDiffusionTarget', 'options', 'beads/gesture_controller.cc',
-    '    settings_->set_diffusion_assigned(true);\n'
+    '    settings_->set_diffusion_assigned(diffusion_heard);\n'
     '    if (!settings_->diffusion_assigned()) {\n'
     '      settings_->set_width_assigned(false);\n'
     '      ui_->resonator_assigned_ = ui_->resonator_available();\n'
@@ -3793,8 +3796,8 @@ cases = [
     '          save_pending_ = true;\n        }',
     '          calibrator_->Save(accepted_);\n        }'),
   ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.cc',
-    '    calibrator_->Save(accepted_);',
-    '    calibrator_->Save();'),
+    'calibrator_->Save(accepted_)',
+    'calibrator_->Save()'),
   ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.h',
     '    if (running() && !save_pending_) {',
     '    if (running()) {'),
@@ -3802,11 +3805,14 @@ cases = [
     '        if (!save_pending_) {\n          debug_port_.Write(response);',
     '        if (true) {\n          debug_port_.Write(response);'),
   ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.cc',
-    '    debug_port_.Write(1);\n',
-    ''),
+    '    debug_port_.Write(calibrator_->Save(accepted_));\n',
+    '    calibrator_->Save(accepted_);\n'),
   ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.cc',
-    '    calibrator_->Save(accepted_);\n    debug_port_.Write(1);',
+    '    debug_port_.Write(calibrator_->Save(accepted_));',
     '    debug_port_.Write(1);\n    calibrator_->Save(accepted_);'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.cc',
+    '    debug_port_.Write(calibrator_->Save(accepted_));',
+    '    calibrator_->Save(accepted_);\n    debug_port_.Write(1);'),
   ('TestStagedOptionsKept', 'backup', 'beads/background_buffer_backup.cc',
     '      if (settings_->staging_needed()) {\n        ScheduleRetry();',
     '      if (false) {\n        ScheduleRetry();'),
@@ -3856,6 +3862,34 @@ cases = [
     '      if (next_state_chunk_index_ == refused_state_chunk_index_ ||\n'
     '          Flash::SupplyLow()) {',
     '      if (Flash::SupplyLow()) {'),
+  ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
+    '      const uint16_t refused = next_state_chunk_index_;\n'
+    '      if (!RewriteSector()) {\n'
+    '        return false;\n'
+    '      }\n'
+    '      refused_state_chunk_index_ = refused;\n',
+    '      refused_state_chunk_index_ = next_state_chunk_index_;\n'
+    '      if (!RewriteSector()) {\n'
+    '        return false;\n'
+    '      }\n'),
+  ('TestStartQualityRefusal', 'storage', 'beads/settings.cc',
+    '  kept.profile_identity = stored_record_.profile_identity;\n', ''),
+  ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
+    '  } else if (state->assignable_cv_destination == 2 && diffusion_heard &&',
+    '  } else if (state->assignable_cv_destination == 2 &&'),
+  ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
+    '    settings_->set_diffusion_assigned(diffusion_heard);',
+    '    settings_->set_diffusion_assigned(true);'),
+  ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
+    '      ui_->active_processor_ != PROCESSOR_SPECTRAL;\n  // Resonator',
+    '      true;\n  // Resonator'),
+  ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
+    '    if (ui_->synth_mode_ ? ui_->playing_synth_ != SYNTH_BEADS\n'
+    '        : ui_->active_processor_ != PROCESSOR_GRANULAR) {',
+    '    if (false) {'),
+  ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
+    '    if (ui_->synth_mode_ ? ui_->playing_synth_ != SYNTH_BEADS\n',
+    '    if (ui_->synth_mode_ ? false\n'),
   ('TestWavTarget', 'wav_target', 'beads/makefile',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',

@@ -54,6 +54,34 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - The factory test's calibration is saved by the main loop rather than the
   interrupt that receives the request, so it can't cut into another save (#464).
+  It replies 0 when that save is refused.
+- Audio starts at power-up with the FREEZE gate high (#467).
+- The Rings resonator no longer reads past its damping table at full
+  damping (#468).
+- Grains stop after a fast SEED clock stops (#469). With #475 this adds
+  about 3 instructions per audio block.
+- A live synth change clears the shared reverb tank instead of replaying the
+  old tail out of order (#470).
+- Snap hears the first attack after FREEZE is released (#471). The attack
+  detector keeps running while frozen: about 290 more instructions per
+  frozen block with Snap, as Snap and trigger already spent.
+- [M] skips Stereo width in Oliverb and Spectral (#472), and diffusion in the
+  synths and Spectral (#478).
+- With no playable synth, the Synth page keeps its value (#473).
+- A reconfigure restarts the feedback resonator and the grain diffuser from
+  silence (#474).
+- Plugging into SEED no longer fires a grain from an earlier gate (#475).
+- Thawing after a finished buffer save also doubles the wait for the next,
+  so a slow LFO on FREEZE can't wear the buffer sectors (#476).
+- Evolving frozen feedback's slower timing at 32 and 24 kHz is documented
+  (#477).
+- [A]+SEED's monophonic grains are refused with the red double flash where
+  they aren't played: Spectral, Oliverb, Abyss, Plaits and Rings (#478).
+- The Plaits drone follows Stereo width.
+- A State slot that refuses a write after one rewrite keeps later State
+  saves in RAM until power-up, rather than erasing the sector on each save.
+- `make wav` refuses blob builds, whose update needs the sound region; use
+  `build.sh OUTPUT_DIR --wav`.
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 
