@@ -1224,6 +1224,15 @@ void TestSynthPlayableSets() {
   r.pot = .1f;
   r.Tick(1001, true);
   CHECK(r.settings.synth() == SYNTH_PLAITS);
+  // With none playable, the knob keeps the saved synth (#473).
+  r.ui.set_playable_synths(0);
+  for (int i = 0; i <= 10; ++i) {
+    r.pot = float(i) / 10.0f;
+    r.Tick(1, true);
+    CHECK(r.ui.synth() == SYNTH_PLAITS);
+  }
+  r.Tick(1001, true);
+  CHECK(r.settings.synth() == SYNTH_PLAITS);
 }
 
 // Spectral and the synth start are separate record bytes.

@@ -3091,6 +3091,8 @@ cases = [
   ('TestWidthAssignSkipsSilentEngines', 'options', 'beads/gesture_controller.cc',
     '  const bool width_heard = ui_->synth_mode_ ||',
     '  const bool width_heard ='),
+  ('TestSynthPlayableSets', 'options', 'beads/options.cc',
+    '  if (!playable_synths_) {\n    return value;\n  }\n', ''),
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
     '  if (pot_touched) {\n'
