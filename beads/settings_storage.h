@@ -339,6 +339,7 @@ class ChunkStorage {
     bool saved = false;
     const uint32_t address = record_address(next_record_index_);
     const size_t size = ChunkSize<RecordData>();
+    StagedRecord staged;
     // Slots kept for the copies.
     if (next_record_index_ + RESERVED_SLOTS < copy_end_ &&
         Flash::IsBlank(address + size, size) &&
@@ -363,6 +364,16 @@ class ChunkStorage {
         failed_slot_ = next_record_index_;
         next_record_index_ = REWRITE_NEEDED;
       }
+    } else if (StagedWins(&staged) && staged.generation == MirrorGeneration()) {
+      // The mirror was rebuilt for the staged record but its slot 1 failed:
+      // slot 1 once per power-up, else staged again. No further erase.
+      if (failed_slot_ != 1 && SlotBlank(1)) {
+        saved = AppendFirstRecord();
+        failed_slot_ = saved ? 0 : 1;
+      }
+      saved = saved || \
+          !memcmp(&staged.record, record_data_, sizeof(RecordData)) || \
+          Stage(*record_data_, staged.generation);
     }
     if (!saved) {
       saved = CompactMirror();
@@ -1025,7 +1036,10 @@ class ChunkStorage {
       mirror_failed_ = !Flash::SupplyLow();
       return false;
     }
-    AppendFirstRecord();  // Calibration first: the record may stay in RAM.
+    // Calibration first: the record may stay in RAM, or staged if it was.
+    if (!AppendFirstRecord() && staged) {
+      Stage(*record_data_, staged_generation_);
+    }
     return true;
   }
 

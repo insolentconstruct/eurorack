@@ -1319,6 +1319,59 @@ void TestStuckMirrorCalibration() {
   CHECK(SameCalibration(loaded, kCalibration));
 }
 
+// #485: after a stock recalibration, an options save stages its record and
+// rebuilds the mirror. A slot 1 that never programs erases it once, not at
+// each power-up or save, and the options stay.
+void TestStagedRecordRefusedSlot() {
+  test_checker.Start("TestStagedRecordRefusedSlot");
+  const PersistentData recalibrated = Calibration(-0.03f);
+  Setup(kCalibration, 5);
+  PokeChunk(kSector, PersistentData::tag, &recalibrated, sizeof(recalibrated));
+  TestFlash().refused_word = RecordChunk(1);
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_pitch_scale(PITCH_SCALE_MINOR);
+  const uint32_t erases = TestFlashErases();
+  CHECK(s.SaveOptions());
+  CHECK(TestFlashErases() == erases + 1);
+  const PitchScale scales[] = { PITCH_SCALE_MINOR, PITCH_SCALE_MAJOR };
+  for (int power_up = 0; power_up < 4; ++power_up) {
+    const uint32_t before = TestFlashErases();
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    const PitchScale scale = scales[power_up > 1];
+    CHECK(loaded.pitch_scale() == scale);
+    CHECK(SameCalibration(loaded, recalibrated));
+    loaded.mutable_state()->gain = uint8_t(10 + power_up);
+    loaded.SaveState();
+    if (power_up == 1) {
+      loaded.set_pitch_scale(PITCH_SCALE_MAJOR);  // Staged again.
+      CHECK(loaded.SaveOptions());
+    }
+    if (!CHECK(TestFlashErases() == before)) {
+      printf("  power-up %d: %u erases\n", power_up,
+          unsigned(TestFlashErases() - before));
+    }
+    // Staged once per change: the old record, then each new one.
+    if (!CHECK(loaded.chunk_storage_.staged_slot_ == (power_up > 0 ? 3 : 2))) {
+      printf("  power-up %d: staged slot %d\n", power_up,
+          loaded.chunk_storage_.staged_slot_);
+    }
+  }
+  // Once the slot programs, the next power-up puts the record in it.
+  TestFlash().refused_word = 0;
+  const uint32_t before = TestFlashErases();
+  Settings again;
+  CHECK(again.Init(false) && again.pitch_scale() == PITCH_SCALE_MAJOR);
+  CHECK(TestFlashErases() == before && !again.staging_needed());
+  again.set_pitch_scale(PITCH_SCALE_PELOG);
+  again.mutable_state()->gain = 77;
+  again.SaveState();
+  Settings last;
+  CHECK(last.Init(false) && last.pitch_scale() == PITCH_SCALE_PELOG &&
+      last.state().gain == 77 && MirrorHolds(recalibrated));
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -1353,6 +1406,7 @@ int main() {
   TestStuckCopySlot();
   TestRefusedSecondSlot();
   TestStuckMirrorCalibration();
+  TestStagedRecordRefusedSlot();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   CHECK(TestFlash().wide_sectors == 0);
