@@ -266,6 +266,11 @@ bool Settings::Init(bool recovery_mode,
   if (recovery_mode && !profile_locked_) {
     SaveOptions();
   }
+  // Options a power cut left staged go back to sector 14, once the
+  // calibration is chosen.
+  if (chunk_storage_.staging_needed()) {
+    SaveOptions();
+  }
   if (!state_.gain) {
     state_.gain = DefaultGain();
   }

@@ -1210,7 +1210,8 @@ void TestStuckSlotRollover() {
       loaded.mutable_state()->gain = 77;
       loaded.SaveState();
       Settings again;
-      if (!CHECK(again.Init(false) && again.pitch_scale() == PITCH_SCALE_PELOG &&
+      if (!CHECK(again.Init(false) &&
+          again.pitch_scale() == PITCH_SCALE_PELOG &&
           again.state().gain == 77)) {
         printf("  recalibrate %d cut %d of %d\n", recalibrate, cut, steps);
       }

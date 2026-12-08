@@ -234,15 +234,6 @@ class ChunkStorage {
       }
       HAL_FLASH_Lock();
     }
-    if (record_staged_ && status == STORAGE_OK) {
-      // Back in the mirror before the frozen buffer's erase can take it.
-      HAL_FLASH_Unlock();
-      if (!SlotsAfterStaging() || !AppendRecord(*record_data)) {
-        CompactMirror(true);
-      }
-      HAL_FLASH_Lock();
-      record_found_ = LoadRecord();
-    }
     return status;
   }
 
@@ -449,10 +440,9 @@ class ChunkStorage {
     return Flash::IsBlank(record_address(index), ChunkSize<RecordData>());
   }
 
-  // The mirror's newest record while its journal counts, else the one the
-  // settings sector's calibration carries.
+  // The mirror's newest record while its journal counts, else a staged one,
+  // else the one the settings sector's calibration carries.
   bool ReadNewestRecord(RecordData* record) {
-    record_staged_ = false;
     if (RecordsInMirror() && record_slot_ && \
         ReadChunk(record_address(record_slot_), record) == CHUNK_VALID) {
       return true;
@@ -461,17 +451,9 @@ class ChunkStorage {
     StagedRecord staged;
     if (StagedWins(&staged)) {
       *record = staged.record;
-      record_staged_ = true;
       return true;
     }
     return SectorTrailer(&trailer) && ReadCarried(trailer, record);
-  }
-
-  // The mirror rewritten for the staged record, before its first record.
-  bool SlotsAfterStaging() {
-    StagedRecord staged;
-    return StagedWins(&staged) && !record_slot_ && \
-        MirrorGeneration() == staged.generation;
   }
 
   // A staged record no rewrite of either sector has followed: its mirror
@@ -902,13 +884,11 @@ class ChunkStorage {
   }
 
   // Rewrites the mirror sector with its own calibration, while the settings
-  // sector holds a usable one.
+  // sector holds a usable one that can protect it.
   bool RewriteMirror() {
-    PersistentData data;
     PersistentData mirror;
-    return ReadCalibration(chunk_address(0), &data) == CHUNK_VALID && \
-        Usable(data) && \
-        ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID && \
+    return ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID && \
+        SectorProtects(mirror) && \
         WriteMirror(mirror, true) && !record_pending();
   }
 
@@ -1089,8 +1069,6 @@ class ChunkStorage {
   uint32_t staged_generation_;
   uint16_t staged_copy_slot_;
   uint32_t staged_copy_generation_;
-  // The last record read came from the staging area.
-  bool record_staged_;
   bool record_found_;
   // Set by each completed rewrite of the settings sector.
   bool sector_rewritten_;

@@ -88,6 +88,11 @@ void CheckAfterCut(const Saved& old_values, const Saved& new_values,
         b.state().media, b.state().gain);
     return;
   }
+  // The boot's own writes kept a calibration in flash.
+  CHECK(HoldsCalibration(kSector, old_cal) ||
+      HoldsCalibration(kMirror, old_cal) ||
+      HoldsCalibration(kSector, new_cal) ||
+      HoldsCalibration(kMirror, new_cal));
   Settings again;
   CHECK(again.Init(false) && SameValues(again, b));
 
@@ -338,6 +343,45 @@ void PrepareCutStaging() {
   CHECK(false);
 }
 
+// From factory values, a recalibration torn in its first record after the
+// mirror took the measured calibration: the boot's restore must not erase
+// that calibration's only copy (#447).
+void PrepareFactoryRecalibrationTorn() {
+  Wipe();
+  {
+    Settings s;
+    s.Init(false);
+    s.set_pitch_scale(PITCH_SCALE_MINOR);
+    s.SaveOptions();
+  }
+  SaveImage();
+  for (int budget = 1; budget < 40; ++budget) {
+    RestoreImage();
+    Settings s;
+    CHECK(s.Init(false));
+    memcpy(s.mutable_persistent_data()->adc_calibration, kNew.adc_calibration,
+        sizeof(kNew.adc_calibration));
+    TestFlashBudget() = budget;
+    s.SavePersistentData();
+    TestFlashBudget() = -1;
+    if (HoldsCalibration(kMirror, kNew)) {
+      RestoreImage();
+      Settings t;
+      CHECK(t.Init(false));
+      memcpy(t.mutable_persistent_data()->adc_calibration,
+          kNew.adc_calibration, sizeof(kNew.adc_calibration));
+      TestFlashBudget() = budget;
+      TestFlashTear() = 1;
+      t.SavePersistentData();
+      TestFlashBudget() = -1;
+      TestFlashTear() = 0;
+      TestFlashRepairAll();
+      return;
+    }
+  }
+  CHECK(false);
+}
+
 // Stock firmware's sectors, the settings sector full, no mirror.
 void PrepareStockFull() {
   Wipe();
@@ -444,6 +488,13 @@ void TestCutStagedRestore() {
   Run(scenario);
 }
 
+void TestCutFactoryRestore() {
+  test_checker.Start("TestCutFactoryRestore");
+  const Scenario scenario = { "TestCutFactoryRestore",
+      &PrepareFactoryRecalibrationTorn, &ActBoot, true };
+  Run(scenario);
+}
+
 void TestCutStockRollover() {
   test_checker.Start("TestCutStockRollover");
   const Scenario scenario = { "TestCutStockRollover", &PrepareStockFull,
@@ -476,6 +527,7 @@ int main() {
   TestCutEarlierFullJournal();
   TestCutStaleMirror();
   TestCutStagedRestore();
+  TestCutFactoryRestore();
   TestCutStockRollover();
   TestCutBootRestore();
   test_checker.Start("main");
