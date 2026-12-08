@@ -9,11 +9,11 @@ openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
 
 Check that the first two files are 131072 bytes and the staging file 16384, and label them with the module they came from. The staging file holds settings a power cut left only there; pass it with `--staging beads-staging.bin` alongside `--options`. Take the backup after the module has started normally: a start completes any save a power cut interrupted.
 
-To restore, first dump both sectors as they are now with the same command, naming the files `beads-now.bin` and `beads-options-now.bin`. Then build the two images with Python 3:
+To restore, first dump the three areas as they are now with the same command, naming the files `beads-now.bin`, `beads-options-now.bin` and `beads-staging-now.bin`. Then build the two images with Python 3:
 
-- **Both:** `python3 beads/build/tools/settings_sector.py --calibration beads-settings.bin --settings beads-settings.bin --options beads-options.bin --staging beads-staging.bin --now beads-now.bin --calibration-copy beads-options-now.bin --mirror-out beads-restore-copy.bin beads-restore.bin`
-- **Calibration only**, keeping today's settings and options, e.g. to undo a recalibration: `--calibration beads-settings.bin --settings beads-now.bin --options beads-options-now.bin`, the rest as above without `--staging`.
-- **Settings only**, keeping today's calibration: `--calibration beads-now.bin --calibration-copy beads-options-now.bin --settings beads-settings.bin --options beads-options.bin`, the rest as above.
+- **Both:** `python3 beads/build/tools/settings_sector.py --calibration beads-settings.bin --settings beads-settings.bin --options beads-options.bin --staging beads-staging.bin --now beads-now.bin --calibration-copy beads-options-now.bin --staging-now beads-staging-now.bin --mirror-out beads-restore-copy.bin beads-restore.bin`
+- **Calibration only**, keeping today's settings and options, e.g. to undo a recalibration: `--calibration beads-settings.bin --settings beads-now.bin --options beads-options-now.bin --staging beads-staging-now.bin`, the rest as above.
+- **Settings only**, keeping today's calibration: `--calibration beads-now.bin --calibration-copy beads-options-now.bin --settings beads-settings.bin --options beads-options.bin --staging beads-staging.bin`, the rest as above.
 
 Without `--options`, Drizzlet's options start from the profile's defaults. The tool prints `write 1` and `write 2`, each an image and its address: write them in that order, and go on only if the first verifies. The first command leaves the module halted, so the firmware doesn't start between the two:
 

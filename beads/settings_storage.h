@@ -338,11 +338,14 @@ class ChunkStorage {
         record_slot_ = next_record_index_++;
         record_end_ = next_record_index_;
       } else {
-        // The same slot refused again after a compaction, still blank,
-        // never programs: no more compactions until power-up.
+        // The same slot failing again after a compaction, holding no record
+        // another save put there, never programs: no more compactions until
+        // power-up.
+        RecordData record;
         compaction_failed_ = compaction_failed_ || \
             (failed_slot_ == next_record_index_ && \
-                SlotBlank(next_record_index_) && !Flash::SupplyLow());
+                ReadChunk(address, &record) != CHUNK_VALID && \
+                !Flash::SupplyLow());
         failed_slot_ = next_record_index_;
         next_record_index_ = REWRITE_NEEDED;
       }
@@ -911,7 +914,8 @@ class ChunkStorage {
     bool staged = false;
     if (records || state) {
       // The settings sector's erase is protected by an equal calibration;
-      // to finish a recalibration cut short, by the one it was saving.
+      // to finish a recalibration cut short, by the one it was saving (a
+      // calibration stock wrote has generation 0).
       PersistentData sector;
       Trailer trailer;
       Trailer mirror_trailer;
@@ -921,7 +925,6 @@ class ChunkStorage {
               CHUNK_VALID && \
           Usable(sector) && Usable(mirror) && \
           (sector.SameCalibration(mirror) || (state && \
-              trailer.marker == SECTOR_MARKER && \
               mirror_trailer.marker == MIRROR_MARKER && \
               mirror_trailer.generation > trailer.generation));
       if (safe) {
