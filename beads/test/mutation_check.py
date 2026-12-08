@@ -3066,7 +3066,7 @@ cases = [
     '    (void)c;\n'),
   ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
     '    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);\n',
-    ''),
+    '    (void)c;\n'),
   ('TestLockedCalibrationCue', 'firmware', 'beads/calibrator.h',
     '    if (!saved) {\n      Publish(',
     '    if (false) {\n      Publish('),
