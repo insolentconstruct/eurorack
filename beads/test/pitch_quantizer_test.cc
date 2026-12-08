@@ -666,6 +666,25 @@ void TestRecentNotesNoisyGlides() {
     CHECK(only_notes);
     CHECK(10 * notes >= 9 * count);
   }
+  // Two semitones in 14 s (0.143 per second) under 20 noise seeds.
+  for (uint32_t seed = 150; seed < 170; ++seed) {
+    noise_state = seed;
+    RememberNote(RANDOM_INTERVALS_RECENT_NOTES, false, 0.0f, 1.0f, ++now);
+    bool only_ends = true;
+    for (int ms = 1; ms <= 17000; ++ms) {
+      ++now;
+      const float x = ms < 14000 ? 2.0f * float(ms) / 14000.0f : 2.0f;
+      for (int r = 0; r < 4; ++r) {
+        const float noise = Noise(0.02f) + Noise(0.02f) + Noise(0.02f);
+        RememberNote(RANDOM_INTERVALS_RECENT_NOTES, true, x + noise, 1.0f,
+            now);
+        const float newest = NewestNote(NAN);
+        only_ends = only_ends && (std::isnan(newest) ||
+            fabsf(newest) < 0.1f || fabsf(newest - 2.0f) < 0.1f);
+      }
+    }
+    CHECK(only_ends);
+  }
 }
 
 int main() {
