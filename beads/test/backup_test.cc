@@ -1084,55 +1084,77 @@ void OnUnmaskedRead(int) {
 }
 
 // Options left only in sector 13's staging area by a cut (#447): the backup
-// puts them back in sector 14 before it can erase sector 13.
-void TestStagedOptionsKept() {
-  test_checker.Start("TestStagedOptionsKept");
+// puts them back in sector 14 before it can erase sector 13, and leaves
+// sector 13 alone while sector 14 refuses them.
+struct Staged {
+  uint32_t tag;
+  uint16_t size;
+  uint16_t checksum;
+  OptionsRecord record;
+  uint32_t generation;
+};
+
+// The cut came right after sector 14's erase; a low supply at power-up then
+// refused the restore.
+void BootStaged(Rig* r, Staged* staged) {
   Wipe();
   {
-    Rig r;
-    r.Boot();
-    r.settings.set_pitch_scale(PITCH_SCALE_MINOR);
-    CHECK(r.settings.SaveOptions());
+    Rig first;
+    first.Boot();
+    first.settings.set_pitch_scale(PITCH_SCALE_MINOR);
+    CHECK(first.settings.SaveOptions());
+    staged->tag = 0x52475453;  // STGR
+    staged->size = sizeof(OptionsRecord) + sizeof(uint32_t);
+    staged->record = first.settings.record_;
   }
-  struct {
-    uint32_t tag;
-    uint16_t size;
-    uint16_t checksum;
-    OptionsRecord record;
-    uint32_t generation;
-  } staged;
-  Rig r;
-  r.Boot();
-  staged.tag = 0x52475453;  // STGR
-  staged.size = sizeof(OptionsRecord) + sizeof(uint32_t);
-  staged.record = r.settings.record_;
-  staged.record.values[0] = PITCH_SCALE_PELOG;
-  staged.generation = 1 << 20;
+  staged->record.values[0] = PITCH_SCALE_PELOG;
+  staged->generation = 1 << 20;
   uint16_t sum = 0;
-  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&staged.record);
-  for (size_t i = 0; i < staged.size; ++i) {
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&staged->record);
+  for (size_t i = 0; i < staged->size; ++i) {
     sum += bytes[i];
   }
-  staged.checksum = sum ^ 0xffff;
-  // The cut came right after sector 14's erase.
+  staged->checksum = sum ^ 0xffff;
   TestFlashExpose(true);
   memset(kFlash + 0xc0000, 255, 0x20000);
-  memcpy(kFlash + 0xc0000 - kStagingSize, &staged, sizeof(staged));
+  memcpy(kFlash + 0xc0000 - kStagingSize, staged, sizeof(*staged));
   TestFlashExpose(false);
-  // A low supply at power-up refuses the restore.
   TestFlash().supply_low = true;
-  Rig s;
-  s.Boot();
+  r->Boot();
   TestFlash().supply_low = false;
-  CHECK(s.settings.staging_needed());
-  CHECK(s.settings.pitch_scale() == PITCH_SCALE_PELOG);
-  s.backup.remaining_sectors_ = 6;
-  while (s.backup.remaining_sectors_) {
-    s.backup.EraseSector();
+  CHECK(r->settings.staging_needed());
+  CHECK(r->settings.pitch_scale() == PITCH_SCALE_PELOG);
+}
+
+void TestStagedOptionsKept() {
+  test_checker.Start("TestStagedOptionsKept");
+  Staged staged;
+  {
+    Rig r;
+    BootStaged(&r, &staged);
+    r.backup.remaining_sectors_ = 6;
+    while (r.backup.remaining_sectors_) {
+      r.backup.EraseSector();
+    }
+    CHECK(!r.settings.staging_needed());
+    Rig t;
+    t.Boot();
+    CHECK(t.settings.pitch_scale() == PITCH_SCALE_PELOG);
   }
-  CHECK(!s.settings.staging_needed());
+  // While sector 14 refuses the record, sector 13 stays.
+  Rig r;
+  BootStaged(&r, &staged);
+  TestFlash().refused_word = 0x081c0000 + 128;
+  r.backup.remaining_sectors_ = 6;
+  while (r.backup.remaining_sectors_) {
+    r.backup.EraseSector();
+  }
+  CHECK(r.settings.staging_needed());
+  CHECK(!memcmp(kFlash + 0xc0000 - kStagingSize, &staged, sizeof(staged)));
+  TestFlash().refused_word = 0;
   Rig t;
   t.Boot();
+  CHECK(!t.settings.staging_needed());
   CHECK(t.settings.pitch_scale() == PITCH_SCALE_PELOG);
 }
 
