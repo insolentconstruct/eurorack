@@ -305,7 +305,7 @@ bool Settings::SavePersistentData() {
   PackRecord();
   PackState();
   const bool saved = chunk_storage_.SavePersistentData();
-  CountRewrittenRecord(saved);
+  CountRewrittenRecord();
   // Otherwise a refused record retries now, so its refusal can end.
   if (saved && (start_quality_pending_ || options_refused_)) {
     start_quality_pending_ = false;
@@ -314,9 +314,10 @@ bool Settings::SavePersistentData() {
   return saved;
 }
 
-// A mirror rewrite in the last storage write put the record back with it.
-void Settings::CountRewrittenRecord(bool saved) {
-  if (chunk_storage_.TakeRecordRewritten() && saved) {
+// A mirror rewrite in the last storage write put the record back with it:
+// boot loads it from there, even if the rest of the write failed.
+void Settings::CountRewrittenRecord() {
+  if (chunk_storage_.TakeRecordRewritten()) {
     stored_record_ = record_;
     if (!start_quality_pending_) {
       options_refused_ = false;
@@ -363,7 +364,7 @@ bool Settings::SaveState() {
     ApplyProfile();
     PackState();
     const bool saved = chunk_storage_.SaveState();
-    CountRewrittenRecord(saved);
+    CountRewrittenRecord();
     if (!saved) {
       options_refused_ = true;  // The options wait for the start quality.
       return false;
@@ -375,7 +376,7 @@ bool Settings::SaveState() {
   SaveOptions();
   PackState();
   const bool saved = chunk_storage_.SaveState();
-  CountRewrittenRecord(saved);
+  CountRewrittenRecord();
   return saved;
 }
 
@@ -387,7 +388,7 @@ bool Settings::SaveOptions() {
     const uint8_t media = stored_state_.media;
     stored_state_.media = state_.media;
     const bool saved = chunk_storage_.SaveState();
-    CountRewrittenRecord(saved);
+    CountRewrittenRecord();
     if (!saved) {
       stored_state_.media = media;
       options_refused_ = true;

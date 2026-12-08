@@ -5243,42 +5243,58 @@ void SupplyDrops() {
 // A refused gesture, then a calibration save whose supply drops at each call
 // boundary: [A] blinks exactly while the record isn't durable. A storage
 // rewrite that puts the record back counts as its save.
+// A refused Rings step, then a calibration save; the supply drops at call
+// boundary `boundary` or after `operations` flash operations. Returns false
+// once neither is reached.
+bool CalibrationSaveWithDrop(int boundary, int operations, int* durable) {
+  Rig r(false);
+  r.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&r, true, false);
+  r.settings.set_synth(SYNTH_RINGS);
+  r.ui.set_playing_synth(SYNTH_RINGS);
+  r.Tick(1, true);
+  TestFlash().supply_low = true;
+  r.Down(SWITCH_MEDIA);
+  r.Down(SWITCH_FREEZE);
+  r.Up(SWITCH_FREEZE);
+  r.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(r.ui.options_save_refused_);
+  r.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  edit_boundary = boundary;
+  boundaries = 0;
+  boundary_interrupt = boundary ? &SupplyDrops : NULL;
+  TestFlash().supply_budget = operations;
+  r.settings.SavePersistentData();
+  boundary_interrupt = NULL;
+  const bool reached = operations ? TestFlash().supply_low
+      : boundaries >= boundary;
+  TestFlash().supply_budget = 0;
+  TestFlash().supply_low = false;
+  r.Tick(2, true);
+  Settings loaded;
+  loaded.Init(false);
+  const bool saved = loaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1;
+  *durable += saved;
+  CHECK(r.ui.options_save_refused_ == !saved);
+  return reached;
+}
+
 void TestCalibrationCarriesRefusedRecord() {
   test_checker.Start("TestCalibrationCarriesRefusedRecord");
   int raised = 0;
   int durable = 0;
-  for (edit_boundary = 1; ; ++edit_boundary) {
-    Rig r(false);
-    r.ui.set_playable_synths(SynthMask(true, true, true));
-    PlaySynth(&r, true, false);
-    r.settings.set_synth(SYNTH_RINGS);
-    r.ui.set_playing_synth(SYNTH_RINGS);
-    r.Tick(1, true);
-    TestFlash().supply_low = true;
-    r.Down(SWITCH_MEDIA);
-    r.Down(SWITCH_FREEZE);
-    r.Up(SWITCH_FREEZE);
-    r.Up(SWITCH_MEDIA);
-    TestFlash().supply_low = false;
-    CHECK(r.ui.options_save_refused_);
-    r.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
-    boundaries = 0;
-    boundary_interrupt = &SupplyDrops;
-    r.settings.SavePersistentData();
-    boundary_interrupt = NULL;
-    TestFlash().supply_low = false;
-    r.Tick(2, true);
-    Settings loaded;
-    loaded.Init(false);
-    const bool saved = loaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1;
-    durable += saved;
-    CHECK(r.ui.options_save_refused_ == !saved);
-    if (boundaries < edit_boundary) {
-      break;
-    }
+  while (CalibrationSaveWithDrop(raised + 1, 0, &durable)) {
     ++raised;
   }
   CHECK(raised > 4 && durable > 1);
+  // The same after each flash operation, the mirror's record included.
+  int operations = 0;
+  durable = 0;
+  while (CalibrationSaveWithDrop(0, operations + 1, &durable)) {
+    ++operations;
+  }
+  CHECK(operations > 4 && durable > 1);
   // A State save that rewrites the sector and a damaged mirror carries a
   // refused [A]+DRY/WET width too.
   Rig full(false);

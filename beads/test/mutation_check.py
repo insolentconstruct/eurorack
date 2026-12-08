@@ -2836,9 +2836,9 @@ cases = [
     'const int8_t* bytes = static_cast<const int8_t*>(data);'),
   ('TestRecordJournal', 'record', 'beads/settings.cc',
     '  SaveOptions();\n  PackState();\n  const bool saved = chunk_storage_.SaveState();\n'
-    '  CountRewrittenRecord(saved);\n  return saved;',
+    '  CountRewrittenRecord();\n  return saved;',
     '  PackState();\n  const bool saved = chunk_storage_.SaveState();\n'
-    '  CountRewrittenRecord(saved);\n  SaveOptions();\n  return saved;'),
+    '  CountRewrittenRecord();\n  SaveOptions();\n  return saved;'),
   ('TestFactoryCaliGuard', 'record', 'beads/settings.cc',
     'const bool factory_values = loaded && \\',
     'const bool factory_values = false && \\'),
@@ -3484,12 +3484,15 @@ cases = [
   ('TestRefusalCueYieldsToPanic', 'options', 'beads/ui.h',
     '    gestures_.cue_time_ = 0;\n', ''),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
-    '  if (chunk_storage_.TakeRecordRewritten() && saved) {', '  if (false) {'),
+    '  if (chunk_storage_.TakeRecordRewritten()) {', '  if (false) {'),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '  const bool saved = chunk_storage_.SaveState();\n'
-    '  CountRewrittenRecord(saved);\n'
+    '  CountRewrittenRecord();\n'
     '  return saved;',
     '  return chunk_storage_.SaveState();'),
+  ('TestRejectionTakesTheLeds', 'options', 'beads/ui.cc',
+    '  // A rejection blink may follow: it has the LEDs to itself.\n'
+    '  gestures_.cue_time_ = 0;\n', ''),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings_storage.h',
     '    record_rewritten_ = record_rewritten_ || saved;\n', ''),
   ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
@@ -3522,9 +3525,6 @@ cases = [
   ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
     '      options_refused_ = true;  // The options wait for the start quality.\n',
     ''),
-  ('TestRejectionTakesTheLeds', 'options', 'beads/ui.cc',
-    '  // A rejection blink may follow: it has the LEDs to itself.\n'
-    '  gestures_.cue_time_ = 0;\n', ''),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

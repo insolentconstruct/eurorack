@@ -314,7 +314,7 @@ class Settings {
 
  private:
   void NormalizeOptions();
-  void CountRewrittenRecord(bool saved);
+  void CountRewrittenRecord();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;
   void LoadOptions();
