@@ -4,6 +4,20 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- The delay-mode SEED latch fade is on in the factory profile; a profile
+  can still switch at once, as stock (#183).
+- Grains from SEED latch Sync or Add edges and from Snap and trigger hits no
+  longer pan at random at DENSITY noon: with no randomness they play centred,
+  as a regular clock does (#438).
+- Plaits, Rings, Spectral and the resonator hold a quantized note through CV
+  noise at a scale midpoint, with Braids' hysteresis (#441).
+- Recent notes ignores CV noise during glides: in-between notes no longer
+  count on glides faster than a tenth of a semitone per second (#243).
+- Changing the gain ceiling while playing ramps the gain instead of
+  stepping it (#446).
+- The trigger divider keeps its interval arithmetic in range after hours
+  without a SEED edge (#451), and Plaits Speech no longer reads past its
+  phoneme table on the last consonant (#452).
 - Require zero open bugs and owner approval before publishing, and publish release candidates as GitHub pre-releases.
 
 - Keep presses that start during the storage warning suppressed until release,

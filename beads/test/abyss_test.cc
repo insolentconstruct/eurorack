@@ -363,7 +363,63 @@ void TestAbyssFold() {
   CHECK(MeasureFold(24000, 1.0f, 2.0, 1.15, false) < 1e-10);
 }
 
+// From the AC-coupled input, a frozen tail holds under -60 dBFS of DC on the
+// DC-coupled outputs and keeps its level (#459).
+void TestFrozenDc(int rate) {
+  test_checker.Start("TestFrozenDc");
+  const float pitches[2] = { 0.0f, 0.6f };
+  for (int p = 0; p < 2; ++p) {
+    Abyss abyss;
+    InitAbyss(&abyss, rate);
+    Abyss::Controls c = { 0.8f, 0.85f, 0.7f, 0.65f, 0.5f, pitches[p], 0.5f,
+        1.0f };
+    const int block_size = rate / 4000;
+    double mean_l = 0.0, mean_r = 0.0, energy_early = 0.0, energy_late = 0.0;
+    uint32_t seed = 1;
+    for (int n = 0; n < 12 * rate; n += block_size) {
+      FloatFrame in[12];
+      FloatFrame out[12];
+      bool freeze[12];
+      for (int i = 0; i < block_size; ++i) {
+        const int t = n + i;
+        seed = seed * 1664525 + 1013904223;
+        // A chord with some noise, then silence once frozen.
+        const float x = t < 2 * rate ? 0.3f * sinf(float(t) * 0.031f) +
+            0.2f * sinf(float(t) * 0.0517f) +
+            0.05f * (float(seed >> 8) / 8388608.0f - 1.0f) : 0.0f;
+        in[i].l = x;
+        in[i].r = 0.7f * x;
+        freeze[i] = t >= 2 * rate - rate / 10;
+      }
+      abyss.Process(c, freeze, in, out, block_size);
+      for (int i = 0; i < block_size; ++i) {
+        const int t = n + i;
+        const double e = double(out[i].l) * out[i].l +
+            double(out[i].r) * out[i].r;
+        if (t >= 3 * rate && t < 4 * rate) {
+          energy_early += e;
+        } else if (t >= 10 * rate) {
+          energy_late += e;
+          mean_l += out[i].l;
+          mean_r += out[i].r;
+        }
+      }
+    }
+    mean_l /= 2.0 * rate;
+    mean_r /= 2.0 * rate;
+    energy_late /= 2.0;
+    printf("Abyss %d Hz, pitch %.1f: frozen mean %+.5f / %+.5f, late/early "
+        "energy %.3f\n", rate, pitches[p], mean_l, mean_r,
+        energy_late / energy_early);
+    CHECK(fabs(mean_l) < 0.001 && fabs(mean_r) < 0.001);
+    CHECK(energy_late > 0.5 * energy_early);
+  }
+}
+
 int main() {
+  for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
+    TestFrozenDc(kRates[i]);
+  }
   TestAbyss();
   TestPitch();
   TestAbyssFold();
