@@ -5119,13 +5119,17 @@ void TestRefusalCueYieldsToPanic() {
   uint8_t b[kProfileSize];
   CustomProfile(b, FEATURE_PROCESSOR, 0, 0, ACTION_SEED);
   ApplyCustomProfile(&r, b);
+  // A refusal cue already showing ends when the blink starts; the chord
+  // during the blink is refused without one.
+  r.ui.gestures_.WarnProcessor();
+  CHECK(r.ui.gestures_.cue_time());
   r.ui.Panic();
   r.Down(SWITCH_MEDIA);
   r.Down(SWITCH_SEED);
   r.Up(SWITCH_SEED);
   r.Up(SWITCH_MEDIA);
-  CHECK(r.ui.gestures_.cue().pulses == PULSE_DOUBLE);
-  CHECK(r.ui.gestures_.cue_time());
+  CHECK(r.settings.processor_mode() == PROCESSOR_GRANULAR);
+  CHECK(!r.ui.gestures_.cue_time());
   int lit = 0;
   for (int tick = 0; tick < 600; ++tick) {
     r.Tick(1, true);

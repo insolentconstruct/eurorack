@@ -237,6 +237,9 @@ void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
 }
 
 void GestureController::WarnProcessor() {
+  if (ui_->mode_ == Ui::MODE_PANIC) {
+    return;  // Refused without covering the rejection blink.
+  }
   const Leds::Color red = { 255, 0, 0 };
   cue_.color = red;
   cue_.pulses = PULSE_DOUBLE;

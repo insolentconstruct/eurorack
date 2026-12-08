@@ -647,7 +647,7 @@ void Ui::UpdateLeds() {
       ? kOptionsSlowPeriod : kGestureCueTime;
   if (gestures_.cue_time() && cue_elapsed < cue_duration &&
       ((pulses == PULSE_DOUBLE && mode_ != MODE_FACTORY_TEST &&
-            mode_ != MODE_PANIC && !showing_storage_status()) ||
+            !showing_storage_status()) ||
         ((mode_ == MODE_NORMAL || mode_ == MODE_DISPLAY_AUTOSAVE) &&
             !adjusting_manual_gain && !adjusting_width &&
             !adjusting_diffusion))) {
@@ -851,6 +851,9 @@ void Ui::NextCalibrationStep() {
       
     default:
       break;
+  }
+  if (mode_ == MODE_PANIC) {
+    Panic();
   }
 }
 
