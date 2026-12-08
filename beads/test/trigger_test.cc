@@ -380,7 +380,7 @@ void TestLongGapCounters() {
     // Seeded as after 12.4 h at 48 kHz, just short of the signed wrap.
     generator.elapsed_since_last_pulse_ = INT_MAX - 6;
     generator.Render(states[s], idle, densities[s], 0, 0, out, 12);
-    CHECK(generator.elapsed_since_last_pulse_ <= (1 << 28) + 12);
+    CHECK(generator.elapsed_since_last_pulse_ <= (1 << 29) - 256 + 12);
     GateFlags edges[12];
     for (int i = 0; i < 12; ++i) {
       edges[i] = i == 0 ? GateFlags(GATE_FLAG_HIGH | GATE_FLAG_RISING)
@@ -390,14 +390,23 @@ void TestLongGapCounters() {
     CHECK(generator.divider_reset_interval_ > 0);
     CHECK(generator.pulse_count_ == 1 || s == 1);
   }
-  // A gap under 1.5 h at 48 kHz keeps its stock interval.
+  // A gap under 46 minutes at 48 kHz keeps its stock interval; after an
+  // hour, a gap of hours still resynchronizes the divider.
   TriggerGenerator generator;
   generator.Init(kSampleRate);
-  generator.elapsed_since_last_pulse_ = 1 << 27;
+  generator.elapsed_since_last_pulse_ = 1 << 26;
   GateFlags edge = GateFlags(GATE_FLAG_HIGH | GATE_FLAG_RISING);
+  GateFlags low = GATE_FLAG_LOW;
   TriggerGenerator::Output out;
   generator.Render(SEED_BUTTON_STATE_LOCKED, &edge, 0.2f, 0, 0, &out, 1);
-  CHECK(generator.divider_reset_interval_ == 4 * (1 << 27));
+  CHECK(generator.divider_reset_interval_ == 4 * (1 << 26));
+  generator.elapsed_since_last_pulse_ = 60 * 60 * kSampleRate;
+  generator.Render(SEED_BUTTON_STATE_LOCKED, &edge, 0.2f, 0, 0, &out, 1);
+  generator.pulse_count_ = 5;
+  generator.elapsed_since_last_pulse_ = INT_MAX - 6;
+  generator.Render(SEED_BUTTON_STATE_LOCKED, &low, 0.2f, 0, 0, &out, 1);
+  generator.Render(SEED_BUTTON_STATE_LOCKED, &edge, 0.2f, 0, 0, &out, 1);
+  CHECK(generator.pulse_count_ == 1);
 }
 
 int main() {

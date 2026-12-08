@@ -42,7 +42,7 @@ using namespace stmlib;
 const float kMaxGrainFrequency = 130.81278f;  // Hz
 const float kDividerResetInterval = 4.0f;  // s
 const float kAudioRateInterval = 1 / 48.0f;  // Hz
-const int kMaxElapsed = 1 << 28;  // Samples, 1.5 h at 48 kHz.
+const int kMaxElapsed = (1 << 29) - 256;  // Samples, 3.1 h at 48 kHz.
 
 void TriggerGenerator::Init(float sample_rate) {
   one_hertz_ = 1.0f / sample_rate;
@@ -138,6 +138,8 @@ void TriggerGenerator::RenderDivider(
       : max((density - 0.52f) * 2.15f, 0.0f);
   const float probability = probability_sqrt * probability_sqrt;
   const float regularity = probability >= 1.0f ? 1.0f : 0.0f;
+  // Hours without an edge keep 4 x elapsed in range and still resynchronize.
+  elapsed_since_last_pulse_ = min(elapsed_since_last_pulse_, kMaxElapsed);
   
   while (size--) {
     ONE_POLE(frequency_, target_frequency_, frequency_lp_coefficient_);
@@ -154,9 +156,9 @@ void TriggerGenerator::RenderDivider(
         pulse_count_ = 0;
         phase_ = 0.0f;
       }
-      divider_reset_interval_ = max(
+      divider_reset_interval_ = min(max(
           default_reset_interval_,
-          4 * elapsed_since_last_pulse_);
+          4 * elapsed_since_last_pulse_), kMaxElapsed);
 
       // If the pulses are coming fast (> 48 Hz), enable audio rate tracking.
       // When audio rate tracking is enabled, we no longer align with the phase
@@ -238,8 +240,6 @@ void TriggerGenerator::Render(
     float exponential_fm,
     TriggerGenerator::Output* out,
     size_t size) {
-  // Keep 4 x elapsed time representable after hours without an edge.
-  elapsed_since_last_pulse_ = min(elapsed_since_last_pulse_, kMaxElapsed);
   if (external_input && seed_button_state >= SEED_BUTTON_STATE_IGNORE) {
     // Only the patched, latched path uses these modes. Render the stock
     // free-running clock; Sync restarts its phase at each incoming edge.
@@ -330,6 +330,7 @@ void TriggerGenerator::Render(
       fill(&out[0], &out[size], o);
     } else {
       // Manual taps.
+      elapsed_since_last_pulse_ = min(elapsed_since_last_pulse_, kMaxElapsed);
       for (size_t i = 0; i < size; ++i) {
         phase_ += frequency_;
 
