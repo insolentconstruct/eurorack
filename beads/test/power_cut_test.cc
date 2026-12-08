@@ -308,6 +308,25 @@ void PrepareFullEarlierJournal() {
   }
 }
 
+// The full RC1 journal's compaction cut right after its record was staged:
+// the boot puts it back, cut at each step too.
+void PrepareCutStaging() {
+  PrepareFullEarlierJournal();
+  SaveImage();
+  for (int budget = 1; budget < 16; ++budget) {
+    RestoreImage();
+    Settings s;
+    CHECK(s.Init(false));
+    TestFlashBudget() = budget;
+    ActOptions(&s);
+    TestFlashBudget() = -1;
+    if (s.chunk_storage_.staged_slot_) {
+      return;
+    }
+  }
+  CHECK(false);
+}
+
 // Stock firmware's sectors, the settings sector full, no mirror.
 void PrepareStockFull() {
   Wipe();
@@ -400,6 +419,13 @@ void TestCutEarlierFullJournal() {
   Run(scenario);
 }
 
+void TestCutStagedRestore() {
+  test_checker.Start("TestCutStagedRestore");
+  const Scenario scenario = { "TestCutStagedRestore", &PrepareCutStaging,
+      &ActBoot, true };
+  Run(scenario);
+}
+
 void TestCutStockRollover() {
   test_checker.Start("TestCutStockRollover");
   const Scenario scenario = { "TestCutStockRollover", &PrepareStockFull,
@@ -430,6 +456,7 @@ int main() {
   TestCutRecalibration();
   TestCutMirrorOnly();
   TestCutEarlierFullJournal();
+  TestCutStagedRestore();
   TestCutStockRollover();
   TestCutBootRestore();
   test_checker.Start("main");

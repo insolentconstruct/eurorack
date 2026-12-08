@@ -63,7 +63,9 @@ DRZL = 0x4C5A5244
 OPTIONS_SIZE = 56  # OptionsRecord.
 OPTIONS_CHUNK = 64
 SCPY = 0x59504353
-COPY_SIZE = 32  # State, the generation, the CRC of the calibration chunk it replaces.
+# State, the generation, and of what it replaces: the calibration chunk's CRC, the first State's
+# checksum and the number of States.
+COPY_SIZE = 36
 SLOT = 64
 SECTOR_MARKER = 0x5341
 MIRROR_MARKER = 0x424d
@@ -136,7 +138,8 @@ def read_state(sector, mirror=None):
     if copy:
         first = read_chunk(sector, CALI_CHUNK, STAT, STATE_SIZE)
         if calibration is None:
-            in_sector = first is not None and first == copy[0]
+            in_sector = first is not None and first == copy[0] and (
+                checksum(first) != copy[3] or count_states(sector) > copy[4])
         elif marked:
             in_sector = marked[3] >= copy[1]
         else:
@@ -152,6 +155,14 @@ def blank(sector, address):
     return sector[address:address + SLOT] == b"\xff" * SLOT
 
 
+def count_states(sector):
+    count = 0
+    while CALI_CHUNK + (count + 1) * STATE_CHUNK <= SECTOR_SIZE and read_chunk(
+            sector, CALI_CHUNK + count * STATE_CHUNK, STAT, STATE_SIZE) is not None:
+        count += 1
+    return count
+
+
 def newest_copy(mirror):
     """The settings copy with the highest generation in a copy sector, (State, generation, CRC):
     the copies fill the slots down from the last."""
@@ -163,7 +174,7 @@ def newest_copy(mirror):
             break
         data = read_chunk(mirror, address, SCPY, COPY_SIZE)
         if data is not None:
-            copy = (data[:24],) + struct.unpack_from("<II", data, 24)
+            copy = (data[:24],) + struct.unpack_from("<IIHH", data, 24)
             if newest is None or copy[1] > newest[1]:
                 newest = copy
     return newest
@@ -231,7 +242,9 @@ def generation(*dumps):
 def build_mirror(calibration, record, state, mirror_generation, sector_generation, now):
     padding = b"\xff" * 56 + struct.pack("<IIH", mirror_generation, 0xffffffff, MIRROR_MARKER) + \
         b"\xff" * 6
-    copy = state + struct.pack("<II", sector_generation, zlib.crc32(now[:CALI_CHUNK]) if now else 0)
+    first = read_chunk(now, CALI_CHUNK, STAT, STATE_SIZE) if now else None
+    copy = state + struct.pack("<IIHH", sector_generation, zlib.crc32(now[:CALI_CHUNK]) if now else 0,
+                               checksum(first) if first else 0, count_states(now) if now else 0)
     image = chunk(CALI, calibration[:48] + padding) + (chunk(DRZL, record) if record else b"")
     # The whole sector: the settings copy takes the last slot.
     image += b"\xff" * (SECTOR_SIZE - SLOT - len(image))

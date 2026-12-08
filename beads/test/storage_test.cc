@@ -642,6 +642,11 @@ void TestCalibrationWithoutState() {
   // as the first, with no erase.
   {
     Setup(calibration, 3);
+    Settings carrying;
+    CHECK(carrying.Init(false));
+    carrying.mutable_state()->gain = 123;
+    carrying.mutable_state()->media = 2;
+    carrying.SavePersistentData();  // Rewrites the sector with this State.
     Poke(kSector + kCalibrationChunk, blank, kSectorSize - kCalibrationChunk);
     const uint32_t erases = TestFlashErases();
     Settings s;
@@ -650,6 +655,7 @@ void TestCalibrationWithoutState() {
     CHECK(TestFlashErases() == erases);
     CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
     CHECK(SameCalibration(s, calibration));
+    CHECK(s.state().gain == 123 && s.state().media == 2);
     CHECK(StockLoads(calibration, s.state()));
   }
 }

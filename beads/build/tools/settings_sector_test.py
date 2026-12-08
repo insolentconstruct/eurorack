@@ -268,8 +268,8 @@ with tempfile.TemporaryDirectory() as directory:
         assert result.returncode == 1 and not out.exists() and not mirror.exists(), result
 
     # Records fill the slots up, settings copies down from the last.
-    copy = ss.chunk(ss.SCPY, state(5) + struct.pack("<II", 7, 0)) + b"\xff" * 24
-    older = ss.chunk(ss.SCPY, state(6) + struct.pack("<II", 6, 0)) + b"\xff" * 24
+    copy = ss.chunk(ss.SCPY, state(5) + struct.pack("<IIHH", 7, 0, 0, 0)) + b"\xff" * 20
+    older = ss.chunk(ss.SCPY, state(6) + struct.pack("<IIHH", 6, 0, 0, 0)) + b"\xff" * 20
     mixed = ss.chunk(ss.CALI, calibration(0.5)) + ss.chunk(ss.DRZL, record(1)) + \
         ss.chunk(ss.DRZL, record(2))
     mixed += b"\xff" * (ss.SECTOR_SIZE - 2 * ss.SLOT - len(mixed)) + copy + older
@@ -291,6 +291,9 @@ with tempfile.TemporaryDirectory() as directory:
     old_mirror = live_mirror.read_bytes()
     loaded = load_both(restored, restored_mirror, directory)
     assert loaded[3][2:10] == state(3)[2:10] and loaded[4] == record(2), loaded
+    # The copy-sector image's settings copy, as the firmware reads it.
+    from_copy = load_both(b"\xff" * ss.SECTOR_SIZE, restored_mirror, directory)
+    assert from_copy[3][2:10] == state(3)[2:10], from_copy
     for sector, copy_sector in ((restored, old_mirror), (now, restored_mirror)):
         unlocked, found, cali, settings, opts = load_both(sector, copy_sector, directory)
         assert unlocked and cali in (calibration(0.5), calibration(0.25))
