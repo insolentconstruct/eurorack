@@ -3442,6 +3442,9 @@ cases = [
   ('TestSpectralRefusals', 'firmware', 'beads/gesture_controller.cc',
     'uint32_t(now - cue_time_) < kOptionsSecondFlashEnd',
     'uint32_t(now - cue_time_) < 1'),
+  ('TestAssignEditDuringSave', 'options', 'beads/settings.cc',
+    '  __disable_irq();\n  // One store, so',
+    '  // One store, so'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

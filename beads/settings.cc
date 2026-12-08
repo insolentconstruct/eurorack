@@ -327,6 +327,9 @@ bool Settings::ReadPersistentData(PersistentData* data) {
 }
 
 void Settings::NormalizeOptions() {
+  // Masked, so an [M] edit in SysTick can't land between the read and stores.
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   // One store, so the audio interrupt never sees the target cleared.
   cv_target_ = width_assigned() && stereo_width() &&
       profile_.adjustable(FEATURE_WIDTH) ? 1
@@ -335,6 +338,7 @@ void Settings::NormalizeOptions() {
   if (cv_target_) {
     state_.assignable_cv_destination = 0;
   }
+  __set_PRIMASK(primask);
 }
 
 // Usually write options first, then append the stock State.

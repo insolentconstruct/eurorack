@@ -62,6 +62,9 @@ using namespace beads;
 const Settings* watched_settings = NULL;
 uint32_t watched_targets = 0;
 
+// Raises a SysTick pass at a chosen call boundary in the UI or settings.
+void RaiseAtBoundary();
+
 extern "C" {
 
 void __cyg_profile_func_enter(void*, void*)
@@ -73,12 +76,14 @@ void __cyg_profile_func_enter(void*, void*) {
   if (watched_settings) {
     watched_targets |= 1 << watched_settings->cv_target_;
   }
+  RaiseAtBoundary();
 }
 
 void __cyg_profile_func_exit(void*, void*) {
   if (watched_settings) {
     watched_targets |= 1 << watched_settings->cv_target_;
   }
+  RaiseAtBoundary();
 }
 
 }  // extern "C"
@@ -4883,6 +4888,61 @@ void TestGainCeilingPage() {
   }
 }
 
+// The SysTick pass raised at call boundary edit_boundary, counting from 1.
+TestInterrupt boundary_interrupt = NULL;
+int edit_boundary = 0;
+int boundaries = 0;
+
+void RaiseAtBoundary() {
+  // A negative edit_boundary raises it at every boundary.
+  if (boundary_interrupt &&
+      (++boundaries == edit_boundary || edit_boundary < 0)) {
+    TestRaiseInterrupt(boundary_interrupt);
+  }
+}
+
+// The SysTick [M]+knob edit an options save could undo (#440).
+Settings* edited_settings = NULL;
+
+void AssignEdit() {
+  edited_settings->set_width_assigned(false);
+  edited_settings->mutable_state()->assignable_cv_destination = 3;
+}
+
+// An [M]+knob edit raised at each call boundary of an options save survives
+// it: the save holds SysTick off while it reads and stores the target.
+void TestAssignEditDuringSave() {
+  test_checker.Start("TestAssignEditDuringSave");
+  Rig r(false);
+  r.settings.set_stereo_width(128);
+  TestFlash().supply_low = true;  // The save stops after normalizing.
+  // A save made with interrupts already masked leaves them masked.
+  TestPrimask() = 1;
+  r.settings.SaveOptions();
+  CHECK(TestPrimask() == 1);
+  TestPrimask() = 0;
+  edited_settings = &r.settings;
+  int raised = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    r.settings.set_width_assigned(true);
+    CHECK(r.settings.width_assigned());
+    boundaries = 0;
+    boundary_interrupt = &AssignEdit;
+    r.settings.SaveOptions();
+    boundary_interrupt = NULL;
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+    CHECK(!TestPendingInterrupt());
+    CHECK(!r.settings.width_assigned());
+    CHECK(r.settings.state().assignable_cv_destination == 3);
+  }
+  TestFlash().supply_low = false;
+  CHECK(raised > 4);
+  CHECK(!TestPrimask());
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -4981,5 +5041,6 @@ int main() {
   TestOptionsIdleTimeout();
   TestOptionsEntryChoices();
   TestGestureCharacterization();
+  TestAssignEditDuringSave();
   return test_checker.failures() ? 1 : 0;
 }
