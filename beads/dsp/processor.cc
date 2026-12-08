@@ -52,7 +52,6 @@ void Processor::Init(
   clouds_style_ = false;
   evolving_feedback_ = false;
   diffusion_ = 0.0f;
-  diffuser_.Init(diffuser_buffer_);
   diffuser_.set_amount(diffusion_);
   output_limiter_mode_ = OUTPUT_LIMITER_STOCK;
   processor_digital_.Init(48000.0f, buffers);
@@ -90,6 +89,7 @@ void Processor::SetCloudsStyle(bool clouds) {
 
 void Processor::Configure(Media media, bool mono) {
   attack_input_.Reset();
+  diffuser_.Init(diffuser_buffer_);
   feedback_diffuser_.Init();
   media_ = media;
   mono_ = mono;

@@ -104,6 +104,30 @@ void CheckQuality(Line& line, int capacity, float step) {
   }
 }
 
+void TestDiffuserReconfigure() {
+  test_checker.Start("TestDiffuserReconfigure");
+  for (int mono = 0; mono < 2; ++mono) {
+    rig.Init(Processor::MEDIA_DIGITAL, false);
+    rig.processor.set_diffusion(1.0f);
+    FloatFrame impulse = { 0.5f, -0.5f };
+    rig.processor.diffuser_.Process(&impulse, 1);
+    CHECK(fabsf(impulse.l) < 0.1f);  // Diffusion is active.
+
+    rig.processor.Configure(
+        mono ? Processor::MEDIA_DIGITAL : Processor::MEDIA_CLEAN_TAPE, mono);
+    FloatFrame tail[512] = { };
+    rig.processor.diffuser_.Process(tail, 512);
+    float peak = 0.0f;
+    for (const FloatFrame& frame : tail) {
+      peak = std::max(peak, std::max(fabsf(frame.l), fabsf(frame.r)));
+    }
+    CHECK(peak == 0.0f);
+    impulse.l = 0.5f;
+    rig.processor.diffuser_.Process(&impulse, 1);
+    CHECK(fabsf(impulse.l) < 0.1f);  // The configured amount survives.
+  }
+}
+
 void TestBrightRecording() {
   test_checker.Start("TestBrightRecording");
   rig.Init(Processor::MEDIA_DIGITAL, false);
@@ -392,6 +416,7 @@ int main() {
   TestTimeScan();
   TestTrimDispatch();
   TestTrimGrowth();
+  TestDiffuserReconfigure();
   TestBrightRecording();
   TestFreezeButtonRecording();
   TestFreezeGateRecording();

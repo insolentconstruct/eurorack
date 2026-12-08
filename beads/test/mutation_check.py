@@ -3498,6 +3498,9 @@ cases = [
   ('TestSeedReplugDiscardsDelayedGate', 'firmware', 'beads/beads.cc',
     '    event_delay.Reset();',
     '    (void)0;'),
+  ('TestDiffuserReconfigure', 'processor', 'beads/dsp/processor.cc',
+    '  attack_input_.Reset();\n  diffuser_.Init(diffuser_buffer_);',
+    '  attack_input_.Reset();'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:
