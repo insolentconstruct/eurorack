@@ -45,11 +45,8 @@
 // while the other holds a usable calibration, read back from flash; the only
 // exception is a store with no usable calibration anywhere.
 //
-// Neither erase can lose the newest State or record. Before the settings
-// sector is erased, the mirror sector gets a copy of the State; before the
-// mirror sector is erased, the settings sector's calibration carries the
-// record in its padding, which stock never reads. Each calibration's padding
-// also holds a generation, so a boot can tell which copy is newer.
+// Before erasing, preserve State in the mirror or options in settings.
+// The calibration trailers identify which generation survived.
 
 #ifndef BEADS_SETTINGS_STORAGE_H_
 #define BEADS_SETTINGS_STORAGE_H_
@@ -106,9 +103,8 @@ class ChunkStorage {
     CARRIED_RECORD_SIZE = 30
   };
 
-  // Drizzlet's part of a calibration's padding, which stock never reads.
-  // The settings sector's carries the newest record and the State, so its
-  // calibration chunk alone restores both.
+  // The settings calibration carries State and options in padding stock
+  // ignores. Both sectors use the trailer to identify their generation.
   struct Trailer {
     uint16_t record_checksum;  // Of the whole record.
     uint8_t record[CARRIED_RECORD_SIZE];
@@ -120,9 +116,8 @@ class ChunkStorage {
     uint16_t reserved[3];
   };
 
-  // Written to the mirror before the settings sector is erased: the State,
-  // the generation the rewrite will carry, and of what it replaces: the
-  // calibration chunk's CRC, the first State's checksum and the States.
+  // State saved before a settings erase, with the new generation and a
+  // fingerprint of the old contents.
   struct StateCopy {
     StateData state;
     uint32_t generation;
@@ -188,10 +183,8 @@ class ChunkStorage {
     reference_ = reference;
   }
 
-  // Initialize only a blank sector; otherwise load, writing at most the
-  // first State a rewrite cut short left out. The latest record is read
-  // before anything can erase the mirror sector. The caller chooses
-  // calibration before any later write.
+  // Initialize blank storage or finish an interrupted first State write.
+  // Load the options before the caller can rewrite either sector.
   StorageStatus Init(
       PersistentData* persistent_data,
       StateData* state_data,
@@ -360,9 +353,8 @@ class ChunkStorage {
           next_record_index_ = REWRITE_NEEDED;
         }
       } else {
-        // The same slot failing again after a compaction, holding no record
-        // another save put there, never programs: no more compactions until
-        // power-up.
+        // A slot that fails again after compaction without a valid record
+        // defers further compaction until power-up.
         RecordData record;
         compaction_failed_ = compaction_failed_ || \
             (failed_slot_ == next_record_index_ && \
@@ -373,7 +365,7 @@ class ChunkStorage {
       }
     }
     if (!saved) {
-      saved = CompactMirror(true);
+      saved = CompactMirror();
     }
     HAL_FLASH_Lock();
     return saved;
@@ -466,10 +458,8 @@ class ChunkStorage {
       StateData* state_data,
       uint16_t* next_index);
 
-  // Finds the mirror's newest record and newest State copy under a valid
-  // mirrored calibration, then the newest record. Records fill the slots up
-  // from the first, read until the first invalid one; State copies fill
-  // them down from the last.
+  // Scan options forward through valid records and State copies backward
+  // through occupied copy slots.
   bool LoadRecord() {
     PersistentData mirror;
     record_slot_ = copy_slot_ = 0;
@@ -591,9 +581,8 @@ class ChunkStorage {
     return false;
   }
 
-  // The mirror's journal counts: it was rewritten no earlier than the
-  // settings sector's calibration expects. A mirror erase cut short keeps
-  // its old generation, or no calibration at all.
+  // Only a current mirror generation counts. An interrupted erase can
+  // leave the previous generation or no calibration.
   bool RecordsInMirror() {
     PersistentData mirror;
     Trailer trailer;
@@ -612,18 +601,16 @@ class ChunkStorage {
         trailer.marker == MIRROR_MARKER ? trailer.generation : 0;
   }
 
-  // The settings sector holds the newest State: no copy was made for a
-  // rewrite that hasn't completed. A rewrite cut short leaves an older
-  // generation, or the calibration chunk the copy was made from.
+  // True when settings holds the newest State. Compare generations for
+  // marked calibration and the old fingerprint for unmarked calibration.
   bool StateInSector() {
     PersistentData data;
     StateData state;
     StateCopy copy;
     Trailer trailer;
     if (ReadCalibration(chunk_address(0), &data, &trailer) != CHUNK_VALID) {
-      // A lost calibration: its States count if the rewrite that made the
-      // copy wrote them: their first is the copy's, and they can't be what
-      // was there before.
+      // With a copy, the first State must match it and show evidence of a
+      // completed rewrite.
       return ReadChunk(chunk_address(1), &state) == CHUNK_VALID && \
           (ReadCopy(&copy) != CHUNK_VALID || \
               (!memcmp(&state, &copy.state, sizeof(StateData)) && \
@@ -756,12 +743,9 @@ class ChunkStorage {
     return mirror_checked_ && RecordsInMirror();
   }
 
-  // Rewrites the mirror sector with the settings sector's calibration, as
-  // read from flash, then the record. Stops unless that calibration is
-  // usable and the one in use: a failed restore may have left it behind the
-  // mirror's. After one fails, none runs until power-up, or a stuck word
-  // erases per save.
-  bool CompactMirror(bool rewrite = true) {
+  // Compact only under the current usable calibration from the settings
+  // sector. A failed compaction can defer further erases until power-up.
+  bool CompactMirror() {
     PersistentData data;
     if (ReadCalibration(chunk_address(0), &data) != CHUNK_VALID || \
         !Usable(data) || \
@@ -770,7 +754,7 @@ class ChunkStorage {
       next_record_index_ = REWRITE_NEEDED;
       return false;
     }
-    const bool compacted = WriteMirror(data, rewrite) && !record_pending();
+    const bool compacted = WriteMirror(data) && !record_pending();
     if (!compacted) {
       next_record_index_ = REWRITE_NEEDED;
       compaction_failed_ = !Flash::SupplyLow();  // A low supply only defers it.
@@ -789,10 +773,8 @@ class ChunkStorage {
 
   bool RewriteSector();
 
-  // Leaves a verified copy of the calibration about to be written in the
-  // mirror sector; only writes it if it is missing or different, then puts
-  // the record back. A usable mirror is only erased while the sector holds a
-  // usable calibration: if it doesn't, the mirror's is copied there first.
+  // Mirror the current calibration before rewriting settings. Keep a
+  // usable mirror calibration in settings before replacing the mirror.
   bool MirrorPersistentData() {
     PersistentData mirror;
     const bool valid = ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID;
@@ -804,13 +786,11 @@ class ChunkStorage {
         !WriteSector(mirror, *state_data_, true)) {
       return false;
     }
-    return WriteMirror(*persistent_data_, true);
+    return WriteMirror(*persistent_data_);
   }
 
-  // Rewrites the settings sector: the calibration chunk, carrying the newest
-  // record and the State, then the State. A State only the sector holds is
-  // copied to the mirror first. Announcing names a new mirror generation, so
-  // a mirror erase cut short is never read as current.
+  // Preserve State before erasing, then write calibration and State.
+  // An announced generation excludes stale records from a torn mirror erase.
   bool WriteSector(
       const PersistentData& data,
       const StateData& state,
@@ -823,7 +803,7 @@ class ChunkStorage {
       // first, announcing.
       sector_rewritten_ = false;
       prepared_state_ = &state;
-      CompactMirror(true);
+      CompactMirror();
       prepared_state_ = NULL;
       if (sector_rewritten_) {
         return true;
@@ -973,13 +953,12 @@ class ChunkStorage {
     PersistentData mirror;
     return ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID && \
         SectorProtects(mirror) && \
-        WriteMirror(mirror, true) && !record_pending();
+        WriteMirror(mirror) && !record_pending();
   }
 
-  // Rewrites the mirror sector: calibration, then the record. What only it
-  // holds goes to the settings sector first, protected by an equal mirrored
-  // calibration, or by a newer one a recalibration cut short left there.
-  bool WriteMirror(const PersistentData& data, bool rewrite) {
+  // Preserve options and State held only in the mirror before erasing it.
+  // Then write the calibration and append the current options.
+  bool WriteMirror(const PersistentData& data) {
     if (mirror_failed_) {
       return false;  // Not again until power-up.
     }
@@ -990,19 +969,17 @@ class ChunkStorage {
     const bool state = valid && PendingCopy(&copy) && !CopyStaged();
     bool staged = false;
     if (records || state) {
-      // The settings sector's erase is protected by an equal calibration;
-      // to finish a recalibration cut short, by the one it was saving (a
-      // calibration stock wrote has generation 0).
+      // Erase settings only with equal mirror calibration or a newer one
+      // left by interrupted recalibration. Stock calibration is generation 0.
       PersistentData sector;
       Trailer trailer;
       Trailer mirror_trailer;
       ReadCalibration(MIRROR_BASE, &mirror, &mirror_trailer);
-      const bool safe = rewrite && \
-          ReadCalibration(chunk_address(0), &sector, &trailer) == \
-              CHUNK_VALID && \
-          Usable(sector) && Usable(mirror) && \
-          (sector.SameCalibration(mirror) || (state && \
-              mirror_trailer.marker == MIRROR_MARKER && \
+      const bool safe =
+          ReadCalibration(chunk_address(0), &sector, &trailer) == CHUNK_VALID &&
+          Usable(sector) && Usable(mirror) &&
+          (sector.SameCalibration(mirror) || (state &&
+              mirror_trailer.marker == MIRROR_MARKER &&
               mirror_trailer.generation > trailer.generation));
       if (safe) {
         // The durable State, unless a rewrite asked for this one.
