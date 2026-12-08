@@ -288,7 +288,7 @@ void RingsSynth::ComputeControls(
   CONSTRAIN(patch->position, 0.0f, 1.0f);
   // FREEZE holds the longest decay; strums still play.
   patch->damping = sustain ? 1.0f : dry_wet;
-  CONSTRAIN(patch->damping, 0.0f, 1.0f);
+  CONSTRAIN(patch->damping, 0.0f, kRingsMaxDamping);
 
   PerformanceState* s = &controls->performance_state;
   s->internal_exciter = true;
