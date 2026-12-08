@@ -3500,6 +3500,9 @@ cases = [
     '  if (options_save_refused_ && mode_ == MODE_NORMAL &&\n'
     '      settings_->options_save_generation() == refused_save_generation_) {',
     '  if (options_save_refused_ && mode_ == MODE_NORMAL) {'),
+  ('TestCueClampAfterTick', 'options', 'beads/ui.cc',
+    '    __disable_irq();\n    const uint32_t now = system_clock.milliseconds();\n',
+    '    const uint32_t now = system_clock.milliseconds();\n    __disable_irq();\n'),
   ('TestRefusedGestureSaves', 'options', 'beads/gesture_controller.cc',
     '    SaveOptions();\n  } else if (pot_touched) {',
     '    settings_->SaveOptions();\n  } else if (pot_touched) {'),

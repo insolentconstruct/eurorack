@@ -5199,6 +5199,39 @@ void RefusalTick() {
   polling = false;
 }
 
+// SysTick opening an options page during DoEvents' cue clamp.
+Rig* flashed_rig = NULL;
+uint32_t flashed_at = 0;
+
+void FlashTick() {
+  stmlib::system_clock.Tick();
+  flashed_at = stmlib::system_clock.milliseconds();
+  flashed_rig->ui.FlashOptionsPage(0);
+}
+
+// A flash SysTick starts at any call boundary of the clamp's pass is kept
+// whole: the clamp reads the clock with SysTick held off.
+void TestCueClampAfterTick() {
+  test_checker.Start("TestCueClampAfterTick");
+  int raised = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    Rig r(false);
+    r.ui.cue_age_time_ = stmlib::system_clock.milliseconds() - 1000;
+    flashed_rig = &r;
+    flashed_at = 0;
+    boundaries = 0;
+    boundary_interrupt = &FlashTick;
+    r.ui.DoEvents();
+    boundary_interrupt = NULL;
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+    CHECK(flashed_at && r.ui.options_flash_time_ == flashed_at);
+  }
+  CHECK(raised > 4);
+}
+
 // Gestures whose options save is refused show the options refusal cue
 // rather than a confirmation (#448).
 void TestRefusedGestureSaves() {
@@ -5530,6 +5563,7 @@ int main() {
   TestChordPartialSave();
   TestRefusalCueYieldsToPanic();
   TestCuesSurviveClockWrap();
+  TestCueClampAfterTick();
   TestRefusedGestureSaves();
   TestLostCvTargetFallsBackToFeedback();
   return test_checker.failures() ? 1 : 0;

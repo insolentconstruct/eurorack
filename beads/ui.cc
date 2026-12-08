@@ -1004,12 +1004,12 @@ void Ui::DoEvents() {
     queue_.Touch();
   }
 
-  const uint32_t now = system_clock.milliseconds();
-  if (now - cue_age_time_ >= 1000) {
-    cue_age_time_ = now;
-    // SysTick writes the options flash time too.
+  if (system_clock.milliseconds() - cue_age_time_ >= 1000) {
+    // SysTick writes the options flash time too: no newer one than now.
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
+    const uint32_t now = system_clock.milliseconds();
+    cue_age_time_ = now;
     AgeCue(now, &delay_cue_time_);
     AgeCue(now, &boot_cue_time_);
     AgeCue(now, &gestures_.cue_time_);
