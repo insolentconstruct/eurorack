@@ -1789,6 +1789,33 @@ void TestWidthAssignCycle() {
   }
 }
 
+// Oliverb and Spectral play no width: [A] skips it there, but not while a
+// synth plays (#472).
+void TestWidthAssignSkipsSilentEngines() {
+  test_checker.Start("TestWidthAssignSkipsSilentEngines");
+  Rig r(false);
+  r.settings.set_stereo_width(128);
+  const ProcessorMode modes[] = {
+    PROCESSOR_OLIVERB, PROCESSOR_SPECTRAL, PROCESSOR_GRANULAR
+  };
+  for (int synth = 0; synth < 2; ++synth) {
+    for (int m = 0; m < 3; ++m) {
+      r.ui.ObserveProcessor(modes[m], false);
+      r.ui.set_synth_mode(synth);
+      r.settings.set_width_assigned(false);
+      r.settings.mutable_state()->assignable_cv_destination = 2;
+      r.Tick(20, true);
+      r.Down(SWITCH_ASSIGN);
+      r.Up(SWITCH_ASSIGN);
+      const bool heard = synth || modes[m] == PROCESSOR_GRANULAR;
+      CHECK(r.settings.width_assigned() == heard);
+      CHECK(heard || r.settings.state().assignable_cv_destination == 0);
+    }
+  }
+  r.ui.set_synth_mode(false);
+  r.settings.set_width_assigned(false);
+}
+
 void TestDiffusionGestureAndMeter() {
   test_checker.Start("TestDiffusionGestureAndMeter");
   Rig r(false);
@@ -4907,6 +4934,7 @@ int main() {
   TestOptionsConfirmations();
   TestOptionsZonesAndSaveBatch();
   TestWidthAssignCycle();
+  TestWidthAssignSkipsSilentEngines();
   TestAbyssSingleMixAssignment();
   TestWidthGestureAndMeter();
   TestDiffusionGestureAndMeter();

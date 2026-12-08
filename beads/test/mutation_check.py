@@ -3085,6 +3085,12 @@ cases = [
     '    settings_->set_diffusion_assigned(true);\n'
     '    ui_->resonator_assigned_ = !settings_->diffusion_assigned() &&\n'
     '        ui_->resonator_available();\n'),
+  ('TestWidthAssignSkipsSilentEngines', 'options', 'beads/gesture_controller.cc',
+    '             width_heard && settings_->profile()',
+    '             (width_heard || true) && settings_->profile()'),
+  ('TestWidthAssignSkipsSilentEngines', 'options', 'beads/gesture_controller.cc',
+    '  const bool width_heard = ui_->synth_mode_ ||',
+    '  const bool width_heard ='),
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
     '  if (pot_touched) {\n'

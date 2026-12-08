@@ -129,6 +129,10 @@ bool GestureController::StepAssignment() {
     }
     return true;
   }
+  // Oliverb and Spectral play no width; the synths do (#472).
+  const bool width_heard = ui_->synth_mode_ ||
+      (ui_->active_processor_ != PROCESSOR_OLIVERB &&
+       ui_->active_processor_ != PROCESSOR_SPECTRAL);
   // Resonator damping comes last, then FEEDBACK again.
   if (ui_->resonator_assigned_) {
     ui_->resonator_assigned_ = false;
@@ -143,7 +147,7 @@ bool GestureController::StepAssignment() {
     settings_->set_diffusion_assigned(false);
     ui_->resonator_assigned_ = ui_->resonator_available();
   } else if (state->assignable_cv_destination == 2 && ui_->stereo_width_ &&
-             settings_->profile().adjustable(FEATURE_WIDTH)) {
+             width_heard && settings_->profile().adjustable(FEATURE_WIDTH)) {
     settings_->set_width_assigned(true);
   } else if (state->assignable_cv_destination == 2 &&
              settings_->diffusion_assignable() &&
