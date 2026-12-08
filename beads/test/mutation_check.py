@@ -1339,8 +1339,8 @@ cases = [
     'p.pitch.cv = cv_reader.cv(CV_ADC_CHANNEL_PITCH);',
     'p.pitch.cv = 0.5f * cv_reader.cv(CV_ADC_CHANNEL_PITCH);'),
   ('TestSelfPlayFrozenBackup', 'firmware', 'beads/background_buffer_backup.cc',
-    'if (previous_freeze_state_) {',
-    'if (false) {'),
+    'if (previous_freeze_state_ || (thaw_pending_',
+    'if (false || (thaw_pending_'),
   ('TestSynthPitchScaleChain', 'firmware', 'beads/beads.cc',
     '    synth.set_pitch_scale(ui.pitch_scale());',
     '    synth.set_pitch_scale(PITCH_SCALE_OFF);'),
@@ -3047,8 +3047,8 @@ cases = [
     '      if (mode_ == MODE_NORMAL && !calibrator_->Save()) {',
     '      if (mode_ == MODE_NORMAL && (calibrator_->Save(), false)) {'),
   ('TestFinalCalibrationPersistence', 'firmware', 'beads/calibrator.h',
-    '    if (!saved) {\n      if (settings_->ReadPersistentData(&durable)) {',
-    '    if (!saved) {\n      if (false) {'),
+    '      Publish(settings_->ReadPersistentData(&durable)\n',
+    '      Publish(false\n'),
   ('TestFinalCalibrationPersistence', 'firmware', 'beads/settings_storage.h',
     '    if (valid && Usable(mirror) && !SectorProtects(mirror) &&',
     '    if (false && valid && Usable(mirror) && !SectorProtects(mirror) &&'),
@@ -3068,11 +3068,11 @@ cases = [
     '    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);\n',
     ''),
   ('TestLockedCalibrationCue', 'firmware', 'beads/calibrator.h',
-    '    if (!saved) {\n      if (settings_->ReadPersistentData(&durable)) {',
-    '    if (false) {\n      if (settings_->ReadPersistentData(&durable)) {'),
+    '    if (!saved) {\n      Publish(',
+    '    if (false) {\n      Publish('),
   ('TestFactoryCalibrationRepeat', 'firmware', 'beads/calibrator.h',
-    '    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &previous[0]);\n    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);\n',
-    '    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &previous[0]);\n    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);\n'
+    '    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &previous[0]);\n    Publish(data);\n',
+    '    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &previous[0]);\n    Publish(data);\n'
     '    std::copy(&previous[0], &previous[CV_ADC_CHANNEL_LAST], calibration_data_);\n'),
   ('TestUnfinishedCalibrationKept', 'firmware', 'beads/calibrator.h',
     '        calibration_data_[i].offset = -calibration_data_[i].scale * \\',
@@ -3879,7 +3879,28 @@ cases = [
     '    if (ui_->synth_mode_ ? ui_->playing_synth_ != SYNTH_BEADS\n',
     '    if (ui_->synth_mode_ ? false\n'),
   ('TestTornFreeze', 'spectral', 'beads/dsp/pvoc/stft.cc',
-    '      parameters_ = parameters;\n', ''),
+    '      parameters_[ready_ % kFrameParameters] = parameters;\n', ''),
+  ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
+    '      const uint16_t refused = next_state_chunk_index_;\n'
+    '      if (!RewriteSector()) {\n'
+    '        return false;\n'
+    '      }\n'
+    '      refused_state_chunk_index_ = refused;\n',
+    '      refused_state_chunk_index_ = next_state_chunk_index_;\n'
+    '      if (!RewriteSector()) {\n'
+    '        return false;\n'
+    '      }\n'),
+  ('TestStartQualityRefusal', 'storage', 'beads/settings.cc',
+    '  kept.profile_identity = stored_record_.profile_identity;\n', ''),
+  ('TestTornFreeze', 'spectral', 'beads/dsp/pvoc/stft.cc',
+    'modifier_->Process(parameters_[done_ % kFrameParameters],',
+    'modifier_->Process(parameters_[(ready_ - 1) % kFrameParameters],'),
+  ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
+    '    if (!settings_->CalibrationPlausible(candidate)) {\n      return false;\n    }\n',
+    ''),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '    if (previous_freeze_state_ || (thaw_pending_ && !Flash::SupplyLow())) {',
+    '    if (previous_freeze_state_) {'),
   ('TestWavTarget', 'wav_target', 'beads/makefile',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',
