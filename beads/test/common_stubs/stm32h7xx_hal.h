@@ -35,7 +35,12 @@
 #include "beads/test/flash_stub.h"
 
 struct GPIO_TypeDef { };
-struct TIM_TypeDef { uint32_t CCR1, CCR2, CCR3, CCR4; };
+struct TIM_TypeDef {
+  uint32_t CCR1;
+  uint32_t CCR2;
+  uint32_t CCR3;
+  uint32_t CCR4;
+};
 extern TIM_TypeDef test_tim[3];
 #define TIM1 (&test_tim[0])
 #define TIM3 (&test_tim[1])
@@ -64,9 +69,8 @@ inline uint32_t& TestFlashErases() {
   static uint32_t erases = 0;
   return erases;
 }
-// The operation the power cut lands on: 0 never starts, 1 is left torn with
-// its first word uncorrectable, 2 is a sector erase torn near its end, 3 an
-// erase that leaves the sector's first 4 KB as they were.
+// Erase cut modes: skip (0), damage the first word (1), erase past the
+// first word (2), or erase past the first 4 KB (3).
 inline int& TestFlashTear() {
   static int tear = 0;
   return tear;

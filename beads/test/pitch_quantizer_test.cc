@@ -617,9 +617,8 @@ void TestRecentNotes() {
   CHECK(RandomStep(3.5f) == QuantizeFifths(3.5f));
 }
 
-// Glides as the bench plays them, with ADC-like noise at 4 readings per ms
-// and slower glides down to 0.13 semitone per second: only notes count,
-// nothing on the way (#243).
+// Only settled notes count during noisy glides down to 0.13 semitone/s
+// sampled four times per millisecond.
 void TestRecentNotesNoisyGlides() {
   test_checker.Start("TestRecentNotesNoisyGlides");
   noise_state = 1;

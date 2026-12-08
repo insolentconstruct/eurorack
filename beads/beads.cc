@@ -196,9 +196,8 @@ enum BootStage {
 
 volatile uint8_t boot_stage = BOOT_STAGE_HARDWARE;
 
-// Quality LED red, not the updater's white, until the watchdog (once
-// started) restarts the module.
-// Registers only, as Leds::Write would set them: little code to be damaged.
+// Drive the fault LEDs directly in case the LED driver code is damaged.
+// Once started, the watchdog restarts the module and clears the cue.
 void ShowFault() {
   const uint32_t on = 191;
   TIM1->CCR1 = 0;  // The RGB LED sinks current.
@@ -337,8 +336,8 @@ inline void ProcessAudio(
   if (!play_oliverb && attack_mode != processor.attack_input()->mode()) {
     processor.SetAttacks(attack_mode, ui.attack_threshold());
   }
-  // Both keep listening while frozen, so the first attack after a thaw is
-  // heard (#471); there, only Snap and trigger acts, to start grains.
+  // Keep listening while frozen so the first attack after thawing is heard.
+  // Only Snap and trigger starts grains while frozen.
   const bool attack_trigger_mode = attack_mode == ATTACK_MODE_SNAP_AND_TRIGGER;
   bool attack_onset = false;
   if (!play_oliverb && attack_mode && !transition.blanking() &&

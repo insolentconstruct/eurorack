@@ -136,7 +136,7 @@ bool GestureController::StepAssignment() {
     }
     return true;
   }
-  // Oliverb and Spectral play no width; the synths do (#472).
+  // In Oliverb and Spectral, offer the width assignment only in synth mode.
   const bool width_heard = ui_->synth_mode_ ||
       (ui_->active_processor_ != PROCESSOR_OLIVERB &&
        ui_->active_processor_ != PROCESSOR_SPECTRAL);

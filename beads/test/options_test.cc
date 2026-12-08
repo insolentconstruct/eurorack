@@ -1428,9 +1428,8 @@ const int kStateChunks = (0x20000 - kCalibrationChunk) / kStateChunk;
 
 void TestSettingsRollover() {
   test_checker.Start("TestSettingsRollover");
-  // Rolling save: the State copy's two blocks in the mirror sector, erase,
-  // four calibration blocks carrying the State and the options, one state
-  // block. A cut keeps the old State or, once the copy is in, the new one.
+  // Rollover writes the State copy, erases settings, then writes the
+  // calibration and first State. The copy commits the new State.
   for (int cut = 0; cut <= 8; ++cut) {
     Rig r(false);
     const State defaults = r.settings.state();
@@ -5122,10 +5121,8 @@ void KnobTick() {
   ticked_rig->ui.Poll();
 }
 
-// A SysTick pass at each call boundary of the chord's dispatch: the edit it
-// makes reaches flash, or the knob no longer edits. Monophonic grains save
-// an edit already made; a profile toggle saves no State while the knob's
-// first move arrives.
+// Run SysTick at each chord boundary. An edit persists if it lands
+// before the chord ends editing, including actions that save State.
 void TestChordKnobEditDuringSave() {
   test_checker.Start("TestChordKnobEditDuringSave");
   uint8_t b[kProfileSize];
@@ -5292,12 +5289,8 @@ void SupplyDrops() {
   TestFlash().supply_low = true;
 }
 
-// A refused gesture, then a calibration save whose supply drops at each call
-// boundary: [A] blinks exactly while the record isn't durable. A storage
-// rewrite that puts the record back counts as its save.
-// A refused Rings step, then a calibration save; the supply drops at call
-// boundary `boundary` or after `operations` flash operations. Returns false
-// once neither is reached.
+// After a refused Rings step, drop supply during a calibration save.
+// Return false when the requested boundary is beyond the operation.
 bool CalibrationSaveWithDrop(int boundary, int operations, int* durable) {
   Rig r(false);
   r.ui.set_playable_synths(SynthMask(true, true, true));
@@ -5869,9 +5862,8 @@ void TestRefusedGestureSaves() {
   CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
 }
 
-// A CV whose width or diffusion target goes away moves to FEEDBACK, the
-// [M] cycle's next stop and the destination stock reads from the same
-// State (#455).
+// Losing width or diffusion advances [M] to FEEDBACK, the destination
+// stock loads from the same State.
 void TestLostCvTargetFallsBackToFeedback() {
   test_checker.Start("TestLostCvTargetFallsBackToFeedback");
   for (int diffusion = 0; diffusion < 2; ++diffusion) {

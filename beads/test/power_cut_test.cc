@@ -24,11 +24,8 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Power cuts at every erase and program of each save that erases a sector,
-// clean or tearing the operation they land on (#447, #453). After each cut:
-// the calibration, State and options are the old or the new ones, never the
-// defaults; a second boot agrees; the next save works; stock firmware loads,
-// appends and recalibrates over the result, and this firmware reads it back.
+// Check every interrupted erase and program for recoverable settings,
+// repeated boot, successful resave and stock storage compatibility.
 
 #include "beads/test/storage_fixtures.h"
 
@@ -354,9 +351,8 @@ void PrepareCutStaging() {
   CHECK(false);
 }
 
-// From factory values, a recalibration torn in its first record after the
-// mirror took the measured calibration: the boot's restore must not erase
-// that calibration's only copy (#447).
+// If the first recalibration record tears, boot must preserve the only
+// copy of the measured calibration in the mirror.
 void PrepareFactoryRecalibrationTorn() {
   Wipe();
   {

@@ -1083,9 +1083,8 @@ void OnUnmaskedRead(int) {
   _exit(1);
 }
 
-// Options left only in sector 13's staging area by a cut (#447): the backup
-// puts them back in sector 14 before it can erase sector 13, and leaves
-// sector 13 alone while sector 14 refuses them.
+// The backup can erase sector 13 only after moving staged options back
+// to sector 14.
 struct Staged {
   uint32_t tag;
   uint16_t size;

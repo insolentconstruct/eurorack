@@ -574,10 +574,8 @@ void TestInterruptedRewrite() {
   }
 }
 
-// #317: a restore that failed at power-up leaves the calibration in the
-// mirror only. A recalibration copies it back to the settings sector before
-// the mirror is erased, so a cut at any point keeps a calibration, and the
-// options.
+// After a failed restore, move the only calibration back to settings
+// before erasing the mirror for recalibration.
 void TestMirrorOnlyCopy() {
   test_checker.Start("TestMirrorOnlyCopy");
   const PersistentData old_calibration = Calibration(0.1f);
@@ -879,10 +877,8 @@ void TestRepairPowerLoss() {
   test_checker.Start("TestRepairPowerLoss");
   const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.1f);
-  // A cut after each repair step: mirror erase, four words, the record, the
-  // State copy, sector erase, four words, the state. Once the
-  // mirror holds the factory values, every boot restores them; before that
-  // the module stays guarded. The copy's second word ends the old State.
+  // Cut each repair operation. Boot stays guarded until factory
+  // calibration is mirrored, and the completed copy replaces old State.
   for (int cut = 0; cut <= 15; ++cut) {
     const Saved saved = Setup(calibration, 5);
     LoseCalibration(0);
@@ -1952,9 +1948,8 @@ void TestStartQualityCalibrationCut() {
 
   CHECK(s.Init(false, profile) && s.state().media == 0);
   s.persistent_data_ = Calibration(0.07f);
-  // The settings sector rewritten with the durable State (its copy, erase,
-  // four calibration words, the State), then the mirror and its record; the
-  // calibration in the settings sector not yet replaced.
+  // Cut after rewriting settings with durable State and updating the
+  // mirror, before replacing the settings calibration.
   TestFlashBudget() = 15;
   CHECK(!s.SavePersistentData());
   TestFlashBudget() = -1;
@@ -2095,9 +2090,8 @@ void TestPlaitsBanks() {
 }
 #endif  // PLAITS_BLOBS
 
-// A first State word that refuses every program: the calibration carries
-// the State, and the settings sector isn't erased again at every save, only
-// once more, until power-up.
+// A permanently stuck first State word leaves State in the calibration
+// trailer. Allow one more settings erase until power-up.
 void TestStuckFirstState() {
   test_checker.Start("TestStuckFirstState");
   for (int word = 0; word < 2; ++word) {

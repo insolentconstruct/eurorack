@@ -287,10 +287,8 @@ void TestSector14Full() {
   CHECK(loaded.Init(false) && loaded.pitch_scale() == PITCH_SCALE_SHRI);
 }
 
-// A cut at each step of a compaction (the settings sector's rewrite carrying
-// the record, then the mirror's erase, calibration and record): the
-// calibration is never lost or locked, the options are the last saved or
-// the new ones, never the defaults (#447).
+// Cut each compaction operation. Preserve usable calibration and load
+// either the previous saved options or the new options.
 void TestInterruptedCompaction() {
   test_checker.Start("TestInterruptedCompaction");
   int steps = 0;
@@ -613,9 +611,8 @@ void TestRecordAppendRefused() {
       recalibrated.adc_calibration, sizeof(recalibrated.adc_calibration));
   Keep(kCalibration, recalibrated);
   TestFlash().after_operation = &RefuseOnce;
-  // The settings sector's rewrite carrying the record (copy, erase, four
-  // calibration words, the state), the mirror erase and calibration; its
-  // record refused. The record goes back before the settings sector's erase.
+  // After the mirror refuses its new record, restore the carried record
+  // before the next settings-sector erase.
   refused_after = 13;
   s.SavePersistentData();
   CHECK(Release());
@@ -1152,10 +1149,8 @@ void TestStuckRecordSlot() {
   }
 }
 
-// After a compaction whose slot 1 refuses every program, the settings sector
-// alone carries the record: before its next erase, by a rollover or a
-// recalibration, the record is staged, so a cut at any step keeps the
-// options, and saves work after it (#447).
+// When mirror slot 1 is stuck, stage the carried options before erasing
+// settings for a rollover or recalibration.
 void TestStuckSlotRollover() {
   test_checker.Start("TestStuckSlotRollover");
   const PersistentData recalibrated = Calibration(-0.03f);
@@ -1225,9 +1220,8 @@ void TestStuckSlotRollover() {
   }
 }
 
-// The next settings copy's slot refuses every program: the copy is staged
-// past the frozen buffer instead, and a cut at any step of the rollover
-// keeps the old or the new State (#453).
+// A stuck State-copy slot uses the staging area. Each interrupted
+// rollover must retain the old or the new State.
 void TestStuckCopySlot() {
   test_checker.Start("TestStuckCopySlot");
   int steps = -1;
@@ -1266,9 +1260,8 @@ void TestStuckCopySlot() {
   CHECK(steps >= 8);
 }
 
-// A second journal slot with a word that refuses every program: one
-// compaction finds it again, then none until power-up, rather than erasing
-// both sectors at every options save.
+// A stuck second journal slot gets one compaction attempt. Further
+// options saves defer compaction until power-up.
 void TestRefusedSecondSlot() {
   test_checker.Start("TestRefusedSecondSlot");
   for (int word = 0; word < 2; ++word) {
@@ -1294,9 +1287,8 @@ void TestRefusedSecondSlot() {
   }
 }
 
-// A calibration word in the mirror sector that refuses every program: the
-// failed compaction isn't retried by the settings sector's rollovers, which
-// would erase the mirror sector at every save.
+// A stuck mirror calibration word defers compaction through subsequent
+// settings rollovers.
 void TestStuckMirrorCalibration() {
   test_checker.Start("TestStuckMirrorCalibration");
   Setup(kCalibration, 5);

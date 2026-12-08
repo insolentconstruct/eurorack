@@ -775,10 +775,8 @@ void RecordStage() {
   stages_read |= 1 << (boot_stage + (settings_read ? 0 : 4));
 }
 
-// Start-up passes every stage, and a fault replaces the updater's white with
-// red and one ASSIGN LED per stage passed (#112).
-// An ADC1 that never calibrated reads nothing: every CV holds 0 V whatever
-// the converter's buffer or the saved calibration (#112).
+// A startup fault shows red and one ASSIGN LED per completed stage.
+// Failed ADC1 calibration holds every CV at 0 V.
 void TestUncalibratedCvs() {
   test_checker.Start("TestUncalibratedCvs");
   Rig r(false, true);
@@ -4521,9 +4519,8 @@ void TestFinalCalibrationPersistence() {
       Storage;
   Storage& storage = settings.chunk_storage_;
   const size_t cali_bytes = storage.ChunkSize<PersistentData>();
-  // S15 repair carrying the State, then S14 CALI/options, then S15
-  // CALI/STAT, each S15 rewrite after a State copy in S14: counted by the
-  // first, uncut pass, then cut after each operation.
+  // Count operations in an uncut repair followed by recalibration, then
+  // cut after each operation, including the State copy before each erase.
   int complete = 0;
   for (int hal = 0; hal < 2; ++hal) {
     for (int cut = -1; cut < complete; ++cut) {

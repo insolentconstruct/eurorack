@@ -24,9 +24,8 @@
 //
 // -----------------------------------------------------------------------------
 //
-// The Rings synth core and Beads' controls for it: sizes, zeroed RAM,
-// configuration, control mapping, full damping, strum precedence and the
-// pitch bound.
+// Check Rings setup, RAM, control mapping, damping, strum precedence
+// and the pitch bound.
 
 #include <algorithm>
 #include <cctype>

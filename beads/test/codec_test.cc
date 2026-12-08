@@ -335,7 +335,7 @@ void TestStartUnchanged() {
 
 void TestDmaAddresses() {
   test_checker.Start("TestDmaAddresses");
-  // The host harness keeps globals below 4 GB. Use a stack register here.
+  // Exercise a stack register address, which can exceed 32 bits.
   GPIO_TypeDef registers;
   fake_gpio_b = &registers;
   ResetHarness();
