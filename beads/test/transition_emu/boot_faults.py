@@ -201,8 +201,10 @@ class Boot(object):
     instance, = self.m.read(handle, '<I')
     if instance != ADC1:
       return
-    # ADC1 never calibrates: the HAL times out and reports an error.
+    # ADC1 never calibrates: the HAL times out with ADCAL still set.
     self.adc_attempts += 1
+    cr, = self.m.read(ADC1 + 8, '<I')
+    self.m.write(ADC1 + 8, '<I', cr | 0x80000000)
     uc.reg_write(A.UC_ARM_REG_R0, 1)
     uc.reg_write(A.UC_ARM_REG_PC, uc.reg_read(A.UC_ARM_REG_LR) | 1)
     if self.adc_attempts > 100:
@@ -232,6 +234,11 @@ class Boot(object):
     if self.adc_attempts:
       result['adc1_attempts'] = self.adc_attempts
       values = self.image.address('_ZN5beads5CvAdc7values_E')
+      if result.get('outcome') == 'running':
+        # Conversions as the audio callback starts them, ADCAL still set.
+        reader = self.image.address('cv_reader')
+        for _ in range(8):
+          m.call('_ZN5beads8CvReader4ReadEv', reader)
       result['cv_values'] = list(m.read(values, '<6H'))
       if self.adc_attempts > 100:
         result['outcome'] = 'hang'
@@ -368,11 +375,11 @@ def candidate_ok(results):
 
 
 def main(argv):
+  if '--candidate' in argv and '--bootloader' in argv:
+    raise SystemExit('--candidate checks an application, not --bootloader')
   candidate = argv[:1] == ['--candidate']
   if candidate:
     argv = argv[1:]
-    if '--bootloader' in argv:
-      raise SystemExit('--candidate checks an application, not --bootloader')
   if argv[:1] == ['--bootloader']:
     if len(argv) != 3:
       raise SystemExit('usage: boot_faults.py --bootloader ELF OUT.json')
