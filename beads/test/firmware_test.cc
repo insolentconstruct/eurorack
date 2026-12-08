@@ -2094,6 +2094,91 @@ void TestSpectralEngine() {
   CHECK(processor.spectral() && !synth_mode);
 }
 
+// An erase holds up the main loop for about a second. The interrupt that
+// stands in for it keeps the spectral frames coming: no gap (#439).
+extern "C" void TIM7_IRQHandler();
+Rig* erase_rig;
+std::vector<double>* erase_energy;
+
+void RunErase() {
+  for (int ms = 0; ms < 1000; ++ms) {
+    double energy = 0.0;
+    for (int i = 0; i < 4; ++i) {
+      erase_rig->audio = i / 2 ? 0x10000000 : -0x10000000;
+      erase_rig->Block();
+      for (size_t j = 0; j < codec.block_size_; ++j) {
+        const double l = erase_rig->out[j].l / 2147483648.0;
+        const double r = erase_rig->out[j].r / 2147483648.0;
+        energy += l * l + r * r;
+      }
+    }
+    SysTick_Handler();
+    // The NVIC takes an enabled TIM7 once SysTick returns.
+    TestIrq& irq = TestIrqs()[TIM7_IRQn];
+    if (irq.pending && irq.enabled) {
+      irq.pending = false;
+      TIM7_IRQHandler();
+    }
+    erase_energy->push_back(energy);
+  }
+}
+
+void TestSpectralEraseStall() {
+  test_checker.Start("TestSpectralEraseStall");
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
+  RunSquare(&r, 2400);
+  settings.set_spectral(true);
+  SysTick_Handler();
+  for (int i = 0; i < 400 && !processor.spectral(); ++i) {
+    RunSquare(&r, 1);
+  }
+  CHECK(processor.spectral());
+  RunSquare(&r, 8000);
+  std::vector<double> energy;
+  erase_rig = &r;
+  erase_energy = &energy;
+  TestFlash().during_erase = &RunErase;
+  // Below every other interrupt, so the audio and SysTick preempt it.
+  CHECK(TestIrqs()[TIM7_IRQn].enabled && TestIrqs()[TIM7_IRQn].priority == 15);
+  CHECK(!TestIrqs()[TIM7_IRQn].pending);
+  CHECK(settings.SavePersistentData());
+  TestFlash().during_erase = NULL;
+  CHECK(energy.size() >= 1000);
+  // The quietest 10 ms of each erase past its first frame, against the level
+  // just after; the level is still rising slowly.
+  const double after = RunSquare(&r, 400) / 10.0;
+  double quietest = after;
+  for (size_t start = 0; start + 1000 <= energy.size(); start += 1000) {
+    for (size_t w = start + 100; w < start + 1000; w += 10) {
+      double e = 0.0;
+      for (size_t ms = w; ms < w + 10; ++ms) {
+        e += energy[ms];
+      }
+      quietest = std::min(quietest, e);
+    }
+  }
+  printf("Erase: %zu ms, quietest 10 ms %.3g, after %.3g\n",
+      energy.size(), quietest, after);
+  CHECK(quietest > 0.1 * after);
+  // Outside an erase the interrupt leaves a waiting frame to the main loop.
+  const STFT& stft = processor.spectral_processor_.phase_vocoder_.stft_[0];
+  for (int i = 0; i < 400 && stft.ready_ == stft.done_; ++i) {
+    r.Block();
+  }
+  const size_t done = stft.done_;
+  CHECK(stft.ready_ != done);
+  TIM7_IRQHandler();
+  CHECK(stft.done_ == done);
+  // Nor with SER left set and no operation under way.
+  FLASH->CR2 |= FLASH_CR_SER;
+  SysTick_Handler();
+  CHECK(!TestIrqs()[TIM7_IRQn].pending);
+  TIM7_IRQHandler();
+  CHECK(stft.done_ == done);
+  FLASH->CR2 &= ~FLASH_CR_SER;
+}
+
 // Codec restarts fade out first (#53): the output steps down to silence
 // over about 10 ms instead of stopping at full level.
 void TestCodecRestartFade() {
@@ -5412,6 +5497,7 @@ int main() {
   TestRingsSynthOwnership();
   TestFreezeGestureFollowsPlayingSynth();
   TestSpectralEngine();
+  TestSpectralEraseStall();
   TestCodecRestartFade();
   TestFreezeAtHandoff();
   TestCodecRestartRetry();
