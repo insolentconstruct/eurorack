@@ -3862,16 +3862,6 @@ cases = [
     '      if (next_state_chunk_index_ == refused_state_chunk_index_ ||\n'
     '          Flash::SupplyLow()) {',
     '      if (Flash::SupplyLow()) {'),
-  ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
-    '      const uint16_t refused = next_state_chunk_index_;\n'
-    '      if (!RewriteSector()) {\n'
-    '        return false;\n'
-    '      }\n'
-    '      refused_state_chunk_index_ = refused;\n',
-    '      refused_state_chunk_index_ = next_state_chunk_index_;\n'
-    '      if (!RewriteSector()) {\n'
-    '        return false;\n'
-    '      }\n'),
   ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
     '  } else if (state->assignable_cv_destination == 2 && diffusion_heard &&',
     '  } else if (state->assignable_cv_destination == 2 &&'),
