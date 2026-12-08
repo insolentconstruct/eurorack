@@ -162,6 +162,8 @@ void SpectralProcessor::DrawParameters(
   float pitch = parameters.pitch.value(NULL, 0, 24.0f, false);
   if (pitch_scale_ != PITCH_SCALE_OFF) {
     pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
+  } else {
+    pitch_quantizer_.Reset();
   }
   parameters_.pitch = pitch;
 

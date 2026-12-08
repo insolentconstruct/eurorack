@@ -129,8 +129,6 @@ class PlaitsSynth {
   inline void set_pitch_scale(PitchScale scale) {
     pitch_scale_ = scale;
   }
-  // Main loop: a scale turned off and on again requantizes afresh.
-  inline void ResetPitchQuantizer() { pitch_quantizer_.Reset(); }
 
   void set_bank(int bank);
 #ifdef PLAITS_BLOBS

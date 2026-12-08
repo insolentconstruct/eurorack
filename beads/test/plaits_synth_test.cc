@@ -874,7 +874,7 @@ void TestLastConsonant() {
 }
 
 // The drone and new notes hold their note across a midpoint until 1/16 of a
-// step past it; the main loop's reset forgets it (#441).
+// step past it; a scale turned off and on again forgets it (#441).
 void TestPlaitsScaleReset() {
   test_checker.Start("TestPlaitsScaleReset");
   for (int drone = 0; drone < 2; ++drone) {
@@ -883,12 +883,11 @@ void TestPlaitsScaleReset() {
     Controls c;
     c.density.base = drone ? 0.5f : 0.3f;
     FloatFrame out[kBlockSize];
-    const float pitches[4] = { 0.49f, 0.54f, 0.54f, 0.43f };
-    const float notes[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
-    for (int i = 0; i < 4; ++i) {
-      if (i == 2) {
-        synth.ResetPitchQuantizer();
-      }
+    // Chromatic, then Off and on again at the same pitch: a fresh note.
+    const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
+    const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
+    for (int i = 0; i < 5; ++i) {
+      synth.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
       c.p.pitch.base = pitches[i];
       // About 4.6 notes a second at DENSITY 0.3: a second holds several.
       for (int block = 0; block < 4000; ++block) {

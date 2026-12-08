@@ -531,7 +531,7 @@ void TestSpectralBypasses() {
 }
 
 // A frame's pitch holds its note across a midpoint until 1/16 of a step past
-// it; the main loop's reset forgets it (#441).
+// it; a scale turned off and on again forgets it (#441).
 void TestSpectralPitchHysteresis() {
   test_checker.Start("TestSpectralPitchHysteresis");
   InitProcessor(3, false, true);
@@ -542,12 +542,11 @@ void TestSpectralPitchHysteresis() {
   p.pitch.attenuverter = 0.0f;
   processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
   const SpectralParameters& frame = processor.spectral_processor_.parameters_;
-  const float pitches[4] = { 0.49f, 0.54f, 0.54f, 0.43f };
-  const float notes[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
-  for (int i = 0; i < 4; ++i) {
-    if (i == 2) {
-      processor.ResetPitchQuantizers();
-    }
+  // Chromatic, then Off and on again at the same pitch: a fresh note.
+  const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
+  const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
+  for (int i = 0; i < 5; ++i) {
+    processor.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
     p.pitch.base = pitches[i];
     for (size_t block = 0; block < 200; ++block) {
       FloatFrame in[12];
@@ -560,7 +559,7 @@ void TestSpectralPitchHysteresis() {
           mix, in, out, 12);
       processor.Buffer();
     }
-    CHECK(frame.pitch == notes[i]);
+    CHECK(fabsf(frame.pitch - notes[i]) < 1e-6f);
   }
   processor.set_pitch_scale(PITCH_SCALE_OFF);
 }

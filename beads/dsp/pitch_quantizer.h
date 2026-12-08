@@ -97,7 +97,7 @@ class PitchQuantizer {
     upper_bound_ = 0.0f;
   }
 
-  // Main loop: one store, so the next call, Off included, quantizes afresh.
+  // While the scale is off: the next note is quantized afresh.
   inline void Reset() { scale_ = kNoScale; }
 
   inline float Process(float pitch, PitchScale scale) {

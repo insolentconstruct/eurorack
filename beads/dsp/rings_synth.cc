@@ -155,6 +155,8 @@ void RingsSynth::RenderBlock(
   float pitch = p.pitch.base + (pitch_patched ? p.pitch.cv : 0.0f);
   if (pitch_scale_ != PITCH_SCALE_OFF) {
     pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
+  } else {
+    pitch_quantizer_.Reset();
   }
 
   float expo_fm_amount = 20.0f * (fabsf(density.base - 0.5f) - 0.225f);

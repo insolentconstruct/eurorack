@@ -205,8 +205,6 @@ void SysTick_Handler() {
 
 bool synth_mode;
 bool synth_fade;
-// The scale the quantizers last held, as the main loop saw it.
-PitchScale quantizer_scale;
 int synth_mode_start_time;
 
 GateFlags previous_seed;
@@ -1098,13 +1096,6 @@ void MonitorStateChange() {
         ? !settings.FeatureValue(FEATURE_PITCH_LAW) &&
           Abyss::PitchOnNotch(AbyssPitchPosition()) : cv_reader.pitch_on_notch(),
         cv_reader.cv(CV_ADC_CHANNEL_ASSIGN));
-  }
-  // A scale turned off and on again requantizes afresh (#441).
-  if (ui.pitch_scale() != quantizer_scale) {
-    quantizer_scale = ui.pitch_scale();
-    processor.ResetPitchQuantizers();
-    rings_synth.ResetPitchQuantizer();
-    plaits_synth.ResetPitchQuantizer();
   }
   // Oliverb suspends the recent-note history with the recording.
   if (!oliverb_mode) {

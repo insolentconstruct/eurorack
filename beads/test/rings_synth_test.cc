@@ -421,8 +421,8 @@ void NoteRender(void* context, RingsSynthControls* controls, float* out,
   HostRender(context, controls, out, aux, size);
 }
 
-// The note holds across a midpoint until 1/16 of a step past it; the main
-// loop's reset forgets it (#441).
+// The note holds across a midpoint until 1/16 of a step past it; a scale
+// turned off and on again forgets it (#441).
 void TestRingsPitchHysteresis() {
   test_checker.Start("TestRingsPitchHysteresis");
   static uint16_t reverb_buffer[32768];
@@ -443,13 +443,12 @@ void TestRingsPitchHysteresis() {
   bool freeze[kRingsBlockSize];
   std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
   FloatFrame out[kRingsBlockSize];
-  const float pitches[4] = { 0.49f, 0.54f, 0.54f, 0.43f };
-  const float notes[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
+  // Chromatic, then Off and on again at the same pitch: a fresh note.
+  const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
+  const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
   float root = 0.0f;
-  for (int i = 0; i < 4; ++i) {
-    if (i == 2) {
-      synth.ResetPitchQuantizer();
-    }
+  for (int i = 0; i < 5; ++i) {
+    synth.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
     p.pitch.base = pitches[i];
     synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
         Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
