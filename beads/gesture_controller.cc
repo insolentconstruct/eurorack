@@ -52,6 +52,7 @@ void GestureController::Init(Ui* ui, Settings* settings) {
   manual_delay_requested_ = false;
   trim_flag_ = false;
   self_play_requested_ = false;
+  state_saved_ = false;
 }
 
 void GestureController::LoadOptions() {
@@ -65,16 +66,22 @@ void GestureController::LoadOptions() {
 
 void GestureController::OnChord(uint8_t slot) {
   bool pot_touched = false;
+  // The edit ends before an action's save, with no SysTick edit in between.
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     pot_touched = pot_touched ||
         ui_->assignable_cv_pot_[i].editing_hidden_parameter();
-  }
-  DoAction(slot);
-  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     ui_->assignable_cv_pot_[i].Unlock();
   }
-  // The [A] release that saves the knob's edit is consumed here.
-  if (pot_touched) {
+  __set_PRIMASK(primask);
+  state_saved_ = false;
+  DoAction(slot);
+  // The [A] release that saves the knob's edit is consumed here. After the
+  // action's State save, only an options amount can still be unsaved.
+  if (pot_touched && state_saved_) {
+    settings_->SaveOptions();
+  } else if (pot_touched) {
     settings_->SaveState();
   }
 }
@@ -270,7 +277,7 @@ bool GestureController::DoAction(uint8_t slot) {
     State* state = settings_->mutable_state();
     if (settings_->profile().adjustable(feature)) {
       state->monophonic_mode = !state->monophonic_mode;
-      settings_->SaveState();
+      state_saved_ = settings_->SaveState();
     }
     return true;
   } else if (feature == FEATURE_MANUAL_DELAY) {

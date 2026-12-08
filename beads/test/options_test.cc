@@ -4991,6 +4991,126 @@ void TestButtonsHeldAtPowerUp() {
   }
 }
 
+// [A]+SEED's monophonic toggle saves an [A]+knob edit in the same State
+// record, not a second one (#443).
+void TestChordSavesStateOnce() {
+  test_checker.Start("TestChordSavesStateOnce");
+  // Without the monophonic action, the knob's edit still saves.
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
+  for (int other = 0; other < 2; ++other) {
+    Rig r(false);
+    if (other) {
+      ApplyCustomProfile(&r, b);
+    }
+    const uint32_t writes = test_writes;
+    const int slot = r.settings.chunk_storage_.next_state_chunk_index_;
+    r.Down(SWITCH_MEDIA);
+    r.feedback = 0.8f;
+    r.Tick(20, true);
+    r.Down(SWITCH_SEED);
+    r.Up(SWITCH_SEED);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.chunk_storage_.next_state_chunk_index_ == slot + 1);
+    CHECK(test_writes - writes == (other ? 1 + kRecordWords : 1));
+    Settings loaded;
+    CHECK(other ? loaded.Init(false, b) : loaded.Init(false));
+    CHECK(loaded.state().gain == 205);
+    CHECK(loaded.state().monophonic_mode == !other);
+  }
+}
+
+void SupplyRecovers() {
+  TestFlash().supply_low = false;
+}
+
+// The supply recovers at each call boundary of the chord's saves: once the
+// action's State save lands, an [A]+DRY/WET width edit does too.
+void TestChordPartialSave() {
+  test_checker.Start("TestChordPartialSave");
+  int raised = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    Rig r(false);
+    r.settings.set_stereo_width(128);
+    r.Down(SWITCH_MEDIA);
+    r.pot = 0.9f;
+    r.Tick(20, true);
+    test_down[SWITCH_SEED] = true;
+    r.Tick(8, false);
+    TestFlash().supply_low = true;
+    boundaries = 0;
+    boundary_interrupt = &SupplyRecovers;
+    r.ui.DoEvents();
+    boundary_interrupt = NULL;
+    TestFlash().supply_low = false;
+    const bool action_saved = r.ui.gestures_.state_saved_;
+    r.Up(SWITCH_SEED);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.state().monophonic_mode);
+    Settings loaded;
+    CHECK(loaded.Init(false));
+    if (action_saved) {
+      CHECK(loaded.state().monophonic_mode);
+      CHECK(loaded.stereo_width() == r.settings.stereo_width());
+    }
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+  }
+  CHECK(raised > 4);
+}
+
+// SysTick turning FEEDBACK further while [A] is still held.
+Rig* ticked_rig = NULL;
+
+void KnobTick() {
+  ticked_rig->feedback = 0.3f;
+  ticked_rig->ui.ProcessPot(Ui::MIX_PARAMETER_FEEDBACK, 0.3f);
+  ticked_rig->ui.Poll();
+}
+
+// A SysTick pass at each call boundary of the chord's dispatch: the edit it
+// makes reaches flash, or the knob no longer edits. Monophonic grains save
+// an edit already made; a profile toggle saves no State while the knob's
+// first move arrives.
+void TestChordKnobEditDuringSave() {
+  test_checker.Start("TestChordKnobEditDuringSave");
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
+  for (int first = 0; first < 2; ++first) {
+    int raised = 0;
+    for (edit_boundary = 1; ; ++edit_boundary) {
+      Rig r(false);
+      if (first) {
+        ApplyCustomProfile(&r, b);
+      }
+      r.Down(SWITCH_MEDIA);
+      r.feedback = first ? 0.5f : 0.8f;
+      r.Tick(20, true);
+      test_down[SWITCH_SEED] = true;
+      r.Tick(8, false);  // The chord waits in the queue.
+      ticked_rig = &r;
+      boundaries = 0;
+      boundary_interrupt = &KnobTick;
+      r.ui.DoEvents();
+      boundary_interrupt = NULL;
+      CHECK(first ? r.settings.clouds_style()
+          : r.settings.state().monophonic_mode);
+      r.Up(SWITCH_SEED);
+      r.Up(SWITCH_MEDIA);
+      Settings loaded;
+      CHECK(first ? loaded.Init(false, b) : loaded.Init(false));
+      CHECK(loaded.state().gain == r.settings.state().gain);
+      if (boundaries < edit_boundary) {
+        break;
+      }
+      ++raised;
+    }
+    CHECK(raised > 4);
+  }
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -5091,5 +5211,8 @@ int main() {
   TestGestureCharacterization();
   TestAssignEditDuringSave();
   TestButtonsHeldAtPowerUp();
+  TestChordSavesStateOnce();
+  TestChordKnobEditDuringSave();
+  TestChordPartialSave();
   return test_checker.failures() ? 1 : 0;
 }

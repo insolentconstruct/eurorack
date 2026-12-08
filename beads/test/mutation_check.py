@@ -3050,10 +3050,10 @@ cases = [
     '        ui_->resonator_available();\n'),
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
-    '  if (pot_touched) {\n'
+    '  } else if (pot_touched) {\n'
     '    settings_->SaveState();\n'
     '  }\n',
-    ''),
+    '  }\n'),
   ('TestStrumPrecedence', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '  s->internal_strum = !trigger && !seed_patched;',
     '  s->internal_strum = !seed_patched;'),
@@ -3450,6 +3450,30 @@ cases = [
     'suppressed_press_[i] = ignore_release_[i] = false;'),
   ('TestButtonsHeldAtPowerUp', 'options', 'beads/ui.cc',
     '      switches_.StartPressed(s);\n', ''),
+  ('TestChordSavesStateOnce', 'options', 'beads/gesture_controller.cc',
+    '  } else if (pot_touched) {', '  }\n  if (pot_touched) {'),
+  ('TestChordPartialSave', 'options', 'beads/gesture_controller.cc',
+    '  if (pot_touched && state_saved_) {\n'
+    '    settings_->SaveOptions();\n'
+    '  } else if (pot_touched) {',
+    '  if (pot_touched && !state_saved_) {'),
+  # The knobs unlocked after the action's save, as before.
+  ('TestChordKnobEditDuringSave', 'options', 'beads/gesture_controller.cc',
+    '    ui_->assignable_cv_pot_[i].Unlock();\n'
+    '  }\n'
+    '  __set_PRIMASK(primask);\n'
+    '  state_saved_ = false;\n'
+    '  DoAction(slot);\n',
+    '  }\n'
+    '  __set_PRIMASK(primask);\n'
+    '  state_saved_ = false;\n'
+    '  DoAction(slot);\n'
+    '  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {\n'
+    '    ui_->assignable_cv_pot_[i].Unlock();\n'
+    '  }\n'),
+  ('TestChordKnobEditDuringSave', 'options', 'beads/gesture_controller.cc',
+    '  __disable_irq();\n  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {',
+    '  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:
