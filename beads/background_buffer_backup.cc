@@ -61,6 +61,8 @@ const int kMaxDelay[] = {
 
 void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   STATIC_ASSERT(sizeof(BufferBackupHeader) == kFlashWordSize, one_flash_word);
+  STATIC_ASSERT(kFlashWordSize + kDelayBufferSizeBits / 8 <= \
+      kNumSectors * kSectorSize - kStagingSize, staging_past_the_buffer);
   processor_ = processor;
   settings_ = settings;
   suspended_ = false;

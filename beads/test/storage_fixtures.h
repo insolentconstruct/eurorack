@@ -55,6 +55,8 @@ const uint32_t kStateChunk = (8 + sizeof(State) + 31) & ~31u;
 const uint32_t kRecordChunk = (8 + sizeof(OptionsRecord) + 31) & ~31u;
 const int kStateChunks = (kSectorSize - kCalibrationChunk) / kStateChunk;
 const int kRecordSlots = (kSectorSize - kCalibrationChunk) / kRecordChunk;
+// Journal slots only the settings copies take, made before each rewrite.
+const int kReservedSlots = 4;
 
 typedef stmlib::ChunkStorage<15, PersistentData, State> StockStorage;
 
@@ -299,6 +301,22 @@ bool StockLoads(const PersistentData& calibration, const State& state) {
   return !memcmp(data.adc_calibration, calibration.adc_calibration,
           sizeof(calibration.adc_calibration)) && \
       !memcmp(&loaded, &state, sizeof(State));
+}
+
+bool RecordAt(int index, OptionsRecord* record);
+
+// The record journal filled up to its reserved slots with copies of the
+// newest record: the next options save compacts.
+void FillJournal(Settings* s) {
+  OptionsRecord record;
+  int next = s->chunk_storage_.next_record_index_;
+  if (!RecordAt(next - 1, &record)) {
+    return;
+  }
+  for (; next + kReservedSlots < s->chunk_storage_.copy_end_; ++next) {
+    PokeChunk(RecordChunk(next), OptionsRecord::tag, &record, sizeof(record));
+  }
+  s->Init(false);
 }
 
 bool MirrorHolds(const PersistentData& calibration) {

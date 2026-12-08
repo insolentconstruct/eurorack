@@ -44,6 +44,12 @@
 // calibration, in fixed slots as the states are. Either sector is erased only
 // while the other holds a usable calibration, read back from flash; the only
 // exception is a store with no usable calibration anywhere.
+//
+// Neither erase can lose the newest State or record. Before the settings
+// sector is erased, the mirror sector gets a copy of the State; before the
+// mirror sector is erased, the settings sector's calibration carries the
+// record in its padding, which stock never reads. Each calibration's padding
+// also holds a generation, so a boot can tell which copy is newer.
 
 #ifndef BEADS_SETTINGS_STORAGE_H_
 #define BEADS_SETTINGS_STORAGE_H_
@@ -61,6 +67,9 @@
 namespace beads {
 
 const int kFlashAttempts = 3;
+// The tail of the sector before the mirror, past the frozen buffer: a
+// record staged there while the mirror is erased in the old order.
+const uint32_t kStagingSize = 16384;
 
 // What Init found in the settings sector.
 enum StorageStatus {
@@ -93,14 +102,60 @@ class ChunkStorage {
   };
 
   enum {
+    // Record bytes past these are reserved, 0xff, and not carried.
+    CARRIED_RECORD_SIZE = 30
+  };
+
+  // Drizzlet's part of a calibration's padding, which stock never reads.
+  // The settings sector's carries the newest record and the State, so its
+  // calibration chunk alone restores both.
+  struct Trailer {
+    uint16_t record_checksum;  // Of the whole record.
+    uint8_t record[CARRIED_RECORD_SIZE];
+    StateData state;
+    uint32_t generation;
+    // From this mirror generation on, the mirror's journal counts.
+    uint32_t mirror_generation;
+    uint16_t marker;
+    uint16_t reserved[3];
+  };
+
+  // Written to the mirror before the settings sector is erased: the State,
+  // the generation the rewrite will carry, and the CRC of the calibration
+  // chunk it replaces.
+  struct StateCopy {
+    StateData state;
+    uint32_t generation;
+    uint32_t crc;
+    enum { tag = 0x59504353 };  // SCPY
+  };
+
+  // The newest record, staged before a mirror erase no settings sector
+  // calibration can announce, with the mirror generation that follows.
+  struct StagedRecord {
+    RecordData record;
+    uint32_t generation;
+    enum { tag = 0x52475453 };  // STGR
+  };
+
+  enum {
     FLASH_STORAGE_BASE = stmlib::Sector<sector_index>::start,
     FLASH_STORAGE_LAST = stmlib::Sector<sector_index + 1>::start,
     MIRROR_BASE = stmlib::Sector<mirror_sector_index>::start,
     MIRROR_LAST = stmlib::Sector<mirror_sector_index + 1>::start,
+    STAGING_BASE = MIRROR_BASE - kStagingSize,
+    SLOTS = (MIRROR_LAST - MIRROR_BASE - 128) / 64,
   };
 
   enum {
     BLOCK_SIZE = 32,  // Must be a power of 2!
+  };
+
+  enum {
+    SECTOR_MARKER = 0x5341,  // AS
+    MIRROR_MARKER = 0x424d,  // MB
+    // Slots kept for State copies.
+    RESERVED_SLOTS = 4
   };
 
   enum ChunkStatus {
@@ -115,7 +170,7 @@ class ChunkStorage {
       const PersistentData& data,
       const PersistentData& reference);
 
-  ChunkStorage() : check_(NULL), reference_(NULL) { }
+  ChunkStorage() : prepared_state_(NULL), check_(NULL), reference_(NULL) { }
   ~ChunkStorage() { }
 
   // Without a check, any calibration that passes its checks is usable.
@@ -126,14 +181,19 @@ class ChunkStorage {
     reference_ = reference;
   }
 
-  // Initialize only a blank sector; otherwise load without writing. The
-  // latest record is read before anything can erase the mirror sector.
-  // The caller chooses calibration before any later write.
+  // Initialize only a blank sector; otherwise load, writing at most the
+  // first State a rewrite cut short left out. The latest record is read
+  // before anything can erase the mirror sector. The caller chooses
+  // calibration before any later write.
   StorageStatus Init(
       PersistentData* persistent_data,
       StateData* state_data,
       RecordData* record_data,
       bool protect) {
+    STATIC_ASSERT(sizeof(Trailer) == sizeof(persistent_data->padding),
+        trailer_size);
+    STATIC_ASSERT(sizeof(ChunkHeader) + sizeof(StateCopy) <= 64 &&
+        sizeof(ChunkHeader) + sizeof(RecordData) == 64, slot_size);
     persistent_data_ = persistent_data;
     state_data_ = state_data;
     record_data_ = record_data;
@@ -143,11 +203,42 @@ class ChunkStorage {
     mirror_checked_ = false;
     compaction_failed_ = false;
 
-    const StorageStatus status = Load(
+    StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
+    LoadStaged();
     record_found_ = LoadRecord();
+    Trailer trailer;
+    StateCopy copy;
     if (status == STORAGE_NEW) {
       RestorePersistentData();
+    } else if (!StateInSector()) {
+      // The State of a rewrite cut short.
+      if (ReadCopy(&copy) == CHUNK_VALID) {
+        *state_data = copy.state;
+      }
+    } else if (next_state_chunk_index_ == REWRITE_NEEDED && \
+        SectorTrailer(&trailer)) {
+      // Cut after the calibration, which carries the State: put it back
+      // first, or the boot rewrites the sector.
+      *state_data = trailer.state;
+      HAL_FLASH_Unlock();
+      if (status == STORAGE_RESTORED && \
+          Flash::IsBlank(chunk_address(1),
+              FLASH_STORAGE_LAST - chunk_address(1)) && \
+          WriteChunk(chunk_address(1), state_data)) {
+        next_state_chunk_index_ = 2;
+        status = STORAGE_OK;
+      }
+      HAL_FLASH_Lock();
+    }
+    if (record_staged_ && status == STORAGE_OK) {
+      // Back in the mirror before the frozen buffer's erase can take it.
+      HAL_FLASH_Unlock();
+      if (!SlotsAfterStaging() || !AppendRecord(*record_data)) {
+        CompactMirror(true);
+      }
+      HAL_FLASH_Lock();
+      record_found_ = LoadRecord();
     }
     return status;
   }
@@ -161,7 +252,7 @@ class ChunkStorage {
   bool Recover(PersistentData* persistent_data, StateData* state_data) {
     persistent_data_ = persistent_data;
     state_data_ = state_data;
-    ReadChunk(chunk_address(0), persistent_data_);
+    ReadCalibration(chunk_address(0), persistent_data_);
     return RewriteSector();
   }
 
@@ -197,10 +288,12 @@ class ChunkStorage {
     }
     const uint32_t address = chunk_address(next_state_chunk_index_);
     const size_t size = ChunkSize<StateData>();
-    // Do not append in a gap ahead of data stock could read or fault on.
+    // Do not append in a gap ahead of data stock could read or fault on,
+    // nor where a copy in the mirror overrides the sector.
     if (address + size > FLASH_STORAGE_LAST ||
         (address + 2 * size <= FLASH_STORAGE_LAST &&
-            !Flash::IsBlank(address + size, size))) {
+            !Flash::IsBlank(address + size, size)) ||
+        !StateInSector()) {
       return RewriteSector();
     } else {
       HAL_FLASH_Unlock();
@@ -226,8 +319,9 @@ class ChunkStorage {
 
   // The usable calibration selected at boot, even after a partial rewrite.
   bool ReadPersistentData(PersistentData* data) {
-    return (ReadChunk(chunk_address(0), data) == CHUNK_VALID && Usable(*data)) ||
-        (ReadChunk(MIRROR_BASE, data) == CHUNK_VALID && Usable(*data));
+    return (ReadCalibration(chunk_address(0), data) == CHUNK_VALID &&
+            Usable(*data)) ||
+        (ReadCalibration(MIRROR_BASE, data) == CHUNK_VALID && Usable(*data));
   }
 
   // Appends the record, or compacts the mirror sector when it can't. False
@@ -240,15 +334,20 @@ class ChunkStorage {
     bool saved = false;
     const uint32_t address = record_address(next_record_index_);
     const size_t size = ChunkSize<RecordData>();
-    if (address + size <= MIRROR_LAST &&
-        (address + 2 * size > MIRROR_LAST ||
-            Flash::IsBlank(address + size, size)) &&
+    // Slots kept for the copies.
+    if (next_record_index_ + RESERVED_SLOTS < copy_end_ &&
+        Flash::IsBlank(address + size, size) &&
         MirrorMatches()) {
       saved = WriteChunk(address, record_data_);
-      next_record_index_ = saved ? next_record_index_ + 1 : REWRITE_NEEDED;
+      if (saved) {
+        record_slot_ = next_record_index_++;
+        record_end_ = next_record_index_;
+      } else {
+        next_record_index_ = REWRITE_NEEDED;
+      }
     }
     if (!saved) {
-      saved = CompactMirror();
+      saved = CompactMirror(true);
     }
     HAL_FLASH_Lock();
     return saved;
@@ -257,14 +356,16 @@ class ChunkStorage {
   // Whether Init found a record, of any version.
   inline bool record_found() const { return record_found_; }
 
-  // The record isn't in flash where the next save would expect it.
+  // The record isn't in the mirror's journal where the next save would
+  // expect it, or only the settings sector's calibration carries it.
   inline bool record_pending() const {
-    return next_record_index_ == REWRITE_NEEDED;
+    return next_record_index_ == REWRITE_NEEDED || \
+        (record_found_ && !record_slot_);
   }
 
   // The mirrored calibration, if it reads clean and passes its checks.
   bool ReadMirror(PersistentData* persistent_data) {
-    return ReadChunk(MIRROR_BASE, persistent_data) == CHUNK_VALID;
+    return ReadCalibration(MIRROR_BASE, persistent_data) == CHUNK_VALID;
   }
 
   bool RestorePersistentData() {
@@ -290,52 +391,275 @@ class ChunkStorage {
       StateData* state_data,
       uint16_t* next_index);
 
-  // The latest record before the first invalid or unreadable slot, read only
-  // under a valid mirrored calibration.
+  // Finds the mirror's newest record and newest State copy under a valid
+  // mirrored calibration, then the newest record. Records fill the slots up
+  // from the first, read until the first invalid one; State copies fill
+  // them down from the last.
   bool LoadRecord() {
     PersistentData mirror;
+    record_slot_ = copy_slot_ = 0;
+    copy_generation_ = 0;
+    record_end_ = 1;
+    copy_end_ = SLOTS + 1;
     next_record_index_ = REWRITE_NEEDED;
-    if (ReadChunk(MIRROR_BASE, &mirror) != CHUNK_VALID) {
-      return false;
-    }
-    uint16_t index = 1;
-    for (; record_address(index + 1) <= MIRROR_LAST; ++index) {
-      if (ReadChunk(record_address(index), record_data_) != CHUNK_VALID) {
-        break;
+    if (ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID) {
+      uint16_t next = 0;
+      for (; record_end_ <= SLOTS && !SlotBlank(record_end_); ++record_end_) {
+        RecordData record;
+        if (!next && \
+            ReadChunk(record_address(record_end_), &record) == CHUNK_VALID) {
+          record_slot_ = record_end_;
+        } else if (!next) {
+          next = record_end_;
+        }
+      }
+      for (; copy_end_ > record_end_ && !SlotBlank(copy_end_ - 1);
+          --copy_end_) {
+        StateCopy copy;
+        if (ReadChunk(record_address(copy_end_ - 1), &copy) == CHUNK_VALID && \
+            (!copy_slot_ || copy.generation > copy_generation_)) {
+          copy_slot_ = copy_end_ - 1;
+          copy_generation_ = copy.generation;
+        }
+      }
+      // A journal the settings sector overrides compacts at the next save,
+      // as one with an invalid slot does.
+      if (RecordsInMirror()) {
+        next_record_index_ = next ? next : record_end_;
       }
     }
-    next_record_index_ = index;
-    return index > 1;
+    return ReadNewestRecord(record_data_);
   }
 
-  // Both calibrations read valid and equal, checked once after each erase.
+  bool SlotBlank(uint16_t index) {
+    return Flash::IsBlank(record_address(index), ChunkSize<RecordData>());
+  }
+
+  // The mirror's newest record while its journal counts, else the one the
+  // settings sector's calibration carries.
+  bool ReadNewestRecord(RecordData* record) {
+    record_staged_ = false;
+    if (RecordsInMirror() && record_slot_ && \
+        ReadChunk(record_address(record_slot_), record) == CHUNK_VALID) {
+      return true;
+    }
+    Trailer trailer;
+    StagedRecord staged;
+    if (StagedWins(&staged)) {
+      *record = staged.record;
+      record_staged_ = true;
+      return true;
+    }
+    return SectorTrailer(&trailer) && ReadCarried(trailer, record);
+  }
+
+  // The mirror rewritten for the staged record, before its first record.
+  bool SlotsAfterStaging() {
+    StagedRecord staged;
+    return StagedWins(&staged) && !record_slot_ && \
+        MirrorGeneration() == staged.generation;
+  }
+
+  // A staged record no rewrite of either sector has followed: its mirror
+  // erase was cut short.
+  bool StagedWins(StagedRecord* staged) {
+    Trailer trailer;
+    const uint32_t mirror_generation = MirrorGeneration();
+    return staged_slot_ && \
+        ReadChunk(staging_address(staged_slot_), staged) == CHUNK_VALID && \
+        (staged->generation > mirror_generation || \
+            (staged->generation == mirror_generation && !record_slot_)) && \
+        (!SectorTrailer(&trailer) || staged->generation > \
+            std::max(trailer.generation, trailer.mirror_generation));
+  }
+
+  // The newest staged record.
+  void LoadStaged() {
+    staged_slot_ = 0;
+    staged_generation_ = 0;
+    for (uint16_t index = 1; staging_address(index + 1) <= MIRROR_BASE;
+        ++index) {
+      StagedRecord staged;
+      if (ReadChunk(staging_address(index), &staged) == CHUNK_VALID && \
+          staged.generation >= staged_generation_) {
+        staged_slot_ = index;
+        staged_generation_ = staged.generation;
+      }
+    }
+  }
+
+  // Stages the record in the first blank slot.
+  bool Stage(const RecordData& record, uint32_t generation) {
+    StagedRecord staged;
+    staged.record = record;
+    staged.generation = generation;
+    for (uint16_t index = 1; staging_address(index + 1) <= MIRROR_BASE;
+        ++index) {
+      const uint32_t address = staging_address(index);
+      if (Flash::IsBlank(address, ChunkSize<StagedRecord>())) {
+        if (!WriteChunk(address, &staged)) {
+          return false;
+        }
+        staged_slot_ = index;
+        staged_generation_ = generation;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // The mirror's journal counts: it was rewritten no earlier than the
+  // settings sector's calibration expects. A mirror erase cut short keeps
+  // its old generation, or no calibration at all.
+  bool RecordsInMirror() {
+    PersistentData mirror;
+    Trailer trailer;
+    StagedRecord staged;
+    return ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID && \
+        (!SectorTrailer(&trailer) || \
+            MirrorGeneration() >= trailer.mirror_generation) && \
+        !StagedWins(&staged);
+  }
+
+  // 0 for a mirror this firmware didn't write.
+  uint32_t MirrorGeneration() {
+    PersistentData mirror;
+    Trailer trailer;
+    return ReadCalibration(MIRROR_BASE, &mirror, &trailer) == CHUNK_VALID && \
+        trailer.marker == MIRROR_MARKER ? trailer.generation : 0;
+  }
+
+  // The settings sector holds the newest State: no copy was made for a
+  // rewrite that hasn't completed. A rewrite cut short leaves an older
+  // generation, or the calibration chunk the copy was made from.
+  bool StateInSector() {
+    PersistentData data;
+    StateData state;
+    StateCopy copy;
+    Trailer trailer;
+    if (ReadCalibration(chunk_address(0), &data, &trailer) != CHUNK_VALID) {
+      // A lost calibration: its States count if the rewrite that made the
+      // copy wrote them, its first State being the copy's.
+      return ReadChunk(chunk_address(1), &state) == CHUNK_VALID && \
+          (ReadCopy(&copy) != CHUNK_VALID || \
+              !memcmp(&state, &copy.state, sizeof(StateData)));
+    }
+    const bool marked = trailer.marker == SECTOR_MARKER;
+    if (!marked && ReadChunk(chunk_address(1), &state) != CHUNK_VALID) {
+      return false;
+    }
+    if (ReadCopy(&copy) != CHUNK_VALID) {
+      return true;
+    }
+    return marked
+        ? trailer.generation >= copy.generation
+        : CalibrationCrc() != copy.crc;
+  }
+
+  // A copy holds the State: the rewrite it was made for was cut short.
+  bool PendingCopy(StateCopy* copy) {
+    return ReadCopy(copy) == CHUNK_VALID && !StateInSector();
+  }
+
+  // Any State in the settings sector, newest or not, needs a copy first.
+  bool SectorHoldsState() {
+    Trailer trailer;
+    StateData state;
+    return SectorTrailer(&trailer) || \
+        ReadChunk(chunk_address(1), &state) == CHUNK_VALID;
+  }
+
+  ChunkStatus ReadCopy(StateCopy* copy) {
+    return copy_slot_
+        ? ReadChunk(record_address(copy_slot_), copy)
+        : CHUNK_INVALID;
+  }
+
+  // The settings sector's trailer, if its calibration is valid and marked.
+  bool SectorTrailer(Trailer* trailer) {
+    PersistentData data;
+    return ReadCalibration(chunk_address(0), &data, trailer) == \
+        CHUNK_VALID && trailer->marker == SECTOR_MARKER;
+  }
+
+  // The carried record, its reserved bytes 0xff.
+  bool ReadCarried(const Trailer& trailer, RecordData* record) const {
+    uint8_t bytes[sizeof(RecordData)];
+    memset(bytes, 0xff, sizeof(bytes));
+    memcpy(bytes, trailer.record, CARRIED_RECORD_SIZE);
+    if (Checksum(bytes, sizeof(bytes)) != trailer.record_checksum) {
+      return false;
+    }
+    memcpy(record, bytes, sizeof(RecordData));
+    return true;
+  }
+
+  void Carry(const RecordData& record, Trailer* trailer) const {
+    uint8_t bytes[sizeof(RecordData)];
+    memset(bytes, 0xff, sizeof(bytes));
+    memcpy(bytes, &record, CARRIED_RECORD_SIZE);
+    memcpy(trailer->record, bytes, CARRIED_RECORD_SIZE);
+    trailer->record_checksum = Checksum(bytes, sizeof(RecordData));
+  }
+
+  // Of the settings sector's whole calibration chunk.
+  uint32_t CalibrationCrc() {
+    uint32_t words[(sizeof(ChunkHeader) + sizeof(PersistentData)) / 4];
+    if (!Flash::Read(FLASH_STORAGE_BASE, words, sizeof(words))) {
+      return 0;
+    }
+    uint32_t crc = 0xffffffff;
+    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(words);
+    for (size_t i = 0; i < sizeof(words); ++i) {
+      crc ^= bytes[i];
+      for (int bit = 0; bit < 8; ++bit) {
+        crc = (crc >> 1) ^ (0xedb88320 & (0 - (crc & 1)));
+      }
+    }
+    return ~crc;
+  }
+
+  // Above every generation in flash, so none is ever reused.
+  uint32_t NextGeneration() {
+    Trailer trailer;
+    uint32_t generation = std::max(
+        std::max(copy_generation_, staged_generation_), MirrorGeneration());
+    if (SectorTrailer(&trailer)) {
+      generation = std::max(generation,
+          std::max(trailer.generation, trailer.mirror_generation));
+    }
+    return generation + 1;
+  }
+
+  // Both calibrations read valid and equal, checked once after each erase,
+  // and the mirror's journal counts.
   bool MirrorMatches() {
     if (!mirror_checked_) {
       PersistentData data;
       PersistentData mirror;
       mirror_checked_ = \
-          ReadChunk(chunk_address(0), &data) == CHUNK_VALID && \
-          ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID && \
+          ReadCalibration(chunk_address(0), &data) == CHUNK_VALID && \
+          ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID && \
           !memcmp(&data, &mirror, sizeof(PersistentData));
     }
-    return mirror_checked_;
+    return mirror_checked_ && RecordsInMirror();
   }
 
-  // Erases the mirror sector and copies the sector's calibration, as read
-  // from flash, then the record. Stops unless that calibration is usable and
-  // the one in use: a failed restore may have left it behind the mirror's.
-  // After one fails, none runs until power-up, or a stuck word erases per save.
-  bool CompactMirror() {
+  // Rewrites the mirror sector with the settings sector's calibration, as
+  // read from flash, then the record. Stops unless that calibration is
+  // usable and the one in use: a failed restore may have left it behind the
+  // mirror's. After one fails, none runs until power-up, or a stuck word
+  // erases per save.
+  bool CompactMirror(bool rewrite = true) {
     PersistentData data;
-    if (ReadChunk(chunk_address(0), &data) != CHUNK_VALID || !Usable(data) || \
+    if (ReadCalibration(chunk_address(0), &data) != CHUNK_VALID || \
+        !Usable(data) || \
         memcmp(&data, persistent_data_, sizeof(PersistentData)) || \
         compaction_failed_) {
       next_record_index_ = REWRITE_NEEDED;
       return false;
     }
-    compaction_failed_ = \
-        !WriteCalibration(mirror_sector_index, MIRROR_BASE, data) || \
-        !AppendFirstRecord();
+    compaction_failed_ = !WriteMirror(data, rewrite) || record_pending();
     if (compaction_failed_) {
       next_record_index_ = REWRITE_NEEDED;
     }
@@ -346,6 +670,8 @@ class ChunkStorage {
   bool AppendFirstRecord() {
     const bool saved = WriteChunk(record_address(1), record_data_);
     next_record_index_ = saved ? 2 : REWRITE_NEEDED;
+    record_slot_ = saved ? 1 : 0;
+    record_end_ = saved ? 2 : 1;
     return saved;
   }
 
@@ -357,28 +683,240 @@ class ChunkStorage {
   // usable calibration: if it doesn't, the mirror's is copied there first.
   bool MirrorPersistentData() {
     PersistentData mirror;
-    const bool valid = ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID;
+    const bool valid = ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID;
     if (valid && \
         !memcmp(&mirror, persistent_data_, sizeof(PersistentData))) {
       return true;
     }
     if (valid && Usable(mirror) && !SectorProtects(mirror) && \
-        !WriteCalibration(sector_index, FLASH_STORAGE_BASE, mirror)) {
+        !WriteSector(mirror, *state_data_, true)) {
       return false;
     }
+    return WriteMirror(*persistent_data_, true);
+  }
+
+  // Rewrites the settings sector: the calibration chunk, carrying the newest
+  // record and the State, then the State. A State only the sector holds is
+  // copied to the mirror first. Announcing names a new mirror generation, so
+  // a mirror erase cut short is never read as current.
+  bool WriteSector(
+      const PersistentData& data,
+      const StateData& state,
+      bool announce) {
+    PersistentData sector;
+    if (!announce) {
+      // Only the reserved slots left: compact before another copy.
+      if (!RecordsInMirror() || \
+          (FreeSlots() <= RESERVED_SLOTS && StateInSector() && \
+              ReadCalibration(chunk_address(0), &sector) == CHUNK_VALID && \
+              !memcmp(&sector, &data, sizeof(PersistentData)))) {
+        // The compaction rewrites this sector first, announcing.
+        sector_rewritten_ = false;
+        prepared_state_ = &state;
+        const bool compacted = CompactMirror(true);
+        prepared_state_ = NULL;
+        if (!compacted) {
+          return false;
+        }
+        if (sector_rewritten_ && \
+            !memcmp(&sector, &data, sizeof(PersistentData))) {
+          return true;
+        }
+      }
+      // The record only this sector carries goes back to the mirror first.
+      // If a slot never programs, this rewrite carries it again regardless.
+      RecordData record;
+      if (!record_slot_ && RecordsInMirror() && ReadNewestRecord(&record) && \
+          !AppendRecord(record) && !compaction_failed_) {
+        compaction_failed_ = !RewriteMirror();
+      }
+    }
+    uint32_t generation = NextGeneration();
+    StateCopy copy;
+    if (PendingCopy(&copy)) {
+      generation = copy.generation;  // Completes the rewrite cut short.
+    } else if (SectorHoldsState() && !AppendCopy(state, generation)) {
+      return false;
+    }
+    Trailer trailer;
+    memset(&trailer, 0xff, sizeof(trailer));
+    RecordData record;
+    if (ReadNewestRecord(&record)) {
+      Carry(record, &trailer);
+    }
+    trailer.state = state;
+    trailer.generation = generation;
+    trailer.mirror_generation = announce
+        ? NextGeneration()
+        : MirrorGeneration();
+    trailer.marker = SECTOR_MARKER;
+    if (!WriteCalibration(sector_index, FLASH_STORAGE_BASE, data, trailer) || \
+        !WriteChunk(chunk_address(1), &state)) {
+      return false;
+    }
+    next_state_chunk_index_ = 2;
+    sector_rewritten_ = true;
+    return true;
+  }
+
+  // The newest durable State: the settings sector's, or a copy's.
+  bool NewestState(StateData* state) {
+    StateCopy copy;
+    Trailer trailer;
+    if (!StateInSector() && ReadCopy(&copy) == CHUNK_VALID) {
+      *state = copy.state;
+      return true;
+    }
+    bool found = false;
+    for (uint16_t index = 1;
+        chunk_address(index + 1) <= FLASH_STORAGE_LAST; ++index) {
+      if (ReadChunk(chunk_address(index), state) != CHUNK_VALID) {
+        break;
+      }
+      found = true;
+    }
+    if (!found && SectorTrailer(&trailer)) {
+      *state = trailer.state;
+      found = true;
+    }
+    return found;
+  }
+
+  // Free slots between the records and the copies.
+  uint16_t FreeSlots() const {
+    return copy_end_ > record_end_ ? copy_end_ - record_end_ : 0;
+  }
+
+  // Appends a State copy below the last, in a reserved slot if need be.
+  bool AppendCopy(const StateData& state, uint32_t generation) {
+    PersistentData mirror;
+    StateCopy copy;
+    copy.state = state;
+    copy.generation = generation;
+    copy.crc = CalibrationCrc();
+    const uint16_t slot = copy_end_ - 1;
+    if (!FreeSlots() || \
+        ReadCalibration(MIRROR_BASE, &mirror) != CHUNK_VALID) {
+      return false;
+    }
+    const bool written = WriteChunk(record_address(slot), &copy);
+    if (written || !SlotBlank(slot)) {
+      copy_end_ = slot;  // Past a torn slot too.
+    }
+    if (written) {
+      copy_slot_ = slot;
+      copy_generation_ = generation;
+    }
+    return written;
+  }
+
+  // Appends a record above the last, if no invalid slot comes before.
+  bool AppendRecord(const RecordData& record) {
+    PersistentData mirror;
+    if (!FreeSlots() || record_slot_ + 1 != record_end_ || \
+        ReadCalibration(MIRROR_BASE, &mirror) != CHUNK_VALID || \
+        !WriteChunk(record_address(record_end_), &record)) {
+      next_record_index_ = REWRITE_NEEDED;
+      return false;
+    }
+    record_slot_ = record_end_++;
+    next_record_index_ = record_end_;
+    return true;
+  }
+
+  // Rewrites the mirror sector with its own calibration, while the settings
+  // sector holds a usable one.
+  bool RewriteMirror() {
+    PersistentData data;
+    PersistentData mirror;
+    return ReadCalibration(chunk_address(0), &data) == CHUNK_VALID && \
+        Usable(data) && \
+        ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID && \
+        WriteMirror(mirror, true) && !record_pending();
+  }
+
+  // Rewrites the mirror sector: calibration, then the record. What only it
+  // holds goes to the settings sector first, protected by an equal mirrored
+  // calibration, or by a newer one a recalibration cut short left there.
+  bool WriteMirror(const PersistentData& data, bool rewrite) {
+    PersistentData mirror;
+    Trailer mirror_trailer;
+    StateCopy copy;
+    const bool valid = ReadCalibration(
+        MIRROR_BASE, &mirror, &mirror_trailer) == CHUNK_VALID;
+    const bool records = valid && RecordsInMirror() && record_slot_;
+    const bool state = valid && PendingCopy(&copy);
+    bool staged = false;
+    if (records || state) {
+      PersistentData sector;
+      Trailer trailer;
+      const bool marked = SectorTrailer(&trailer);
+      // A full journal from earlier firmware leaves no slot for the copy.
+      const bool safe = rewrite && \
+          ReadCalibration(chunk_address(0), &sector) == CHUNK_VALID && \
+          Usable(sector) && Usable(mirror) && \
+          (sector.SameCalibration(mirror) || \
+              (marked && mirror_trailer.marker == MIRROR_MARKER && \
+                  mirror_trailer.generation > trailer.generation)) && \
+          (state || !SectorHoldsState() || FreeSlots());
+      if (safe) {
+        // The durable State, unless a rewrite asked for this one.
+        StateData state = prepared_state_ ? *prepared_state_ : *state_data_;
+        if (!prepared_state_) {
+          NewestState(&state);
+        }
+        if (!WriteSector(sector, state, true)) {
+          return false;
+        }
+      } else if (state) {
+        return false;  // The State would have no copy.
+      } else {
+        // A stale mirror after a stock recalibration, or no free slot: the
+        // record is staged, then the mirror is erased first.
+        RecordData record;
+        staged = ReadNewestRecord(&record) && \
+            Stage(record, NextGeneration());
+      }
+    }
+    Trailer trailer;
+    memset(&trailer, 0xff, sizeof(trailer));
+    trailer.generation = staged ? staged_generation_ : NextGeneration();
+    trailer.marker = MIRROR_MARKER;
     if (!WriteCalibration(
-            mirror_sector_index, MIRROR_BASE, *persistent_data_)) {
+            mirror_sector_index, MIRROR_BASE, data, trailer)) {
       return false;
     }
     AppendFirstRecord();  // Calibration first: the record may stay in RAM.
     return true;
   }
 
-  // Erases a sector and leaves a verified copy of the calibration at its base.
+  // Erases a sector and leaves a verified copy of the calibration at its
+  // base, with Drizzlet's trailer in its padding.
   bool WriteCalibration(
       uint32_t index,
       uint32_t address,
-      const PersistentData& data);
+      const PersistentData& data,
+      const Trailer& trailer);
+
+  // A calibration chunk, its padding cleared; the trailer is returned apart.
+  ChunkStatus ReadCalibration(
+      uint32_t address,
+      PersistentData* data,
+      Trailer* trailer = NULL) {
+    PersistentData raw;
+    const ChunkStatus status = ReadChunk(address, &raw);
+    if (trailer) {
+      memset(trailer, 0, sizeof(Trailer));
+    }
+    if (status == CHUNK_VALID) {
+      if (trailer) {
+        memcpy(trailer, raw.padding, sizeof(Trailer));
+      }
+      memset(raw.padding, 0, sizeof(raw.padding));
+      *data = raw;
+    }
+    return status;
+  }
 
   bool Usable(const PersistentData& data) const {
     return !check_ || check_(data, *reference_);
@@ -387,7 +925,8 @@ class ChunkStorage {
   // Factory values cannot protect the only measured calibration.
   bool SectorProtects(const PersistentData& mirror) {
     PersistentData data;
-    return ReadChunk(chunk_address(0), &data) == CHUNK_VALID && Usable(data) &&
+    return ReadCalibration(chunk_address(0), &data) == CHUNK_VALID &&
+        Usable(data) &&
         (!reference_ || !data.SameCalibration(*reference_) ||
             mirror.SameCalibration(*reference_));
   }
@@ -425,6 +964,10 @@ class ChunkStorage {
     }
   }
 
+  size_t staging_address(size_t index) {
+    return STAGING_BASE + ChunkSize<StagedRecord>() * (index - 1);
+  }
+
   // Slot 1 follows the mirrored calibration.
   size_t record_address(size_t index) {
     return MIRROR_BASE + ChunkSize<PersistentData>() + \
@@ -450,7 +993,22 @@ class ChunkStorage {
   RecordData* record_data_;
   uint16_t next_state_chunk_index_;
   uint16_t next_record_index_;
+  // The mirror's newest record and newest State copy, 0 for none.
+  uint16_t record_slot_;
+  uint16_t copy_slot_;
+  uint32_t copy_generation_;
+  // The first slot after the records, and the first copy's slot.
+  uint16_t record_end_;
+  uint16_t copy_end_;
+  uint16_t staged_slot_;
+  uint32_t staged_generation_;
+  // The last record read came from the staging area.
+  bool record_staged_;
   bool record_found_;
+  // Set by each completed rewrite of the settings sector.
+  bool sector_rewritten_;
+  // The State a rewrite asked its compaction to write first.
+  const StateData* prepared_state_;
   // Both calibrations read equal since the last erase.
   bool mirror_checked_;
   // A compaction failed since power-up; the record stays in RAM.
@@ -478,12 +1036,12 @@ StorageStatus ChunkStorage<sector_index, mirror_sector_index,
     StateData* state_data,
     uint16_t* next_index) {
   *next_index = REWRITE_NEEDED;
-  const ChunkStatus calibration = ReadChunk(
+  const ChunkStatus calibration = ReadCalibration(
       chunk_address(0), persistent_data);
   if (calibration == CHUNK_INVALID && Flash::IsBlank(
           FLASH_STORAGE_BASE, FLASH_STORAGE_LAST - FLASH_STORAGE_BASE)) {
     // Erased, then the power went: the mirror holds the calibration.
-    const ChunkStatus mirror = ReadChunk(MIRROR_BASE, persistent_data);
+    const ChunkStatus mirror = ReadCalibration(MIRROR_BASE, persistent_data);
     if (mirror == CHUNK_VALID) {
       return STORAGE_RESTORED;
     }
@@ -521,17 +1079,17 @@ bool ChunkStorage<sector_index, mirror_sector_index,
   // A calibration out of range never replaces a usable one: that one stays.
   if (!Usable(*persistent_data_)) {
     PersistentData data;
-    if ((ReadChunk(chunk_address(0), &data) != CHUNK_VALID || !Usable(data)) &&
-        (ReadChunk(MIRROR_BASE, &data) != CHUNK_VALID || !Usable(data))) {
+    if ((ReadCalibration(chunk_address(0), &data) != CHUNK_VALID ||
+            !Usable(data)) &&
+        (ReadCalibration(MIRROR_BASE, &data) != CHUNK_VALID ||
+            !Usable(data))) {
       return false;
     }
     *persistent_data_ = data;
   }
   HAL_FLASH_Unlock();
   if (MirrorPersistentData() && \
-      EraseSector(sector_index, FLASH_STORAGE_BASE) && \
-      WriteChunk(chunk_address(0), persistent_data_) && \
-      WriteChunk(chunk_address(1), state_data_)) {
+      WriteSector(*persistent_data_, *state_data_, false)) {
     next_state_chunk_index_ = 2;
   } else {
     // Settings stay in RAM; the next save tries the whole sector again.
@@ -551,12 +1109,15 @@ bool ChunkStorage<sector_index, mirror_sector_index,
     PersistentData, StateData, RecordData>::WriteCalibration(
     uint32_t index,
     uint32_t address,
-    const PersistentData& data) {
+    const PersistentData& data,
+    const Trailer& trailer) {
+  PersistentData chunk = data;
+  memcpy(chunk.padding, &trailer, sizeof(Trailer));
   PersistentData copy;
   return EraseSector(index, address) && \
-      WriteChunk(address, &data) && \
+      WriteChunk(address, &chunk) && \
       ReadChunk(address, &copy) == CHUNK_VALID && \
-      !memcmp(&copy, &data, sizeof(PersistentData));
+      !memcmp(&copy, &chunk, sizeof(PersistentData));
 }
 
 template<
@@ -588,6 +1149,9 @@ bool ChunkStorage<sector_index, mirror_sector_index,
     mirror_checked_ = false;
     if (index == mirror_sector_index) {
       next_record_index_ = REWRITE_NEEDED;
+      record_slot_ = copy_slot_ = 0;
+      record_end_ = 1;
+      copy_end_ = SLOTS + 1;
     }
     if (HAL_FLASHEx_Erase(&erase_params, &sector_error) == HAL_OK) {
       // The D-cache may still hold the records read before the erase.

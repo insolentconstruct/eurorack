@@ -1414,9 +1414,10 @@ const int kStateChunks = (0x20000 - kCalibrationChunk) / kStateChunk;
 
 void TestSettingsRollover() {
   test_checker.Start("TestSettingsRollover");
-  // Rolling save: erase, four calibration blocks, one state block. The
-  // options live in the mirror sector, which the rollover leaves alone.
-  for (int cut = 0; cut <= 6; ++cut) {
+  // Rolling save: the State copy's two blocks in the mirror sector, erase,
+  // four calibration blocks carrying the State and the options, one state
+  // block. A cut keeps the old State or, once the copy is in, the new one.
+  for (int cut = 0; cut <= 8; ++cut) {
     Rig r(false);
     const State defaults = r.settings.state();
     PersistentData* calibration = r.settings.mutable_persistent_data();
@@ -1465,8 +1466,8 @@ void TestSettingsRollover() {
     r.settings.mutable_state()->media = new_state.media;
     r.settings.SaveState();
     TestFlashBudget() = -1;
-    CHECK(TestFlashErases() == erases + (cut ? 1 : 0));
-    CHECK(test_writes == writes + (cut > 1 ? cut - 1 : 0));
+    CHECK(TestFlashErases() == erases + (cut >= 3 ? 1 : 0));
+    CHECK(test_writes == writes + std::min(cut, 2) + std::max(cut - 3, 0));
 
     Settings loaded;
     // Never the factory test, never locked.
@@ -1476,15 +1477,15 @@ void TestSettingsRollover() {
     const AdcCalibrationData* data = loaded.persistent_data().adc_calibration;
     CHECK(!memcmp(data, old_calibration.adc_calibration,
         sizeof(old_calibration.adc_calibration)));
-    if (cut == 0) {
-      // Power went before the erase: the previous record is untouched.
+    if (cut < 2) {
+      // Power went before the copy was whole: the previous record stands.
       CHECK(!memcmp(&state, &old_state, sizeof(State)));
-    } else if (cut <= 5) {
-      // Erased, or partly or wholly rewritten without a state: the
-      // calibration from the mirror, the state reset.
-      CHECK(!memcmp(&state, &defaults, sizeof(State)));
     } else {
+      // From the copy, then from the sector: never the defaults (#453).
       CHECK(!memcmp(&state, &new_state, sizeof(State)));
+      CHECK(memcmp(&state, &defaults, sizeof(State)));
+    }
+    if (cut == 8) {
       CHECK(loaded.chunk_storage_.next_state_chunk_index_ == 2);
     }
     CHECK(loaded.output_limiter_mode() == OUTPUT_LIMITER_FAST);
@@ -1581,9 +1582,13 @@ void TestStorageFailedErase() {
     r.settings.SaveState();
     TestFlashStuckErases() = 0;
     TestFlashFailures() = 0;
-    // Nothing programmed over the old records, which still load.
+    // Nothing programmed over the old records. The old State loads, or the
+    // new one once its copy is in the mirror sector.
     CHECK(TestFlashOverwrites() == overwrites);
-    CHECK(SettingsLoad(old_state, calibration));
+    State new_state = old_state;
+    new_state.media = 1;
+    CHECK(SettingsLoad(old_state, calibration) ||
+        SettingsLoad(new_state, calibration));
     // The settings stay in RAM and the next save rewrites the sector.
     r.settings.SaveState();
     CHECK(TestFlashOverwrites() == overwrites);
@@ -1675,7 +1680,11 @@ void TestStorageMatchesStmlib() {
         storage.SaveState();
       }
       storage.SavePersistentData();
-      CHECK(!memcmp(ours, sector, sizeof(ours)));
+      // All but the calibration's padding, which carries this firmware's
+      // snapshot of the settings and stock never reads.
+      CHECK(!memcmp(ours, sector, 6));  // Tag and size: the checksum differs.
+      CHECK(!memcmp(ours + 8, sector + 8, sizeof(calibration.adc_calibration)));
+      CHECK(!memcmp(ours + 128, sector + 128, sizeof(ours) - 128));
     }
   }
 }
