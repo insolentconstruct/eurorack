@@ -96,7 +96,8 @@ inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
   return 0;
 }
 inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
-  if (!TestOperation()) {
+  if (!TestOperation() ||
+      (TestFlash().refused_word && address == TestFlash().refused_word)) {
     return 1;
   }
   uint8_t* dst = reinterpret_cast<uint8_t*>(uintptr_t(address));

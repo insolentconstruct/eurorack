@@ -192,9 +192,12 @@ void BackgroundBufferBackup::ScheduleRetry() {
 void BackgroundBufferBackup::EraseSector() {
   if (remaining_sectors_) {
     // Settings staged in sector 13 go back to sectors 14 and 15 first.
-    if (settings_->staging_needed() && !settings_->SaveState()) {
-      ScheduleRetry();
-      return;
+    if (settings_->staging_needed()) {
+      settings_->SaveState();
+      if (settings_->staging_needed()) {
+        ScheduleRetry();
+        return;
+      }
     }
     save_started_ = true;
     // The header's sector first: an interrupted backup is never loaded.

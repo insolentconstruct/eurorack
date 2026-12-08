@@ -174,16 +174,17 @@ calibration while the mirror holds another plausible one, as a stock-storage
 firmware can leave after an interrupted rewrite, the mirror's comes back. SEED
 at power-up resets the options too.
 
-When sector 14 can't take a State copy first (a journal from RC1 or earlier
-filled to its last slot), or its calibration differs from the settings
-sector's (a stock recalibration), the newest record is staged in the last 16 KB
-of sector 13, past the frozen recording, before sector 14 is erased.
+Whatever sector 14 can't take is staged in the last 16 KB of sector 13, past
+the frozen recording: a State copy (a slot that refuses programs, or a journal
+from RC1 or earlier filled to its last slot), or the newest record when sector
+14's calibration differs from the settings sector's (after a stock
+recalibration) and sector 14 is erased first. A start or the next save puts it
+back; the frozen recording's backup does that first before it erases sector 13.
+A sector-15 rewrite never trades the calibration in use for sector 14's.
 
-Compatibility notes: after going back to stock firmware, a stock calibration
-save or stock saves made after a power cut that Drizzlet hadn't yet completed
-can be ignored or rolled back to the values before that cut when Drizzlet
-returns. A power cut during an RC1 recalibration, followed by the update, can
-put the options at risk once at the first compaction.
+Compatibility notes: after going back to stock firmware, stock saves made after
+a power cut that Drizzlet hadn't yet completed can be rolled back to the values
+before that cut when Drizzlet returns.
 
 The profile table in `beads/profile.cc` owns identities and allowed controls.
 Missing or invalid profiles use the release layout and lock settings writes;
