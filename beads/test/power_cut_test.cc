@@ -88,6 +88,8 @@ void CheckAfterCut(const Saved& old_values, const Saved& new_values,
         b.state().media, b.state().gain);
     return;
   }
+  // The boot completed what the cut left pending.
+  CHECK(!b.chunk_storage_.state_pending());
   // The boot's own writes kept a calibration in flash.
   CHECK(HoldsCalibration(kSector, old_cal) ||
       HoldsCalibration(kMirror, old_cal) ||

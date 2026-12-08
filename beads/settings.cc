@@ -266,8 +266,12 @@ bool Settings::Init(bool recovery_mode,
   if (recovery_mode && !profile_locked_) {
     SaveOptions();
   }
-  // Options a power cut left staged go back to sector 14, once the
-  // calibration is chosen.
+  // A rewrite or options a power cut left in sector 14 or 13 complete, once
+  // the calibration is chosen.
+  if (!recovery_mode && status != STORAGE_RESTORED &&
+      chunk_storage_.state_pending()) {
+    chunk_storage_.RestorePersistentData();
+  }
   if (chunk_storage_.staging_needed()) {
     SaveOptions();
   }
