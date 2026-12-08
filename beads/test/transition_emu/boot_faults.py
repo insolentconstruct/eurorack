@@ -235,10 +235,20 @@ class Boot(object):
       result['adc1_attempts'] = self.adc_attempts
       values = self.image.address('_ZN5beads5CvAdc7values_E')
       if result.get('outcome') == 'running':
-        # Conversions as the audio callback starts them, ADCAL still set.
+        # Conversions as the audio callback starts them, ADCAL still set:
+        # the HAL must refuse to start one (no ADSTART write to ADC1 CR).
+        starts = []
+        def on_cr(uc, access, address, size, value, user):
+          if value & 4:
+            starts.append(value)
+        hook = m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, on_cr,
+                             begin=ADC1 + 8, end=ADC1 + 11)
         reader = self.image.address('cv_reader')
         for _ in range(8):
           m.call('_ZN5beads8CvReader4ReadEv', reader)
+        m.uc.hook_del(hook)
+        result['adc1_starts'] = len(starts)
+        result['adcal_set'] = bool(m.read(ADC1 + 8, '<I')[0] & 0x80000000)
       result['cv_values'] = list(m.read(values, '<6H'))
       if self.adc_attempts > 100:
         result['outcome'] = 'hang'
@@ -255,10 +265,21 @@ class Boot(object):
       result['vector_ok'] = self.vector_ok
     elif result.get('outcome') == 'running':
       result['ready'] = bool(m.read(self.image.address('ready'), '<B')[0])
+      # The UI pass must write the LED timers' compare registers.
+      writes = []
+      def on_compare(uc, access, address, size, value, user):
+        writes.append(address)
+      hooks = [m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, on_compare,
+                             begin=base + 0x34, end=base + 0x43)
+               for base in (TIM1, TIM3, TIM4)]
       for _ in range(4):
         m.call('SysTick_Handler')
+      for hook in hooks:
+        m.uc.hook_del(hook)
+      result['led_writes'] = len(writes)
       result['boot_stage'] = self.stage()
-      result['outcome'] = 'runs' if result['ready'] else 'not ready'
+      result['outcome'] = 'runs' if result['ready'] and writes else \
+          'not ready' if not result['ready'] else 'no LED update'
     result['leds'] = leds(m)
     return result
 
@@ -353,7 +374,8 @@ def candidate_ok(results):
   for r in results:
     if r['case'] == 'adc1_calibration':
       ok = ok and r['outcome'] == 'runs' and r.get('adc1_attempts') == 3 and \
-          r.get('cv_values') == [32768] * 6
+          r.get('cv_values') == [32768] * 6 and r.get('adcal_set') and \
+          r.get('adc1_starts') == 0
     elif r['case'] == 'fault_cue':
       ok = ok and r['outcome'] == 'cue'
     elif r['case'] in ('app_block', 'app_settings'):
