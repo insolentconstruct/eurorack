@@ -431,6 +431,8 @@ cases = [
     ''),
   ('TestFaultCue', 'firmware', 'beads/beads.cc',
     '  boot_stage = BOOT_STAGE_RUNNING;\n', ''),
+  ('TestUncalibratedCvs', 'firmware', 'beads/cv_reader.cc',
+    '  if (!cv_.calibrated()) {\n    // A converter', '  if (false) {\n    // A converter'),
   ('TestFaultCue', 'firmware', 'beads/beads.cc',
     '  TIM1->CCR2 = 255;\n', '  TIM1->CCR2 = 0;\n'),
   ('TestFaultCue', 'firmware', 'beads/beads.cc',

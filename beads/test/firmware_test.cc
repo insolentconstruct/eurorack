@@ -554,6 +554,33 @@ void RecordStage() {
 
 // Start-up reads the settings and a frozen buffer in their own stages and
 // ends running; a fault shows red and one ASSIGN LED per stage (#112).
+// An ADC1 that never calibrated reads nothing: every CV holds 0 V whatever
+// the converter's buffer or the saved calibration (#112).
+void TestUncalibratedCvs() {
+  test_checker.Start("TestUncalibratedCvs");
+  Rig r;
+  settings.mutable_persistent_data()->adc_calibration[
+      CV_ADC_CHANNEL_PITCH].offset = 61.0f;
+  settings.SavePersistentData();
+  CvAdc::calibrated_ = false;
+  r.Reboot();
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    CvAdc::values_[i] = 0;
+  }
+  for (int i = 0; i < 100; ++i) {
+    cv_reader.Read();
+  }
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    CHECK(cv_reader.cv(CvAdcChannel(i)) == 0.0f);
+  }
+  CvAdc::calibrated_ = true;
+  r.Reboot();
+  for (int i = 0; i < 100; ++i) {
+    cv_reader.Read();
+  }
+  CHECK(cv_reader.cv(CV_ADC_CHANNEL_PITCH) > 1.0f);
+}
+
 void TestFaultCue() {
   test_checker.Start("TestFaultCue");
   Rig r;
@@ -1386,5 +1413,6 @@ int main() {
   TestUnfinishedCalibrationKept();
   TestCalibrationExitResumesNormalization();
   TestFaultCue();
+  TestUncalibratedCvs();
   return test_checker.failures() ? 1 : 0;
 }
