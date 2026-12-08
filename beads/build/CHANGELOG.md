@@ -11,8 +11,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   as a regular clock does (#438).
 - Plaits, Rings, Spectral and the resonator hold a quantized note through CV
   noise at a scale midpoint, with Braids' hysteresis (#441).
-- Recent notes ignores CV noise during glides: glides of 0.13 semitone per
-  second or faster count only where they stop (#243).
+- Recent notes ignores CV noise during glides: steady glides of 0.13
+  semitone per second or faster count only where they stop (#243).
 - Changing the gain ceiling while playing ramps the gain instead of
   stepping it (#446).
 - The trigger divider keeps its interval arithmetic in range after hours
