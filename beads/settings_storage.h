@@ -140,6 +140,11 @@ class ChunkStorage {
     enum { tag = 0x52475453 };  // STGR
   };
 
+  STATIC_ASSERT(sizeof(Trailer) ==
+      sizeof(static_cast<PersistentData*>(0)->padding), trailer_size);
+  STATIC_ASSERT(sizeof(ChunkHeader) + sizeof(StateCopy) <= 64 &&
+      sizeof(ChunkHeader) + sizeof(RecordData) == 64, slot_size);
+
   enum {
     FLASH_STORAGE_BASE = stmlib::Sector<sector_index>::start,
     FLASH_STORAGE_LAST = stmlib::Sector<sector_index + 1>::start,
@@ -192,10 +197,6 @@ class ChunkStorage {
       StateData* state_data,
       RecordData* record_data,
       bool protect) {
-    STATIC_ASSERT(sizeof(Trailer) == sizeof(persistent_data->padding),
-        trailer_size);
-    STATIC_ASSERT(sizeof(ChunkHeader) + sizeof(StateCopy) <= 64 &&
-        sizeof(ChunkHeader) + sizeof(RecordData) == 64, slot_size);
     persistent_data_ = persistent_data;
     state_data_ = state_data;
     record_data_ = record_data;
@@ -749,12 +750,18 @@ class ChunkStorage {
           return true;
         }
       }
-      // The record only this sector carries goes back to the mirror first.
-      // If a slot never programs, this rewrite carries it again regardless.
+      // The record only this sector carries goes back to the mirror first,
+      // or, if its slot never programs, to the staging area.
       RecordData record;
       if (!record_slot_ && RecordsInMirror() && ReadNewestRecord(&record) && \
-          !AppendRecord(record) && !compaction_failed_) {
-        compaction_failed_ = !RewriteMirror() && !Flash::SupplyLow();
+          !AppendRecord(record)) {
+        const bool healed = !compaction_failed_ && RewriteMirror();
+        if (!healed && !Flash::SupplyLow()) {
+          compaction_failed_ = true;
+        }
+        if (!healed && !Stage(record, NextGeneration())) {
+          return false;
+        }
       }
     }
     uint32_t generation = NextGeneration();
@@ -1259,6 +1266,7 @@ bool ChunkStorage<sector_index, mirror_sector_index,
     size_t size = std::min(data_size, BLOCK_SIZE - header_size);
 
     uint8_t buffer[BLOCK_SIZE];
+    memset(buffer, 0xff, sizeof(buffer));
     memcpy(&buffer[0], &h, header_size);
     memcpy(&buffer[header_size], data_source, size);
 

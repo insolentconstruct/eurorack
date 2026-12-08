@@ -1147,6 +1147,54 @@ void TestStuckRecordSlot() {
   }
 }
 
+// After a compaction whose slot 1 refuses every program, the settings sector
+// alone carries the record: before its next erase the record is staged, so a
+// cut at any step of that rollover keeps the options (#447).
+void TestStuckSlotRollover() {
+  test_checker.Start("TestStuckSlotRollover");
+  int steps = -1;
+  for (int cut = -1; cut <= steps; ++cut) {
+    Setup(kCalibration, 5);
+    TestFlash().refused_word = RecordChunk(1);
+    Settings s;
+    CHECK(s.Init(false));
+    s.set_pitch_scale(PITCH_SCALE_MINOR);
+    s.chunk_storage_.next_record_index_ = 0xffff;  // The next save compacts.
+    s.SaveOptions();
+    CHECK(s.chunk_storage_.record_pending());
+    // The options in flash: the save failed, the settings sector carries
+    // the ones before it.
+    Settings durable;
+    TestFlashBudget() = 0;
+    CHECK(durable.Init(false));
+    TestFlashBudget() = -1;
+    const Saved saved = Of(durable);
+    CHECK(!SameOptions(durable, Of(s)));
+    while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+      s.mutable_state()->gain = uint8_t(s.state().gain + 1);
+      s.SaveState();
+    }
+    s.mutable_state()->media = (s.state().media + 1) & 3;
+    const uint32_t operations = test_writes + TestFlashErases();
+    TestFlashBudget() = cut;
+    s.SaveState();
+    TestFlashBudget() = -1;
+    if (cut < 0) {
+      steps = int(test_writes + TestFlashErases() - operations);
+      CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
+      CHECK(s.chunk_storage_.staged_slot_ != 0);
+    }
+    TestFlash().refused_word = 0;
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    CHECK(SameCalibration(loaded, kCalibration));
+    CHECK(SameOptions(loaded, saved));
+  }
+  if (!CHECK(steps > 8)) {
+    printf("  steps %d\n", steps);
+  }
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -1177,6 +1225,7 @@ int main() {
   TestStockForeignInSector15();
   TestRecordsInMirrorSector();
   TestStuckRecordSlot();
+  TestStuckSlotRollover();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   CHECK(TestFlash().wide_sectors == 0);
