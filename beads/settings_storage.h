@@ -435,6 +435,14 @@ class ChunkStorage {
         ReadChunk(chunk_address(index), &state) == CHUNK_UNREADABLE;
   }
 
+  // The mirror was rebuilt for the staged record, but slot 1 holds a torn
+  // word: only a save compacts it, not each power-up.
+  bool staged_slot_torn() {
+    StagedRecord staged;
+    return StagedWins(&staged) && staged.generation == MirrorGeneration() && \
+        !SlotBlank(1);
+  }
+
   // The newest record or State is only in the staging area, past the frozen
   // buffer.
   bool staging_needed() {
@@ -575,13 +583,16 @@ class ChunkStorage {
     }
   }
 
-  // Stages the record in the first blank slot.
+  // Stages the record in the first blank slot; at an equal generation, past
+  // the staged one, as the later slot wins.
   bool Stage(const RecordData& record, uint32_t generation) {
     StagedRecord staged;
     staged.record = record;
     staged.generation = generation;
     uint16_t slot;
-    if (!StageChunk(&staged, &slot)) {
+    const uint16_t first = generation == staged_generation_ && staged_slot_
+        ? staged_slot_ + 1 : 1;
+    if (!StageChunk(&staged, &slot, first)) {
       return false;
     }
     staged_slot_ = slot;
@@ -590,8 +601,8 @@ class ChunkStorage {
   }
 
   template<typename T>
-  bool StageChunk(const T* data, uint16_t* slot) {
-    for (uint16_t index = 1; staging_address(index + 1) <= MIRROR_BASE;
+  bool StageChunk(const T* data, uint16_t* slot, uint16_t first) {
+    for (uint16_t index = first; staging_address(index + 1) <= MIRROR_BASE;
         ++index) {
       const uint32_t address = staging_address(index);
       // A slot that refuses a word is passed over: each is read on its own.
@@ -948,7 +959,7 @@ class ChunkStorage {
     }
     // The mirror can't take it: staged instead.
     uint16_t staged;
-    if (!StageChunk(&copy, &staged)) {
+    if (!StageChunk(&copy, &staged, 1)) {
       return false;
     }
     staged_copy_slot_ = staged;

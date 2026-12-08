@@ -1373,19 +1373,33 @@ void TestStagedRecordRefusedSlot() {
 }
 
 // The same state, with staging full: a changed record stays in RAM, with no
-// erase. A slot 1 a power cut left torn is compacted once (#485).
+// erase. A torn slot 1 is compacted by a save, never by a power-up, and a
+// second word that never programs costs no erase at power-up (#485).
 void TestStagedRecordEdges() {
   test_checker.Start("TestStagedRecordEdges");
   const PersistentData recalibrated = Calibration(-0.03f);
-  for (int torn = 1; torn >= 0; --torn) {
+  const int cases[] = { 1, 0, 2 };
+  for (int k = 0; k < 3; ++k) {
+    const int torn = cases[k];
+    TestFlash().refused_word = 0;
     Setup(kCalibration, 5);
     PokeChunk(kSector, PersistentData::tag, &recalibrated,
         sizeof(recalibrated));
-    TestFlash().refused_word = RecordChunk(1);
+    TestFlash().refused_word = RecordChunk(1) + (torn == 2 ? 32 : 0);
     Settings s;
     CHECK(s.Init(false));
     s.set_pitch_scale(PITCH_SCALE_MINOR);
     CHECK(s.SaveOptions());
+    if (torn == 2) {
+      // Slot 1's second word never programs: torn after each attempt.
+      for (int power_up = 0; power_up < 3; ++power_up) {
+        const uint32_t before = TestFlashErases();
+        Settings loaded;
+        CHECK(loaded.Init(false) && loaded.pitch_scale() == PITCH_SCALE_MINOR);
+        CHECK(TestFlashErases() == before);
+      }
+      continue;
+    }
     if (torn) {
       TestFlash().refused_word = 0;
       const uint32_t word = 0x12345678;
@@ -1393,9 +1407,13 @@ void TestStagedRecordEdges() {
       const uint32_t before = TestFlashErases();
       Settings loaded;
       CHECK(loaded.Init(false) && loaded.pitch_scale() == PITCH_SCALE_MINOR);
+      CHECK(TestFlashErases() == before && loaded.staging_needed());
+      loaded.set_pitch_scale(PITCH_SCALE_MAJOR);
+      CHECK(loaded.SaveOptions());
       CHECK(TestFlashErases() == before + 1 && !loaded.staging_needed());
       Settings again;
-      CHECK(again.Init(false) && TestFlashErases() == before + 1);
+      CHECK(again.Init(false) && again.pitch_scale() == PITCH_SCALE_MAJOR);
+      CHECK(TestFlashErases() == before + 1);
       continue;
     }
     Settings loaded;
@@ -1411,6 +1429,24 @@ void TestStagedRecordEdges() {
     CHECK(next.Init(false) && TestFlashErases() == before);
     CHECK(next.pitch_scale() == PITCH_SCALE_MINOR);
   }
+  TestFlash().refused_word = 0;
+  // A staging slot passed over once and writable later: an edit at the same
+  // generation goes past the newest, so it loads at the next power-up.
+  Setup(kCalibration, 5);
+  PokeChunk(kSector, PersistentData::tag, &recalibrated, sizeof(recalibrated));
+  TestFlash().refused_word = RecordChunk(1);
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_pitch_scale(PITCH_SCALE_MINOR);
+  TestFlashFailures() = kFlashAttempts;  // The first staging slot's word.
+  CHECK(s.SaveOptions());
+  CHECK(s.chunk_storage_.staged_slot_ > 2);
+  Settings edited;
+  CHECK(edited.Init(false) && edited.pitch_scale() == PITCH_SCALE_MINOR);
+  edited.set_pitch_scale(PITCH_SCALE_MAJOR);
+  CHECK(edited.SaveOptions());
+  Settings loaded;
+  CHECK(loaded.Init(false) && loaded.pitch_scale() == PITCH_SCALE_MAJOR);
   TestFlash().refused_word = 0;
 }
 

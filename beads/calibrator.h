@@ -150,9 +150,6 @@ class Calibrator {
       Publish(settings_->ReadPersistentData(&durable)
           ? durable.adc_calibration : previous);
     }
-    if (settings_->FeatureValue(FEATURE_TIME_CV_RANGE)) {
-      cv_reader_->RefreshFineTimeCv(c[CV_ADC_CHANNEL_TIME]);
-    }
     return saved;
   }
   
@@ -164,6 +161,9 @@ class Calibrator {
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
     std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);
+    if (settings_->FeatureValue(FEATURE_TIME_CV_RANGE)) {
+      cv_reader_->RefreshFineTimeCv(c[CV_ADC_CHANNEL_TIME]);
+    }
     __set_PRIMASK(primask);
   }
 

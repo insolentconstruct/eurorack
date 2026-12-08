@@ -281,7 +281,7 @@ bool Settings::Init(bool recovery_mode,
           (chunk_storage_.state_unreadable() && !Flash::SupplyLow()))) {
     chunk_storage_.RestorePersistentData();
   }
-  if (chunk_storage_.staging_needed()) {
+  if (chunk_storage_.staging_needed() && !chunk_storage_.staged_slot_torn()) {
     SaveOptions();
   }
   if (!state_.gain) {

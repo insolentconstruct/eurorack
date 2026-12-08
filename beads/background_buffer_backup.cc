@@ -291,6 +291,9 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     return;
   }
   const uint32_t now = system_clock.milliseconds();
+  if (thaw_pending_ && !Flash::SupplyLow()) {
+    SaveThaw();
+  }
   if (!freeze_state) {
     if (freeze_state_) {
       thaw_start_time_ = now;
@@ -303,7 +306,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     if (now - thaw_start_time_ >= kBackupResetDelay) {
       backup_delay_ = kBackupDelay;
     }
-    if (previous_freeze_state_ || (thaw_pending_ && !Flash::SupplyLow())) {
+    if (previous_freeze_state_) {
       // Abort current save op.
       remaining_sectors_ = remaining_bytes_ = 0;
       SaveThaw();

@@ -2574,6 +2574,19 @@ void BootWithProfile(Rig* r, const uint8_t* pairs, size_t count) {
   FlashProfile(factory_profile);
 }
 
+// Each flash operation of a save sees one calibration in use: fine TIME CV
+// follows the TIME channel's (#481).
+int fine_time_mismatches = 0;
+
+void CheckFineTimeCv() {
+  const AdcCalibrationData& c =
+      settings.persistent_data().adc_calibration[CV_ADC_CHANNEL_TIME];
+  if (cv_reader.fine_time_cv_.offset != c.offset * 0.125f ||
+      cv_reader.fine_time_cv_.scale != c.scale * 0.125f) {
+    ++fine_time_mismatches;
+  }
+}
+
 void TestFineTimeCvProfile() {
   test_checker.Start("TestFineTimeCvProfile");
   Rig r(false, false);
@@ -2604,7 +2617,11 @@ void TestFineTimeCvProfile() {
     AdcCalibrationData& c =
         calibrator.calibration_data_[CV_ADC_CHANNEL_TIME];
     c.offset += 0.0625f;
+    fine_time_mismatches = 0;
+    TestFlash().after_operation = value ? &CheckFineTimeCv : NULL;
     CHECK(calibrator.Save());
+    TestFlash().after_operation = NULL;
+    CHECK(fine_time_mismatches == 0);
     r.Tick(16, true);
     CHECK(fabsf(cv_reader.cv(CV_ADC_CHANNEL_TIME) - previous -
         0.0625f * (value ? 0.125f : 1.0f)) < 1.0e-6f);

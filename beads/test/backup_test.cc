@@ -1010,10 +1010,10 @@ void TestLowSupplyThaw() {
   TestFlash().supply_low = true;
   processor.duration_ = 1000;
   trimmed.backup.Process(true);
-  trimmed.backup.Process(false);
   CHECK(trimmed.backup.thaw_pending_);
+  // The supply back with FREEZE still high saves it too.
   TestFlash().supply_low = false;
-  trimmed.backup.Process(false);
+  trimmed.backup.Process(true);
   CHECK(!trimmed.backup.thaw_pending_);
   Rig later;
   CHECK(!later.Boot());
