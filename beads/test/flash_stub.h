@@ -128,6 +128,8 @@ struct TestFlashState {
   int low_supply_writes;
   // Erase scattered bits from this word, then cut power during the erase.
   uint32_t partial_erase_word;
+  // A flash word whose programs are always refused.
+  uint32_t refused_word;
   // Called after each erase or program, as a power cut could follow it.
   void (*after_operation)();
   // Called on each masked read.
