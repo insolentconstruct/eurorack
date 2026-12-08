@@ -298,7 +298,9 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     return;
   }
   const uint32_t now = system_clock.milliseconds();
-  if (thaw_pending_ && !Flash::SupplyLow()) {
+  // A thaw in this pass saves it below, once.
+  if (thaw_pending_ && !Flash::SupplyLow() &&
+      (freeze_state || !previous_freeze_state_)) {
     SaveThaw();
   }
   if (!freeze_state) {

@@ -1002,6 +1002,23 @@ void TestLowSupplyThaw() {
   CHECK(TestFlash().low_supply_writes == 0);
   Rig after;
   CHECK(!after.Boot());
+  // Pending, then frozen again with a backup refused: one thaw saves once.
+  Wipe();
+  Rig twice;
+  twice.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(twice.Freeze(0));
+  TestFlash().supply_low = true;
+  twice.backup.Process(false);
+  Run(twice, true, 20001);  // The finished backup doubled the wait.
+  CHECK(twice.backup.thaw_pending_ && twice.backup.previous_freeze_state_);
+  TestFlash().supply_low = false;
+  const uint16_t index =
+      twice.settings.chunk_storage_.next_state_chunk_index_;
+  twice.backup.Process(false);
+  CHECK(!twice.backup.thaw_pending_);
+  CHECK(twice.settings.chunk_storage_.next_state_chunk_index_ == index + 1);
   // The same after a trim under a FREEZE gate, then a thaw.
   Wipe();
   Save(Processor::MEDIA_DIGITAL, false, 123, 6);
