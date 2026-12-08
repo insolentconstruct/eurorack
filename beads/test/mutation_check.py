@@ -3474,6 +3474,9 @@ cases = [
   ('TestChordKnobEditDuringSave', 'options', 'beads/gesture_controller.cc',
     '  __disable_irq();\n  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {',
     '  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {'),
+  ('TestRefusalCueYieldsToPanic', 'options', 'beads/ui.cc',
+    'mode_ != MODE_PANIC && !showing_storage_status()) ||',
+    '!showing_storage_status()) ||'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

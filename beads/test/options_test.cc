@@ -5111,6 +5111,34 @@ void TestChordKnobEditDuringSave() {
   }
 }
 
+// The Spectral refusal cue leaves the calibration rejection blink whole
+// (#444).
+void TestRefusalCueYieldsToPanic() {
+  test_checker.Start("TestRefusalCueYieldsToPanic");
+  Rig r(false);
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_PROCESSOR, 0, 0, ACTION_SEED);
+  ApplyCustomProfile(&r, b);
+  r.ui.Panic();
+  r.Down(SWITCH_MEDIA);
+  r.Down(SWITCH_SEED);
+  r.Up(SWITCH_SEED);
+  r.Up(SWITCH_MEDIA);
+  CHECK(r.ui.gestures_.cue().pulses == PULSE_DOUBLE);
+  CHECK(r.ui.gestures_.cue_time());
+  int lit = 0;
+  for (int tick = 0; tick < 600; ++tick) {
+    r.Tick(1, true);
+    const uint8_t freeze = r.ui.leds_.intensity_[LED_FREEZE];
+    lit += freeze != 0;
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == freeze);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == freeze);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] == freeze);
+  }
+  CHECK(r.ui.mode_ == Ui::MODE_PANIC);
+  CHECK(lit > 0);
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -5214,5 +5242,6 @@ int main() {
   TestChordSavesStateOnce();
   TestChordKnobEditDuringSave();
   TestChordPartialSave();
+  TestRefusalCueYieldsToPanic();
   return test_checker.failures() ? 1 : 0;
 }
