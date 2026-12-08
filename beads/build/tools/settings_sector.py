@@ -39,8 +39,8 @@ the settings (and, with --mirror-out, the options) under a new generation, which
 With --mirror-out, MIRROR is the image for the calibration copy sector (0x081C0000): the same
 calibration, the latest options record of OPTIONS, a dump of that
 sector read with SETTINGS as the firmware reads the pair (none: the options start from their
-defaults), and a copy of the settings in its last slot. Either write order boots the old or the
-restored values if interrupted. NOW, the current settings sector, decides which image goes first to
+defaults). Either write order boots the old or the restored values if interrupted between the
+two writes. NOW, the current settings sector, decides which image goes first to
 protect the measured calibration during the restore. COPY is the current mirror dump. Its
 usable calibration takes precedence if the chosen live calibration is damaged, or if the
 chosen and current calibrations both match factory values and COPY holds a measured one.
@@ -276,16 +276,11 @@ def generation(*dumps):
     return highest + GENERATION_STEP
 
 
-def build_mirror(calibration, record, state, mirror_generation, sector_generation, now):
+def build_mirror(calibration, record, mirror_generation):
+    """The copy sector image: only the records, so later saves land on erased flash."""
     padding = b"\xff" * 56 + struct.pack("<IIH", mirror_generation, 0xffffffff, MIRROR_MARKER) + \
         b"\xff" * 6
-    first = read_chunk(now, CALI_CHUNK, STAT, STATE_SIZE) if now else None
-    copy = state + struct.pack("<IIHH", sector_generation, zlib.crc32(now[:CALI_CHUNK]) if now else 0,
-                               checksum(first) if first else 0, count_states(now) if now else 0)
-    image = chunk(CALI, calibration[:48] + padding) + (chunk(DRZL, record) if record else b"")
-    # The whole sector: the settings copy takes the last slot.
-    image += b"\xff" * (SECTOR_SIZE - SLOT - len(image))
-    return image + chunk(SCPY, copy) + b"\xff" * (SLOT - 8 - COPY_SIZE)
+    return chunk(CALI, calibration[:48] + padding) + (chunk(DRZL, record) if record else b"")
 
 
 def build(calibration, state, record=None, sector_generation=1, mirror_generation=0):
@@ -370,7 +365,7 @@ def main(argv):
     if parse(erased(image)) != (calibration, state):
         raise ValueError("the image does not read back")
     if args.mirror_out:
-        mirror = build_mirror(calibration, record, state, base + 2, base + 1, now)
+        mirror = build_mirror(calibration, record, base + 2)
         if strip(read_chunk(erased(mirror), 0, CALI, CALI_SIZE)) != calibration or \
                 options(erased(mirror), erased(image)) != record or \
                 read_state(erased(image), erased(mirror)) != state:
