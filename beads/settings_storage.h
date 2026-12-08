@@ -205,6 +205,7 @@ class ChunkStorage {
     recovering_ = false;
     mirror_checked_ = false;
     compaction_failed_ = false;
+    failed_slot_ = 0;
 
     StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
@@ -337,6 +338,12 @@ class ChunkStorage {
         record_slot_ = next_record_index_++;
         record_end_ = next_record_index_;
       } else {
+        // The same slot refused again after a compaction, still blank,
+        // never programs: no more compactions until power-up.
+        compaction_failed_ = compaction_failed_ || \
+            (failed_slot_ == next_record_index_ && \
+                SlotBlank(next_record_index_) && !Flash::SupplyLow());
+        failed_slot_ = next_record_index_;
         next_record_index_ = REWRITE_NEEDED;
       }
     }
@@ -1078,6 +1085,8 @@ class ChunkStorage {
   bool mirror_checked_;
   // A compaction failed since power-up; the record stays in RAM.
   bool compaction_failed_;
+  // The journal slot whose last append failed, 0 for none.
+  uint16_t failed_slot_;
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.
   bool locked_;

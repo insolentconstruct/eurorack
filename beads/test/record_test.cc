@@ -1261,6 +1261,32 @@ void TestStuckCopySlot() {
   CHECK(steps >= 8);
 }
 
+// A second journal slot that refuses every program: one compaction finds it
+// again, then none until power-up, rather than erasing both sectors at every
+// options save.
+void TestRefusedSecondSlot() {
+  test_checker.Start("TestRefusedSecondSlot");
+  Setup(kCalibration, 5);
+  Settings s;
+  CHECK(s.Init(false));
+  TestFlash().refused_word = RecordChunk(2);
+  s.chunk_storage_.next_record_index_ = 0xffff;  // The next save compacts.
+  s.set_pitch_scale(PITCH_SCALE_MINOR);
+  CHECK(s.SaveOptions());
+  CHECK(s.chunk_storage_.next_record_index_ == 2);
+  const uint32_t erases = TestFlashErases();
+  for (int i = 0; i < 10; ++i) {
+    s.set_pitch_scale(i & 1 ? PITCH_SCALE_MAJOR : PITCH_SCALE_PELOG);
+    s.SaveOptions();
+  }
+  CHECK(TestFlashErases() <= erases + 2);
+  TestFlash().refused_word = 0;
+  // The first of them, saved by the compaction that found the slot again.
+  Settings loaded;
+  CHECK(loaded.Init(false) && !loaded.write_locked());
+  CHECK(loaded.pitch_scale() == PITCH_SCALE_PELOG);
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -1293,6 +1319,7 @@ int main() {
   TestStuckRecordSlot();
   TestStuckSlotRollover();
   TestStuckCopySlot();
+  TestRefusedSecondSlot();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   CHECK(TestFlash().wide_sectors == 0);

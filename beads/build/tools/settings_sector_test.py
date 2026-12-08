@@ -205,7 +205,7 @@ with tempfile.TemporaryDirectory() as directory:
     for opt, expected in ((options_backup, record(2)), (None, None)):
         result, out, mirror = run_mirror(directory, backup, backup, opt, now)
         assert result.returncode == 0, result.stderr
-        assert len(mirror.read_bytes()) == ss.SECTOR_SIZE
+        assert len(mirror.read_bytes()) == ss.CALI_CHUNK + (ss.OPTIONS_CHUNK if expected else 0)
         unlocked, found, cali, settings, options = load_both(
             ss.erased(out.read_bytes()), ss.erased(mirror.read_bytes()), directory)
         # Stock bytes 2-9 as saved (media and the CV destination are clamped), zero after.
@@ -276,7 +276,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert ss.options(options_backup, backup, staging) == record(3)
     assert ss.options(options_backup, backup) == record(2)
     # Once the copy sector is rewritten under a newer generation, the staged record is stale.
-    newer = ss.build_mirror(calibration(0.5), record(4), state(3), 6, 5, backup)
+    newer = ss.build_mirror(calibration(0.5), record(4), 6)
     newer = newer + b"\xff" * (ss.SECTOR_SIZE - len(newer))
     assert ss.options(newer, backup, staging) == record(4)
 
@@ -304,9 +304,6 @@ with tempfile.TemporaryDirectory() as directory:
     old_mirror = live_mirror.read_bytes()
     loaded = load_both(restored, restored_mirror, directory)
     assert loaded[3][2:10] == state(3)[2:10] and loaded[4] == record(2), loaded
-    # The copy-sector image's settings copy, as the firmware reads it.
-    from_copy = load_both(b"\xff" * ss.SECTOR_SIZE, restored_mirror, directory)
-    assert from_copy[3][2:10] == state(3)[2:10], from_copy
     for sector, copy_sector in ((restored, old_mirror), (now, restored_mirror)):
         unlocked, found, cali, settings, opts = load_both(sector, copy_sector, directory)
         assert unlocked and cali in (calibration(0.5), calibration(0.25))
