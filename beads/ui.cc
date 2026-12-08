@@ -821,6 +821,8 @@ void Ui::OnSwitchPressed(const Event& e) {
 }
 
 void Ui::NextCalibrationStep() {
+  // A rejection blink may follow: it has the LEDs to itself.
+  gestures_.cue_time_ = 0;
   switch (mode_) {
     case MODE_CALIBRATION_1:
       calibrator_->CalibrateOffsets();
@@ -852,9 +854,6 @@ void Ui::NextCalibrationStep() {
       
     default:
       break;
-  }
-  if (mode_ == MODE_PANIC) {
-    Panic();
   }
 }
 

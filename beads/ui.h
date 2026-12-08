@@ -88,8 +88,8 @@ class Ui {
   void FlushEvents();
   // The rejection blink has the LEDs to itself: no gesture cue over it.
   void Panic() {
-    mode_ = MODE_PANIC;
     gestures_.cue_time_ = 0;
+    mode_ = MODE_PANIC;
   }
   // At power-up: damaged storage, or the result of its repair.
   void ShowStorageStatus();

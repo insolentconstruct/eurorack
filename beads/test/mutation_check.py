@@ -3522,6 +3522,9 @@ cases = [
   ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
     '      options_refused_ = true;  // The options wait for the start quality.\n',
     ''),
+  ('TestRejectionTakesTheLeds', 'options', 'beads/ui.cc',
+    '  // A rejection blink may follow: it has the LEDs to itself.\n'
+    '  gestures_.cue_time_ = 0;\n', ''),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

@@ -5298,6 +5298,47 @@ void TestCalibrationCarriesRefusedRecord() {
   CHECK(loaded.stereo_width() == full.settings.stereo_width());
 }
 
+// SysTick at a call boundary of a rejected calibration step.
+Rig* calibrated_rig = NULL;
+int stale_panic_frames = 0;
+
+void PanicTick() {
+  Ui& ui = calibrated_rig->ui;
+  ui.Poll();
+  if (ui.mode_ == Ui::MODE_PANIC) {
+    const uint8_t freeze = ui.leds_.intensity_[LED_FREEZE];
+    stale_panic_frames += ui.leds_.intensity_[LED_MEDIA_R] != freeze ||
+        ui.leds_.intensity_[LED_MEDIA_G] != freeze ||
+        ui.leds_.intensity_[LED_MEDIA_B] != freeze;
+  }
+}
+
+// A refusal cue showing when a calibration step is rejected never draws
+// over the rejection blink, at any call boundary of the step.
+void TestRejectionTakesTheLeds() {
+  test_checker.Start("TestRejectionTakesTheLeds");
+  int raised = 0;
+  stale_panic_frames = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    Rig r(false);
+    r.ui.mode_ = Ui::MODE_CALIBRATION_2;
+    r.ui.gestures_.WarnProcessor();
+    r.calibration.reject = true;
+    calibrated_rig = &r;
+    boundaries = 0;
+    boundary_interrupt = &PanicTick;
+    r.ui.NextCalibrationStep();
+    boundary_interrupt = NULL;
+    CHECK(r.ui.mode_ == Ui::MODE_PANIC);
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+  }
+  CHECK(raised > 2);
+  CHECK(stale_panic_frames == 0);
+}
+
 // Gestures whose options save is refused show the options refusal cue
 // rather than a confirmation (#448).
 void TestRefusedGestureSaves() {
@@ -5689,6 +5730,7 @@ int main() {
   TestChordKnobEditDuringSave();
   TestChordPartialSave();
   TestRefusalCueYieldsToPanic();
+  TestRejectionTakesTheLeds();
   TestCuesSurviveClockWrap();
   TestCueClampAfterTick();
   TestRefusedGestureSaves();

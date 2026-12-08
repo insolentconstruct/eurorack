@@ -35,12 +35,13 @@ namespace beads {
 
 class Calibrator {
  public:
-  Calibrator() : starts(0) { }
+  Calibrator() : starts(0), reject(false) { }
   int starts;
+  bool reject;
   void Start() { ++starts; }
   void ResumeNormalization() { }
   void CalibrateOffsets() { }
-  bool Calibrate(CvAdcChannel, int, float) { return true; }
+  bool Calibrate(CvAdcChannel, int, float) { return !reject; }
   bool Save() { return true; }
 };
 
