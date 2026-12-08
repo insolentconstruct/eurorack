@@ -5295,6 +5295,30 @@ void TestCalibrationCarriesRefusedRecord() {
     ++operations;
   }
   CHECK(operations > 4 && durable > 1);
+  // A saved width, then a State save whose sector rewrite must rebuild the
+  // mirror: the supply drops after each flash operation.
+  for (int n = 1; ; ++n) {
+    Rig rebuild(false);
+    rebuild.settings.set_stereo_width(128);
+    CHECK(rebuild.settings.SaveOptions());
+    rebuild.settings.mutable_persistent_data()->adc_calibration[0].offset *=
+        1.01f;
+    rebuild.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+    TestFlash().supply_budget = n;
+    rebuild.settings.SaveState();
+    const bool reached = TestFlash().supply_low;
+    TestFlash().supply_budget = 0;
+    TestFlash().supply_low = false;
+    rebuild.Tick(2, true);
+    Settings reloaded;
+    reloaded.Init(false);
+    CHECK(rebuild.ui.options_save_refused_ ==
+        (reloaded.stereo_width() != 128));
+    if (!reached) {
+      CHECK(n > 4);
+      break;
+    }
+  }
   // A State save that rewrites the sector and a damaged mirror carries a
   // refused [A]+DRY/WET width too.
   Rig full(false);

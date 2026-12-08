@@ -3486,6 +3486,8 @@ cases = [
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '  if (chunk_storage_.TakeRecordRewritten()) {', '  if (false) {'),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
+    '  } else if (chunk_storage_.record_pending()) {', '  } else if (false) {'),
+  ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '  const bool saved = chunk_storage_.SaveState();\n'
     '  CountRewrittenRecord();\n'
     '  return saved;',

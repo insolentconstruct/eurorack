@@ -315,7 +315,8 @@ bool Settings::SavePersistentData() {
 }
 
 // A mirror rewrite in the last storage write put the record back with it:
-// boot loads it from there, even if the rest of the write failed.
+// boot loads it from there, even if the rest of the write failed. One that
+// erased the mirror and couldn't put it back leaves the options unsaved.
 void Settings::CountRewrittenRecord() {
   if (chunk_storage_.TakeRecordRewritten()) {
     stored_record_ = record_;
@@ -323,6 +324,8 @@ void Settings::CountRewrittenRecord() {
       options_refused_ = false;
       ++options_save_generation_;
     }
+  } else if (chunk_storage_.record_pending()) {
+    options_refused_ = true;
   }
 }
 
