@@ -3508,6 +3508,11 @@ cases = [
     '      if (next_state_chunk_index_ == refused_state_chunk_index_ ||\n'
     '          Flash::SupplyLow()) {',
     '      if (Flash::SupplyLow()) {'),
+  ('TestWavTarget', 'wav_target', 'beads/makefile',
+    '# A release update includes the sound region after the application.\n'
+    '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',
+    '# A release update includes the sound region after the application.\n'
+    '.PHONY: wav\nifeq ($(PLAITS_BLOBS),2)'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:
