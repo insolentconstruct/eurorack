@@ -109,12 +109,9 @@ bool BackgroundBufferBackup::Load() {
 
       if (readable) {
         *processor_->mutable_delay_write_ptr() = header.write_ptr;
-        saved_trimmed_frames_ = header.crc_tag == kCrcTag
-            ? header.trimmed_frames : 0;
-        if (header.crc_tag == kCrcTag) {
-          *processor_->mutable_delay_duration() =
-              (kMaxDelay[header.media] << header.mono) - header.trimmed_frames;
-        }
+        saved_trimmed_frames_ = header.trimmed_frames;
+        *processor_->mutable_delay_duration() =
+            (kMaxDelay[header.media] << header.mono) - header.trimmed_frames;
       } else {
         // An unreadable word: start unfrozen, without the partial copy.
         for (size_t i = 0; i < kDelayBufferSizeBits / 8; i += kFlashWordSize) {
@@ -141,10 +138,9 @@ bool BackgroundBufferBackup::Valid(const BufferBackupHeader& header) const {
       header.write_ptr >= kMaxDelay[header.media] << header.mono) {
     return false;
   }
-  if (header.crc_tag != kCrcTag) {
-    return true;  // No CRC tag: accept after the range checks.
-  }
-  if (header.trimmed_frames >
+  // Stock writes no CRC, nor its header last: one cut short would load (#484).
+  if (header.crc_tag != kCrcTag ||
+      header.trimmed_frames >
       uint32_t(kMaxDelay[header.media] << header.mono)) {
     return false;
   }

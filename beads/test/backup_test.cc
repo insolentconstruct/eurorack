@@ -295,13 +295,9 @@ void TestPackedStereoFormat() {
 
 void TestFrozenTrimBackup() {
   test_checker.Start("TestFrozenTrimBackup");
-  for (int stock = 0; stock < 2; ++stock) {
+  {
     Wipe();
-    if (stock) {
-      WriteStock(3, 0, 123, 7);
-    } else {
-      Save(Processor::MEDIA_DIGITAL, false, 123, 7);
-    }
+    Save(Processor::MEDIA_DIGITAL, false, 123, 7);
     Rig r;
     CHECK(r.Boot());
     CHECK(processor.duration_ == kMaxDelay[3]);
@@ -323,37 +319,28 @@ void TestFrozenTrimBackup() {
   }
 }
 
+// A stock backup has no CRC, and stock writes its header before the audio,
+// so one cut short looks complete: none is restored (#484).
 void TestStock() {
   test_checker.Start("TestStock");
   for (int media = 0; media < 4; ++media) {
     for (int mono = 0; mono < 2; ++mono) {
       WriteStock(media, mono, 123, 9);
       Rig r;
-      CHECK(r.Boot());
-      CHECK(processor.duration_ == kMaxDelay[media] << mono);
+      CHECK(!r.Boot());
+      CHECK(processor.configured_ == 0);
     }
   }
+  // The next freeze saves over it.
   WriteStock(2, 0, 12345, 9);
   Rig rig;
-  CHECK(rig.Boot());
-  CHECK(processor.media_ == 2 && !processor.mono_ &&
-      processor.write_ptr_ == 12345);
-  CHECK(Restored(9));
-  CHECK(processor.duration_ == kMaxDelay[2]);
-  const int bad[][3] = {
-    { 4, 0, 0 }, { 255, 0, 0 }, { 0, 2, 0 }, { 3, 0, -1 },
-    { 3, 0, 192000 }, { 3, 1, 384000 }, { 0, 1, 768000 }, { 1, 0, 256000 },
-  };
-  for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
-    WriteStock(bad[i][0], bad[i][1], bad[i][2], 1);
-    Rig rig;
-    CHECK(!rig.Boot());
-    CHECK(processor.configured_ == 0);
-  }
-  WriteStock(0, 1, 767999, 3);
-  Rig edge;
-  CHECK(edge.Boot() && Restored(3));
-  printf("PASS stock backups load; out-of-range headers are refused\n");
+  CHECK(!rig.Boot());
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(4);
+  CHECK(rig.Freeze(0));
+  Rig after;
+  CHECK(after.Boot() && Restored(4));
+  printf("PASS stock backups are not restored\n");
 }
 
 void TestCorruption() {
@@ -376,8 +363,9 @@ void TestCorruption() {
   printf("PASS corrupted audio or header is refused\n");
 }
 
-// With autosave off, interrupt a save over an old backup (no CRC for stock).
-// Reboot must load one complete version, even after a partial erase.
+// With autosave off, interrupt a save over an old backup (a stock one is
+// never loaded). Reboot must load one complete version, even after a
+// partial erase.
 void CheckPowerLoss(bool half, bool stock) {
   int checked = 0, loaded[3] = { 0, 0, 0 };
   for (int budget = 0; budget <= 24010; budget += budget < 40 ? 1 :
@@ -731,8 +719,8 @@ bool Cleared() {
 
 void TestDamagedBuffer() {
   test_checker.Start("TestDamagedBuffer");
-  // An uncorrectable word in the header, in the audio (found by the CRC
-  // pass), and in a stock backup's audio (found by the copy).
+  // An uncorrectable word in the header or in the audio (found by the CRC
+  // pass); a stock backup is refused at its header.
   const uint32_t words[] = { 0, 32, 32 * 1000, 32 + kAudio - 32 };
   for (int stock = 0; stock < 2; ++stock) {
     for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
@@ -748,8 +736,8 @@ void TestDamagedBuffer() {
       CHECK(!r.Boot());
       CHECK(!r.settings.write_locked());
       CHECK(Cleared());
-      // Caught before the processor is touched, except by a stock copy.
-      CHECK(processor.configured_ == (stock && words[i] ? 1 : 0));
+      // Caught before the processor is touched.
+      CHECK(processor.configured_ == 0);
       // The next freeze saves over it.
       processor.Configure(Processor::MEDIA_DIGITAL, false);
       Fill(8);
@@ -766,11 +754,9 @@ void TestFrozenNoReads() {
   test_checker.Start("TestFrozenNoReads");
   // Frozen after a load, or after a save, the main loop reads no flash, and
   // an unchanged trim (here not the full length) saves nothing.
-  for (int stock = 0; stock < 2; ++stock) {
+  {
     Wipe();
-    if (stock) {
-      WriteStock(3, 0, 123, 7);
-    } else {
+    {
       Rig r;
       r.Boot();
       processor.Configure(Processor::MEDIA_DIGITAL, false);

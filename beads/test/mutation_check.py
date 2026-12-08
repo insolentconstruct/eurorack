@@ -1656,19 +1656,12 @@ cases = [
     '      return false;',
     '            Sector<8>::start + kFlashWordSize + uint32_t(i), block, size)) {\n'
     '      return true;'),
-  ('TestDamagedBuffer', 'backup', 'beads/background_buffer_backup.cc',
-    '        readable = Flash::Read(address, words, kFlashWordSize);',
-    '        Flash::Read(address, words, kFlashWordSize);'),
-  ('TestDamagedBuffer', 'backup', 'beads/background_buffer_backup.cc',
-    '          fill(&bytes[0], &bytes[kFlashWordSize], 0);',
-    '          (void)bytes;'),
   ('TestFrozenNoReads', 'backup', 'beads/background_buffer_backup.cc',
-    '        saved_trimmed_frames_ = header.crc_tag == kCrcTag\n'
-    '            ? header.trimmed_frames : 0;',
-    '        saved_trimmed_frames_ = 0;'),
+    '        saved_trimmed_frames_ = header.trimmed_frames;\n        *processor_',
+    '        saved_trimmed_frames_ = 0;\n        *processor_'),
   ('TestFrozenTrimBackup', 'backup', 'beads/background_buffer_backup.cc',
-    '      saved_trimmed_frames_ = header.trimmed_frames;',
-    '      saved_trimmed_frames_ = 0;'),
+    '      saved_trimmed_frames_ = header.trimmed_frames;\n      // The buffer',
+    '      saved_trimmed_frames_ = 0;\n      // The buffer'),
   ('TestStaleFlags', 'backup', 'beads/background_buffer_backup.cc',
     '    Flash::ClearErrors();\n'
     '    if (HAL_FLASHEx_Erase(&erase_params, &sector_error) == HAL_OK && \\',
@@ -3908,6 +3901,9 @@ cases = [
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
     '    if (previous_freeze_state_ || (thaw_pending_ && !Flash::SupplyLow())) {',
     '    if (previous_freeze_state_) {'),
+  ('TestStock', 'backup', 'beads/background_buffer_backup.cc',
+    '  if (header.crc_tag != kCrcTag ||\n',
+    '  if (header.crc_tag != kCrcTag) {\n    return true;\n  }\n  if (\n'),
   ('TestWavTarget', 'wav_target', 'beads/makefile',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',

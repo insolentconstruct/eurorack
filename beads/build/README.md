@@ -156,7 +156,7 @@ Hold [A] and press FREEZE while Plaits plays to step banks or while Rings plays 
 
 ## Saved data
 
-Stock settings and calibration carry over; Drizzlet options, width and diffusion from earlier releases, Beta 2 and 3 included, reset to profile defaults. Frozen buffers remain stock-compatible. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; earlier Drizzlet reads new settings as stock.
+Stock settings and calibration carry over; Drizzlet options, width and diffusion from earlier releases, Beta 2 and 3 included, reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading: freeze it again once. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; earlier Drizzlet reads new settings as stock.
 
 ## Reset and recovery
 

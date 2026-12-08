@@ -233,7 +233,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 | 8, 9 | `media`, `mono` | As stock; 0–3 and 0–1 |
 | 10–11 | `padding` | Zero |
 | 12–15 | `crc` | stmlib `crc32` (CRC-32/ISO-HDLC) of the audio, continued over this header with `crc` = 0 |
-| 16–19 | `crc_tag` | `CRC1` (0x31435243): `crc` is valid. Stock backups hold leftover stack bytes in 10–31, so without this tag a backup loads as stock did, after the range checks |
+| 16–19 | `crc_tag` | `CRC1` (0x31435243): `crc` is valid. Stock backups hold leftover stack bytes in 10–31 and write the header before the audio, so a backup without this tag is not restored (#484) |
 | 20–23 | `trimmed_frames` | Frames removed from the full buffer; 0 = full length, CRC-covered; stock ignores it |
 | 24–31 | `reserved` | Zero |
 

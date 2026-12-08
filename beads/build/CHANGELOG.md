@@ -89,6 +89,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   discarded recording doesn't return at power-up (#483).
 - Power-up rewrites a settings sector whose States end at an unreadable
   word, which stock firmware would fault on after a downgrade (#482).
+- A frozen recording is restored only when its checksum validates, so a
+  stock backup cut short no longer returns as a partial recording (#484).
+  A recording frozen by stock firmware is not restored after upgrading.
 - A sector-14 record slot that never programs no longer erases sector 14 at
   every power-up, and the options change is kept in staging (#485).
 - The Plaits drone follows Stereo width.

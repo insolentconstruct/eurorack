@@ -1422,17 +1422,29 @@ void TestRecentNotesChain() {
   CHECK(off_notes[0] > 30 && off_notes[1] == 0);
 }
 
-void TestSelfPlayFrozenBackup() {
-  test_checker.Start("TestSelfPlayFrozenBackup");
-  Rig r(true, true);
-  // A stock-format frozen buffer, with no CRC extension.
+// Defined once, with the backup, by stmlib/utils/crc32.h.
+uint32_t crc32(uint32_t crc, const void* buf, size_t size);
+
+// A frozen buffer with its CRC over the audio in flash; stock ones, without
+// it, aren't restored (#484).
+void WriteFrozenHeader(int write_ptr) {
   BackgroundBufferBackup::BufferBackupHeader* header =
       reinterpret_cast<BackgroundBufferBackup::BufferBackupHeader*>(0x08100000);
   memset(header, 0, sizeof(*header));
   header->tag = 0x5a5a5246;
-  header->write_ptr = 1234;
+  header->write_ptr = write_ptr;
   header->media = Processor::MEDIA_DIGITAL;
-  header->mono = false;
+  header->crc_tag = 0x31435243;
+  header->crc = crc32(crc32(0, header + 1, kDelayBufferSizeBits / 8),
+      header, sizeof(*header));
+}
+
+void TestSelfPlayFrozenBackup() {
+  test_checker.Start("TestSelfPlayFrozenBackup");
+  Rig r(true, true);
+  BackgroundBufferBackup::BufferBackupHeader* header =
+      reinterpret_cast<BackgroundBufferBackup::BufferBackupHeader*>(0x08100000);
+  WriteFrozenHeader(1234);
   settings.mutable_state()->frozen = true;
   settings.SaveState();
   r.Reboot(false);
@@ -1514,6 +1526,10 @@ void TestLegacyPackedStereoBackup() {
     settings.mutable_state()->frozen = true;
     CHECK(settings.SaveState());
     r.Reboot(false);
+    if (!crc) {
+      CHECK(!ui.freeze_button_state());  // Stock's isn't restored (#484).
+      continue;
+    }
     CHECK(ui.freeze_button_state());
     CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
     CHECK(!processor.mono());
@@ -2146,11 +2162,7 @@ void TestSpectralEngine() {
   PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
   BackgroundBufferBackup::BufferBackupHeader* header =
       reinterpret_cast<BackgroundBufferBackup::BufferBackupHeader*>(0x08100000);
-  memset(header, 0, sizeof(*header));
-  header->tag = 0x5a5a5246;
-  header->write_ptr = 1234;
-  header->media = Processor::MEDIA_DIGITAL;
-  header->mono = false;
+  WriteFrozenHeader(1234);
   settings.mutable_state()->frozen = true;
   RunSquare(&r, 2400);
   CHECK(!synth_mode && !processor.spectral() && !ui.freeze_button_state());
