@@ -1270,7 +1270,7 @@ void MonitorStateChange() {
           transition.bank_owner() != SYNTH_SILENT;
       if (reset) {
         processor.set_spectral(ui.spectral());
-        background_buffer_backup.Init(&processor, &settings);
+        background_buffer_backup.Restart();
         processor.Configure(media, resume_mono);
       }
       if (!ui.spectral() && (reset || oliverb_restore_pending) &&
@@ -1318,10 +1318,7 @@ void MonitorStateChange() {
     processor.set_spectral(active_processor_mode == PROCESSOR_SPECTRAL);
     SetResonatorAvailable();
     if (active_processor_mode != PROCESSOR_GRANULAR) {
-      // A thaw refused for a low supply is still saved later (#483).
-      const bool thaw_pending = background_buffer_backup.thaw_pending();
-      background_buffer_backup.Init(&processor, &settings);
-      background_buffer_backup.set_thaw_pending(thaw_pending);
+      background_buffer_backup.Restart();
     }
     processor.Configure(Processor::Media(settings.state().media),
         normalization_detector.mono());

@@ -2157,6 +2157,7 @@ double RunSquare(Rig* r, int blocks) {
 // whose engine change restarts the backup (#483).
 void TestThawPendingAcrossEngines() {
   test_checker.Start("TestThawPendingAcrossEngines");
+  extern uint8_t active_processor_mode;
   Rig r(false, false);
   WriteFrozenHeader(1234);
   settings.mutable_state()->frozen = true;
@@ -2168,14 +2169,14 @@ void TestThawPendingAcrossEngines() {
   r.Tick(10, true);
   test_down[SWITCH_FREEZE] = false;
   r.Tick(10, true);
-  CHECK(!ui.freeze_button_state() && background_buffer_backup.thaw_pending());
+  CHECK(!ui.freeze_button_state() && background_buffer_backup.thaw_pending_);
   RunSquare(&r, 2400);
   settings.set_spectral(true);
   SysTick_Handler();
   for (int i = 0; i < 400 && !processor.spectral(); ++i) {
     RunSquare(&r, 1);
   }
-  CHECK(processor.spectral() && background_buffer_backup.thaw_pending());
+  CHECK(processor.spectral() && background_buffer_backup.thaw_pending_);
   TestFlash().supply_low = false;
   settings.set_spectral(false);
   SysTick_Handler();
@@ -2184,7 +2185,40 @@ void TestThawPendingAcrossEngines() {
   }
   RunSquare(&r, 2400);
   CHECK(!processor.spectral());
-  CHECK(!background_buffer_backup.thaw_pending());
+  CHECK(!background_buffer_backup.thaw_pending_);
+  r.Reboot(false);
+  CHECK(!ui.freeze_button_state());
+  // The same through Oliverb and a quality change, whose return resets.
+  WriteFrozenHeader(1234);
+  settings.mutable_state()->frozen = true;
+  CHECK(settings.SaveState());
+  r.Reboot(false);
+  CHECK(ui.freeze_button_state());
+  TestFlash().supply_low = true;
+  test_down[SWITCH_FREEZE] = true;
+  r.Tick(10, true);
+  test_down[SWITCH_FREEZE] = false;
+  r.Tick(10, true);
+  CHECK(background_buffer_backup.thaw_pending_);
+  RunSquare(&r, 2400);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_OLIVERB;
+       ++i) {
+    RunSquare(&r, 1);
+  }
+  settings.mutable_state()->media = (settings.state().media + 1) % 4;
+  RunSquare(&r, 400);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+  for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_GRANULAR;
+       ++i) {
+    RunSquare(&r, 1);
+  }
+  RunSquare(&r, 2400);
+  CHECK(active_processor_mode == PROCESSOR_GRANULAR);
+  CHECK(background_buffer_backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  RunSquare(&r, 10);
+  CHECK(!background_buffer_backup.thaw_pending_);
   r.Reboot(false);
   CHECK(!ui.freeze_button_state());
 }

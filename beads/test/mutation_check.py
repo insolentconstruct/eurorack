@@ -3937,9 +3937,9 @@ cases = [
     '    const uint16_t first = generation == staged_generation_ && staged_slot_\n'
     '        ? staged_slot_ + 1 : 1;\n',
     '    const uint16_t first = 1;\n'),
-  ('TestThawPendingAcrossEngines', 'firmware', 'beads/beads.cc',
-    '      background_buffer_backup.set_thaw_pending(thaw_pending);\n',
-    '      (void)thaw_pending;\n'),
+  ('TestThawPendingAcrossEngines', 'firmware', 'beads/background_buffer_backup.cc',
+    '  Init(processor_, settings_);\n  thaw_pending_ = thaw_pending;\n',
+    '  Init(processor_, settings_);\n  (void)thaw_pending;\n'),
   ('TestWavTarget', 'wav_target', 'beads/makefile',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',

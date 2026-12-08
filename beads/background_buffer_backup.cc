@@ -82,6 +82,12 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   saved_trimmed_frames_ = 0;
 }
 
+void BackgroundBufferBackup::Restart() {
+  const bool thaw_pending = thaw_pending_;
+  Init(processor_, settings_);
+  thaw_pending_ = thaw_pending;
+}
+
 bool BackgroundBufferBackup::Load() {
   bool frozen = settings_->state().frozen && \
       !settings_->state().disable_autosave;
