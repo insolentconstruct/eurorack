@@ -231,6 +231,8 @@ class Boot(object):
       result['ecc_masked'] = self.ecc_masked
     if self.adc_attempts:
       result['adc1_attempts'] = self.adc_attempts
+      values = self.image.address('_ZN5beads5CvAdc7values_E')
+      result['cv_values'] = list(m.read(values, '<6H'))
       if self.adc_attempts > 100:
         result['outcome'] = 'hang'
     if self.fault:
@@ -303,7 +305,7 @@ def fault_cue(image):
     # FREEZE, SEED, the meter and the mix LEDs lit: the cue must clear them.
     for i in range(3):
       b.m.write(TIM3 + 0x34 + 4 * i, '<I', 255)
-      b.m.write(TIM4 + 0x38 + 4 * i, '<I', 191)
+      b.m.write(TIM4 + 0x38 + 4 * i, '<I', 100)  # Neither lit nor off.
     b.handler('HardFault_Handler')
     frame = leds(b.m)
     expected = [191 if i < stage else 0 for i in range(3)]
@@ -343,7 +345,8 @@ def candidate_ok(results):
   ok = sorted(r['case'] for r in results) == sorted(CASES)
   for r in results:
     if r['case'] == 'adc1_calibration':
-      ok = ok and r['outcome'] == 'runs' and r.get('adc1_attempts') == 3
+      ok = ok and r['outcome'] == 'runs' and r.get('adc1_attempts') == 3 and \
+          r.get('cv_values') == [32768] * 6
     elif r['case'] == 'fault_cue':
       ok = ok and r['outcome'] == 'cue'
     elif r['case'] in ('app_block', 'app_settings'):
