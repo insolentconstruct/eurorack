@@ -272,13 +272,17 @@ class Boot(object):
       hooks = [m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, on_compare,
                              begin=base + 0x34, end=base + 0x43)
                for base in (TIM1, TIM3, TIM4)]
+      passes = []
       for _ in range(4):
+        before = len(writes)
         m.call('SysTick_Handler')
+        passes.append(len(writes) - before)
       for hook in hooks:
         m.uc.hook_del(hook)
-      result['led_writes'] = len(writes)
+      result['led_writes'] = passes
       result['boot_stage'] = self.stage()
-      result['outcome'] = 'runs' if result['ready'] and writes else \
+      updated = all(passes)
+      result['outcome'] = 'runs' if result['ready'] and updated else \
           'not ready' if not result['ready'] else 'no LED update'
     result['leds'] = leds(m)
     return result
