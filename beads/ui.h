@@ -288,6 +288,7 @@ class Ui {
   float assign_modulation_;
   uint32_t delay_cue_time_;
   uint32_t boot_cue_time_;
+  uint32_t cue_age_time_;
   bool seed_led_state_;
   
   float overwrite_reserve_;
