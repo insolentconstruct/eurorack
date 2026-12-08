@@ -3852,6 +3852,13 @@ cases = [
   ('TestSeedReplugDiscardsDelayedGate', 'firmware', 'beads/beads.cc',
     '    event_delay.Reset();',
     '    (void)0;'),
+  # #482: States ending at an unreadable word are rewritten at power-up only.
+  ('TestUnreadableTerminatorRewritten', 'storage', 'beads/settings.cc',
+    '          (chunk_storage_.state_unreadable() && !Flash::SupplyLow()))) {',
+    '          false)) {'),
+  ('TestUnreadableTerminatorRewritten', 'storage', 'beads/settings_storage.h',
+    '        ReadChunk(chunk_address(index), &state) == CHUNK_UNREADABLE;',
+    '        ReadChunk(chunk_address(index), &state) != CHUNK_VALID;'),
   ('TestDiffuserReconfigure', 'processor', 'beads/dsp/processor.cc',
     '  attack_input_.Reset();\n  diffuser_.Init(diffuser_buffer_);',
     '  attack_input_.Reset();'),

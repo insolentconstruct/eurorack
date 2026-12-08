@@ -460,14 +460,13 @@ void TestStateTerminator() {
     CHECK(!s.write_locked());
     CHECK(SameCalibration(s, calibration));
     CHECK(SameState(s, damaged[i] == 1 ? defaults : last));
-    // The next save finds the chunk isn't blank and rewrites the sector.
+    // Boot rewrote the sector (#482): the next save appends.
+    CHECK(TestFlash().num_damaged == 0);
     const uint32_t erases = TestFlashErases();
     s.mutable_state()->gain = 99;
     s.SaveState();
-    CHECK(TestFlashErases() == erases + (damaged[i] == 1 ? 0 : 1));
-    CHECK(TestFlash().num_damaged == 0);
-    CHECK(s.chunk_storage_.next_state_chunk_index_ ==
-        (damaged[i] == 1 ? 3 : 2));
+    CHECK(TestFlashErases() == erases);
+    CHECK(s.chunk_storage_.next_state_chunk_index_ == 3);
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
     CHECK(SameState(loaded, Of(s)));
@@ -496,6 +495,63 @@ void TestStateTerminator() {
     CHECK(loaded.Init(false) && !loaded.write_locked());
     CHECK(SameState(loaded, Of(s)));
   }
+}
+
+// #482: States that end at an unreadable word, as a cut append leaves them,
+// are rewritten at power-up: stock reads that word and faults. Not on a low
+// supply, and a cut during that rewrite keeps the State.
+void TestUnreadableTerminatorRewritten() {
+  test_checker.Start("TestUnreadableTerminatorRewritten");
+  const PersistentData calibration = Calibration(-0.1f);
+  const int damaged[] = { 2, 6, 12 };
+  for (int i = 0; i < 3; ++i) {
+    Saved last = Setup(calibration, 10);
+    Peek(&last.state, StateChunk(damaged[i] - 1) + 8, sizeof(last.state));
+    TestFlashDamage(StateChunk(damaged[i]));
+    // A low supply defers it to a later power-up.
+    Take(&snapshot);
+    TestFlash().supply_low = true;
+    Settings low;
+    CHECK(low.Init(false) && !low.write_locked());
+    TestFlash().supply_low = false;
+    CHECK(Unchanged(snapshot) && TestFlash().num_damaged == 1);
+    const uint32_t erases = TestFlashErases();
+    Settings s;
+    CHECK(s.Init(false) && !s.write_locked());
+    CHECK(TestFlashErases() == erases + 1);
+    CHECK(TestFlash().num_damaged == 0);
+    CHECK(SameState(s, last) && SameCalibration(s, calibration));
+    CHECK(StockLoads(calibration, s.state()));
+    // Once rewritten, power-ups write nothing.
+    Take(&snapshot);
+    Settings again;
+    CHECK(again.Init(false) && SameState(again, last));
+    CHECK(Unchanged(snapshot));
+  }
+  // A cut at any step of the boot rewrite: the next power-up finishes it.
+  int steps = -1;
+  for (int cut = -1; cut <= steps; ++cut) {
+    Saved last = Setup(calibration, 10);
+    Peek(&last.state, StateChunk(6) + 8, sizeof(last.state));
+    TestFlashDamage(StateChunk(7));
+    const uint32_t operations = test_writes + TestFlashErases();
+    TestFlashBudget() = cut;
+    Settings s;
+    s.Init(false);
+    TestFlashBudget() = -1;
+    if (cut < 0) {
+      steps = int(test_writes + TestFlashErases() - operations);
+    }
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    if (!CHECK(SameState(loaded, last) &&
+        SameCalibration(loaded, calibration) &&
+        TestFlash().num_damaged == 0 &&
+        StockLoads(calibration, loaded.state()))) {
+      printf("  cut %d of %d\n", cut, steps);
+    }
+  }
+  CHECK(steps >= 3);
 }
 
 void TestInterruptedAppend() {
@@ -2150,6 +2206,7 @@ int main() {
   TestAppendBeforeUnreadableState();
   TestRetryIncompleteErase();
   TestStateTerminator();
+  TestUnreadableTerminatorRewritten();
   TestInterruptedAppend();
   TestInterruptedRewrite();
   TestMirrorOnlyCopy();

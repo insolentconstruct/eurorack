@@ -412,6 +412,15 @@ class ChunkStorage {
     return PendingCopy(&copy);
   }
 
+  // The States end at a word stock can't read and would fault on.
+  bool state_unreadable() {
+    StateData state;
+    const uint16_t index = next_state_chunk_index_;
+    return index != REWRITE_NEEDED && \
+        chunk_address(index + 1) <= FLASH_STORAGE_LAST && \
+        ReadChunk(chunk_address(index), &state) == CHUNK_UNREADABLE;
+  }
+
   // The newest record or State is only in the staging area, past the frozen
   // buffer.
   bool staging_needed() {

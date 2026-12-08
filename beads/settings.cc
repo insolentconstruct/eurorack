@@ -275,9 +275,10 @@ bool Settings::Init(bool recovery_mode,
     SaveOptions();
   }
   // A rewrite or options a power cut left in sector 14 or 13 complete, once
-  // the calibration is chosen.
+  // the calibration is chosen, as does a sector that would fault stock.
   if (!recovery_mode && status != STORAGE_RESTORED &&
-      chunk_storage_.state_pending()) {
+      (chunk_storage_.state_pending() ||
+          (chunk_storage_.state_unreadable() && !Flash::SupplyLow()))) {
     chunk_storage_.RestorePersistentData();
   }
   if (chunk_storage_.staging_needed()) {
