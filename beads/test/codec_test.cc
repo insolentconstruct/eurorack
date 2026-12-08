@@ -453,6 +453,36 @@ void TestOneFrameDelay() {
   }
 }
 
+bool HalfSilent(size_t half, size_t size) {
+  for (size_t i = half * size; i < (half + 1) * size; ++i) {
+    if (tx_buffer[i].l || tx_buffer[i].r) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void TestPauseFinishesQueuedBlocks() {
+  test_checker.Start("TestPauseFinishesQueuedBlocks");
+  RunningCodec(48000);
+  const size_t size = 48000 / 2000;
+  // Both halves hold the end of a fade: the playing one and the queued one.
+  codec.Pause();
+  CHECK(!HalfSilent(0, size) && !HalfSilent(1, size));
+  codec.Fill(0);
+  CHECK(callback_calls == 0);
+  CHECK(HalfSilent(0, size) && !HalfSilent(1, size));
+  codec.Fill(1);
+  CHECK(TxSilent());
+  // Resuming before a paused interrupt keeps the queued block too.
+  RunningCodec(48000);
+  codec.Pause();
+  codec.Resume(&Process);
+  CHECK(!HalfSilent(1, size));
+  codec.Fill(0);
+  CHECK(callback_calls == 1 && !HalfSilent(1, size));
+}
+
 int main() {
   TestRestartOrder();
   TestStartUnchanged();
@@ -461,6 +491,7 @@ int main() {
   TestRestartDmaFailure();
   TestRestartDmaAbortTimeout();
   TestOneFrameDelay();
-  printf("Codec: 7 tests, %d failures\n", test_checker.failures());
+  TestPauseFinishesQueuedBlocks();
+  printf("Codec: 8 tests, %d failures\n", test_checker.failures());
   return test_checker.failures() ? 1 : 0;
 }
