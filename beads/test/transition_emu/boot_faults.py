@@ -49,6 +49,7 @@ from transition_emu import unicorn, A
 FLASH_SR = {1: 0x52002010, 2: 0x52002110}
 DBECCERR = 1 << 26
 ADC1 = 0x40022000
+USART1_ISR = 0x40011000 + 0x1c
 TIM1, TIM3, TIM4 = 0x40010000, 0x40000400, 0x40000800
 SETTINGS, MIRROR = 0x081e0000, 0x081c0000
 FAULT_STACK = 0x2001f000
@@ -122,6 +123,9 @@ class Boot(object):
     self.adc_attempts = 0
     self.ecc_masked = 0
     uc = self.m.uc
+    # The factory test's debug port: transmitter and receiver acknowledge.
+    uc.hook_add(unicorn.UC_HOOK_MEM_READ, self.on_usart, begin=USART1_ISR,
+                end=USART1_ISR + 3)
     if storage is not None and case != 'cali_erased':
       uc.mem_write(MIRROR, storage)
     if case == 'cali_garbage':
@@ -172,6 +176,11 @@ class Boot(object):
     start, length = self.damage
     uc.mem_write(start, b'\xff' * length)
     uc.hook_del(self.damage_hook)
+
+  def on_usart(self, uc, access, address, size, value, user):
+    isr, = self.m.read(USART1_ISR, '<I')
+    # TEACK and REACK, TXE and TC.
+    self.m.write(USART1_ISR, '<I', isr | 3 << 21 | 0xc0)
 
   def on_clear(self, uc, access, address, size, value, user):
     # FLASH_CCRx: writing 1 clears the matching FLASH_SRx flag.
@@ -226,9 +235,6 @@ class Boot(object):
       if not self.fault:
         result['outcome'] = 'hang'
         result['detail'] = str(e)
-        if self.case.startswith('cali'):
-          # Stock storage runs the factory test, which waits for audio.
-          result['outcome'] = 'factory test (audio not emulated)'
     if self.ecc_masked:
       result['ecc_masked'] = self.ecc_masked
     if self.adc_attempts:

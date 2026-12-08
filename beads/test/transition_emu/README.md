@@ -84,5 +84,5 @@ the fault cue at each boot stage. `--bootloader BOOTLOADER.elf OUT.json`
 counts the updater's instructions from `ready` to its jump and reads the LED
 frame it hands over. `--candidate` fails unless ADC1 gives up after exactly three
 attempts and starts, ordinary and settings-ECC boots run, and the red cue
-shows at every stage and on erased settings code. Stock storage starts the factory test, which waits for
-audio interrupts the harness does not run.
+shows at every stage and on erased settings code. The factory test's debug port
+reports ready at once, so erased calibration boots into the factory test.
