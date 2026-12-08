@@ -343,6 +343,15 @@ void Settings::CheckRecord() {
   }
 }
 
+// The options in RAM are the record boot loads, the start quality's pending
+// profile identity aside.
+bool Settings::OptionsKept() {
+  PackRecord();
+  OptionsRecord kept = record_;
+  kept.profile_identity = stored_record_.profile_identity;
+  return chunk_storage_.Loads(kept);
+}
+
 bool Settings::ReadPersistentData(PersistentData* data) {
   if (!chunk_storage_.ReadPersistentData(data)) {
     return false;
@@ -383,7 +392,8 @@ bool Settings::SaveState() {
     const bool saved = chunk_storage_.SaveState();
     CheckRecord();
     if (!saved) {
-      options_refused_ = true;  // The options wait for the start quality.
+      // The options wait for the start quality: lost unless boot loads them.
+      options_refused_ = !OptionsKept();
       return false;
     }
     start_quality_pending_ = false;
@@ -408,7 +418,7 @@ bool Settings::SaveOptions() {
     CheckRecord();
     if (!saved) {
       stored_state_.media = media;
-      options_refused_ = true;
+      options_refused_ = !OptionsKept();
       return false;
     }
     start_quality_pending_ = false;

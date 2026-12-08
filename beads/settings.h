@@ -319,6 +319,7 @@ class Settings {
  private:
   void NormalizeOptions();
   void CheckRecord();
+  bool OptionsKept();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;
   void LoadOptions();

@@ -1867,6 +1867,29 @@ void TestStartQualityOptionsSave() {
   }
 }
 
+// A new profile's start quality refused by a low supply: [A] blinks only if
+// a reboot would lose the options.
+void TestStartQualityRefusal() {
+  test_checker.Start("TestStartQualityRefusal");
+  uint8_t profile[kProfileSize];
+  ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  for (int edit = 0; edit < 2; ++edit) {
+    Wipe();
+    Settings s;
+    s.Init(false);
+    s.mutable_state()->media = 2;
+    CHECK(s.SaveState());
+    CHECK(s.Init(false, profile) && s.start_quality_pending_);
+    if (edit) {
+      s.set_pitch_scale(PITCH_SCALE_MINOR);
+    }
+    TestFlash().supply_low = true;
+    CHECK(!s.SaveState());
+    TestFlash().supply_low = false;
+    CHECK(s.options_refused() == bool(edit));
+  }
+}
+
 void TestStartQualityCalibrationCut() {
   test_checker.Start("TestStartQualityCalibrationCut");
   uint8_t profile[kProfileSize];
@@ -2097,6 +2120,7 @@ int main() {
   TestProfileNewAssignment();
   TestProfileDiffusionOff();
   TestStartQualityOptionsSave();
+  TestStartQualityRefusal();
   TestStartQualityCalibrationCut();
   TestStartQuality();
   TestStuckFirstState();

@@ -3669,8 +3669,12 @@ cases = [
     '  if (settings_->options_refused() && !options_save_refused_) {',
     '  if (false) {'),
   ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
-    '      options_refused_ = true;  // The options wait for the start quality.\n',
-    ''),
+    '      options_refused_ = !OptionsKept();\n      return false;\n    }\n'
+    '    start_quality_pending_ = false;\n    SaveOptions();',
+    '      return false;\n    }\n'
+    '    start_quality_pending_ = false;\n    SaveOptions();'),
+  ('TestStartQualityRefusal', 'storage', 'beads/settings.cc',
+    '  kept.profile_identity = stored_record_.profile_identity;\n', ''),
   # #453: a copy of the State in the mirror before the settings sector's erase,
   # read back after a cut, and never displaced by an old prefix.
   ('TestCutRollover', 'power_cut', 'beads/settings_storage.h',

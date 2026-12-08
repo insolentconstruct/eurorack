@@ -5771,6 +5771,14 @@ void TestRefusedGestureSaves() {
   TestFlash().supply_low = false;
   CHECK(start.settings.options_refused());
   CHECK(start.ui.options_save_refused_);
+  // Nothing edited: the saved options survive a reboot, so [A] stays quiet.
+  Rig kept(false);
+  kept.settings.start_quality_pending_ = true;
+  TestFlash().supply_low = true;
+  CHECK(!kept.settings.SaveState());
+  CHECK(!kept.settings.SaveOptions());
+  TestFlash().supply_low = false;
+  CHECK(!kept.settings.options_refused());
   // A page refused, then a gesture refused before any save: the page's
   // retry writes both once the supply is back.
   Rig both(false);
