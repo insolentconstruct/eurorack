@@ -10,7 +10,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 
 ### Changes
 
-- **Delay SEED latch fade** is now on by default: in delay mode (SIZE fully clockwise), latching or unlatching SEED by hand, or patching it while latched, dips the delay for 10 ms instead of popping; a clocked latch switches at once, as before. A Hygrostat profile can switch at once, as stock.
+- **Delay SEED latch fade** is now on by default: in delay mode (SIZE fully clockwise), latching or unlatching SEED by hand, or patching it while latched, dips the delay for about 20 ms instead of popping; a clocked latch switches at once, as before. A Hygrostat profile can switch at once, as stock.
 
 ### Bug fixes
 
