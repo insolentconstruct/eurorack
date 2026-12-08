@@ -3822,7 +3822,7 @@ cases = [
     '    LoadStaged();\n    const bool loads', '    const bool loads'),
   ('TestLoadsReadsAfresh', 'power_cut', 'beads/settings_storage.h',
     '    const bool loads = LoadRecord() && ReadPersistentData(&data) && \\\n',
-    '    const bool loads = LoadRecord() && \\\n'),
+    '    (void)data;\n    const bool loads = LoadRecord() && \\\n'),
   ('TestLoadsReadsAfresh', 'power_cut', 'beads/settings_storage.h',
     '    next_record_index_ = next_record_index;\n', ''),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
