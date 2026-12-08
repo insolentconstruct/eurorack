@@ -233,6 +233,30 @@ void TestStoppedAudioRateClock() {
   }
   CHECK(during >= 95 && during <= 101);
   CHECK(after == 0);
+  // Unlatched soon after the clock stops, then latched again with no edge:
+  // the divider's own time still ends the tracking within 0.1 s.
+  generator.Init(kSampleRate);
+  after = 0;
+  for (int frame = 0; frame < 3 * kSampleRate; frame += kBlockSize) {
+    GateFlags flags[kBlockSize];
+    TriggerGenerator::Output out[kBlockSize];
+    for (int i = 0; i < kBlockSize; ++i) {
+      const int phase = (frame + i) % 480;
+      flags[i] = frame >= kSampleRate ? GATE_FLAG_LOW
+          : phase == 0 ? GATE_FLAG_HIGH | GATE_FLAG_RISING
+          : phase < 240 ? GATE_FLAG_HIGH : GATE_FLAG_LOW;
+    }
+    const bool latched = frame < kSampleRate + 480 ||
+        frame >= 2 * kSampleRate;
+    generator.Render(latched ? SEED_BUTTON_STATE_LOCKED : SEED_BUTTON_STATE_OFF,
+        flags, 1.0f, 0, 0, out, kBlockSize);
+    for (int i = 0; i < kBlockSize; ++i) {
+      if (frame >= 2 * kSampleRate + kSampleRate / 10) {
+        after += out[i].trigger;
+      }
+    }
+  }
+  CHECK(after == 0);
 }
 
 // Hours without an edge keep the divider's interval arithmetic in range (#451).
