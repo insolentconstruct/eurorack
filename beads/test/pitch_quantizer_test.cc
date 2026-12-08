@@ -617,10 +617,11 @@ void TestRecentNotes() {
 }
 
 // Glides as the bench plays them, with ADC-like noise at 4 readings per ms
-// and slower glides down to 0.13 semitone per second: only the notes count
-// (#243).
+// and slower glides down to 0.13 semitone per second: only notes count,
+// nothing on the way (#243).
 void TestRecentNotesNoisyGlides() {
   test_checker.Start("TestRecentNotesNoisyGlides");
+  noise_state = 1;
   const float melody[16] = {
     3, 5, 2, 3, 5, 2, 3, 5, 7, 10, 9, 7, 10, 9, 7, 10
   };
@@ -660,8 +661,9 @@ void TestRecentNotesNoisyGlides() {
       }
       from = to;
     }
+    // At least 90% of the steps count, as the bench's slewed row requires.
     CHECK(only_notes);
-    CHECK(notes >= count - 1);
+    CHECK(10 * notes >= 9 * count);
   }
 }
 

@@ -248,13 +248,13 @@ void RememberNote(RandomIntervals intervals, bool patched, float cv,
     const uint32_t drift_time = std::min(held, kGlideSettleTime / 2);
     uint32_t settle_time = std::max(kNoteSettleTime, 2 * drift_time);
     // Twice the glide's average time per tolerance, so noise can't cut it.
-    const float glide_time = 2.0f * kNoteTolerance *
-        float(now - glide_start_time);
     const float glide = fabsf(cv - glide_start);
     if (glide > 0.0f) {
-      settle_time = glide_time >= glide * float(kGlideSettleTime)
+      const float average = 2.0f * kNoteTolerance *
+          float(now - glide_start_time);
+      settle_time = average >= glide * float(kGlideSettleTime)
           ? kGlideSettleTime
-          : std::max(settle_time, uint32_t(glide_time / glide));
+          : std::max(settle_time, uint32_t(average / glide));
     }
     note_settle_time = distance >= kNoteJump ? kNoteSettleTime : settle_time;
     note_candidate = cv;
