@@ -247,7 +247,6 @@ bool Settings::Init(bool recovery_mode,
   }
   // Sanitize settings read from flash.
   state_ = stored_state_;
-  fill(&state_.padding[0], &state_.padding[sizeof(state_.padding)], 0);
   LoadOptions();
   CONSTRAIN(state_.media, 0, 3);
   CONSTRAIN(state_.assignable_cv_destination, 0, 3);

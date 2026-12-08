@@ -620,17 +620,38 @@ void TestCalibrationWithoutState() {
   test_checker.Start("TestCalibrationWithoutState");
   const Saved defaults = Defaults();
   const PersistentData calibration = Calibration(0.08f);
-  Setup(calibration, 3);
   static uint8_t blank[kSectorSize];
   memset(blank, 255, sizeof(blank));
-  Poke(kSector + kCalibrationChunk, blank, kSectorSize - kCalibrationChunk);
-  Settings s;
-  CHECK(s.Init(false));  // Stock would run the factory test.
-  CHECK(!s.write_locked());
-  CHECK(SameState(s, defaults));
-  CHECK(SameCalibration(s, calibration));
-  CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
-  CHECK(StockLoads(calibration, defaults.state));
+  // A calibration as stock writes it, with no State: the boot rewrites the
+  // sector.
+  {
+    Setup(calibration, 3);
+    Poke(kSector, blank, kSectorSize);
+    PokeChunk(kSector, PersistentData::tag, &calibration, sizeof(calibration));
+    const uint32_t erases = TestFlashErases();
+    Settings s;
+    CHECK(s.Init(false));  // Stock would run the factory test.
+    CHECK(!s.write_locked());
+    CHECK(TestFlashErases() > erases);
+    CHECK(SameState(s, defaults));
+    CHECK(SameCalibration(s, calibration));
+    CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
+    CHECK(StockLoads(calibration, defaults.state));
+  }
+  // This firmware's calibration carries the State: the boot puts it back
+  // as the first, with no erase.
+  {
+    Setup(calibration, 3);
+    Poke(kSector + kCalibrationChunk, blank, kSectorSize - kCalibrationChunk);
+    const uint32_t erases = TestFlashErases();
+    Settings s;
+    CHECK(s.Init(false));
+    CHECK(!s.write_locked());
+    CHECK(TestFlashErases() == erases);
+    CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
+    CHECK(SameCalibration(s, calibration));
+    CHECK(StockLoads(calibration, s.state()));
+  }
 }
 
 void TestBlankSector() {
@@ -1854,7 +1875,10 @@ void TestStartQualityCalibrationCut() {
 
   CHECK(s.Init(false, profile) && s.state().media == 0);
   s.persistent_data_ = Calibration(0.07f);
-  TestFlashBudget() = 7;  // Mirror and record written, primary still intact.
+  // The settings sector rewritten with the durable State (its copy, erase,
+  // four calibration words, the State), then the mirror and its record; the
+  // calibration in the settings sector not yet replaced.
+  TestFlashBudget() = 15;
   CHECK(!s.SavePersistentData());
   TestFlashBudget() = -1;
 

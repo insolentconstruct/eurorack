@@ -1523,6 +1523,10 @@ bool SettingsLoad(const State& state, const PersistentData& calibration) {
 
 const uint32_t kStaleFlag = 0x00040000;  // PGSERR
 
+void LeaveStaleFlag() {
+  TestFlashErrors() = kStaleFlag;
+}
+
 void TestStorageStaleErrorFlag() {
   test_checker.Start("TestStorageStaleErrorFlag");
   // A stale error flag: stmlib's rewrite skips the erase and programs over
@@ -1539,7 +1543,8 @@ void TestStorageStaleErrorFlag() {
     stock.SavePersistentData();
     CHECK(TestFlashOverwrites() > overwrites);
   }
-  // The Beads storage clears the flag first: one erase, no overwrite.
+  // The Beads storage clears the flag first: one erase, no overwrite, though
+  // the flag is left again after each operation.
   Rig r(false);
   FillSettingsSector(&r.settings);
   r.settings.mutable_state()->media = 1;
@@ -1547,8 +1552,10 @@ void TestStorageStaleErrorFlag() {
   const uint32_t erases = TestFlashErases();
   const uint32_t refusals = TestFlashRefusals();
   TestFlashErrors() = kStaleFlag;
+  TestFlash().after_operation = &LeaveStaleFlag;
   r.settings.SaveState();
-  CHECK(TestFlashErrors() == 0);
+  TestFlash().after_operation = NULL;
+  TestFlashErrors() = 0;
   CHECK(TestFlashRefusals() == refusals);  // Cleared before the erase.
   CHECK(TestFlashOverwrites() == overwrites);
   CHECK(TestFlashErases() == erases + 1);
