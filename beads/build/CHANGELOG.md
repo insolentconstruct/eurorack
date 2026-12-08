@@ -50,11 +50,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   (#444), and LED cues no longer replay after 49.7 days powered (#445).
 
 - A power cut during any save that erases a flash sector no longer resets the
-  settings or the Drizzlet options: the values from before the save or the
-  new ones load. Before each erase, a copy goes to the other settings sector or,
-  if it can't take one, to a staging area after the frozen recording (#447,
-  #453). After going back to stock, two rare cases can roll stock saves back
-  when Drizzlet returns; see the README, Saved data.
+  settings or the Drizzlet options: the values from before the save or the new
+  ones load. Before each settings or options sector erase, a copy goes to the
+  other settings sector or, if it can't take one, to a staging area after the
+  frozen recording (#447, #453). After going back to stock, two rare cases can
+  roll stock saves back when Drizzlet returns; see the README, Saved data.
 - Spectral keeps playing through a flash erase instead of cutting out for a
   second or two (#439).
 - The factory test's calibration is saved by the main loop rather than the

@@ -1,6 +1,6 @@
 **Release candidate 2 “Haar”** — alternative Beads firmware. Standard options default to stock behaviour.
 
-**TL;DR:** a bug-fix release. Settings and options survive a power cut during any save, Spectral plays on while the module saves, and the pitch scale holds notes steady against CV noise. Oliverb tails now die away as in Clouds Parasites, and delay-mode SEED latching fades instead of popping. A module stuck on a white [A] after an update now has a clear way back. **Updating from RC1 with the same profile keeps everything; from Beta 3 or earlier, Drizzlet options, stereo width and diffusion reset to the profile's defaults. Calibration and stock settings are always kept.**
+**TL;DR:** a bug-fix release. Settings and options survive a power cut during any save, Spectral plays on while the module saves, and the pitch scale holds notes steady against CV noise. Oliverb tails now die away as in Clouds Parasites, and delay-mode SEED latching fades instead of popping. A module stuck on a white [A] after an update now has a clear way back. **Updating from RC1 with the same profile keeps everything; from Beta 3 or earlier, Drizzlet options, stereo width and diffusion reset to the profile's defaults. Calibration and stock settings carry over.**
 
 Released [PENDING YYYY.MM.DD] · tag `{TAG}`
 
@@ -10,7 +10,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 
 ### Changes
 
-- **Delay SEED latch fade** is now on by default: in delay mode (SIZE fully clockwise), latching or unlatching SEED dips the delay for 10 ms instead of popping. A Hygrostat profile can switch at once, as stock.
+- **Delay SEED latch fade** is now on by default: in delay mode (SIZE fully clockwise), latching or unlatching SEED by hand, or patching it while latched, dips the delay for 10 ms instead of popping; a clocked latch switches at once, as before. A Hygrostat profile can switch at once, as stock.
 
 ### Bug fixes
 
@@ -20,7 +20,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 - **Pitch scale:** Plaits, Rings, Spectral and the resonator hold their note through CV noise near the midpoint between two scale notes, as Braids does, instead of warbling.
 - **Recent notes** ignores CV noise during glides: a steady glide of 0.13 semitone per second or faster counts only where it stops.
 - **Grain panning:** with no randomness, grains from SEED latch Sync or Add edges and from Snap and trigger hits play centred at DENSITY noon, as a regular clock does, instead of panning at random.
-- **Startup:** two startup faults no longer leave [A] white with every button dead. A CV converter that never calibrates is given up after three tries, with the CV inputs read as 0 V. A crash shows a steady red [A], with one mix LED per startup stage reached.
+- **Startup:** two startup faults no longer leave [A] white with every button dead. A CV converter that never calibrates is given up after three tries, with the CV inputs read as 0 V. A crash after clock setup shows a steady red [A], with one mix LED per startup stage reached.
 - **Buttons held at power-up** do nothing until released, so holding SEED and [A] to reset the settings no longer turns on monophonic grains.
 - **FREEZE** pressed just as an engine, quality or media change finishes fading out now holds the change.
 - **Handoffs:** a quality change at the same sample rate, a Processor change, Plate or Bloom, or a mono switch no longer cuts the end of the fade-out.
@@ -72,7 +72,7 @@ The [options guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/bea
 
 ## Update and recovery
 
-- From RC1 with the same profile, everything carries over. From Beta 3 and earlier, Drizzlet options, width and diffusion reset to the profile's defaults. Calibration and stock settings always carry over.
+- From RC1 with the same profile, everything carries over. From Beta 3 and earlier, Drizzlet options, width and diffusion reset to the profile's defaults. Calibration and stock settings carry over.
 - The update WAV plays for about [PENDING] minutes.
 - Disconnect speakers during audio updates: the update audio can harm hearing.
 - If an update stops with all LEDs blinking, power on with FREEZE held and play it again from the start.
