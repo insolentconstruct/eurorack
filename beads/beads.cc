@@ -1014,7 +1014,7 @@ void Init() {
   plaits_synth.Init(reverb_buffer);
   rings_synth.Init(reverb_buffer);
   playable_synths = SynthMask(true, true, false);
-  transition.Init(&codec, &plaits_synth, &rings_synth, &ui,
+  transition.Init(&codec, &synth, &plaits_synth, &rings_synth, &ui,
       delay_buffer_1, kBank0Size);
   background_buffer_backup.Init(&processor, &settings);
 

@@ -341,6 +341,28 @@ void TestSynthSwitchBeforeCodecStart() {
   CHECK(bank_owner == SYNTH_SILENT);
 }
 
+// A live swap starts the new synth's reverb on an empty tank; the playing
+// synth keeps its tail (#470).
+void TestSynthSwapClearsReverb() {
+  test_checker.Start("TestSynthSwapClearsReverb");
+  extern uint16_t reverb_buffer[32768];
+  Rig r(false, false);
+  r.Settle();
+  SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
+  std::fill(&reverb_buffer[0], &reverb_buffer[32768], 0x1234);
+  plaits_synth.reverb_.lp_1_ = 0.5f;
+  SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
+  CHECK(std::count(&reverb_buffer[0], &reverb_buffer[32768], 0) == 32768);
+  CHECK(plaits_synth.reverb_.lp_1_ == 0.0f);
+  std::fill(&reverb_buffer[0], &reverb_buffer[32768], 0x1234);
+  SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
+  CHECK(reverb_buffer[100] == 0x1234);
+  synth.reverb_.lp_2_ = 0.5f;
+  SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
+  CHECK(reverb_buffer[100] == 0 && synth.reverb_.lp_2_ == 0.0f);
+  r.Settle();
+}
+
 void TestSynthEntryCancelsBackup() {
   test_checker.Start("TestSynthEntryCancelsBackup");
   extern float& reverb_style_gain;
@@ -5496,6 +5518,7 @@ int main() {
   TestSynthFadeSurvivesTimerReset();
   TestSynthSwapResume();
   TestSynthSwitchBeforeCodecStart();
+  TestSynthSwapClearsReverb();
   TestSynthEntryCancelsBackup();
   TestRequestedSelfPlay();
   TestManualSelfPlayIdleQuality();

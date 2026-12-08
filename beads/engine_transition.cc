@@ -33,9 +33,11 @@
 
 namespace beads {
 
-void EngineTransition::Init(Codec* codec, PlaitsSynth* plaits_synth,
-    RingsSynth* rings_synth, Ui* ui, uint8_t* bank, size_t bank_size) {
+void EngineTransition::Init(Codec* codec, Synth* synth,
+    PlaitsSynth* plaits_synth, RingsSynth* rings_synth, Ui* ui, uint8_t* bank,
+    size_t bank_size) {
   codec_ = codec;
+  synth_ = synth;
   plaits_synth_ = plaits_synth;
   rings_synth_ = rings_synth;
   ui_ = ui;
@@ -136,6 +138,17 @@ void EngineTransition::SwapPaused(SynthEngine owner, SynthEngine playing,
     rings_synth_->Configure();
   } else if (owner != bank_owner_) {
     TakeBank(owner);
+  }
+  // The synths' reverbs share one tank, each with its own write pointer.
+  if (playing != playing_synth_) {
+    const uint8_t character = reverb_character();
+    if (playing == SYNTH_PLAITS) {
+      plaits_synth_->SetReverbCharacter(character, true);
+    } else if (playing == SYNTH_RINGS) {
+      rings_synth_->SetReverbCharacter(character, true);
+    } else if (playing == SYNTH_BEADS) {
+      synth_->SetReverbCharacter(character, true);
+    }
   }
   playing_synth_ = playing;
   ui_->set_playing_synth(playing);
