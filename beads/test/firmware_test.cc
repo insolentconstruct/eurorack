@@ -4644,7 +4644,8 @@ void TestFinalCalibrationPersistence() {
       CHECK(SameCalibration(settings.persistent_data(), attempt) ||
           (!success && SameCalibration(settings.persistent_data(), measured)));
       // Nothing is written at cut 0; once the new one loads, it always does.
-      const bool loads_new = SameCalibration(settings.persistent_data(), attempt);
+      const bool loads_new =
+          SameCalibration(settings.persistent_data(), attempt);
       CHECK(cut != 0 || !loads_new);
       CHECK(cut <= 0 || !new_loaded || loads_new);
       new_loaded = new_loaded || (cut >= 0 && loads_new);

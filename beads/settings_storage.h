@@ -337,6 +337,7 @@ class ChunkStorage {
     }
     HAL_FLASH_Unlock();
     bool saved = false;
+    bool compact = true;
     const uint32_t address = record_address(next_record_index_);
     const size_t size = ChunkSize<RecordData>();
     StagedRecord staged;
@@ -364,8 +365,8 @@ class ChunkStorage {
         failed_slot_ = next_record_index_;
         next_record_index_ = REWRITE_NEEDED;
       }
-    } else if (StagedWins(&staged) && staged.generation == MirrorGeneration() && \
-        SlotBlank(1)) {
+    } else if (StagedWins(&staged) && \
+        staged.generation == MirrorGeneration() && SlotBlank(1)) {
       // The mirror was rebuilt for the staged record but its blank slot 1
       // failed: slot 1 once per power-up, else staged again. No erase.
       if (failed_slot_ != 1) {
@@ -375,10 +376,9 @@ class ChunkStorage {
       saved = saved || \
           !memcmp(&staged.record, record_data_, sizeof(RecordData)) || \
           Stage(*record_data_, staged.generation);
-      HAL_FLASH_Lock();
-      return saved;  // A full staging area keeps the record in RAM.
+      compact = false;  // A full staging area keeps the record in RAM.
     }
-    if (!saved) {
+    if (!saved && compact) {
       saved = CompactMirror();
     }
     HAL_FLASH_Lock();

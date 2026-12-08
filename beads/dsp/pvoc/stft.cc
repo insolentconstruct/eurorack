@@ -173,7 +173,8 @@ void STFT::Buffer(size_t ready) {
 #endif  // USE_ARM_FFT
   // Process in the frequency domain.
   if (modifier_ != NULL) {
-    modifier_->Process(parameters_[done_ % kFrameParameters], &fft_out_[0], &ifft_in_[0]);
+    modifier_->Process(
+        parameters_[done_ % kFrameParameters], &fft_out_[0], &ifft_in_[0]);
   } else {
     copy(&fft_out_[0], &fft_out_[fft_size_], &ifft_in_[0]);
   }

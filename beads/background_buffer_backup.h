@@ -49,6 +49,7 @@ class BackgroundBufferBackup {
   void EraseSector();
   void WriteBlock();
   bool SaveState(bool freeze_state);
+  void SaveThaw();
   // After a settings repair: erases the sectors holding an unreadable word.
   void EraseDamagedSectors();
   

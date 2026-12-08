@@ -166,6 +166,11 @@ bool BackgroundBufferBackup::SaveState(bool frozen) {
   return settings_->SaveState();
 }
 
+// One refused for a low supply is retried once it recovers (#483).
+void BackgroundBufferBackup::SaveThaw() {
+  thaw_pending_ = !SaveState(false) && Flash::SupplyLow();
+}
+
 void BackgroundBufferBackup::CommitSave() {
   retry_pending_ = true;  // Keep the save indicator active during the write.
   if (SaveState(true)) {
@@ -301,7 +306,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     if (previous_freeze_state_ || (thaw_pending_ && !Flash::SupplyLow())) {
       // Abort current save op.
       remaining_sectors_ = remaining_bytes_ = 0;
-      thaw_pending_ = !SaveState(false) && Flash::SupplyLow();
+      SaveThaw();
     }
     retry_count_ = 0;
     retry_pending_ = false;
@@ -317,7 +322,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
       if (trimmed_frames != saved_trimmed_frames_) {
         previous_freeze_state_ = false;
         freeze_start_time_ = now;
-        thaw_pending_ = !SaveState(false) && Flash::SupplyLow();
+        SaveThaw();
       }
     }
     if ((now - freeze_start_time_) >= backup_delay_ &&
@@ -325,8 +330,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
       previous_freeze_state_ = true;
       remaining_sectors_ = kNumSectors;
       if (settings_->state().frozen) {
-        // Stale: its backup was not loaded at boot.
-        thaw_pending_ = !SaveState(false) && Flash::SupplyLow();
+        SaveThaw();  // Stale: its backup was not loaded at boot.
       }
     } else if (retry_pending_ && !settings_->state().disable_autosave &&
         now - retry_start_time_ >= (kBackupDelay << retry_count_)) {
