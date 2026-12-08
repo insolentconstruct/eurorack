@@ -73,3 +73,16 @@ CI also checks `saved_clouds`, which boots with a saved Clouds-style reverb
 record and verifies that audio starts at full fade gain. With the release
 region installed, `chiptune_drone` checks the gate and output on Chiptune drone
 exit, with and without a preceding note.
+
+`boot_faults.py APP.elf OUT.json` boots any application ELF, stock or
+Drizzlet, from the updater's hand-off (every LED compare at 0, so [A] white)
+over start-up faults: erased or failing calibration, an uncorrectable ECC
+word in the settings sector with and without SEED, a CV converter that never
+calibrates, and erased application code. It reports whether SysTick's UI pass
+wrote the LEDs, or the fault or hang and the frame left showing, and checks
+the fault cue at each boot stage. `--bootloader BOOTLOADER.elf OUT.json`
+counts the updater's instructions from `ready` to its jump and reads the LED
+frame it hands over. `--candidate` fails unless ADC1 gives up after exactly three
+attempts and starts, ordinary and settings-ECC boots run, and the red cue
+shows at every stage and on erased settings code. The factory test's debug port
+reports ready at once, so erased calibration boots into the factory test.

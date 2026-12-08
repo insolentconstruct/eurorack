@@ -119,6 +119,8 @@ void Ui::Init(
     Calibrator* calibrator,
     BackgroundBufferBackup* background_buffer_backup) {
   leds_.Init();
+  // Clear the updater's power-on frame: steady white means no app started.
+  leds_.Write();
   switches_.Init();
   
   system_clock.Init();

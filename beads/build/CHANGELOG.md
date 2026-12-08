@@ -19,6 +19,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A FREEZE press or gate that arrives as an engine, quality or media change
   finishes fading out now holds the change (#432).
 
+- Two startup failures no longer leave [A] silently white (#112). A CV
+  converter that never calibrates gives up after three tries, with the CV
+  inputs read as 0 V. A crash after clock setup shows a steady red [A] with
+  one mix LED per startup stage reached. The firmware clears the updater's
+  white as soon as its interface starts, so steady white means the firmware
+  never got that far.
 - Buttons held at power-up do nothing until released, so SEED's settings
   reset with [A] also held no longer turns on monophonic grains (#442).
 - [A] gestures and [A]+knob amounts whose options save is refused (a
