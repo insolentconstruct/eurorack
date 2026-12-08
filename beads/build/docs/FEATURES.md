@@ -46,7 +46,7 @@ existing SIZE and gesture behaviour.
 | [A] + feedback knob | TAKEN: manual input gain; release saves. A profile can start a blank gain in manual gain ([ID 27](#input-gain-at-power-on)), or put width, diffusion or nothing here instead ([ID 40](#a-gestures-in-profiles)) | Yes <!-- beads/ui.cc:174-177,491-495 --> |
 | [A] + dry/wet knob | TAKEN by Drizzlet: stereo width; release saves. A profile can choose diffusion, manual gain or nothing | Yes |
 | [A] + reverb knob | TAKEN by Drizzlet: grain diffusion; release saves. A profile can choose width, manual gain or nothing | Yes |
-| FREEZE tap | TAKEN: toggle freeze | Buffer/state save starts after 10 s (with interruption backoff below) if autosave enabled, outside wavetable synth and spectral modes <!-- beads/ui.cc:402-404; beads/background_buffer_backup.cc:144-161; beads/beads.cc:406-408 --> |
+| FREEZE tap | TAKEN: toggle freeze | Buffer/state save starts after 10 s (with the backoff below) if autosave enabled, outside wavetable synth and spectral modes <!-- beads/ui.cc:402-404; beads/background_buffer_backup.cc:144-161; beads/beads.cc:406-408 --> |
 | FREEZE hold | FREE dedicated long action; tap already toggles, 4 s event has no extra action | — <!-- beads/ui.cc:48-50,402-404,461-520 --> |
 | SEED press / release | TAKEN: unlatch, then generate while held; release stops | No; starts latched at boot, or unlatched with [ID 29](#seed-at-power-on) <!-- beads/ui.cc:81-83,406-411,463-469 --> |
 | SEED hold, 4 s | TAKEN: latch generation | No <!-- beads/ui.cc:48-50,463-469; manual.md:59 --> |
@@ -237,7 +237,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 | 20–23 | `trimmed_frames` | Frames removed from the full buffer; 0 = full length, CRC-covered; stock ignores it |
 | 24–31 | `reserved` | Zero |
 
-Autosave starts after FREEZE has been on for 10 s. Thawing during an unfinished save doubles the next wait, up to 320 s. A successful save or a power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If a thaw was detected before entering synth mode, the minute may already have elapsed on exit. If the thaw is first detected on exit, the minute starts then.
+Autosave starts after FREEZE has been on for 10 s. Thawing after a save, finished or not, doubles the next wait, up to 320 s, so a slow LFO on FREEZE can't wear the buffer sectors (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If a thaw was detected before entering synth mode, the minute may already have elapsed on exit. If the thaw is first detected on exit, the minute starts then.
 
 Saving erases the header's sector first and writes the header last, after the audio. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Loading checks the ranges, then the CRC when tagged, before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
@@ -374,7 +374,7 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
   All qualities use the same positive wet gain. FREEZE feedback smoothing keeps the same timing at 24, 32 and 48 kHz.
 - **Processor, Oliverb:** Parasites' Oliverb adapted for Beads, always at Parasites' 32 kHz whatever the quality. The quality sets input clipping and the quality to return to; its LED shows the selected quality, and changing it keeps the tail. TIME sets pre-delay from 18 to 150 ms. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold. [Issue #420](https://github.com/insolentconstruct/eurorack/issues/420)
 - **Monophonic grains:** the [A] LED is half as bright when on; the recording reserve can dim it further.
-- **Frozen-buffer autosave:** thawing during an unfinished save doubles the next wait, up to 320 s. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
+- **Frozen-buffer autosave:** thawing after a save, finished or not, doubles the next wait, up to 320 s. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
 - **Buffer trim:** active Granular trims and clears the latch. Spectral, Oliverb and Abyss leave FREEZE as it was and flash [A] red twice.
 - **Quality:** with both audio inputs open and Manual self-play idle, a quality request takes effect after FREEZE clears. A running synth keeps its playback rate.
 - **Live synth changes:** fade out and back in, including when returning to a retained Plaits or Rings bank.

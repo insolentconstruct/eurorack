@@ -549,8 +549,9 @@ void TestBackupBackoff() {
   CHECK(rig.backup.backup_delay_ == 10000);
 }
 
-void TestBackupCompletionReset() {
-  test_checker.Start("TestBackupCompletionReset");
+// A finished backup also doubles the next wait (#476).
+void TestBackupCompletionBackoff() {
+  test_checker.Start("TestBackupCompletionBackoff");
   Wipe();
   Rig rig;
   rig.Boot();
@@ -561,11 +562,48 @@ void TestBackupCompletionReset() {
     rig.backup.Process(true);
   }
   CHECK(rig.settings.state().frozen);
-  CHECK(rig.backup.backup_delay_ == 10000);
+  CHECK(rig.backup.backup_delay_ == 20000);
   rig.backup.Process(false);
+  CHECK(rig.backup.backup_delay_ == 40000);
   const int erases = test_erases;
-  Run(rig, true, 10001);
-  CHECK(test_erases == erases + 2);
+  Run(rig, true, 39999);
+  CHECK(test_erases == erases);
+  Run(rig, true, 1);
+  CHECK(test_erases == erases + 1);
+}
+
+// A slow LFO on FREEZE: each backup finishes, the waits still double.
+void TestSlowFreezeCycles() {
+  test_checker.Start("TestSlowFreezeCycles");
+  Wipe();
+  Rig rig;
+  rig.Boot();
+  uint32_t delay = 10000;
+  for (int cycle = 0; cycle < 7; ++cycle) {
+    const int erases = test_erases;
+    Run(rig, true, delay - 1);
+    CHECK(test_erases == erases && !rig.settings.state().frozen);
+    Run(rig, true, 1);
+    while (rig.backup.busy()) {
+      rig.backup.Process(true);
+    }
+    CHECK(test_erases == erases + 6 && rig.settings.state().frozen);
+    Run(rig, false, 5000);
+    delay = delay < 320000 ? delay * 2 : 320000;
+    CHECK(rig.backup.backup_delay_ == delay);
+  }
+  Run(rig, false, 55000);
+  CHECK(rig.backup.backup_delay_ == 320000);
+  Run(rig, false, 1);
+  CHECK(rig.backup.backup_delay_ == 10000);
+  // Forty 45 s cycles: three backups, the third cut short, then none.
+  Wipe();
+  rig.Boot();
+  for (int cycle = 0; cycle < 40; ++cycle) {
+    Run(rig, true, 45000);
+    Run(rig, false, 5000);
+    CHECK(test_erases == (cycle == 0 ? 6 : cycle == 1 ? 12 : 18));
+  }
 }
 
 void TestBackupThawReset() {
@@ -1168,7 +1206,8 @@ int main() {
   TestFreezeDeadlineAndCancel();
   TestModulatedFreeze();
   TestBackupBackoff();
-  TestBackupCompletionReset();
+  TestBackupCompletionBackoff();
+  TestSlowFreezeCycles();
   TestBackupThawReset();
   TestBackupEarlyCancel();
   TestBackupClockWrap();
