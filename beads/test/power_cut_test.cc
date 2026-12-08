@@ -539,6 +539,35 @@ void TestCutBootRestore() {
   CHECK(!memcmp(&s.state(), &cut_rollover_state, sizeof(State)));
 }
 
+// Stock saves the very calibration a completed rewrite replaced, after a
+// newer State: the rewrite's State copy is not taken for a pending one.
+void TestStockSameCalibration() {
+  test_checker.Start("TestStockSameCalibration");
+  PrepareStock();
+  {
+    Settings s;
+    CHECK(s.Init(false));
+    while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+      s.mutable_state()->gain = uint8_t(s.state().gain + 1);
+      s.SaveState();
+    }
+    s.mutable_state()->gain = 200;
+    CHECK(s.SaveState());  // The rollover, its copy in the mirror.
+  }
+  PersistentData d;
+  State st;
+  memset(&d, 0, sizeof(d));
+  memset(&st, 0, sizeof(st));
+  StockStorage stock;
+  CHECK(stock.Init(&d, &st));
+  st.gain = 9;
+  stock.SaveState();
+  d = kOld;  // Zero padding, as stock saves it.
+  stock.SavePersistentData();
+  Settings back;
+  CHECK(back.Init(false) && back.state().gain == 9);
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -556,6 +585,7 @@ int main() {
   TestCutStockRecalibration();
   TestCutStockRollover();
   TestCutBootRestore();
+  TestStockSameCalibration();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   return test_checker.failures() ? 1 : 0;

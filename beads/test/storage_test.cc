@@ -2024,6 +2024,35 @@ void TestPlaitsBanks() {
 }
 #endif  // PLAITS_BLOBS
 
+// A first State word that refuses every program: the calibration carries
+// the State, and the settings sector isn't erased again at every save, only
+// once more, until power-up.
+void TestStuckFirstState() {
+  test_checker.Start("TestStuckFirstState");
+  Setup(Calibration(0.05f), 3);
+  Settings s;
+  CHECK(s.Init(false));
+  while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+    s.SaveState();
+  }
+  TestFlash().refused_word = StateChunk(1);
+  const uint32_t erases = TestFlashErases();
+  for (int i = 0; i < 10; ++i) {
+    s.mutable_state()->gain = uint8_t(40 + i);
+    s.SaveState();
+  }
+  CHECK(TestFlashErases() <= erases + 2);
+  Settings loaded;
+  CHECK(loaded.Init(false) && !loaded.write_locked());
+  CHECK(loaded.state().gain == 40 || loaded.state().gain == 41);
+  TestFlash().refused_word = 0;
+  loaded.mutable_state()->gain = 60;
+  loaded.SaveState();
+  Settings again;
+  CHECK(again.Init(false) && again.state().gain == 60);
+  CHECK(StockLoads(Calibration(0.05f), again.state()));
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -2067,6 +2096,7 @@ int main() {
   TestStartQualityOptionsSave();
   TestStartQualityCalibrationCut();
   TestStartQuality();
+  TestStuckFirstState();
 #ifdef PLAITS_BLOBS
   TestPlaitsBanks();
 #endif  // PLAITS_BLOBS

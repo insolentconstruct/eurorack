@@ -1342,8 +1342,8 @@ cases = [
     '          0.5f,\n'
     '          trigger.fractional_sample);'),
   ('TestSettingsRollover', 'options', 'beads/settings_storage.h',
-    '        !WriteChunk(chunk_address(1), &state)) {',
-    '        false) {'),
+    '    if (!WriteChunk(chunk_address(1), &state)) {\n      // The calibration',
+    '    if (false) {\n      // The calibration'),
   ('TestStorageStaleErrorFlag', 'options', 'beads/settings_storage.h',
     '    ClearErrors();\n    FLASH_EraseInitTypeDef',
     '    FLASH_EraseInitTypeDef'),
@@ -3483,8 +3483,8 @@ cases = [
     '        ? trailer.generation >= copy.generation',
     '        ? true'),
   ('TestCutStockRollover', 'power_cut', 'beads/settings_storage.h',
-    '        : CalibrationCrc() != copy.crc;',
-    '        : true;'),
+    '        : CalibrationCrc() != copy.crc || \\\n',
+    '        : true || \\\n'),
   # #447: the settings sector carries the record, announcing the mirror's
   # rewrite, before the mirror's erase; a staged record without that.
   ('TestCutCompaction', 'power_cut', 'beads/settings_storage.h',
@@ -3526,6 +3526,9 @@ cases = [
   ('TestRefusedSecondSlot', 'record', 'beads/settings_storage.h',
     '            (failed_slot_ == next_record_index_ && \\\n',
     '            (false && \\\n'),
+  ('TestStuckFirstState', 'storage', 'beads/settings_storage.h',
+    '      sector_failed_ = state_failed_ && !Flash::SupplyLow();',
+    '      sector_failed_ = false;'),
   ('TestStagedOptionsKept', 'backup', 'beads/background_buffer_backup.cc',
     '      if (settings_->staging_needed()) {\n        ScheduleRetry();',
     '      if (false) {\n        ScheduleRetry();'),
