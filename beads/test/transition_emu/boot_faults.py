@@ -371,9 +371,11 @@ def main(argv):
   candidate = argv[:1] == ['--candidate']
   if candidate:
     argv = argv[1:]
-    if argv[:1] == ['--bootloader']:
+    if '--bootloader' in argv:
       raise SystemExit('--candidate checks an application, not --bootloader')
   if argv[:1] == ['--bootloader']:
+    if len(argv) != 3:
+      raise SystemExit('usage: boot_faults.py --bootloader ELF OUT.json')
     json.dump(bootloader(argv[1]), open(argv[2], 'w'), indent=1)
     print(open(argv[2]).read())
     return 0

@@ -168,7 +168,7 @@ Damaged calibration restores automatically from its copy; damaged frozen buffers
 
 Power on holding SEED to repair. Blinking green [A] with mix LEDs lit means success; recalibrate. Fast red and mix blinking means failure; retry.
 
-A steady white [A] with every other LED dark means the firmware never reached its interface, usually because none is running: the updater lights it at power-on and the firmware clears it once its interface starts. Reinstall in erase mode: hold FREEZE and [M] while powering on until FREEZE and SEED alternate, then play the file. Outside the options page, a steady red [A] with every button dead means the firmware crashed; the lit mix LEDs show how far start-up got (none: hardware, one: settings, two: sounds or frozen buffer, three: running). Power on holding SEED, then reinstall.
+A steady white [A] with every other LED dark for more than a minute means the firmware never reached its interface, usually because none is running: the updater lights it at power-on and the firmware clears it once its interface starts. Reinstall in erase mode: hold FREEZE and [M] while powering on until FREEZE and SEED alternate, then play the file. Outside the options page, a steady red [A] with every button dead means the firmware crashed; the lit mix LEDs show how far start-up got (none: hardware, one: settings, two: sounds or frozen buffer, three: running). Power on holding SEED, then reinstall.
 
 If reinstalling fails to restore startup, consult https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.10.27 and its warnings.
 
