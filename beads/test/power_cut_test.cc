@@ -91,6 +91,7 @@ void CheckAfterCut(const Saved& old_values, const Saved& new_values,
   Settings again;
   CHECK(again.Init(false) && SameValues(again, b));
 
+  const int failures = test_checker.failures();
   // The next save is durable.
   again.set_pitch_scale(PITCH_SCALE_PELOG);
   again.mutable_state()->gain = 99;
@@ -131,6 +132,9 @@ void CheckAfterCut(const Saved& old_values, const Saved& new_values,
   CHECK(SameCalibration(after_stock, stock_cal));
   CHECK(after_stock.state().gain == 7);
   CHECK(after_stock.pitch_scale() == PITCH_SCALE_PELOG);
+  if (test_checker.failures() != failures) {
+    printf("  %s: after cut %d tear %d\n", name, cut, tear);
+  }
 }
 
 void Run(const Scenario& scenario) {
@@ -308,10 +312,17 @@ void PrepareFullEarlierJournal() {
   }
 }
 
-// The full RC1 journal's compaction cut right after its record was staged:
-// the boot puts it back, cut at each step too.
+// A stock recalibration left the copy sector's calibration stale: an options
+// save stages its record, then erases that sector.
+void PrepareStaleMirror() {
+  PrepareInUse();
+  PokeChunk(kSector, PersistentData::tag, &kNew, sizeof(kNew));
+}
+
+// That save cut right after the staging, then the boot puts the record
+// back, cut at each step too.
 void PrepareCutStaging() {
-  PrepareFullEarlierJournal();
+  PrepareStaleMirror();
   SaveImage();
   for (int budget = 1; budget < 16; ++budget) {
     RestoreImage();
@@ -419,6 +430,13 @@ void TestCutEarlierFullJournal() {
   Run(scenario);
 }
 
+void TestCutStaleMirror() {
+  test_checker.Start("TestCutStaleMirror");
+  const Scenario scenario = { "TestCutStaleMirror", &PrepareStaleMirror,
+      &ActOptions, false };
+  Run(scenario);
+}
+
 void TestCutStagedRestore() {
   test_checker.Start("TestCutStagedRestore");
   const Scenario scenario = { "TestCutStagedRestore", &PrepareCutStaging,
@@ -456,6 +474,7 @@ int main() {
   TestCutRecalibration();
   TestCutMirrorOnly();
   TestCutEarlierFullJournal();
+  TestCutStaleMirror();
   TestCutStagedRestore();
   TestCutStockRollover();
   TestCutBootRestore();
