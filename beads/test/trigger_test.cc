@@ -346,9 +346,8 @@ void TestSyncAddEdgeRegularity() {
       TriggerGenerator::Output out[12];
       generator.Render(states[s], edges, densities[d], 0, 0, out, 12);
       CHECK(out[5].trigger);
-      for (int i = 0; i < 12; ++i) {
-        CHECK(out[i].regularity == 1.0f);
-      }
+      // The edge's frame, and the first of its pair for the tape qualities.
+      CHECK(out[4].regularity == 1.0f && out[5].regularity == 1.0f);
     }
   }
   // Without an edge, Add's random grains keep the knob's regularity.

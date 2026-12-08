@@ -265,18 +265,14 @@ void TriggerGenerator::Render(
     }
     // Sync and Add also start a grain at each edge, as regular as a clock.
     if (seed_button_state != SEED_BUTTON_STATE_IGNORE) {
-      bool edge = false;
       for (size_t i = 0; i < size; ++i) {
         if (external_input[i] & GATE_FLAG_RISING) {
           out[i].trigger = true;
           out[i].gate = true;
           out[i].fractional_sample = 0.0f;
-          edge = true;
+          // Tape qualities keep the regularity of each pair's first frame.
+          out[i].regularity = out[i & ~size_t(1)].regularity = 1.0f;
         }
-      }
-      // The whole block, since tape qualities read the first frame's value.
-      for (size_t i = 0; edge && i < size; ++i) {
-        out[i].regularity = 1.0f;
       }
     }
     return;
