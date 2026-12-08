@@ -371,6 +371,8 @@ def main(argv):
   candidate = argv[:1] == ['--candidate']
   if candidate:
     argv = argv[1:]
+    if argv[:1] == ['--bootloader']:
+      raise SystemExit('--candidate checks an application, not --bootloader')
   if argv[:1] == ['--bootloader']:
     json.dump(bootloader(argv[1]), open(argv[2], 'w'), indent=1)
     print(open(argv[2]).read())
