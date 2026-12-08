@@ -1419,9 +1419,10 @@ const int kStateChunks = (0x20000 - kCalibrationChunk) / kStateChunk;
 
 void TestSettingsRollover() {
   test_checker.Start("TestSettingsRollover");
-  // Rolling save: erase, four calibration blocks, one state block. The
-  // options live in the mirror sector, which the rollover leaves alone.
-  for (int cut = 0; cut <= 6; ++cut) {
+  // Rolling save: the State copy's two blocks in the mirror sector, erase,
+  // four calibration blocks carrying the State and the options, one state
+  // block. A cut keeps the old State or, once the copy is in, the new one.
+  for (int cut = 0; cut <= 8; ++cut) {
     Rig r(false);
     const State defaults = r.settings.state();
     PersistentData* calibration = r.settings.mutable_persistent_data();
@@ -1470,8 +1471,8 @@ void TestSettingsRollover() {
     r.settings.mutable_state()->media = new_state.media;
     r.settings.SaveState();
     TestFlashBudget() = -1;
-    CHECK(TestFlashErases() == erases + (cut ? 1 : 0));
-    CHECK(test_writes == writes + (cut > 1 ? cut - 1 : 0));
+    CHECK(TestFlashErases() == erases + (cut >= 3 ? 1 : 0));
+    CHECK(test_writes == writes + std::min(cut, 2) + std::max(cut - 3, 0));
 
     Settings loaded;
     // Never the factory test, never locked.
@@ -1481,15 +1482,15 @@ void TestSettingsRollover() {
     const AdcCalibrationData* data = loaded.persistent_data().adc_calibration;
     CHECK(!memcmp(data, old_calibration.adc_calibration,
         sizeof(old_calibration.adc_calibration)));
-    if (cut == 0) {
-      // Power went before the erase: the previous record is untouched.
+    if (cut < 2) {
+      // Power went before the copy was whole: the previous record stands.
       CHECK(!memcmp(&state, &old_state, sizeof(State)));
-    } else if (cut <= 5) {
-      // Erased, or partly or wholly rewritten without a state: the
-      // calibration from the mirror, the state reset.
-      CHECK(!memcmp(&state, &defaults, sizeof(State)));
     } else {
+      // From the copy, then from the sector: never the defaults (#453).
       CHECK(!memcmp(&state, &new_state, sizeof(State)));
+      CHECK(memcmp(&state, &defaults, sizeof(State)));
+    }
+    if (cut == 8) {
       CHECK(loaded.chunk_storage_.next_state_chunk_index_ == 2);
     }
     CHECK(loaded.output_limiter_mode() == OUTPUT_LIMITER_FAST);
@@ -1527,6 +1528,10 @@ bool SettingsLoad(const State& state, const PersistentData& calibration) {
 
 const uint32_t kStaleFlag = 0x00040000;  // PGSERR
 
+void LeaveStaleFlag() {
+  TestFlashErrors() = kStaleFlag;
+}
+
 void TestStorageStaleErrorFlag() {
   test_checker.Start("TestStorageStaleErrorFlag");
   // A stale error flag: stmlib's rewrite skips the erase and programs over
@@ -1543,7 +1548,8 @@ void TestStorageStaleErrorFlag() {
     stock.SavePersistentData();
     CHECK(TestFlashOverwrites() > overwrites);
   }
-  // The Beads storage clears the flag first: one erase, no overwrite.
+  // The Beads storage clears the flag first: one erase, no overwrite, though
+  // the flag is left again after each operation.
   Rig r(false);
   FillSettingsSector(&r.settings);
   r.settings.mutable_state()->media = 1;
@@ -1551,8 +1557,10 @@ void TestStorageStaleErrorFlag() {
   const uint32_t erases = TestFlashErases();
   const uint32_t refusals = TestFlashRefusals();
   TestFlashErrors() = kStaleFlag;
+  TestFlash().after_operation = &LeaveStaleFlag;
   r.settings.SaveState();
-  CHECK(TestFlashErrors() == 0);
+  TestFlash().after_operation = NULL;
+  TestFlashErrors() = 0;
   CHECK(TestFlashRefusals() == refusals);  // Cleared before the erase.
   CHECK(TestFlashOverwrites() == overwrites);
   CHECK(TestFlashErases() == erases + 1);
@@ -1586,9 +1594,13 @@ void TestStorageFailedErase() {
     r.settings.SaveState();
     TestFlashStuckErases() = 0;
     TestFlashFailures() = 0;
-    // Nothing programmed over the old records, which still load.
+    // Nothing programmed over the old records. The old State loads, or the
+    // new one once its copy is in the mirror sector.
     CHECK(TestFlashOverwrites() == overwrites);
-    CHECK(SettingsLoad(old_state, calibration));
+    State new_state = old_state;
+    new_state.media = 1;
+    CHECK(SettingsLoad(old_state, calibration) ||
+        SettingsLoad(new_state, calibration));
     // The settings stay in RAM and the next save rewrites the sector.
     r.settings.SaveState();
     CHECK(TestFlashOverwrites() == overwrites);
@@ -1680,7 +1692,11 @@ void TestStorageMatchesStmlib() {
         storage.SaveState();
       }
       storage.SavePersistentData();
-      CHECK(!memcmp(ours, sector, sizeof(ours)));
+      // All but the calibration's padding, which carries this firmware's
+      // snapshot of the settings and stock never reads.
+      CHECK(!memcmp(ours, sector, 6));  // Tag and size: the checksum differs.
+      CHECK(!memcmp(ours + 8, sector + 8, sizeof(calibration.adc_calibration)));
+      CHECK(!memcmp(ours + 128, sector + 128, sizeof(ours) - 128));
     }
   }
 }
@@ -5280,6 +5296,21 @@ bool CalibrationSaveWithDrop(int boundary, int operations, int* durable) {
   return reached;
 }
 
+// Stock's calibration chunk: the same calibration, its padding zero, so no
+// record or State is carried.
+void StockCalibrationChunk(uint8_t* chunk) {
+  PersistentData data;
+  memcpy(&data, chunk + 8, sizeof(data));
+  memset(data.padding, 0, sizeof(data.padding));
+  memcpy(chunk + 8, &data, sizeof(data));
+  uint16_t sum = 0;
+  for (size_t i = 0; i < sizeof(data); ++i) {
+    sum += chunk[8 + i];
+  }
+  sum ^= 0xffff;
+  memcpy(chunk + 6, &sum, sizeof(sum));
+}
+
 void TestCalibrationCarriesRefusedRecord() {
   test_checker.Start("TestCalibrationCarriesRefusedRecord");
   int raised = 0;
@@ -5332,8 +5363,8 @@ void TestCalibrationCarriesRefusedRecord() {
   TestFlashFailures() = 0;
   untouched.Tick(2, true);
   CHECK(!untouched.ui.options_save_refused_);
-  // An erase that cuts the mirror's calibration and fails: boot can't read
-  // the record there, so [A] blinks.
+  // An erase that cuts the mirror's calibration and fails: the settings
+  // sector's calibration carries the record (#447), so [A] stays quiet.
   Rig partial(false);
   partial.settings.set_stereo_width(128);
   CHECK(partial.settings.SaveOptions());
@@ -5345,8 +5376,8 @@ void TestCalibrationCarriesRefusedRecord() {
   partial.Tick(2, true);
   Settings cut;
   cut.Init(false);
-  CHECK(cut.stereo_width() != 128);
-  CHECK(partial.ui.options_save_refused_);
+  CHECK(cut.stereo_width() == 128);
+  CHECK(!partial.ui.options_save_refused_);
   // A stuck mirror that still holds exactly the record asked for: saved.
   Rig same(false);
   same.settings.set_stereo_width(128);
@@ -5359,6 +5390,7 @@ void TestCalibrationCarriesRefusedRecord() {
   // flash: no saved record was lost, so [A] stays quiet.
   Rig stock(false);
   memset(reinterpret_cast<void*>(0x081c0000), 255, 0x20000);
+  StockCalibrationChunk(reinterpret_cast<uint8_t*>(0x081e0000));
   stock.settings.Init(false);
   CHECK(!stock.settings.chunk_storage_.record_found());
   stock.ui.Init(&stock.settings, &stock.gain, &stock.calibration,
@@ -5371,8 +5403,8 @@ void TestCalibrationCarriesRefusedRecord() {
   TestFlashFailures() = 0;
   stock.Tick(2, true);
   CHECK(!stock.ui.options_save_refused_);
-  // A partial erase that cuts the newest record slot: boot falls back to an
-  // older record, so [A] blinks.
+  // A partial erase that cuts the newest record slot: the settings sector's
+  // calibration carries the record (#447), so [A] stays quiet.
   Rig slot(false);
   slot.settings.set_stereo_width(128);
   CHECK(slot.settings.SaveOptions());
@@ -5384,8 +5416,23 @@ void TestCalibrationCarriesRefusedRecord() {
   slot.Tick(2, true);
   Settings older;
   older.Init(false);
-  CHECK(older.stereo_width() != 128);
-  CHECK(slot.ui.options_save_refused_);
+  CHECK(older.stereo_width() == 128);
+  CHECK(!slot.ui.options_save_refused_);
+  // Flash damage takes the newest record from the journal: after the next
+  // save, boot would load an older one, so [A] blinks.
+  Rig worn(false);
+  worn.settings.set_stereo_width(128);
+  CHECK(worn.settings.SaveOptions());
+  TestFlashDamage(worn.settings.chunk_storage_.record_address(
+      worn.settings.chunk_storage_.record_slot_));
+  worn.settings.mutable_state()->gain = 77;
+  worn.settings.SaveState();
+  worn.Tick(2, true);
+  Settings worn_boot;
+  worn_boot.Init(false);
+  CHECK(worn_boot.stereo_width() != 128);
+  CHECK(worn.ui.options_save_refused_);
+  TestFlashRepairAll();
   // Stock left a different calibration and no State: boot rebuilds the
   // mirror, with the supply dropping after each flash operation.
   Rig donor(false);
@@ -5396,6 +5443,7 @@ void TestCalibrationCarriesRefusedRecord() {
   uint8_t stock_cali[256];
   CHECK(cali <= sizeof(stock_cali));
   memcpy(stock_cali, reinterpret_cast<void*>(0x081e0000), cali);
+  StockCalibrationChunk(stock_cali);
   int boot_erases = 0;
   for (int n = 1; ; ++n) {
     Rig boot(false);
@@ -5403,6 +5451,9 @@ void TestCalibrationCarriesRefusedRecord() {
     CHECK(boot.settings.SaveOptions());
     memset(reinterpret_cast<void*>(0x081e0000), 255, 0x20000);
     memcpy(reinterpret_cast<void*>(0x081e0000), stock_cali, cali);
+    // The staging area past the frozen buffer, blank as on a module.
+    memset(reinterpret_cast<void*>(0x081c0000 - kStagingSize), 255,
+        kStagingSize);
     const uint32_t erases = TestFlashErases();
     TestFlash().supply_budget = n;
     boot.settings.Init(false);

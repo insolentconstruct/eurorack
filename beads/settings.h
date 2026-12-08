@@ -300,6 +300,10 @@ class Settings {
 
   inline bool write_locked() const { return chunk_storage_.locked(); }
 
+  // The newest options or State are only in sector 13's staging area until
+  // the next save: the frozen buffer's backup must not erase them.
+  inline bool staging_needed() { return chunk_storage_.staging_needed(); }
+
   inline StorageRepair repair() const { return repair_; }
 
   inline uint8_t FeatureValue(ProfileFeature feature) const {

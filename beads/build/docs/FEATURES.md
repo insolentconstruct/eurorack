@@ -151,15 +151,42 @@ a record and leave the settings sector alone; a change to both writes the
 record first. Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
-A full journal (2,046 slots) or a damaged slot compacts sector 14: erase, then
-the settings sector's calibration, copied from flash and only if usable and
-the one in use, then the latest record. A power cut there leaves the settings
-sector untouched and may reset the options. A recalibration puts the record
-back in the mirror before the settings sector is erased. If the settings
-sector holds exactly the factory calibration while the mirror holds another
-plausible one, as a stock-storage firmware can leave after an interrupted
-rewrite, the mirror's comes back. SEED at power-up resets the options too.
-Buttons held at power-up, SEED included, do nothing until released (#442).
+
+A power cut never resets the settings or the options (#447, #453): it leaves
+the values from before the save or the ones it was writing. Before the settings
+sector is erased, sector 14 gets a copy of the State, filling its slots down
+from the last (64-byte `SCPY` slots: State, generation, CRC-32 of the
+calibration chunk being replaced). Before sector 14 is erased, the settings
+sector is rewritten first: its calibration chunk's padding (bytes 48–119 of
+`CALI`, written as zero by stock and never read by it) then carries the newest
+options record, the State and two generations. Each sector's calibration
+padding names its generation, so a boot after a cut never takes a half-erased
+sector's old contents as current. Calibration bytes, the chunk layout and the
+stock State are unchanged; stock reads, appends and recalibrates over it.
+
+A full journal (records up to four slots short of the copies) or a damaged slot
+compacts sector 14: the settings sector first, then the erase, the
+calibration, copied from flash and only if usable and the one in use, then the
+latest record. Compaction erases both sectors once per about 2,040 options
+saves. A rollover of the settings sector adds one State copy; a recalibration
+erases up to three times. If the settings sector holds exactly the factory
+calibration while the mirror holds another plausible one, as a stock-storage
+firmware can leave after an interrupted rewrite, the mirror's comes back. SEED
+at power-up resets the options too. Buttons held at power-up, SEED included,
+do nothing until released (#442).
+
+Whatever sector 14 can't take is staged in the last 16 KB of sector 13, past
+the frozen recording: a State copy (a slot that refuses programs, or a journal
+from RC1 or earlier filled to its last slot), or the newest record when sector
+14's calibration differs from the settings sector's (after a stock
+recalibration) and sector 14 is erased first. A start or the next save puts it
+back; the frozen recording's backup does that first before it erases sector 13.
+A sector-15 rewrite never trades the calibration in use for sector 14's.
+
+Compatibility notes: after going back to stock firmware, stock saves made after
+a power cut that Drizzlet hadn't yet completed can be rolled back to the values
+before that cut when Drizzlet returns; so can stock saves after a stock
+recalibration that measures exactly the old values.
 
 The profile table in `beads/profile.cc` owns identities and allowed controls.
 Missing or invalid profiles use the release layout and lock settings writes;
@@ -237,7 +264,7 @@ No physical knob, CV jack, gate jack or LED is unallocated. New normal-mode cont
 
 Buffer trim and monophonic grains use the gestures Mutable Instruments included, disabled, in the source published in 2026 (`ENABLE_ADVANCED_FEATURES`, `beads/ui.h`); Drizzlet enables them. Neither was enabled in the 2021 or 2024 firmware. Automatic (Stock) input mono/stereo detection remains active.
 `PROFILE_INTERRUPT` and bootloader `ENABLE_ERROR_DETECTION` are off; their debug-pin/error-check paths are excluded. `ENABLE_HARDWARE_24K`, `ENABLE_BANDWIDTH_CONTROL` and bootloader `ENABLE_ERASE_BUTTON_COMBO` are ON; their alternate branches are excluded. `TEST` hooks belong to host tests. <!-- beads/beads.cc:74,109-111,338-340; beads/bootloader/bootloader.cc:27-28,190-264; beads/dsp/processor.h:46,79-92; beads/dsp/multitap_delay.h:38,90; beads/ui.cc:546-549 -->
-`WasteCPUCycles(16)` is always called in main, including wavetable synth and spectral modes: it renders a dummy vintage-digital grain workload with memory accesses, discarding output. In spectral mode the main loop also computes the frames (`Processor::Buffer()`), one per channel per hop. Main-loop occupancy is not audio CPU headroom. <!-- beads/beads.cc:403-410; beads/dsp/processor.h:150-153; beads/dsp/granular_processor.h:116-147 -->
+`WasteCPUCycles(16)` is always called in main, including wavetable synth and spectral modes: it renders a dummy vintage-digital grain workload with memory accesses, discarding output. In spectral mode the main loop also computes the frames (`Processor::Buffer()`), one per channel per hop. While a flash erase (up to 2 s) holds up the main loop, SysTick sees the erase and a lowest-priority interrupt (TIM7's, otherwise unused) computes them instead, so Spectral plays on. Main-loop occupancy is not audio CPU headroom. <!-- beads/beads.cc:403-410; beads/dsp/processor.h:150-153; beads/dsp/granular_processor.h:116-147 -->
 
 ## Budgets
 

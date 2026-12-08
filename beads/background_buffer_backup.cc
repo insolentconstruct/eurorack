@@ -61,6 +61,8 @@ const int kMaxDelay[] = {
 
 void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   STATIC_ASSERT(sizeof(BufferBackupHeader) == kFlashWordSize, one_flash_word);
+  STATIC_ASSERT(kFlashWordSize + kDelayBufferSizeBits / 8 <= \
+      kNumSectors * kSectorSize - kStagingSize, staging_past_the_buffer);
   processor_ = processor;
   settings_ = settings;
   suspended_ = false;
@@ -189,6 +191,14 @@ void BackgroundBufferBackup::ScheduleRetry() {
 
 void BackgroundBufferBackup::EraseSector() {
   if (remaining_sectors_) {
+    // Settings staged in sector 13 go back to sectors 14 and 15 first.
+    if (settings_->staging_needed()) {
+      settings_->SaveState();
+      if (settings_->staging_needed()) {
+        ScheduleRetry();
+        return;
+      }
+    }
     save_started_ = true;
     // The header's sector first: an interrupted backup is never loaded.
     const uint32_t sector = kNumSectors - remaining_sectors_;

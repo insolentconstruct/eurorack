@@ -35,13 +35,12 @@
 
 const PersistentData kCalibration = Calibration(0.07f);
 
-// A module in use, then its next save forced to compact: a word of junk in
-// the next free slot, as the bench writes one.
+// A module in use, then its next save forced to compact: the journal filled
+// up to the slots kept for settings copies.
 Saved CompactionPending(Settings* s) {
   const Saved saved = Setup(kCalibration, 5);
   CHECK(s->Init(false));
-  const uint8_t junk[32] = { 0 };
-  Poke(RecordChunk(s->chunk_storage_.next_record_index_), junk, 32);
+  FillJournal(s);
   return saved;
 }
 
@@ -238,7 +237,8 @@ void TestTornRecord() {
   Keep(kCalibration, kCalibration);
   s.SaveOptions();
   CHECK(Release());
-  CHECK(TestFlashErases() == erases + 1);
+  // The settings sector's rewrite carrying the record, then the mirror's.
+  CHECK(TestFlashErases() == erases + 2);
   CHECK(s.chunk_storage_.next_record_index_ == 2);
   CHECK(MirrorHolds(kCalibration));
   OptionsRecord record;
@@ -257,12 +257,15 @@ void TestSector14Full() {
   CHECK(s.Init(false));
   const uint32_t erases = TestFlashErases();
   int saves = 0;
-  while (s.chunk_storage_.next_record_index_ <= kRecordSlots) {
+  const int first = s.chunk_storage_.next_record_index_;
+  while (s.chunk_storage_.next_record_index_ + kReservedSlots <
+      s.chunk_storage_.copy_end_) {
     s.set_pitch_scale(PitchScale(1 + saves % 9));
     s.SaveOptions();
     ++saves;
   }
-  CHECK(saves == kRecordSlots - 1);
+  // The settings copies take the slots from the last down.
+  CHECK(saves == s.chunk_storage_.copy_end_ - kReservedSlots - first);
   CHECK(TestFlashErases() == erases);
   Settings full;
   CHECK(full.Init(false));
@@ -271,21 +274,31 @@ void TestSector14Full() {
   Keep(kCalibration, kCalibration);
   s.SaveOptions();
   CHECK(Release());
-  CHECK(TestFlashErases() == erases + 1);
+  // The settings sector first, carrying the record, then the mirror sector.
+  CHECK(TestFlashErases() == erases + 2);
   CHECK(s.chunk_storage_.next_record_index_ == 2);
   CHECK(MirrorHolds(kCalibration));
   Settings loaded;
   CHECK(loaded.Init(false) && loaded.pitch_scale() == PITCH_SCALE_SHRI);
 }
 
-// A cut at each step of a compaction (erase, four calibration words, two
-// record words): the calibration is the old one, never lost or locked; the
-// options are the last saved, the defaults inside the window, or the new
-// ones once both record words are in.
+// A cut at each step of a compaction (the settings sector's rewrite carrying
+// the record, then the mirror's erase, calibration and record): the
+// calibration is never lost or locked, the options are the last saved or
+// the new ones, never the defaults (#447).
 void TestInterruptedCompaction() {
   test_checker.Start("TestInterruptedCompaction");
-  const Saved defaults = Defaults();
-  for (int cut = 0; cut <= 7; ++cut) {
+  int steps = 0;
+  {
+    Settings s;
+    CompactionPending(&s);
+    s.set_output_limiter_mode(OUTPUT_LIMITER_OFF);
+    const uint32_t operations = test_writes + TestFlashErases();
+    CHECK(s.SaveOptions());
+    steps = int(test_writes + TestFlashErases() - operations);
+  }
+  CHECK(steps > 7);
+  for (int cut = 0; cut <= steps; ++cut) {
     Settings s;
     const Saved saved = CompactionPending(&s);
     s.set_output_limiter_mode(OUTPUT_LIMITER_OFF);
@@ -299,14 +312,11 @@ void TestInterruptedCompaction() {
     CHECK(!loaded.write_locked());
     CHECK(SameCalibration(loaded, kCalibration));
     CHECK(SameState(loaded, saved));
-    if (cut == 0) {
-      CHECK(SameOptions(loaded, saved));
-    } else if (cut < 7) {
-      // Page 5 and Rings' polyphony sit in the record's second word: one word is a torn record.
-      CHECK(SameOptions(loaded, defaults));
-    } else {
-      CHECK(loaded.output_limiter_mode() == OUTPUT_LIMITER_OFF);
-    }
+    CHECK(SameOptions(loaded, saved) ||
+        (loaded.output_limiter_mode() == OUTPUT_LIMITER_OFF &&
+            loaded.pitch_scale() == s.pitch_scale()));
+    CHECK(cut > 0 || SameOptions(loaded, saved));
+    CHECK(cut < steps || loaded.output_limiter_mode() == OUTPUT_LIMITER_OFF);
     // Saves work again, and repeated boots change nothing.
     loaded.set_pitch_scale(PITCH_SCALE_MINOR);
     loaded.SaveState();
@@ -320,7 +330,6 @@ void TestInterruptedCompaction() {
 
 void TestPartialOptionsErase() {
   test_checker.Start("TestPartialOptionsErase");
-  const Saved defaults = Defaults();
   for (int slot = 1; slot <= 3; ++slot) {
     Settings s;
     const Saved saved = CompactionPending(&s);
@@ -331,23 +340,20 @@ void TestPartialOptionsErase() {
     Keep(kCalibration, kCalibration);
     s.SaveOptions();
     CHECK(Release());
-    CHECK(TestFlashErases() == erases + 1);
+    // The settings sector's rewrite carrying the record, then the erase.
+    CHECK(TestFlashErases() == erases + 2);
     CHECK(HoldsCalibration(kSector, kCalibration));
     CHECK(HoldsCalibration(kMirror, kCalibration));
     CHECK(!TestFlash().partial_erase_word);
     TestFlashBudget() = -1;
 
+    // The older slots left standing never count: the carried record, the
+    // last saved, loads (#447).
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
     CHECK(SameCalibration(loaded, kCalibration));
     CHECK(SameState(loaded, saved));
-    OptionsRecord record;
-    if (slot == 1) {
-      CHECK(SameOptions(loaded, defaults));
-    } else {
-      CHECK(RecordAt(slot - 1, &record));
-      CHECK(loaded.pitch_scale() == record.values[0]);
-    }
+    CHECK(SameOptions(loaded, saved));
   }
 }
 
@@ -477,7 +483,7 @@ void TestRule6ImplausibleSector15() {
   PersistentData wild = kCalibration;
   wild.adc_calibration[CV_ADC_CHANNEL_SHAPE].offset *= 2.0f;
   const PersistentData recalibrated = Calibration(-0.1f);
-  for (int cut = 0; cut <= 18; ++cut) {
+  for (int cut = 0; cut <= 40; ++cut) {
     Setup(kCalibration, 5);
     PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
     Settings s;
@@ -494,7 +500,9 @@ void TestRule6ImplausibleSector15() {
     CHECK(Release());
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
-    CHECK(SameCalibration(loaded, cut <= 12 ? kCalibration : recalibrated));
+    CHECK(SameCalibration(loaded, kCalibration) ||
+        SameCalibration(loaded, recalibrated));
+    CHECK(cut < 40 || SameCalibration(loaded, recalibrated));
     Settings again;
     CHECK(again.Init(false) && !again.write_locked());
     CHECK(SameCalibration(again, loaded.persistent_data()));
@@ -515,7 +523,8 @@ void TestRecoveryResetsOptions() {
     } else {
       Setup(kCalibration, 0);
       CHECK(s.Init(false));
-      while (s.chunk_storage_.next_record_index_ <= kRecordSlots) {
+      while (s.chunk_storage_.next_record_index_ + kReservedSlots <
+          s.chunk_storage_.copy_end_) {
         s.set_pitch_scale(PitchScale(1 + s.pitch_scale() % 9));
         s.SaveOptions();
       }
@@ -599,11 +608,13 @@ void TestRecordAppendRefused() {
       recalibrated.adc_calibration, sizeof(recalibrated.adc_calibration));
   Keep(kCalibration, recalibrated);
   TestFlash().after_operation = &RefuseOnce;
-  refused_after = 5;  // Mirror erase and calibration; its record refused.
+  // The settings sector's rewrite carrying the record (copy, erase, four
+  // calibration words, the state), the mirror erase and calibration; its
+  // record refused. The record goes back before the settings sector's erase.
+  refused_after = 13;
   s.SavePersistentData();
   CHECK(Release());
   CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
-  CHECK(s.chunk_storage_.record_pending());
   CHECK(HoldsCalibration(kSector, recalibrated) && MirrorHolds(recalibrated));
   s.SaveOptions();
   CHECK(!s.chunk_storage_.record_pending());
@@ -1003,8 +1014,10 @@ void TestRecordsInMirrorSector() {
       s.mutable_state()->gain = uint8_t(i);
       s.SaveState();
     }
+    // Only a settings copy added, below the others at the sector's end.
     Peek(now, kMirror, kSectorSize);
-    CHECK(!memcmp(now, mirror, kSectorSize));
+    const uint32_t copies = kRecordChunk * 8;
+    CHECK(!memcmp(now, mirror, kSectorSize - copies));
   }
   // c) Recalibration puts the record back after the new calibration.
   {
@@ -1097,7 +1110,9 @@ void TestStuckRecordSlot() {
       s.mutable_state()->media = i & 3;
       s.SaveState();
     }
-    CHECK(TestFlashErases() == erases + 3);
+    // The first compaction rewrites the settings sector first, carrying the
+    // record; after it the mirror holds none to carry.
+    CHECK(TestFlashErases() == erases + (power_up ? 3 : 4));
     CHECK(s.chunk_storage_.record_pending());
     CHECK(s.pitch_scale() == scale);
     CHECK(Release());
@@ -1132,6 +1147,180 @@ void TestStuckRecordSlot() {
   }
 }
 
+// After a compaction whose slot 1 refuses every program, the settings sector
+// alone carries the record: before its next erase, by a rollover or a
+// recalibration, the record is staged, so a cut at any step keeps the
+// options, and saves work after it (#447).
+void TestStuckSlotRollover() {
+  test_checker.Start("TestStuckSlotRollover");
+  const PersistentData recalibrated = Calibration(-0.03f);
+  for (int recalibrate = 0; recalibrate < 2; ++recalibrate) {
+    int steps = -1;
+    for (int cut = -1; cut <= steps; ++cut) {
+      Setup(kCalibration, 5);
+      TestFlash().refused_word = RecordChunk(1);
+      Settings s;
+      CHECK(s.Init(false));
+      s.set_pitch_scale(PITCH_SCALE_MINOR);
+      s.chunk_storage_.next_record_index_ = 0xffff;  // The next save compacts.
+      s.SaveOptions();
+      CHECK(s.chunk_storage_.record_pending());
+      // The options in flash: the save failed, the settings sector carries
+      // the ones before it.
+      Settings durable;
+      TestFlashBudget() = 0;
+      CHECK(durable.Init(false));
+      TestFlashBudget() = -1;
+      const Saved saved = Of(durable);
+      CHECK(!SameOptions(durable, Of(s)));
+      if (!recalibrate) {
+        while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+          s.mutable_state()->gain = uint8_t(s.state().gain + 1);
+          s.SaveState();
+        }
+        s.mutable_state()->media = (s.state().media + 1) & 3;
+      } else {
+        memcpy(s.mutable_persistent_data()->adc_calibration,
+            recalibrated.adc_calibration,
+            sizeof(recalibrated.adc_calibration));
+      }
+      Keep(kCalibration, recalibrated);
+      const uint32_t operations = test_writes + TestFlashErases();
+      TestFlashBudget() = cut;
+      if (recalibrate) {
+        s.SavePersistentData();
+      } else {
+        s.SaveState();
+      }
+      TestFlashBudget() = -1;
+      CHECK(Release());
+      if (cut < 0) {
+        steps = int(test_writes + TestFlashErases() - operations);
+        CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
+        CHECK(s.chunk_storage_.staged_slot_ != 0);
+      }
+      TestFlash().refused_word = 0;
+      Settings loaded;
+      CHECK(loaded.Init(false) && !loaded.write_locked());
+      CHECK(SameCalibration(loaded, kCalibration) ||
+          SameCalibration(loaded, recalibrated));
+      CHECK(SameOptions(loaded, saved));
+      // Saves work again.
+      loaded.set_pitch_scale(PITCH_SCALE_PELOG);
+      loaded.mutable_state()->gain = 77;
+      loaded.SaveState();
+      Settings again;
+      if (!CHECK(again.Init(false) &&
+          again.pitch_scale() == PITCH_SCALE_PELOG &&
+          again.state().gain == 77)) {
+        printf("  recalibrate %d cut %d of %d\n", recalibrate, cut, steps);
+      }
+    }
+    CHECK(steps > 8);
+  }
+}
+
+// The next settings copy's slot refuses every program: the copy is staged
+// past the frozen buffer instead, and a cut at any step of the rollover
+// keeps the old or the new State (#453).
+void TestStuckCopySlot() {
+  test_checker.Start("TestStuckCopySlot");
+  int steps = -1;
+  for (int cut = -1; cut <= steps; ++cut) {
+    const Saved saved = Setup(kCalibration, 5);
+    Settings s;
+    CHECK(s.Init(false));
+    TestFlash().refused_word = RecordChunk(s.chunk_storage_.copy_end_ - 1);
+    while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+      s.SaveState();
+    }
+    const State old_state = s.state();
+    s.mutable_state()->media = (s.state().media + 1) & 3;
+    const State new_state = s.state();
+    const uint32_t operations = test_writes + TestFlashErases();
+    TestFlashBudget() = cut;
+    s.SaveState();
+    TestFlashBudget() = -1;
+    if (cut < 0) {
+      steps = int(test_writes + TestFlashErases() - operations);
+      CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
+      CHECK(s.chunk_storage_.staged_copy_slot_ != 0);
+    }
+    TestFlash().refused_word = 0;
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    CHECK(!memcmp(&loaded.state(), &old_state, sizeof(State)) ||
+        !memcmp(&loaded.state(), &new_state, sizeof(State)));
+    CHECK(cut >= 0 || !memcmp(&loaded.state(), &new_state, sizeof(State)));
+    CHECK(SameOptions(loaded, saved));
+    loaded.mutable_state()->gain = 55;
+    loaded.SaveState();
+    Settings again;
+    CHECK(again.Init(false) && again.state().gain == 55);
+  }
+  CHECK(steps >= 8);
+}
+
+// A second journal slot with a word that refuses every program: one
+// compaction finds it again, then none until power-up, rather than erasing
+// both sectors at every options save.
+void TestRefusedSecondSlot() {
+  test_checker.Start("TestRefusedSecondSlot");
+  for (int word = 0; word < 2; ++word) {
+    Setup(kCalibration, 5);
+    Settings s;
+    CHECK(s.Init(false));
+    TestFlash().refused_word = RecordChunk(2) + 32 * word;
+    s.chunk_storage_.next_record_index_ = 0xffff;  // The next save compacts.
+    s.set_pitch_scale(PITCH_SCALE_MINOR);
+    CHECK(s.SaveOptions());
+    CHECK(s.chunk_storage_.next_record_index_ == 2);
+    const uint32_t erases = TestFlashErases();
+    for (int i = 0; i < 10; ++i) {
+      s.set_pitch_scale(i & 1 ? PITCH_SCALE_MAJOR : PITCH_SCALE_PELOG);
+      s.SaveOptions();
+    }
+    CHECK(TestFlashErases() <= erases + 2);
+    TestFlash().refused_word = 0;
+    // The first of them, saved by the compaction that found the slot again.
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    CHECK(loaded.pitch_scale() == PITCH_SCALE_PELOG);
+  }
+}
+
+// A calibration word in the mirror sector that refuses every program: the
+// failed compaction isn't retried by the settings sector's rollovers, which
+// would erase the mirror sector at every save.
+void TestStuckMirrorCalibration() {
+  test_checker.Start("TestStuckMirrorCalibration");
+  Setup(kCalibration, 5);
+  Settings s;
+  CHECK(s.Init(false));
+  TestFlash().refused_word = kMirror + 64;
+  Keep(kCalibration, kCalibration);
+  s.chunk_storage_.next_record_index_ = 0xffff;  // The next save compacts.
+  s.set_pitch_scale(PITCH_SCALE_MINOR);
+  CHECK(!s.SaveOptions());
+  int saves = 0;
+  while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks &&
+      saves < 5000) {
+    s.SaveState();
+    ++saves;
+  }
+  const uint32_t erases = TestFlashErases();
+  for (int i = 0; i < 10; ++i) {
+    s.mutable_state()->gain = uint8_t(i + 1);
+    s.SaveState();
+  }
+  CHECK(TestFlashErases() == erases);
+  CHECK(Release());
+  TestFlash().refused_word = 0;
+  Settings loaded;
+  CHECK(loaded.Init(false) && !loaded.write_locked());
+  CHECK(SameCalibration(loaded, kCalibration));
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -1162,6 +1351,10 @@ int main() {
   TestStockForeignInSector15();
   TestRecordsInMirrorSector();
   TestStuckRecordSlot();
+  TestStuckSlotRollover();
+  TestStuckCopySlot();
+  TestRefusedSecondSlot();
+  TestStuckMirrorCalibration();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   CHECK(TestFlash().wide_sectors == 0);

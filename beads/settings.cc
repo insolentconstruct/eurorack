@@ -166,6 +166,9 @@ bool Settings::Init(bool recovery_mode,
   chunk_storage_.set_calibration_check(&CalibrationPlausible, &factory_);
   StorageStatus status = chunk_storage_.Init(
       &persistent_data_, &stored_state_, &record_, profile_locked_);
+  // Bytes 10-23 are written as zero, as stock writes them, from the boot on.
+  fill(&stored_state_.padding[0],
+      &stored_state_.padding[sizeof(stored_state_.padding)], 0);
   // Another version's record, or none, gives the profile's defaults.
   const bool record_valid = chunk_storage_.record_found() && \
       record_.version == kOptionsRecordVersion;
@@ -246,7 +249,6 @@ bool Settings::Init(bool recovery_mode,
   }
   // Sanitize settings read from flash.
   state_ = stored_state_;
-  fill(&state_.padding[0], &state_.padding[sizeof(state_.padding)], 0);
   LoadOptions();
   CONSTRAIN(state_.media, 0, 3);
   CONSTRAIN(state_.assignable_cv_destination, 0, 3);
@@ -264,6 +266,15 @@ bool Settings::Init(bool recovery_mode,
         state_.media != stored_state_.media;
   }
   if (recovery_mode && !profile_locked_) {
+    SaveOptions();
+  }
+  // A rewrite or options a power cut left in sector 14 or 13 complete, once
+  // the calibration is chosen.
+  if (!recovery_mode && status != STORAGE_RESTORED &&
+      chunk_storage_.state_pending()) {
+    chunk_storage_.RestorePersistentData();
+  }
+  if (chunk_storage_.staging_needed()) {
     SaveOptions();
   }
   if (!state_.gain) {

@@ -34,6 +34,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   edit can no longer be undone by a save running at the same moment (#440).
 - The Spectral refusal cue no longer covers the calibration rejection blink
   (#444), and LED cues no longer replay after 49.7 days powered (#445).
+- A power cut during any save that erases a flash sector no longer resets the
+  settings or the Drizzlet options: the values from before the save or the
+  new ones load. Before each erase, the other sector gets a copy (#447, #453).
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 

@@ -737,10 +737,17 @@ extern volatile uint8_t boot_stage;
 void ShowFault();
 TIM_TypeDef test_tim[3];
 uint8_t stages_read = 0;
+uint8_t staging_stages_read = 0;
 
 // The stage of each masked read, by region: settings, or the frozen buffer.
+// The staging area at the frozen buffer's end is read as either.
 void RecordStage() {
-  const bool settings_read = TestFlash().range_start >= 0x081c0000;
+  const uint32_t start = TestFlash().range_start;
+  if (start >= 0x081c0000 - kStagingSize && start < 0x081c0000) {
+    staging_stages_read |= 1 << boot_stage;
+    return;
+  }
+  const bool settings_read = start >= 0x081c0000;
   stages_read |= 1 << (boot_stage + (settings_read ? 0 : 4));
 }
 
@@ -793,13 +800,14 @@ void TestFaultCue() {
   // SEED repair scans the frozen buffer's sectors in their own stage.
   TestFlashDamage(0x08100000 + 32);
   boot_stage = 0;
-  stages_read = 0;
+  stages_read = staging_stages_read = 0;
   TestFlash().on_read = &RecordStage;
   r.Reboot(true);
   TestFlash().on_read = NULL;
   CHECK(boot_stage == 3);
   CHECK((stages_read & 0x0f) == (1 << 1));
   CHECK((stages_read >> 4) == (1 << 2));
+  CHECK(!(staging_stages_read & ~((1 << 1) | (1 << 2))));
   for (int stage = 0; stage < 4; ++stage) {
     boot_stage = stage;
     // The updater's hand-off: every compare at 0, the quality LED white.
@@ -2189,6 +2197,91 @@ void TestSpectralEngine() {
   CHECK(settings.state().frozen && header->tag == 0x5a5a5246);
   RunSquare(&r, 4000);
   CHECK(processor.spectral() && !synth_mode);
+}
+
+// An erase holds up the main loop for about a second. The interrupt that
+// stands in for it keeps the spectral frames coming: no gap (#439).
+extern "C" void TIM7_IRQHandler();
+Rig* erase_rig;
+std::vector<double>* erase_energy;
+
+void RunErase() {
+  for (int ms = 0; ms < 1000; ++ms) {
+    double energy = 0.0;
+    for (int i = 0; i < 4; ++i) {
+      erase_rig->audio = i / 2 ? 0x10000000 : -0x10000000;
+      erase_rig->Block();
+      for (size_t j = 0; j < codec.block_size_; ++j) {
+        const double l = erase_rig->out[j].l / 2147483648.0;
+        const double r = erase_rig->out[j].r / 2147483648.0;
+        energy += l * l + r * r;
+      }
+    }
+    SysTick_Handler();
+    // The NVIC takes an enabled TIM7 once SysTick returns.
+    TestIrq& irq = TestIrqs()[TIM7_IRQn];
+    if (irq.pending && irq.enabled) {
+      irq.pending = false;
+      TIM7_IRQHandler();
+    }
+    erase_energy->push_back(energy);
+  }
+}
+
+void TestSpectralEraseStall() {
+  test_checker.Start("TestSpectralEraseStall");
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
+  RunSquare(&r, 2400);
+  settings.set_spectral(true);
+  SysTick_Handler();
+  for (int i = 0; i < 400 && !processor.spectral(); ++i) {
+    RunSquare(&r, 1);
+  }
+  CHECK(processor.spectral());
+  RunSquare(&r, 8000);
+  std::vector<double> energy;
+  erase_rig = &r;
+  erase_energy = &energy;
+  TestFlash().during_erase = &RunErase;
+  // Below every other interrupt, so the audio and SysTick preempt it.
+  CHECK(TestIrqs()[TIM7_IRQn].enabled && TestIrqs()[TIM7_IRQn].priority == 15);
+  CHECK(!TestIrqs()[TIM7_IRQn].pending);
+  CHECK(settings.SavePersistentData());
+  TestFlash().during_erase = NULL;
+  CHECK(energy.size() >= 1000);
+  // The quietest 10 ms of each erase past its first frame, against the level
+  // just after; the level is still rising slowly.
+  const double after = RunSquare(&r, 400) / 10.0;
+  double quietest = after;
+  for (size_t start = 0; start + 1000 <= energy.size(); start += 1000) {
+    for (size_t w = start + 100; w < start + 1000; w += 10) {
+      double e = 0.0;
+      for (size_t ms = w; ms < w + 10; ++ms) {
+        e += energy[ms];
+      }
+      quietest = std::min(quietest, e);
+    }
+  }
+  printf("Erase: %zu ms, quietest 10 ms %.3g, after %.3g\n",
+      energy.size(), quietest, after);
+  CHECK(quietest > 0.1 * after);
+  // Outside an erase the interrupt leaves a waiting frame to the main loop.
+  const STFT& stft = processor.spectral_processor_.phase_vocoder_.stft_[0];
+  for (int i = 0; i < 400 && stft.ready_ == stft.done_; ++i) {
+    r.Block();
+  }
+  const size_t done = stft.done_;
+  CHECK(stft.ready_ != done);
+  TIM7_IRQHandler();
+  CHECK(stft.done_ == done);
+  // Nor with SER left set and no operation under way.
+  FLASH->CR2 |= FLASH_CR_SER;
+  SysTick_Handler();
+  CHECK(!TestIrqs()[TIM7_IRQn].pending);
+  TIM7_IRQHandler();
+  CHECK(stft.done_ == done);
+  FLASH->CR2 &= ~FLASH_CR_SER;
 }
 
 // Codec restarts fade out first (#53): the output steps down to silence
@@ -4281,14 +4374,12 @@ void TestFinalCalibrationPersistence() {
       Storage;
   Storage& storage = settings.chunk_storage_;
   const size_t cali_bytes = storage.ChunkSize<PersistentData>();
-  const int cali_words = cali_bytes / storage.BLOCK_SIZE;
-  // S15 repair, then S14 CALI/options, then S15 CALI/STAT.
-  const int settings_erased = 3 + 2 * cali_words +
-      storage.ChunkSize<OptionsRecord>() / storage.BLOCK_SIZE;
-  const int complete = settings_erased + cali_words +
-      storage.ChunkSize<State>() / storage.BLOCK_SIZE;
+  // S15 repair carrying the State, then S14 CALI/options, then S15
+  // CALI/STAT, each S15 rewrite after a State copy in S14: counted by the
+  // first, uncut pass, then cut after each operation.
+  int complete = 0;
   for (int hal = 0; hal < 2; ++hal) {
-    for (int cut = 0; cut <= complete; ++cut) {
+    for (int cut = -1; cut < complete; ++cut) {
       const int failures = test_checker.failures();
       Rig r(false, false);
       r.cv_patched[CV_ADC_CHANNEL_DENSITY] = true;
@@ -4325,7 +4416,7 @@ void TestFinalCalibrationPersistence() {
       CHECK(Settings::CalibrationPlausible(attempt, settings.factory_));
       CHECK(!SameCalibration(measured, attempt));
 
-      const bool success = cut == complete;
+      const bool success = cut < 0;
       ui.mode_ = Ui::MODE_CALIBRATION_4;
       const uint32_t operations = TestFlashErases() + test_writes;
       if (!success) {
@@ -4342,13 +4433,22 @@ void TestFinalCalibrationPersistence() {
       CHECK(TestFlashErases() + test_writes == operations);
       test_down[SWITCH_MEDIA] = false;
       r.Advance(20);
-      CHECK(TestFlashErases() + test_writes - operations == uint32_t(cut));
+      const uint32_t done = TestFlashErases() + test_writes - operations;
+      if (success) {
+        complete = int(done);
+      } else {
+        CHECK(done == uint32_t(cut));
+      }
       CHECK(!hal || success || TestFlashBudget() == 0);
       CHECK(hal || success || TestFlash().supply_low);
-      const PersistentData& expected = cut >= settings_erased
-          ? attempt : measured;
       CHECK(ui.mode_ == (success ? Ui::MODE_NORMAL : Ui::MODE_PANIC));
-      CHECK(SameCalibration(settings.persistent_data(), expected));
+      // The old or the new calibration, the new one once saved; after a
+      // failed save, the one in flash.
+      CHECK(SameCalibration(settings.persistent_data(), attempt) ||
+          (!success && SameCalibration(settings.persistent_data(), measured)));
+      PersistentData durable;
+      CHECK(success || (settings.ReadPersistentData(&durable) &&
+          SameCalibration(settings.persistent_data(), durable)));
       if (!success) {
         for (int phase = 0; phase < 2; ++phase) {
           ui.UpdateLeds();
@@ -4366,11 +4466,14 @@ void TestFinalCalibrationPersistence() {
       TestFlashBudget() = -1;
       TestFlashPowerUp();
       r.Reboot(false);
-      CHECK(SameCalibration(settings.persistent_data(), expected));
-      // The first erase removes the old STAT; the last word writes the new one.
-      const uint8_t expected_amount =
-          success ? new_amount : cut == 0 ? old_amount : default_amount;
-      CHECK(settings.state().assignable_cv_amount[0] == expected_amount);
+      CHECK(SameCalibration(settings.persistent_data(), attempt) ||
+          (!success && SameCalibration(settings.persistent_data(), measured)));
+      // The old State, or the new one once its copy is in S14: never the
+      // defaults (#453).
+      const uint8_t amount = settings.state().assignable_cv_amount[0];
+      CHECK(success ? amount == new_amount : (amount == old_amount ||
+          (cut > 0 && amount == new_amount)));
+      CHECK(amount != default_amount || default_amount == old_amount);
       if (test_checker.failures() != failures) {
         printf("Calibration cut after %d operations (%s)\n",
             cut, hal ? "HAL" : "PVD");
@@ -5509,6 +5612,7 @@ int main() {
   TestRingsSynthOwnership();
   TestFreezeGestureFollowsPlayingSynth();
   TestSpectralEngine();
+  TestSpectralEraseStall();
   TestCodecRestartFade();
   TestFreezeAtHandoff();
   TestCodecRestartRetry();
