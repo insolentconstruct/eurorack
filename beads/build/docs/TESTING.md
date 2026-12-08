@@ -1,7 +1,7 @@
 # Testing
 
-The 24 host programs in the table below hold 516 named test sections and
-4,290 assertion sites; the mutation check has 1,086 deliberate fault patterns.
+The 24 host programs in the table below hold 518 named test sections and
+4,305 assertion sites; the mutation check has 1,094 deliberate fault patterns.
 On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
 and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
 passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
@@ -17,8 +17,8 @@ The Beta 2 release build reproduces application `2558dd77…`, timing image
 `8459e0fa…` and WAV `28e28efa…`, and decodes the WAV back to the application.
 The Beta 3 “Smirr” release build reproduces application `e0546edb…`,
 combined image `e8f171f7…` and WAV `664acbf4…`, and decodes the WAV back to
-the application. The checked-in manifests pin application `7e0e60ac…` and
-WAV `92459a39…`. The release documentation and generated guides pass their
+the application. The checked-in manifests pin application `9c09f1ff…` and
+WAV `cf75edaa…`. The release documentation and generated guides pass their
 checker. Beta 3 module results are under [On a module](#beta-3), including the
 audio install and the upgrade from Beta 2.
 
@@ -79,7 +79,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay | 12 | 47 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 91 | 925 |
+| firmware | 93 | 940 |
 | gain | 7 | 34 |
 | granular | 28 | 128 |
 | mix | 14 | 73 |
@@ -95,7 +95,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | storage | 41 | 528 |
 | trigger | 12 | 37 |
 | wavetable | 14 | 68 |
-| **Total** | **516** | **4,290** |
+| **Total** | **518** | **4,305** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

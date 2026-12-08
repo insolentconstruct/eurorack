@@ -108,3 +108,7 @@ jobs:
         run: |
           python3 beads/build/tools/bug_gate_test.py
           bash beads/build/tools/publish_test.sh
+      - name: Check the host test inventory
+        run: |
+          python3 beads/build/tools/testing_counts_test.py
+          python3 beads/build/tools/testing_counts.py --check
