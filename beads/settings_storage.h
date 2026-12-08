@@ -731,38 +731,21 @@ class ChunkStorage {
       const StateData& state,
       bool announce) {
     PersistentData sector;
-    if (!announce) {
-      // Only the reserved slots left: compact before another copy.
-      if (!RecordsInMirror() || \
-          (FreeSlots() <= RESERVED_SLOTS && StateInSector() && \
-              ReadCalibration(chunk_address(0), &sector) == CHUNK_VALID && \
-              !memcmp(&sector, &data, sizeof(PersistentData)))) {
-        // The compaction rewrites this sector first, announcing.
-        sector_rewritten_ = false;
-        prepared_state_ = &state;
-        const bool compacted = CompactMirror(true);
-        prepared_state_ = NULL;
-        if (!compacted) {
-          return false;
-        }
-        if (sector_rewritten_ && \
-            !memcmp(&sector, &data, sizeof(PersistentData))) {
-          return true;
-        }
+    if (!announce && FreeSlots() <= RESERVED_SLOTS && StateInSector() && \
+        ReadCalibration(chunk_address(0), &sector) == CHUNK_VALID && \
+        !memcmp(&sector, &data, sizeof(PersistentData))) {
+      // Only the reserved slots left: the compaction rewrites this sector
+      // first, announcing.
+      sector_rewritten_ = false;
+      prepared_state_ = &state;
+      CompactMirror(true);
+      prepared_state_ = NULL;
+      if (sector_rewritten_) {
+        return true;
       }
-      // The record only this sector carries goes back to the mirror first,
-      // or, if its slot never programs, to the staging area.
-      RecordData record;
-      if (!record_slot_ && RecordsInMirror() && ReadNewestRecord(&record) && \
-          !AppendRecord(record)) {
-        const bool healed = !compaction_failed_ && RewriteMirror();
-        if (!healed && !Flash::SupplyLow()) {
-          compaction_failed_ = true;
-        }
-        if (!healed && !Stage(record, NextGeneration())) {
-          return false;
-        }
-      }
+    }
+    if (!KeepCarriedRecord(announce)) {
+      return false;
     }
     uint32_t generation = NextGeneration();
     StateCopy copy;
@@ -779,7 +762,9 @@ class ChunkStorage {
     }
     trailer.state = state;
     trailer.generation = generation;
-    trailer.mirror_generation = announce
+    // A mirror erase cut short stays unannounced: its old records never
+    // count again.
+    trailer.mirror_generation = announce || !RecordsInMirror()
         ? NextGeneration()
         : MirrorGeneration();
     trailer.marker = SECTOR_MARKER;
@@ -813,6 +798,28 @@ class ChunkStorage {
       found = true;
     }
     return found;
+  }
+
+  // Before this sector's erase, a record only its calibration carries goes
+  // to the mirror's journal or, failing that, to the staging area.
+  bool KeepCarriedRecord(bool announce) {
+    RecordData record;
+    Trailer trailer;
+    StagedRecord staged;
+    if ((RecordsInMirror() && record_slot_) || StagedWins(&staged) || \
+        !SectorTrailer(&trailer) || !ReadCarried(trailer, &record)) {
+      return true;
+    }
+    if (RecordsInMirror() && AppendRecord(record)) {
+      return true;
+    }
+    if (!announce && RecordsInMirror() && !compaction_failed_) {
+      if (RewriteMirror()) {
+        return true;
+      }
+      compaction_failed_ = !Flash::SupplyLow();
+    }
+    return Stage(record, NextGeneration());
   }
 
   // Free slots between the records and the copies.
