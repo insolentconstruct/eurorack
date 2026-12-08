@@ -755,6 +755,13 @@ void TestUncalibratedCvs() {
   for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
     CHECK(cv_reader.cv(CvAdcChannel(i)) == 0.0f);
   }
+  // The fine TIME CV option keeps the clamp.
+  cv_reader.UseFineTimeCv(
+      settings.persistent_data().adc_calibration[CV_ADC_CHANNEL_TIME]);
+  for (int i = 0; i < 100; ++i) {
+    cv_reader.Read();
+  }
+  CHECK(cv_reader.cv(CV_ADC_CHANNEL_TIME) == 0.0f);
   CvAdc::calibrated_ = true;
   r.Reboot(false);
   for (int i = 0; i < 100; ++i) {
