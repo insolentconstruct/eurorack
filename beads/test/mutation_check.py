@@ -3495,6 +3495,9 @@ cases = [
   ('TestSpectralRefusals', 'firmware', 'beads/gesture_controller.cc',
     'uint32_t(now - cue_time_) < kOptionsSecondFlashEnd',
     'uint32_t(now - cue_time_) < 1'),
+  ('TestSeedReplugDiscardsDelayedGate', 'firmware', 'beads/beads.cc',
+    '    event_delay.Reset();',
+    '    (void)0;'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

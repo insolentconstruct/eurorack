@@ -258,6 +258,13 @@ stmlib::DelayLine<Codec::Event, 256> event_delay;
 
 #endif  // BEADS_EXTENDED_AUDIO
 
+inline void ProcessNormalization(
+    const Codec::Event& event, const Codec::Frame& input) {
+  if (normalization_detector.Process(event, input, cv_reader.cv_values())) {
+    event_delay.Reset();
+  }
+}
+
 inline float OliverbControl(const RandomizedParameter& control, float lo, float hi) {
   float value = control.base;
   if (control.has_cv) {
@@ -295,10 +302,7 @@ inline void ProcessAudio(
 
 
   // Normalization detection.
-  normalization_detector.Process(
-      events[size - 1],
-      in[size - 1],
-      cv_reader.cv_values());
+  ProcessNormalization(events[size - 1], in[size - 1]);
   
   // CV Reading
   cv_reader.Read();
@@ -779,8 +783,7 @@ void ProcessAbyss(
   FloatFrame input[kMaxCodecBlockSize];
   FloatFrame output[kMaxCodecBlockSize];
   bool freeze[kMaxCodecBlockSize];
-  normalization_detector.Process(
-      events[size - 1], in[size - 1], cv_reader.cv_values());
+  ProcessNormalization(events[size - 1], in[size - 1]);
   cv_reader.Read();
   for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
     ui.ProcessPot(Ui::MixParameter(i), cv_reader.pot(

@@ -2671,6 +2671,57 @@ void TestPitchNotchLaw() {
   }
 }
 
+void TestSeedReplugDiscardsDelayedGate() {
+  test_checker.Start("TestSeedReplugDiscardsDelayedGate");
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  r.Settle();
+  // Control the detector's decision independently of the audio callback.
+  normalization_detector.Stop();
+  bool& normalized = normalization_detector.normalized_[
+      NORMALIZATION_DETECTOR_CHANNEL_SEED];
+  r.seed_patched = true;
+  normalized = false;
+  test_seed_input = true;
+  r.Block();
+  CHECK(!ui.seed_led_state_);
+
+  r.seed_patched = false;
+  test_seed_input = false;
+  normalization_detector.prescaler_count_ = 1;
+  normalization_detector.decision_count_ =
+      NormalizationDetector::kProbeSequenceDuration - 1;
+  normalization_detector.mismatch_count_[NORMALIZATION_DETECTOR_CHANNEL_SEED] = 0;
+  r.Block();
+  CHECK(normalized);
+  normalization_detector.Stop();
+  r.seed_patched = true;
+  normalized = false;
+
+  const int pulses = processor.trigger_generator_.pulse_count_;
+  for (int i = 0; i < 12; ++i) {
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+  CHECK(processor.trigger_generator_.pulse_count_ == pulses);
+
+  // A new patched pulse still traverses the 2.5 ms delay.
+  test_seed_input = true;
+  r.Block();
+  test_seed_input = false;
+  for (int i = 0; i < 8; ++i) {
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+  r.Block();
+  CHECK(ui.seed_led_state_);
+  r.Block();
+  CHECK(ui.seed_led_state_);
+  r.Block();
+  CHECK(!ui.seed_led_state_);
+  CHECK(processor.trigger_generator_.pulse_count_ == (pulses + 1) % 48);
+}
+
 // Off identity is checked against the release executable's existing audio
 // hashes. Comparing two profiles through ApplyProfile is not independent.
 void TestSeedLatchPatched() {
@@ -5585,6 +5636,7 @@ int main() {
   TestSynthLevel();
   TestSynthStopClearsReverb();
   TestPitchNotchLaw();
+  TestSeedReplugDiscardsDelayedGate();
   TestSeedLatchPatched();
   TestAttackTriggers();
   TestAttackTriggersPatched();
