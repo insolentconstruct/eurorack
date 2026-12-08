@@ -35,6 +35,11 @@
 #include "beads/test/flash_stub.h"
 
 struct GPIO_TypeDef { };
+struct TIM_TypeDef { uint32_t CCR1, CCR2, CCR3, CCR4; };
+extern TIM_TypeDef test_tim[3];
+#define TIM1 (&test_tim[0])
+#define TIM3 (&test_tim[1])
+#define TIM4 (&test_tim[2])
 struct GPIO_InitTypeDef {
   uint32_t Mode;
   uint32_t Pull;

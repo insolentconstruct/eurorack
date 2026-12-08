@@ -123,6 +123,8 @@ struct TestFlashState {
   uint32_t partial_erase_word;
   // Called after each erase or program, as a power cut could follow it.
   void (*after_operation)();
+  // Called on each masked read.
+  void (*on_read)();
 };
 
 
@@ -247,6 +249,9 @@ inline void __set_FAULTMASK(uint32_t faultmask) {
   const bool masked = faultmask && (f.scb.CCR & SCB_CCR_BFHFNMIGN_Msk);
   if (masked) {
     ++f.masked_reads;
+    if (f.on_read) {
+      f.on_read();
+    }
   } else if (f.scb.CFSR.value &
       (SCB_CFSR_PRECISERR_Msk | SCB_CFSR_BFARVALID_Msk)) {
     ++f.stale_fault_status;

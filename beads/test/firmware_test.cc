@@ -69,6 +69,7 @@ bool test_probe;
 bool test_freeze_input;
 bool test_seed_input;
 uint16_t CvAdc::values_[CV_ADC_CHANNEL_LAST];
+bool CvAdc::calibrated_ = true;
 uint16_t PotsAdc::values_[POTS_ADC_CHANNEL_LAST];
 }  // namespace beads
 
@@ -721,6 +722,93 @@ void LoseCalibration() {
   }
   TestFlashDamage(0x081e0000 + 32);
   TestFlashDamage(0x081c0000 + 32);
+}
+
+extern volatile uint8_t boot_stage;
+void ShowFault();
+TIM_TypeDef test_tim[3];
+uint8_t stages_read = 0;
+
+// The stage of each masked read, by region: settings, or the frozen buffer.
+void RecordStage() {
+  const bool settings_read = TestFlash().range_start >= 0x081c0000;
+  stages_read |= 1 << (boot_stage + (settings_read ? 0 : 4));
+}
+
+// Start-up passes every stage, and a fault replaces the updater's white with
+// red and one ASSIGN LED per stage passed (#112).
+// An ADC1 that never calibrated reads nothing: every CV holds 0 V whatever
+// the converter's buffer or the saved calibration (#112).
+void TestUncalibratedCvs() {
+  test_checker.Start("TestUncalibratedCvs");
+  Rig r(false, true);
+  settings.mutable_persistent_data()->adc_calibration[
+      CV_ADC_CHANNEL_PITCH].offset = 61.0f;
+  settings.SavePersistentData();
+  CvAdc::calibrated_ = false;
+  r.Reboot(false);
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    CvAdc::values_[i] = 0;
+  }
+  for (int i = 0; i < 100; ++i) {
+    cv_reader.Read();
+  }
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    CHECK(cv_reader.cv(CvAdcChannel(i)) == 0.0f);
+  }
+  // The fine TIME CV option keeps the clamp.
+  cv_reader.UseFineTimeCv(
+      settings.persistent_data().adc_calibration[CV_ADC_CHANNEL_TIME]);
+  for (int i = 0; i < 100; ++i) {
+    cv_reader.Read();
+  }
+  CHECK(cv_reader.cv(CV_ADC_CHANNEL_TIME) == 0.0f);
+  CvAdc::calibrated_ = true;
+  r.Reboot(false);
+  for (int i = 0; i < 100; ++i) {
+    cv_reader.Read();
+  }
+  CHECK(cv_reader.cv(CV_ADC_CHANNEL_PITCH) > 1.0f);
+}
+
+void TestFaultCue() {
+  test_checker.Start("TestFaultCue");
+  Rig r(false, true);
+  boot_stage = 0;
+  r.Reboot(false);
+  CHECK(boot_stage == 3);
+  LoseCalibration();
+  boot_stage = 0;
+  r.Reboot(false);
+  CHECK(boot_stage == 3);
+  // SEED repair scans the frozen buffer's sectors in their own stage.
+  TestFlashDamage(0x08100000 + 32);
+  boot_stage = 0;
+  stages_read = 0;
+  TestFlash().on_read = &RecordStage;
+  r.Reboot(true);
+  TestFlash().on_read = NULL;
+  CHECK(boot_stage == 3);
+  CHECK((stages_read & 0x0f) == (1 << 1));
+  CHECK((stages_read >> 4) == (1 << 2));
+  for (int stage = 0; stage < 4; ++stage) {
+    boot_stage = stage;
+    // The updater's hand-off: every compare at 0, the quality LED white.
+    for (int i = 0; i < 3; ++i) {
+      test_tim[i].CCR1 = test_tim[i].CCR2 = test_tim[i].CCR3 = 0;
+      test_tim[i].CCR4 = 0;
+    }
+    TIM3->CCR2 = 255;
+    ShowFault();
+    CHECK(TIM1->CCR1 == 0);
+    CHECK(TIM1->CCR2 == 255);
+    CHECK(TIM1->CCR3 == 255);
+    CHECK(TIM3->CCR1 == 0 && TIM3->CCR2 == 0 && TIM3->CCR3 == 0);
+    CHECK(TIM4->CCR2 == (stage > 0 ? 191u : 0u));
+    CHECK(TIM4->CCR3 == (stage > 1 ? 191u : 0u));
+    CHECK(TIM4->CCR4 == (stage > 2 ? 191u : 0u));
+  }
+  boot_stage = 3;
 }
 
 void TestSuppressedStorageChord() {
@@ -5464,5 +5552,7 @@ int main() {
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
   TestAbyssAssignFallback();
+  TestFaultCue();
+  TestUncalibratedCvs();
   return test_checker.failures() ? 1 : 0;
 }

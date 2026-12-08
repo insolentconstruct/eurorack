@@ -84,9 +84,19 @@ void CvReader::Init(const Settings* settings) {
       0.5f, -1.6f, +1.6f,
       &c[CV_ADC_CHANNEL_SHAPE].scale,
       &c[CV_ADC_CHANNEL_SHAPE].offset);
+
+  if (!cv_.calibrated()) {
+    // A converter that never calibrated reads nothing: every CV holds 0 V.
+    for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+      cv_channel_[i].Init(1.0f, 0.0f, 0.0f, &c[i].scale, &c[i].offset);
+    }
+  }
 }
 
 void CvReader::UseFineTimeCv(const AdcCalibrationData& calibration) {
+  if (!cv_.calibrated()) {
+    return;
+  }
   RefreshFineTimeCv(calibration);
   cv_channel_[CV_ADC_CHANNEL_TIME].Init(
       0.5f, -0.2f, 0.2f, &fine_time_cv_.scale, &fine_time_cv_.offset);

@@ -55,6 +55,8 @@ class CvAdc {
     return float(values_[c]) / 65536.0f;
   }
   const uint16_t* values() { return values_; }
+  bool calibrated() const { return calibrated_; }
+  static bool calibrated_;
   static uint16_t values_[CV_ADC_CHANNEL_LAST];
 };
 

@@ -57,6 +57,7 @@ struct TIM_HandleTypeDef { };
 namespace beads {
 
 uint16_t CvAdc::values_[CV_ADC_CHANNEL_LAST];
+bool CvAdc::calibrated_ = true;
 uint16_t PotsAdc::values_[POTS_ADC_CHANNEL_LAST];
 bool CvAdc::Init() { return true; }
 void CvAdc::Convert() { }

@@ -19,6 +19,13 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A FREEZE press or gate that arrives as an engine, quality or media change
   finishes fading out now holds the change (#432).
 
+- Two startup failures no longer leave [A] silently white (#112). A CV
+  converter that never calibrates gives up after three tries, with the CV
+  inputs read as 0 V. A crash after clock setup shows a steady red [A] with
+  one mix LED per startup stage reached. The firmware clears the updater's
+  white as soon as its interface starts, so steady white means the firmware
+  never got that far.
+
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 
 - Known issue: with DENSITY at maximum decay, some Oliverb tails sustain after the input stops, even with FREEZE off. It depends on sample rate and pitch shift (#420).

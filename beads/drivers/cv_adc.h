@@ -68,12 +68,14 @@ class CvAdc {
   }
   
   inline const uint16_t* values() { return values_; }
+  inline bool calibrated() const { return calibrated_; }
   
  private:
   bool InitializeADC();
   bool InitializeGPIO();
 
   static uint16_t values_[CV_ADC_CHANNEL_LAST] __attribute__((section (".dma")));
+  static bool calibrated_;
   
   ADC_HandleTypeDef adc_;
   DMA_HandleTypeDef dma_adc_;
