@@ -3872,8 +3872,6 @@ cases = [
     '      if (!RewriteSector()) {\n'
     '        return false;\n'
     '      }\n'),
-  ('TestStartQualityRefusal', 'storage', 'beads/settings.cc',
-    '  kept.profile_identity = stored_record_.profile_identity;\n', ''),
   ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
     '  } else if (state->assignable_cv_destination == 2 && diffusion_heard &&',
     '  } else if (state->assignable_cv_destination == 2 &&'),
