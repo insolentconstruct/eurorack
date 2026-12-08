@@ -3,7 +3,8 @@ Drizzlet
 
 Drizzlet is alternative firmware for Mutable Instruments Beads, adding
 Plaits, spectral processing and grain controls. Release candidate 2
-“Haar” was tested on one module. See
+“Haar” builds on release candidate 1, which was tested on one module.
+See
 https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/TESTING.md
 for testing. Install at your own risk. This is not a Mutable
 Instruments product. All settings save. Standard defaults retain stock
@@ -315,8 +316,8 @@ fourth. Recent notes, with PITCH patched, gives each new grain one of
 the last notes sent to PITCH, relative to the PITCH setting (a negative
 CV plays below it); turning the
 attenurandomizer further counter-clockwise chooses from more of them
-(up to eight); a glide of 0.13 semitone per second or faster
-counts where it stops. Unpatched it plays as Free. Free and
+(up to eight); a steady glide of 0.13 semitone per second or
+faster counts where it stops. Unpatched it plays as Free. Free and
 clockwise stay continuous before Pitch scale, which applies
 afterward and can change the interval. This affects granular
 playback and Beads wavetable grains, not the delay pitch, the continuous
@@ -555,14 +556,14 @@ retry.
 
 The updater lights [A] white at power-on and the firmware clears it once
 its interface starts. If [A] stays steady white, with every other LED
-dark, for more than a minute after the update file ends, the install
-didn't take. Reinstall in erase mode: hold FREEZE and [M] while powering
-on until FREEZE and SEED alternate, then play the file. If [A] still
-stays white, ST-Link recovery is needed (below). Outside the options
-page, a steady red [A] with every button dead means the firmware
-crashed; the lit mix LEDs show how far start-up got (none: hardware,
-one: settings, two: sounds or frozen buffer, three: running). Power on
-holding SEED, then reinstall.
+dark, for more than a minute after the update file ends, the firmware
+isn't starting, usually because the install didn't take. Reinstall in
+erase mode: hold FREEZE and [M] while powering on until FREEZE and SEED
+alternate, then play the file. If [A] still stays white, ST-Link
+recovery is needed (below). Outside the options page, a steady red [A]
+with every button dead means the firmware crashed; the lit mix LEDs show
+how far start-up got (none: hardware, one: settings, two: sounds or
+frozen buffer, three: running). Power on holding SEED, then reinstall.
 
 If reinstalling doesn't clear a crash, consult
 https://github.com/insolentconstruct/eurorack/releases/tag/

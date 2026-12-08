@@ -18,8 +18,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   as a regular clock does (#438).
 - Plaits, Rings, Spectral and the resonator hold a quantized note through CV
   noise at a scale midpoint, with Braids' hysteresis (#441).
-- Recent notes ignores CV noise during glides: glides of 0.13 semitone per
-  second or faster count only where they stop (#243).
+- Recent notes ignores CV noise during glides: steady glides of 0.13 semitone
+  per second or faster count only where they stop (#243).
 - Changing the gain ceiling while playing ramps the gain instead of
   stepping it (#446).
 - The trigger divider keeps its interval arithmetic in range after hours
@@ -51,9 +51,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - A power cut during any save that erases a flash sector no longer resets the
   settings or the Drizzlet options: the values from before the save or the
-  new ones load. Before each erase, the other sector gets a copy (#447, #453).
-  After going back to stock, two rare cases can roll stock saves back when
-  Drizzlet returns; see FEATURES.md, Saved data.
+  new ones load. Before each erase, a copy goes to the other settings sector or,
+  if it can't take one, to a staging area after the frozen recording (#447,
+  #453). After going back to stock, two rare cases can roll stock saves back
+  when Drizzlet returns; see the README, Saved data.
 - Spectral keeps playing through a flash erase instead of cutting out for a
   second or two (#439).
 - The factory test's calibration is saved by the main loop rather than the

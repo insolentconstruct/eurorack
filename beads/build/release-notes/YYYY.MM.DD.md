@@ -1,6 +1,6 @@
 **Release candidate 2 “Haar”** — alternative Beads firmware. Standard options default to stock behaviour.
 
-**TL;DR:** a bug-fix release. Settings and options survive a power cut during any save, Spectral plays on while the module saves, and the pitch scale holds notes steady against CV noise. Oliverb tails now die away as in Clouds Parasites, and delay-mode SEED latching fades instead of popping. A module stuck on a white [A] after an update now has a clear way back. **Updating from RC1 keeps everything; from Beta 3 or earlier, Drizzlet options, stereo width and diffusion reset to the profile's defaults. Calibration and stock settings are always kept.**
+**TL;DR:** a bug-fix release. Settings and options survive a power cut during any save, Spectral plays on while the module saves, and the pitch scale holds notes steady against CV noise. Oliverb tails now die away as in Clouds Parasites, and delay-mode SEED latching fades instead of popping. A module stuck on a white [A] after an update now has a clear way back. **Updating from RC1 with the same profile keeps everything; from Beta 3 or earlier, Drizzlet options, stereo width and diffusion reset to the profile's defaults. Calibration and stock settings are always kept.**
 
 Released [PENDING YYYY.MM.DD] · tag `{TAG}`
 
@@ -18,7 +18,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 - **Spectral** keeps playing while the module erases flash for a save, instead of cutting out for a second or two.
 - **Oliverb** always runs at Parasites' 32 kHz, whatever the quality, so maximum-DENSITY tails die away as they do in Parasites. High DENSITY can still self-oscillate where Parasites does; FREEZE is the hold. In Oliverb the quality sets input clipping, and a quality change keeps the tail.
 - **Pitch scale:** Plaits, Rings, Spectral and the resonator hold their note through CV noise near the midpoint between two scale notes, as Braids does, instead of warbling.
-- **Recent notes** ignores CV noise during glides: a glide of 0.13 semitone per second or faster counts only where it stops.
+- **Recent notes** ignores CV noise during glides: a steady glide of 0.13 semitone per second or faster counts only where it stops.
 - **Grain panning:** with no randomness, grains from SEED latch Sync or Add edges and from Snap and trigger hits play centred at DENSITY noon, as a regular clock does, instead of panning at random.
 - **Startup:** two startup faults no longer leave [A] white with every button dead. A CV converter that never calibrates is given up after three tries, with the CV inputs read as 0 V. A crash shows a steady red [A], with one mix LED per startup stage reached.
 - **Buttons held at power-up** do nothing until released, so holding SEED and [A] to reset the settings no longer turns on monophonic grains.
@@ -72,11 +72,11 @@ The [options guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/bea
 
 ## Update and recovery
 
-- From RC1, everything carries over. From Beta 3 and earlier, Drizzlet options, width and diffusion reset to the profile's defaults. Calibration and stock settings always carry over.
+- From RC1 with the same profile, everything carries over. From Beta 3 and earlier, Drizzlet options, width and diffusion reset to the profile's defaults. Calibration and stock settings always carry over.
 - The update WAV plays for about [PENDING] minutes.
 - Disconnect speakers during audio updates: the update audio can harm hearing.
-- If an update stops near the start with all LEDs blinking, the firmware is unchanged: power on with FREEZE held and play it again.
-- **If [A] stays steady white**, with every other LED dark, for more than a minute after the update file ends, the install didn't take. Reinstall in erase mode: hold FREEZE and [M] while powering on until FREEZE and SEED alternate, then play the file. If [A] still stays white, the module needs an ST-Link ([recovery guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/beads/build/docs/RECOVERY.md)).
+- If an update stops with all LEDs blinking, power on with FREEZE held and play it again from the start.
+- **If [A] stays steady white**, with every other LED dark, for more than a minute after the update file ends, the firmware isn't starting, usually because the install didn't take. Reinstall in erase mode: hold FREEZE and [M] while powering on until FREEZE and SEED alternate, then play the file. If [A] still stays white, the module needs an ST-Link ([recovery guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/beads/build/docs/RECOVERY.md)).
 - Never use a full-chip or mass erase: it also wipes calibration and settings. For ST-Link, back up calibration first and erase only the sectors you write.
 - If all LEDs blink fast for three seconds at power-on, calibration was lost. Power on holding SEED to repair it, then recalibrate.
 
