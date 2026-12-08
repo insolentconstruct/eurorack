@@ -42,6 +42,7 @@ using namespace stmlib;
 const float kMaxGrainFrequency = 130.81278f;  // Hz
 const float kDividerResetInterval = 4.0f;  // s
 const float kAudioRateInterval = 1 / 48.0f;  // Hz
+const int kMaxElapsed = 1 << 28;  // Samples, 1.5 h at 48 kHz.
 
 void TriggerGenerator::Init(float sample_rate) {
   one_hertz_ = 1.0f / sample_rate;
@@ -237,6 +238,8 @@ void TriggerGenerator::Render(
     float exponential_fm,
     TriggerGenerator::Output* out,
     size_t size) {
+  // Keep 4 x elapsed time representable after hours without an edge.
+  elapsed_since_last_pulse_ = min(elapsed_since_last_pulse_, kMaxElapsed);
   if (external_input && seed_button_state >= SEED_BUTTON_STATE_IGNORE) {
     // Only the patched, latched path uses these modes. Render the stock
     // free-running clock; Sync restarts its phase at each incoming edge.
@@ -259,14 +262,20 @@ void TriggerGenerator::Render(
       Render(SEED_BUTTON_STATE_LOCKED, NULL, density, linear_fm,
           exponential_fm, out, size);
     }
-    // Sync and Add also start a grain at each edge.
+    // Sync and Add also start a grain at each edge, as regular as a clock.
     if (seed_button_state != SEED_BUTTON_STATE_IGNORE) {
+      bool edge = false;
       for (size_t i = 0; i < size; ++i) {
         if (external_input[i] & GATE_FLAG_RISING) {
           out[i].trigger = true;
           out[i].gate = true;
           out[i].fractional_sample = 0.0f;
+          edge = true;
         }
+      }
+      // The whole block, since tape qualities read the first frame's value.
+      for (size_t i = 0; edge && i < size; ++i) {
+        out[i].regularity = 1.0f;
       }
     }
     return;

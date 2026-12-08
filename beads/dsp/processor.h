@@ -629,6 +629,7 @@ class Processor {
       triggers[0].trigger = true;
       triggers[0].gate = true;
       triggers[0].fractional_sample = 0.0f;
+      triggers[0].regularity = 1.0f;  // A hit pans like a clock, not at random.
     }
   }
 

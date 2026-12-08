@@ -27,6 +27,7 @@
 // Attacks (#58, #47): detection on the input, marks in the recording, and
 // grain starts moved onto them.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -252,8 +253,63 @@ void TestAttackSensitivity() {
   }
 }
 
+// A hit with no randomness plays a centred grain, latched SEED at noon
+// included, at every quality (#438).
+void TestAttackHitPan() {
+  test_checker.Start("TestAttackHitPan");
+  static Processor processor;
+  static uint8_t banks[3][262144];
+  static uint16_t reverb[32768];
+  uint8_t* buffers[] = { banks[0], banks[1], banks[2] };
+  const SeedButtonState states[2] = {
+    SEED_BUTTON_STATE_LOCKED, SEED_BUTTON_STATE_OFF
+  };
+  for (int media = 0; media < 4; ++media) {
+    for (int s = 0; s < 2; ++s) {
+      memset(static_cast<void*>(&processor), 0, sizeof(processor));
+      memset(banks, 0, sizeof(banks));
+      memset(reverb, 0, sizeof(reverb));
+      stmlib::Random::Seed(0x12345678);
+      processor.Init(buffers, reverb);
+      processor.Configure(Processor::Media(media), false);
+      Parameters p;
+      memset(&p, 0, sizeof(p));
+      p.size.base = 0.5f;
+      p.shape.base = 0.5f;
+      ModulatedParameter density;
+      density.base = 0.5f;
+      density.cv = 0.0f;
+      Processor::MixParameters mix;
+      mix.feedback = 0.0f;
+      mix.dry_wet = 1.0f;
+      mix.reverb_amount = 0.0f;
+      mix.output_gate = false;
+      double energy = 0.0;
+      float imbalance = 0.0f;
+      for (int block = 0; block < 2000; ++block) {
+        FloatFrame in[kBlockSize], out[kBlockSize];
+        bool freeze[kBlockSize] = { };
+        for (size_t i = 0; i < kBlockSize; ++i) {
+          const int n = block * kBlockSize + int(i);
+          in[i].l = in[i].r = 0.3f * sinf(float(n) * 0.05f);
+        }
+        processor.set_attack_trigger(block == 1000);
+        processor.Process(states[s], NULL, freeze, density, p, mix, in, out,
+            kBlockSize);
+        for (size_t i = 0; i < kBlockSize; ++i) {
+          energy += out[i].l * out[i].l;
+          imbalance = std::max(imbalance, fabsf(out[i].l - out[i].r));
+        }
+      }
+      CHECK(energy > 0.01);
+      CHECK(imbalance < 1e-6f);
+    }
+  }
+}
+
 int main() {
   setbuf(stdout, NULL);
+  TestAttackHitPan();
   TestAttackSensitivity();
   TestAttackInput();
   TestAttackSnap();
