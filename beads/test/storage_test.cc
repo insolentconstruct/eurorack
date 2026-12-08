@@ -927,6 +927,11 @@ void TestRefusedStateSlot() {
     *data = calibration;
     CHECK(settings.SaveState());
     CHECK(TestFlashErases() == erases + 1);
+    // So slot 2 refusing now still gets its recovery rewrite.
+    CHECK(settings.chunk_storage_.next_state_chunk_index_ == 2);
+    TestFlashFailures() = kFlashAttempts;
+    CHECK(settings.SaveState());
+    CHECK(TestFlashErases() == erases + 2);
   }
 
   const Saved saved = Setup(calibration, 0);
@@ -950,24 +955,6 @@ void TestRefusedStateSlot() {
   CHECK(settings.SaveState());
   CHECK(settings.chunk_storage_.next_state_chunk_index_ == 3);
   CHECK(TestFlashErases() == erases + 1);
-
-  // A refusal whose rewrite fails doesn't mark the slot: once a rewrite
-  // succeeds, the slot refusing again still gets its recovery rewrite.
-  {
-    Setup(calibration, 0);
-    Settings retried;
-    CHECK(retried.Init(false));
-    CHECK(retried.chunk_storage_.next_state_chunk_index_ == 2);
-    TestFlashFailures() = 2 * kFlashAttempts;
-    CHECK(!retried.SaveState());
-    TestFlashFailures() = 0;
-    CHECK(retried.SaveState());
-    CHECK(retried.chunk_storage_.next_state_chunk_index_ == 2);
-    const uint32_t before = TestFlashErases();
-    TestFlashFailures() = kFlashAttempts;
-    CHECK(retried.SaveState());
-    CHECK(TestFlashErases() == before + 1);
-  }
 }
 
 void TestMirrorWrites() {

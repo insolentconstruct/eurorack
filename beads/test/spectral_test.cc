@@ -735,11 +735,16 @@ void TestStalledFrames() {
   CHECK(replay < 1e-9);
   CHECK(after > 1.0);
   // The counters wrap.
-  STFT& s = processor.spectral_processor_.phase_vocoder_.stft_[0];
-  s.done_ = size_t(-2);
-  s.ready_ = size_t(1);
+  for (int i = 0; i < 2; ++i) {
+    STFT& s = processor.spectral_processor_.phase_vocoder_.stft_[i];
+    s.done_ = size_t(-2);
+    s.ready_ = size_t(1);
+  }
   processor.Buffer();
-  CHECK(s.ready_ == s.done_);
+  for (int i = 0; i < 2; ++i) {
+    const STFT& s = processor.spectral_processor_.phase_vocoder_.stft_[i];
+    CHECK(s.ready_ == s.done_);
+  }
 }
 
 // The interrupt readies a frozen hop between the left and right frames of
