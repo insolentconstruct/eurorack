@@ -99,8 +99,10 @@ void PhaseVocoder::Process(
 }
 #ifndef DWT_CALIBRATION
 void PhaseVocoder::Buffer() {
+  // Both channels transform the same frame, even if one is readied between.
+  const size_t ready = stft_[0].ready();
   for (int32_t i = 0; i < num_channels_; ++i) {
-    stft_[i].Buffer();
+    stft_[i].Buffer(ready);
   }
 }
 #endif  // DWT_CALIBRATION: timed in dwt_calibration.cc

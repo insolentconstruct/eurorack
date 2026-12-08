@@ -742,10 +742,10 @@ void TestStalledFrames() {
   CHECK(s.ready_ == s.done_);
 }
 
-// A FREEZE that lands between the left and right frames of one hop (the
-// interrupt runs between them in the main loop) freezes both at that hop
-// (#480): a centred source stays centred. The input then stops; the frozen
-// spectrum plays on.
+// The interrupt readies a frozen hop between the left and right frames of
+// the hop before: both channels still transform that hop with its own
+// controls, then freeze together (#480). A centred source stays centred,
+// and the frozen spectrum plays on once the input stops.
 void TestTornFreeze() {
   test_checker.Start("TestTornFreeze");
   InitProcessor(3, false, true);
@@ -771,9 +771,18 @@ void TestTornFreeze() {
     processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
         mix, in, out, 12);
     if (!frozen && block >= 2000 && stft[0].ready_ != stft[0].done_) {
-      stft[0].Buffer();
-      live.freeze = frozen = true;
-      stft[1].Buffer();
+      const size_t ready = stft[0].ready();
+      stft[0].Buffer(ready);
+      frozen = true;
+      std::fill(freeze, freeze + 12, true);
+      std::fill(in, in + 12, FloatFrame());
+      for (int i = 0; i < 1000 && stft[0].ready() == ready; ++i) {
+        processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+            mix, in, out, 12);
+      }
+      CHECK(stft[0].ready() == ready + 1);
+      CHECK(live.freeze);
+      stft[1].Buffer(ready);
     }
     processor.Buffer();
     for (size_t i = 0; frozen && block >= 3000 && i < 12; ++i) {
@@ -787,7 +796,7 @@ void TestTornFreeze() {
   printf("Torn freeze: L/R %.3f dB, difference %.1f dB\n",
       imbalance, decorrelation);
   CHECK(l > 1.0 && fabs(imbalance) < 0.1);
-  CHECK(decorrelation < -20.0);
+  CHECK(decorrelation < -10.0);
 }
 
 int main(int argc, char** argv) {

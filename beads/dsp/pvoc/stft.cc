@@ -121,20 +121,20 @@ void STFT::Process(
     }
     if (block_size_ >= hop_size_) {
       block_size_ -= hop_size_;
-      parameters_ = parameters;
+      parameters_[ready_ % kFrameParameters] = parameters;
       ++ready_;
     }
   }
 }
 
-void STFT::Buffer() {
-  if (ready_ == done_) {
+void STFT::Buffer(size_t ready) {
+  if (ready == done_) {
     return;
   }
 
   // After a stall of the main loop (a flash erase), the input of all but the
   // newest frame has been overwritten: skip those frames.
-  while (ready_ - done_ > 1) {
+  while (ready - done_ > 1) {
     process_ptr_ += hop_size_;
     if (process_ptr_ >= buffer_size_) {
       process_ptr_ -= buffer_size_;
@@ -173,7 +173,7 @@ void STFT::Buffer() {
 #endif  // USE_ARM_FFT
   // Process in the frequency domain.
   if (modifier_ != NULL) {
-    modifier_->Process(parameters_, &fft_out_[0], &ifft_in_[0]);
+    modifier_->Process(parameters_[done_ % kFrameParameters], &fft_out_[0], &ifft_in_[0]);
   } else {
     copy(&fft_out_[0], &fft_out_[fft_size_], &ifft_in_[0]);
   }
