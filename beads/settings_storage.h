@@ -754,7 +754,7 @@ class ChunkStorage {
       RecordData record;
       if (!record_slot_ && RecordsInMirror() && ReadNewestRecord(&record) && \
           !AppendRecord(record) && !compaction_failed_) {
-        compaction_failed_ = !RewriteMirror();
+        compaction_failed_ = !RewriteMirror() && !Flash::SupplyLow();
       }
     }
     uint32_t generation = NextGeneration();
@@ -912,9 +912,13 @@ class ChunkStorage {
         }
       }
     }
+    // A staged record stays the newest until this rewrite's first record.
+    StagedRecord staged_record;
     Trailer trailer;
     memset(&trailer, 0xff, sizeof(trailer));
-    trailer.generation = staged ? staged_generation_ : NextGeneration();
+    trailer.generation = staged ? staged_generation_
+        : (StagedWins(&staged_record) ? staged_record.generation
+            : NextGeneration());
     trailer.marker = MIRROR_MARKER;
     if (!WriteCalibration(
             mirror_sector_index, MIRROR_BASE, data, trailer)) {
