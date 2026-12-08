@@ -2921,7 +2921,7 @@ cases = [
   ('TestLockedCalibrationRefused', 'storage', 'beads/settings.cc',
     '  const bool saved = chunk_storage_.SavePersistentData();',
     '  const bool saved = (chunk_storage_.SavePersistentData(), true);'),
-  ('TestStuckRecordSlot', 'record', 'beads/settings_storage.h',
+  ('TestRefusedSecondSlot', 'record', 'beads/settings_storage.h',
     '        compaction_failed_) {',
     '        false) {'),
   ('TestStuckRecordSlot', 'record', 'beads/settings_storage.h',
