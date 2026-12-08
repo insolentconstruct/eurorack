@@ -1357,8 +1357,8 @@ cases = [
     'const int kFlashAttempts = 3;',
     'const int kFlashAttempts = 1;'),
   ('TestStorageFailedProgram', 'options', 'beads/settings_storage.h',
-   '      if (WriteChunk(address, state_data_)) {',
-   '      WriteChunk(address, state_data_);\n      if (true) {'),
+    '      const bool saved = WriteChunk(address, state_data_);',
+    '      WriteChunk(address, state_data_);\n      const bool saved = true;'),
   ('TestMaskedReader', 'storage', 'beads/drivers/flash.h',
     '      SCB->CFSR = SCB_CFSR_PRECISERR_Msk | SCB_CFSR_BFARVALID_Msk;',
     '      SCB->CFSR = SCB_CFSR_PRECISERR_Msk;'),
@@ -3504,6 +3504,10 @@ cases = [
   ('TestDroneStereoWidth', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
     '    SetPan(0.5f + (width_enabled_ ? stereo_width_ * drone_pan_ : 0.0f));\n',
     ''),
+  ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
+    '      if (next_state_chunk_index_ == refused_state_chunk_index_ ||\n'
+    '          Flash::SupplyLow()) {',
+    '      if (Flash::SupplyLow()) {'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

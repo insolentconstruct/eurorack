@@ -142,6 +142,7 @@ class ChunkStorage {
     recovering_ = false;
     mirror_checked_ = false;
     compaction_failed_ = false;
+    refused_state_chunk_index_ = REWRITE_NEEDED;
 
     const StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
@@ -204,15 +205,27 @@ class ChunkStorage {
       return RewriteSector();
     } else {
       HAL_FLASH_Unlock();
-      if (WriteChunk(address, state_data_)) {
+      const bool saved = WriteChunk(address, state_data_);
+      HAL_FLASH_Lock();
+      if (saved) {
+        if (next_state_chunk_index_ == refused_state_chunk_index_) {
+          refused_state_chunk_index_ = REWRITE_NEEDED;
+        }
         next_state_chunk_index_++;
-        HAL_FLASH_Lock();
         return true;
-      } else {
-        // The next free chunk can't take the record: start the sector over.
-        HAL_FLASH_Lock();
-        return RewriteSector();
       }
+      // One rewrite can recover a torn record. A slot that still refuses
+      // writes after that keeps later saves in RAM while it is unusable.
+      if (next_state_chunk_index_ == refused_state_chunk_index_ ||
+          Flash::SupplyLow()) {
+        return false;
+      }
+      const uint16_t refused = next_state_chunk_index_;
+      if (!RewriteSector()) {
+        return false;
+      }
+      refused_state_chunk_index_ = refused;
+      return true;
     }
   }
 
@@ -449,6 +462,7 @@ class ChunkStorage {
   StateData* state_data_;
   RecordData* record_data_;
   uint16_t next_state_chunk_index_;
+  uint16_t refused_state_chunk_index_;
   uint16_t next_record_index_;
   bool record_found_;
   // Both calibrations read equal since the last erase.
