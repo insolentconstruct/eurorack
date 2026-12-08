@@ -33,6 +33,7 @@
 
 #include "beads/drivers/codec.h"
 #include "beads/drivers/debug_port.h"
+#include "beads/settings.h"
 
 namespace beads {
 
@@ -66,11 +67,13 @@ class FactoryTest {
   void Start();
   
   inline void Poll() {
-    if (running()) {
+    if (running() && !save_pending_) {
       if (debug_port_.readable()) {
         uint8_t command = debug_port_.Read();
         uint8_t response = HandleRequest(command);
-        debug_port_.Write(response);
+        if (!save_pending_) {
+          debug_port_.Write(response);
+        }
       }
     }
   }
@@ -88,6 +91,10 @@ class FactoryTest {
       size_t size);
   
   bool Calibrate(int step);
+
+  // Main loop: saves the calibration accepted in SysTick, then replies. No
+  // request is handled until then.
+  void DoEvents();
   
   inline bool running() const { return instance_ != NULL; }
   static FactoryTest* GetInstance() { return instance_; }
@@ -103,6 +110,8 @@ class FactoryTest {
   NormalizationDetector* normalization_detector_;
   Calibrator* calibrator_;
   const Switches* switches_;
+  volatile bool save_pending_;
+  AdcCalibrationData accepted_[CV_ADC_CHANNEL_LAST];
   
   DISALLOW_COPY_AND_ASSIGN(FactoryTest);
 };

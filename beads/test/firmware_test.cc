@@ -122,6 +122,7 @@ void RigBlock(Rig* r);
 
 void MainLoopStep() {
   ui.DoEvents();
+  factory_test.DoEvents();
   MonitorStateChange();
   if (!synth_mode && !processor.spectral()) {
     background_buffer_backup.Process(ui.freeze_led_state());
@@ -739,8 +740,8 @@ TIM_TypeDef test_tim[3];
 uint8_t stages_read = 0;
 uint8_t staging_stages_read = 0;
 
-// The stage of each masked read, by region: settings, or the frozen buffer.
-// The staging area at the frozen buffer's end is read as either.
+// The stage of each masked read, by region: settings, the frozen buffer, or
+// the staging area between them, which both read.
 void RecordStage() {
   const uint32_t start = TestFlash().range_start;
   if (start >= 0x081c0000 - kStagingSize && start < 0x081c0000) {
@@ -807,7 +808,7 @@ void TestFaultCue() {
   CHECK(boot_stage == 3);
   CHECK((stages_read & 0x0f) == (1 << 1));
   CHECK((stages_read >> 4) == (1 << 2));
-  CHECK(!(staging_stages_read & ~((1 << 1) | (1 << 2))));
+  CHECK(staging_stages_read == ((1 << 1) | (1 << 2)));
   for (int stage = 0; stage < 4; ++stage) {
     boot_stage = stage;
     // The updater's hand-off: every compare at 0, the quality LED white.
@@ -4569,34 +4570,92 @@ void TestUnfinishedCalibrationKept() {
   }
 }
 
-// The factory test may repeat its last step: the completed run stays in the
-// calibrator, so the repeat saves the same offsets and pitch again.
+// Runs the factory test's steps up to the last, left to the caller.
+void FactoryCalibrationSteps(Rig* r) {
+  // Readings that give a calibration within 25% of the factory one.
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    r->cv_patched[i] = true;
+    r->cv[i] = 30000;
+  }
+  r->cv[CV_ADC_CHANNEL_PITCH] = 28000;
+  r->cv[CV_ADC_CHANNEL_DENSITY] = 22938;
+  r->Settle();
+  CHECK(factory_test.Calibrate(3) && factory_test.Calibrate(4));
+  r->cv[CV_ADC_CHANNEL_PITCH] -= 13107;
+  r->Settle();
+  CHECK(factory_test.Calibrate(5) && factory_test.Calibrate(6));
+  r->cv[CV_ADC_CHANNEL_DENSITY] -= 13107;
+  r->Settle();
+}
+
+// A repeated last step saves the same run again. Requests arrive in SysTick;
+// the main loop saves.
 void TestFactoryCalibrationRepeat() {
   test_checker.Start("TestFactoryCalibrationRepeat");
   Rig r(false, false);
-  // Readings that give a calibration within 25% of the factory one.
-  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
-    r.cv_patched[i] = true;
-    r.cv[i] = 30000;
-  }
-  r.cv[CV_ADC_CHANNEL_PITCH] = 28000;
-  r.cv[CV_ADC_CHANNEL_DENSITY] = 22938;
-  r.Settle();
   const PersistentData stored = settings.persistent_data();
-  CHECK(factory_test.Calibrate(3) && factory_test.Calibrate(4));
-  r.cv[CV_ADC_CHANNEL_PITCH] -= 13107;
-  r.Settle();
-  CHECK(factory_test.Calibrate(5) && factory_test.Calibrate(6));
-  r.cv[CV_ADC_CHANNEL_DENSITY] -= 13107;
-  r.Settle();
+  FactoryCalibrationSteps(&r);
+  // The request, handled in SysTick, writes nothing: the main loop saves.
+  const uint32_t operations = test_writes + TestFlashErases();
   CHECK(factory_test.Calibrate(7));
+  CHECK(test_writes + TestFlashErases() == operations);
+  CHECK(SameCalibration(settings.persistent_data(), stored));
+  MainLoopStep();
+  CHECK(test_writes + TestFlashErases() > operations);
   const PersistentData measured = settings.persistent_data();
   CHECK(!SameCalibration(measured, stored));
   CHECK(factory_test.Calibrate(7));
+  MainLoopStep();
   CHECK(SameCalibration(settings.persistent_data(), measured));
   Settings loaded;
   CHECK(loaded.Init(false));
   CHECK(SameCalibration(loaded.persistent_data(), measured));
+}
+
+PersistentData factory_accepted;
+bool factory_reply_durable = false;
+
+void CheckFactoryReply() {
+  PersistentData durable;
+  factory_reply_durable = settings.ReadPersistentData(&durable) && \
+      SameCalibration(durable, factory_accepted);
+}
+
+// Over the serial port: the last step replies once the main loop has saved
+// what it accepted; a queued or panel restart meanwhile changes nothing.
+void TestFactoryCalibrationRestart() {
+  test_checker.Start("TestFactoryCalibrationRestart");
+  Rig r(false, false);
+  const PersistentData stored = settings.persistent_data();
+  FactoryCalibrationSteps(&r);
+  factory_test.Start();
+  TestDebugPortState& port = TestDebugPort();
+  memset(&port, 0, sizeof(port));
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 7;
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 3;
+  factory_test.Poll();
+  PersistentData& accepted = factory_accepted;
+  accepted = stored;
+  std::copy(calibrator.calibration_data(),
+      calibrator.calibration_data() + CV_ADC_CHANNEL_LAST,
+      accepted.adc_calibration);
+  CHECK(!SameCalibration(accepted, stored));
+  factory_reply_durable = false;
+  port.on_reply = &CheckFactoryReply;
+  factory_test.Poll();
+  CHECK(port.read == 1 && port.replied == 0);
+  calibrator.Start();  // The panel's calibration chord.
+  MainLoopStep();
+  port.on_reply = NULL;
+  CHECK(port.replied == 1 && port.replies[0] == 1);
+  CHECK(factory_reply_durable);
+  CHECK(SameCalibration(settings.persistent_data(), accepted));
+  factory_test.Poll();
+  CHECK(port.read == 2 && port.replied == 2 && port.replies[1] == 1);
+  MainLoopStep();
+  Settings loaded;
+  CHECK(loaded.Init(false));
+  CHECK(SameCalibration(loaded.persistent_data(), accepted));
 }
 
 // #347: with the profile refused, nothing can be saved: a recalibration
@@ -5685,6 +5744,7 @@ int main() {
   TestUnfinishedCalibrationKept();
   TestLockedCalibrationCue();
   TestFactoryCalibrationRepeat();
+  TestFactoryCalibrationRestart();
   TestTransitionTraces();
   TestTransitionFadeLevels();
   TestOptionFanOut();

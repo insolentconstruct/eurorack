@@ -52,6 +52,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   settings or the Drizzlet options: the values from before the save or the
   new ones load. Before each erase, the other sector gets a copy (#447, #453).
 
+- The factory test's calibration is saved by the main loop rather than the
+  interrupt that receives the request, so it can't cut into another save (#464).
+
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 
 - Known issue: with DENSITY at maximum decay, some Oliverb tails sustain after the input stops, even with FREEZE off. It depends on sample rate and pitch shift (#420).
