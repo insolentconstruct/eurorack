@@ -78,6 +78,7 @@ class GestureController {
   void StepPlaitsBank();
   void StepRingsPolyphony();
   bool DoAction(uint8_t slot);
+  void SaveOptions();
   void ToggleSpectral();
   void WarnProcessor();
 

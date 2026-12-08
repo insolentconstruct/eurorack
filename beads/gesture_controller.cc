@@ -80,7 +80,7 @@ void GestureController::OnChord(uint8_t slot) {
   // The [A] release that saves the knob's edit is consumed here. After the
   // action's State save, only an options amount can still be unsaved.
   if (pot_touched && state_saved_) {
-    settings_->SaveOptions();
+    SaveOptions();
   } else if (pot_touched) {
     settings_->SaveState();
   }
@@ -167,6 +167,13 @@ bool GestureController::StepAssignment() {
   return true;
 }
 
+// A gesture's change that the settings refuse gets the options refusal cue.
+void GestureController::SaveOptions() {
+  if (!settings_->SaveOptions()) {
+    ui_->RefuseOptionsSave();
+  }
+}
+
 /* static */
 const GestureController::BankCue
 GestureController::plaits_bank_cues_[kNumPlaitsBanks] = {
@@ -185,7 +192,7 @@ void GestureController::StepPlaitsBank() {
       (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % kNumPlaitsBanks);
 #endif  // PLAITS_BLOBS
   settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);
-  settings_->SaveOptions();
+  SaveOptions();
 #ifdef PLAITS_BLOBS
   // Past three banks the colours repeat until Hygrostat's bank colours.
   cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];
@@ -200,7 +207,7 @@ void GestureController::StepRingsPolyphony() {
       (settings_->FeatureValue(FEATURE_RINGS_POLYPHONY) + 1) %
           kFeatureDefinitions[FEATURE_RINGS_POLYPHONY].values);
   settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);
-  settings_->SaveOptions();
+  SaveOptions();
   // Rings' colours: green, yellow, red for one, two, four voices.
   cue_.color = kOptionColors[polyphony];
   cue_.pulses = PULSE_STEADY;
@@ -251,7 +258,7 @@ void GestureController::ToggleSpectral() {
   ui_->return_processor_ = next == PROCESSOR_SPECTRAL
       ? ui_->active_processor_ : PROCESSOR_GRANULAR;
   settings_->SetFeatureValue(FEATURE_PROCESSOR, next);
-  settings_->SaveOptions();
+  SaveOptions();
   ui_->processor_cue_pending_ = true;
   cue_time_ = 0;
 }
@@ -315,7 +322,7 @@ bool GestureController::DoAction(uint8_t slot) {
         ? NextSynth(current, ui_->playable_synths_) : !current;
     settings_->SetFeatureValue(feature, value);
     ui_->options_.PublishGesture(feature, value);
-    settings_->SaveOptions();
+    SaveOptions();
     const OptionValue cue = FindOptionValue(feature, value);
     cue_.color = cue.color;
     cue_.pulses = cue.pulses;

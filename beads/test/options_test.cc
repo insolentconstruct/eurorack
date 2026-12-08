@@ -5199,6 +5199,185 @@ void RefusalTick() {
   polling = false;
 }
 
+// Gestures whose options save is refused show the options refusal cue
+// rather than a confirmation (#448).
+void TestRefusedGestureSaves() {
+  test_checker.Start("TestRefusedGestureSaves");
+  // A profile that fails to load: nothing saves.
+  uint8_t b[kProfileSize];
+  for (size_t i = 0; i < kProfileSize; ++i) {
+    b[i] = kProfileBlock[i];
+  }
+  b[16] ^= 1;
+  Rig r(false);
+  r.settings.Init(false, b);
+  CHECK(r.settings.profile_locked());
+  r.ui.Init(&r.settings, &r.gain, &r.calibration, &r.backup);
+  r.ui.LoadOptions();
+  r.Tick(40, true);
+  r.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&r, true, false);
+  r.settings.set_synth(SYNTH_RINGS);
+  r.ui.set_playing_synth(SYNTH_RINGS);
+  r.Tick(1, true);
+  const uint32_t writes = test_writes;
+  r.Down(SWITCH_MEDIA);
+  r.Down(SWITCH_FREEZE);
+  CHECK(r.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
+  CHECK(test_writes == writes);
+  CHECK(r.ui.options_save_refused_);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == 255);
+  CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == 0);
+  r.Up(SWITCH_FREEZE);
+  r.Up(SWITCH_MEDIA);
+  // A page's batch shows the same cue, without the saved flash.
+  Rig page(false);
+  page.settings.Init(false, b);
+  page.ui.Init(&page.settings, &page.gain, &page.calibration, &page.backup);
+  page.ui.LoadOptions();
+  page.Tick(40, true);
+  page.EnterPage(3);
+  const uint32_t entry = page.ui.options_flash_time_;
+  page.feedback = 0.99f;
+  page.Tick(1100, true);
+  CHECK(page.settings.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  CHECK(page.ui.options_save_refused_);
+  CHECK(page.ui.options_flash_time_ == entry);
+  // A supply too low to write: refused until a later save succeeds.
+  Rig low(false);
+  CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
+  ApplyCustomProfile(&low, b);
+  TestFlash().supply_low = true;
+  low.Down(SWITCH_MEDIA);
+  low.Down(SWITCH_SEED);
+  low.Up(SWITCH_SEED);
+  low.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(low.settings.clouds_style());
+  CHECK(low.ui.options_save_refused_);
+  CHECK(low.settings.SaveOptions());
+  low.Tick(2, true);
+  CHECK(!low.ui.options_save_refused_);
+  Settings loaded;
+  CHECK(loaded.Init(false, b));
+  CHECK(loaded.clouds_style());
+  // A page saved earlier neither retries nor flashes for a refused gesture.
+  Rig retry(false);
+  retry.EnterPage(3);
+  retry.feedback = 0.99f;
+  retry.Tick(1100, true);
+  CHECK(!retry.ui.options_save_refused_);
+  retry.Down(SWITCH_FREEZE);
+  retry.Up(SWITCH_FREEZE);
+  retry.Tick(1100, true);
+  retry.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&retry, true, false);
+  retry.settings.set_synth(SYNTH_RINGS);
+  retry.ui.set_playing_synth(SYNTH_RINGS);
+  retry.Tick(1, true);
+  const uint32_t saved = retry.ui.options_flash_time_;
+  TestFlash().supply_low = true;
+  retry.Down(SWITCH_MEDIA);
+  retry.Down(SWITCH_FREEZE);
+  retry.Up(SWITCH_FREEZE);
+  retry.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(retry.ui.options_save_refused_);
+  retry.Tick(1100, true);
+  CHECK(retry.ui.options_flash_time_ == saved);
+  CHECK(retry.ui.options_save_refused_);
+  // A save between a page's refusal and a gesture's ends the page's retry,
+  // within one pass of the event queue too.
+  Rig pass(false);
+  pass.EnterPage(3);
+  TestFlash().supply_low = true;
+  pass.feedback = 0.99f;
+  pass.Tick(1100, true);
+  CHECK(pass.ui.options_save_refused_ && pass.ui.retry_options_save_);
+  pass.Down(SWITCH_FREEZE);
+  pass.Up(SWITCH_FREEZE);
+  pass.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&pass, true, false);
+  pass.settings.set_synth(SYNTH_RINGS);
+  pass.ui.set_playing_synth(SYNTH_RINGS);
+  pass.Tick(1, true);
+  const uint32_t flashed = pass.ui.options_flash_time_;
+  // Two [A]+FREEZE steps: the first saves, the second finds the supply low.
+  const Switch steps[] = {
+    SWITCH_MEDIA, SWITCH_FREEZE, SWITCH_FREEZE, SWITCH_MEDIA,
+    SWITCH_MEDIA, SWITCH_FREEZE
+  };
+  for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+    test_down[steps[i]] = !test_down[steps[i]];
+    pass.Tick(8, false);
+  }
+  TestFlash().supply_low = false;
+  TestFlash().supply_budget = kRecordWords;
+  pass.ui.DoEvents();
+  CHECK(pass.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 2);
+  CHECK(pass.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  TestFlash().supply_budget = 0;
+  pass.Up(SWITCH_FREEZE);
+  pass.Up(SWITCH_MEDIA);
+  pass.Tick(1100, true);
+  CHECK(pass.ui.options_flash_time_ == flashed);
+  CHECK(pass.ui.options_save_refused_);
+  // Once a gesture's save succeeds, SysTick no longer shows the refusal,
+  // even before the queue pass ends.
+  Rig after(false);
+  after.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&after, true, false);
+  after.settings.set_synth(SYNTH_RINGS);
+  after.ui.set_playing_synth(SYNTH_RINGS);
+  // The second step shows green, one voice, not red.
+  after.settings.SetFeatureValue(FEATURE_RINGS_POLYPHONY, 1);
+  after.Tick(1, true);
+  TestFlash().supply_low = true;
+  after.Down(SWITCH_MEDIA);
+  after.Down(SWITCH_FREEZE);
+  after.Up(SWITCH_FREEZE);
+  after.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(after.ui.options_save_refused_);
+  // Past the step's own cue, into the refusal's second lit pulse.
+  after.Tick(2000, true);
+  CHECK(after.ui.options_save_refused_);
+  const Switch queued[] = {
+    SWITCH_MEDIA, SWITCH_FREEZE, SWITCH_FREEZE, SWITCH_MEDIA,
+    SWITCH_SEED
+  };
+  for (size_t i = 0; i < sizeof(queued) / sizeof(queued[0]); ++i) {
+    test_down[queued[i]] = !test_down[queued[i]];
+    after.Tick(8, false);
+  }
+  polled_rig = &after;
+  edit_boundary = -1;
+  boundaries = 0;
+  boundary_interrupt = &RefusalTick;
+  after.ui.DoEvents();
+  boundary_interrupt = NULL;
+  CHECK(!after.ui.options_save_refused_);
+  CHECK(after.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) == 0);
+  CHECK(refusal_polls > 0);
+  CHECK(stale_refusals == 0);
+  after.Up(SWITCH_SEED);
+  // A mirror that refuses the record while State still saves: the chord
+  // saves monophonic grains, its [A]+DRY/WET width retry fails, [A] blinks.
+  Rig stuck(false);
+  stuck.settings.set_stereo_width(128);
+  stuck.Down(SWITCH_MEDIA);
+  stuck.pot = 0.9f;
+  stuck.Tick(20, true);
+  stuck.settings.chunk_storage_.compaction_failed_ = true;
+  stuck.settings.chunk_storage_.next_record_index_ = 0xffff;
+  stuck.Down(SWITCH_SEED);
+  CHECK(stuck.ui.gestures_.state_saved_);
+  CHECK(stuck.ui.options_save_refused_);
+  stuck.Up(SWITCH_SEED);
+  stuck.Up(SWITCH_MEDIA);
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -5304,5 +5483,6 @@ int main() {
   TestChordPartialSave();
   TestRefusalCueYieldsToPanic();
   TestCuesSurviveClockWrap();
+  TestRefusedGestureSaves();
   return test_checker.failures() ? 1 : 0;
 }

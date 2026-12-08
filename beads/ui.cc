@@ -90,14 +90,23 @@ void Ui::FlashOptionsPage(int page) {
   options_flash_time_ = system_clock.milliseconds();
 }
 
+void Ui::RefuseOptionsSave() {
+  // A save since the last refusal wrote the batch its retry was for.
+  if (options_save_refused_ &&
+      settings_->options_save_generation() != refused_save_generation_) {
+    retry_options_save_ = false;
+  }
+  refused_save_generation_ = settings_->options_save_generation();
+  options_save_time_ = system_clock.milliseconds();
+  options_save_refused_ = true;
+}
+
 void Ui::SaveOptions() {
   if (settings_->SaveOptions()) {
     options_save_refused_ = false;
     FlashOptionsPage(options_save_page_);
   } else {
-    refused_save_generation_ = settings_->options_save_generation();
-    options_save_time_ = system_clock.milliseconds();
-    options_save_refused_ = true;
+    RefuseOptionsSave();
   }
 }
 
@@ -695,7 +704,9 @@ void Ui::UpdateLeds() {
       leds_.set(LED_VU_METER, gain_control_->vu_meter());
     }
   }
-  if (options_save_refused_ && mode_ == MODE_NORMAL) {
+  // Not once a later save has succeeded, before DoEvents clears it.
+  if (options_save_refused_ && mode_ == MODE_NORMAL &&
+      settings_->options_save_generation() == refused_save_generation_) {
     const uint32_t elapsed = system_clock.milliseconds() - options_save_time_;
     if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
       const Leds::Color red = { 255, 0, 0 };
@@ -942,8 +953,8 @@ void Ui::DoEvents() {
     }
     if (changed) {
       options_save_page_ = options_.page();
-      retry_options_save_ = true;
       SaveOptions();
+      retry_options_save_ = options_save_refused_;
     }
     options_.ClearCommit();
   }

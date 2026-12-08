@@ -239,6 +239,7 @@ class Ui {
 
   friend class GestureController;
   void FlashOptionsPage(int page);
+  void RefuseOptionsSave();
   void SaveOptions();
 
   void OnSwitchPressed(const stmlib::Event& e);

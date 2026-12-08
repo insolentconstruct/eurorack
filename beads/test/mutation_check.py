@@ -1701,7 +1701,7 @@ cases = [
     '(settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % 4);'),
   ('TestPlaitsBankGesture', 'options', 'beads/gesture_controller.cc',
     'settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);\n'
-    '  settings_->SaveOptions();',
+    '  SaveOptions();',
     'settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);'),
   ('TestPlaitsBankGesture', 'options', 'beads/ui.cc',
     'const uint32_t kGestureCueTime = 500;',
@@ -2009,7 +2009,7 @@ cases = [
   ('TestProfileToggles', 'options', 'beads/gesture_controller.cc',
     '    settings_->SetFeatureValue(feature, value);\n'
     '    ui_->options_.PublishGesture(feature, value);\n'
-    '    settings_->SaveOptions();\n'
+    '    SaveOptions();\n'
     '    const OptionValue cue',
     '    settings_->SetFeatureValue(feature, value);\n'
     '    ui_->options_.PublishGesture(feature, value);\n'
@@ -3186,7 +3186,7 @@ cases = [
     '  cue_.color = kOptionColors[0];'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);\n'
-    '  settings_->SaveOptions();',
+    '  SaveOptions();',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);'),
   ('TestSynthActionSteps', 'options', 'beads/gesture_controller.cc',
     '? NextSynth(current, ui_->playable_synths_) : !current;',
@@ -3454,7 +3454,7 @@ cases = [
     '  } else if (pot_touched) {', '  }\n  if (pot_touched) {'),
   ('TestChordPartialSave', 'options', 'beads/gesture_controller.cc',
     '  if (pot_touched && state_saved_) {\n'
-    '    settings_->SaveOptions();\n'
+    '    SaveOptions();\n'
     '  } else if (pot_touched) {',
     '  if (pot_touched && !state_saved_) {'),
   # The knobs unlocked after the action's save, as before.
@@ -3485,6 +3485,24 @@ cases = [
     '  AgeCue(now, &gestures_.cue_time_);\n', ''),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
     '  AgeCue(now, &options_flash_time_);\n', ''),
+  ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
+    '      retry_options_save_ = options_save_refused_;',
+    '      retry_options_save_ = true;'),
+  ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
+    '      settings_->options_save_generation() != refused_save_generation_) {\n'
+    '    retry_options_save_ = false;',
+    '      settings_->options_save_generation() != refused_save_generation_) {\n'
+    '    retry_options_save_ = retry_options_save_;'),
+  ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
+    '  if (options_save_refused_ && mode_ == MODE_NORMAL &&\n'
+    '      settings_->options_save_generation() == refused_save_generation_) {',
+    '  if (options_save_refused_ && mode_ == MODE_NORMAL) {'),
+  ('TestRefusedGestureSaves', 'options', 'beads/gesture_controller.cc',
+    '    SaveOptions();\n  } else if (pot_touched) {',
+    '    settings_->SaveOptions();\n  } else if (pot_touched) {'),
+  ('TestRefusedGestureSaves', 'options', 'beads/gesture_controller.cc',
+    '  if (!settings_->SaveOptions()) {\n    ui_->RefuseOptionsSave();\n  }',
+    '  settings_->SaveOptions();'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:
