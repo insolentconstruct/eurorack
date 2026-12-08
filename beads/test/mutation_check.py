@@ -53,11 +53,11 @@ mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
   ('TestSyncAddEdgeRegularity', 'trigger', 'beads/dsp/trigger_generator.cc',
-    'out[i].regularity = out[i & ~size_t(1)].regularity = 1.0f;',
-    'out[i].regularity = 1.0f;'),
+    '          out[i & ~size_t(1)].regularity = 1.0f;\n',
+    ''),
   ('TestSyncAddEdgeRegularity', 'trigger', 'beads/dsp/trigger_generator.cc',
-    'out[i].regularity = out[i & ~size_t(1)].regularity = 1.0f;',
-    'out[i & ~size_t(1)].regularity = 1.0f;'),
+    '          out[i].regularity = 1.0f;\n',
+    ''),
   ('TestAttackHitPan', 'attack', 'beads/dsp/processor.h',
     '      triggers[0].regularity = 1.0f;',
     '      triggers[0].regularity = 0.5f;'),

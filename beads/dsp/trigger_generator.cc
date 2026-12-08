@@ -271,7 +271,8 @@ void TriggerGenerator::Render(
           out[i].gate = true;
           out[i].fractional_sample = 0.0f;
           // Tape qualities keep the regularity of each pair's first frame.
-          out[i].regularity = out[i & ~size_t(1)].regularity = 1.0f;
+          out[i & ~size_t(1)].regularity = 1.0f;
+          out[i].regularity = 1.0f;
         }
       }
     }
