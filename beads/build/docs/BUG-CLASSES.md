@@ -2,7 +2,7 @@
 
 **TL;DR:** the ways this kind of firmware goes wrong, Drizzlet's own examples of each, and the check that guards against it. The generic catalogue (mechanisms, code patterns, detection, examples from other firmware) lives in its own repository: CATALOGUE-LINK-PENDING. This page lists only what is specific to Drizzlet.
 
-Use it when reviewing a change, planning tests, or sweeping a release candidate.
+Use it when reviewing a change, planning tests, or sweeping a release candidate. The checks named here are those of RC2 "Haar".
 
 ## DSP
 
@@ -11,7 +11,7 @@ Use it when reviewing a change, planning tests, or sweeping a release candidate.
 | Table or buffer overread | #33, #35, #280, #452, #468 | Host tests build with AddressSanitizer and UBSan. Gap: renders must reach each control's exact end points |
 | Long-run counters | #57, #451 | `trigger_test`, `delay_test` long-gap cases under UBSan |
 | Uninitialised or stale state | #34, #352, #471 | Host tests; pattern-filled RAM in the emulator boot |
-| State not reset on reconfigure | #470, #474 | Transition tests: ring a tail, switch, feed silence, expect silence |
+| State not reset on reconfigure | #470, #474 | Transition tests: let a tail build, switch, feed silence, expect silence |
 | Rate-dependent constants | #457, #477 | Run each effect's tests at 48, 32 and 24 kHz |
 | Clicks, zipper noise, unramped switches | #53, #183, #354, #446, #456 | Emulator transition runs (`beads/test/transition_emu/`); module click scan |
 | Runaway feedback and DC | #420, #459 | `oliverb` and `abyss` decay and DC tests |
@@ -27,7 +27,7 @@ Use it when reviewing a change, planning tests, or sweeping a release candidate.
 |---|---|---|
 | Interrupt versus main-loop races | #357, #432, #440 | Host tests that inject the interrupt's write; review of every shared variable |
 | Flash work in an interrupt | #464 | Review; flash calls are main-loop only |
-| Main-loop stall | #37, #439 | Emulator erase-stall test |
+| Main-loop stall | #37, #439 | Host tests of stalled Spectral frames and of the erase stand-in |
 | Millisecond clock wrap | #445 | Cue-ageing unit tests near the wrap |
 | Boot-time input state | #442, #467 | Emulator boot with buttons held and gates high |
 | Unbounded start-up retry | #112 | Boot-fault emulation |
@@ -55,7 +55,7 @@ Use it when reviewing a change, planning tests, or sweeping a release candidate.
 
 | Class | Drizzlet examples | Drizzlet's check |
 |---|---|---|
-| Gesture timing and precedence | #289, #423, #442 | `firmware_test` gesture sequences; emulator input fuzz |
+| Gesture timing and precedence | #289, #423, #442 | `firmware_test` gesture sequences; scripted emulator input sequences |
 | Gesture ignores the active engine | #353, #472, #473 | Per-engine gesture tests |
 | Apply and preview timing | #288, #355, #356 | Host tests: edit without saving, check the audio parameter |
 | Cue priority | #444 | LED state probe per cue pair |
