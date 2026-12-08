@@ -3858,7 +3858,7 @@ cases = [
     '    } else if (false && \\\n'),
   ('TestStagedRecordEdges', 'record', 'beads/settings_storage.h',
     '    if (!saved && compact) {',
-    '    if (!saved) {'),
+    '    if (!saved && (compact || true)) {'),
   ('TestStagedRecordEdges', 'record', 'beads/settings_storage.h',
     'staged.generation == MirrorGeneration() && SlotBlank(1)) {',
     'staged.generation == MirrorGeneration()) {'),
