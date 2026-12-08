@@ -5440,6 +5440,54 @@ void TestRefusedGestureSaves() {
   TestFlash().supply_low = false;
   CHECK(start.settings.options_refused());
   CHECK(start.ui.options_save_refused_);
+  // A page refused, then a gesture refused before any save: the page's
+  // retry writes both once the supply is back.
+  Rig both(false);
+  both.EnterPage(3);
+  TestFlash().supply_low = true;
+  both.feedback = 0.99f;
+  both.Tick(1100, true);
+  CHECK(both.ui.retry_options_save_);
+  both.Down(SWITCH_FREEZE);
+  both.Up(SWITCH_FREEZE);
+  both.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&both, true, false);
+  both.settings.set_synth(SYNTH_RINGS);
+  both.ui.set_playing_synth(SYNTH_RINGS);
+  both.Tick(1, true);
+  both.Down(SWITCH_MEDIA);
+  both.Down(SWITCH_FREEZE);
+  both.Up(SWITCH_FREEZE);
+  both.Up(SWITCH_MEDIA);
+  CHECK(both.ui.options_save_refused_ && both.ui.retry_options_save_);
+  TestFlash().supply_low = false;
+  both.Tick(1100, true);
+  CHECK(!both.ui.options_save_refused_);
+  Settings reloaded;
+  CHECK(reloaded.Init(false));
+  CHECK(reloaded.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
+  // A refused gesture, then a calibration save carries its record.
+  Rig cal(false);
+  cal.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&cal, true, false);
+  cal.settings.set_synth(SYNTH_RINGS);
+  cal.ui.set_playing_synth(SYNTH_RINGS);
+  cal.Tick(1, true);
+  TestFlash().supply_low = true;
+  cal.Down(SWITCH_MEDIA);
+  cal.Down(SWITCH_FREEZE);
+  cal.Up(SWITCH_FREEZE);
+  cal.Up(SWITCH_MEDIA);
+  TestFlash().supply_low = false;
+  CHECK(cal.ui.options_save_refused_);
+  cal.settings.mutable_persistent_data()->adc_calibration[0].offset *= 1.01f;
+  CHECK(cal.settings.SavePersistentData());
+  cal.Tick(2, true);
+  CHECK(!cal.settings.options_refused());
+  CHECK(!cal.ui.options_save_refused_);
+  CHECK(reloaded.Init(false));
+  CHECK(reloaded.FeatureValue(FEATURE_RINGS_POLYPHONY) == 1);
 }
 
 // A CV whose width or diffusion target goes away moves to FEEDBACK, the
