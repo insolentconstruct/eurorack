@@ -14,8 +14,8 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 
 ### Bug fixes
 
-- **Power-cut protection:** a power cut during any save no longer resets the settings (State) or the Drizzlet options. The module starts with the values from before the save or the new ones. A flash spot that refuses to program no longer makes every power-up or save erase a sector.
-- **FREEZE backups:** thawing after a finished backup also doubles the wait before the next one, from 10 seconds up to about five minutes, so a slow LFO on FREEZE backs off to about one backup erase every five minutes instead of one on every cycle. A thaw refused on a low supply is saved once the supply recovers, so the discarded recording doesn't return.
+- **Power-cut protection:** a power cut during any save no longer resets the settings (State) or the Drizzlet options. Each keeps its values from before the save or loads the new ones. A first settings or options slot that never programs no longer makes every power-up erase that sector.
+- **FREEZE backups:** thawing after a finished backup also doubles the wait before the next one, from 10 seconds up to about five minutes, so a slow LFO on FREEZE backs off to about one backup erase every five minutes instead of one on every cycle; a minute with FREEZE off resets the wait. A thaw refused on a low supply is saved once the supply recovers and backups run again, so the discarded recording doesn't return.
 - **Spectral** keeps playing while the module erases flash for a save, instead of cutting out for a second or two.
 - **Stereo Spectral** freezes both channels at the same moment, instead of sometimes one hop apart.
 - **Fast SEED clocks:** grains stop after a fast clock on SEED stops. A clock that stops while SEED is unlatched, in delay mode, in Oliverb or a synth, or during a reverb change no longer fires old grains or notes when the module resumes; one that stops high no longer holds OUT R high; and plugging into SEED no longer fires a grain from an earlier gate.
@@ -35,7 +35,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 
 ### Costs
 
-- Stopping grains after a fast SEED clock stops costs about 3 instructions per audio block. Ending a stopped clock cleanly in every mode costs about 3 more per granular audio block, and up to 22 in a silent block during a change. Snap now listens while frozen, which costs no more than it already spends when not frozen.
+- Stopping grains after a fast SEED clock stops, and not firing an old grain when SEED is patched, cost about 3 instructions per audio block together. Ending a stopped clock cleanly while unlatched, in delay mode, Oliverb or a synth, or during a reverb change costs about 3 more per steady granular block and up to 22 per silent transition block. Snap now listens while frozen, which costs no more than it already spends when not frozen.
 - The firmware uses about 30 KB more flash, mostly for power-cut protection.
 
 Recording-quality changes between sample rates still click briefly, about 25 dB less than stock. Mutable Instruments found that click unavoidable: it comes from restarting the audio converter.

@@ -33,7 +33,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   is unlatched, in delay mode, in Oliverb, in another synth or during a
   reverb change no longer fires its old grains or notes on return, and one
   that stops high no longer holds OUT R high (#491). About 3 more
-  instructions per granular audio block, 22 per silent transition block.
+  instructions per granular audio block, up to 22 per silent transition
+  block.
 - Snap hears the first attack after FREEZE is released (#471). The attack
   detector keeps running while frozen: about 290 more instructions per
   frozen block with Snap, as Snap and trigger already spent.
@@ -83,15 +84,16 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - With no playable synth, the Synth page keeps its value (#473).
 
 - A power cut during any save that erases a flash sector no longer resets the
-  settings or the Drizzlet options: the values from before the save or the new
-  ones load. Before each settings or options sector erase, a copy goes to the
+  settings or the Drizzlet options: each keeps its values from before the
+  save or loads the new ones. Before each settings or options sector erase, a copy goes to the
   other settings sector or, if it can't take one, to a staging area after the
   frozen recording (#447, #453). After going back to stock, two rare cases can
   roll stock saves back when Drizzlet returns; see the README, Saved data.
 - Power-up rewrites a settings sector whose States end at an unreadable
   word, which stock firmware would fault on after a downgrade (#482).
-- A sector-14 record slot that never programs no longer erases sector 14 at
-  every power-up, and the options change is kept in staging (#485).
+- When sector 14 was rebuilt for a staged options record and its first slot
+  never programs while it reads blank, power-up no longer erases sector 14:
+  the change stays staged, or in RAM if staging is full (#485).
 - A first settings-sector State slot that never programs and still reads
   blank no longer erases the sector at every power-up or save: the State
   stays in the calibration's trailer and later saves stay in RAM until
@@ -102,9 +104,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   A recording frozen by stock firmware is not restored after upgrading.
 - Thawing after a finished buffer save also doubles the wait for the next,
   from 10 s up to 320 s, so a slow LFO on FREEZE backs off to about one
-  buffer erase every five minutes instead of one on every cycle (#476).
-- A thaw refused for a low supply is saved once the supply recovers, so the
-  discarded recording doesn't return at power-up (#483).
+  buffer erase every five minutes instead of one on every cycle. A minute
+  with FREEZE off resets the wait (#476).
+- A thaw refused for a low supply is saved once the supply recovers and
+  backups run again, so the discarded recording doesn't return at power-up
+  (#483).
 - Spectral keeps playing through a flash erase instead of cutting out for a
   second or two (#439).
 - The factory test's calibration is saved by the main loop rather than the
