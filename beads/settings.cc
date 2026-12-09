@@ -122,7 +122,7 @@ bool Settings::Init(bool recovery_mode) {
     // refused write left live is retired.
     if (!recovery_mode && status == STORAGE_OK) {
       if (chunk_storage_.state_unreadable()) {
-        chunk_storage_.SavePersistentData();
+        chunk_storage_.RewriteKeepingState();
       } else {
         chunk_storage_.RetireMirrorState();
       }

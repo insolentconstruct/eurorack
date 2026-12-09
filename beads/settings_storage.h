@@ -204,6 +204,11 @@ class ChunkStorage {
     return RewriteSector();
   }
 
+  // Rewrites the sector only once the mirror holds a copy of the State.
+  bool RewriteKeepingState() {
+    return RewriteSector(true);
+  }
+
   bool ReadCalibration(PersistentData* persistent_data) {
     return ReadChunk(chunk_address(0), persistent_data) == CHUNK_VALID;
   }
@@ -293,7 +298,7 @@ class ChunkStorage {
     return STORAGE_OK;
   }
 
-  bool RewriteSector() {
+  bool RewriteSector(bool keep_state = false) {
     if (!Usable(*persistent_data_)) {
       return false;
     }
@@ -301,14 +306,14 @@ class ChunkStorage {
     bool saved = MirrorPersistentData();
     if (saved) {
       // Without a copy a cut loses only the State, as on stock. A copy is
-      // made only where a cleared word can follow it to retire it.
+      // made only where two cleared words can follow it to retire it.
       StateData copy;
       uint16_t slot;
       ReadMirrorState(&copy, &slot);
-      if (mirror_address(slot + 2) <= MIRROR_LAST) {
-        WriteChunk(mirror_address(slot), state_data_);
-      }
-      saved = EraseSector(sector_index, FLASH_STORAGE_BASE) &&
+      const bool copied = mirror_address(slot + 3) <= MIRROR_LAST && \
+          WriteChunk(mirror_address(slot), state_data_);
+      saved = (copied || !keep_state) && \
+          EraseSector(sector_index, FLASH_STORAGE_BASE) &&
           WriteChunk(chunk_address(0), persistent_data_) &&
           WriteChunk(chunk_address(1), state_data_);
       if (saved) {

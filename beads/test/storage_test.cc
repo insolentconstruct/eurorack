@@ -57,6 +57,17 @@ uint32_t StateChunk(int index) {
   return kSector + kCalibrationChunk + kStateChunk * (index - 1);
 }
 
+uint32_t MirrorStateChunk(int index) {
+  return kMirror + kCalibrationChunk + kStateChunk * (index - 1);
+}
+
+int FreeMirrorSlot(Settings* s) {
+  State unused;
+  uint16_t slot;
+  s->chunk_storage_.ReadMirrorState(&unused, &slot);
+  return slot;
+}
+
 // Plain copies of bank 2, made with the damaged pages readable.
 void Peek(void* destination, uint32_t address, size_t size) {
   TestFlashExpose(true);
@@ -669,18 +680,27 @@ void TestUnreadableTerminatorRewritten() {
     }
   }
   CHECK(steps >= 3);
+  // With no room for a copy in the mirror, boot leaves the readable States
+  // to the next save rather than erase them unprotected.
+  for (int cut = 0; cut < 2; ++cut) {
+    Setup(calibration, 10);
+    State last;
+    Peek(&last, StateChunk(6) + 8, sizeof(last));
+    TestFlashDamage(StateChunk(7));
+    static uint8_t used[kSectorSize];
+    memset(used, 0, sizeof(used));
+    Poke(MirrorStateChunk(1), used, kSectorSize - kCalibrationChunk);
+    Take(&snapshot);
+    TestFlashBudget() = cut ? 1 : -1;
+    Settings s;
+    CHECK(s.Init(false) && SameState(s, last));
+    TestFlashBudget() = -1;
+    CHECK(Unchanged(snapshot));
+    Settings loaded;
+    CHECK(loaded.Init(false) && SameState(loaded, last));
+  }
 }
 
-uint32_t MirrorStateChunk(int index) {
-  return kMirror + kCalibrationChunk + kStateChunk * (index - 1);
-}
-
-int FreeMirrorSlot(Settings* s) {
-  State unused;
-  uint16_t slot;
-  s->chunk_storage_.ReadMirrorState(&unused, &slot);
-  return slot;
-}
 
 // #453: a cut at any step of a full sector's rewrite keeps the old or the
 // new State, never the defaults: the mirror takes a copy first. Also with
@@ -744,32 +764,35 @@ void RefuseErase() {
 // was retired, or never made with one slot left, so it is not used and the
 // State resets as before #453. After a stock recalibration, not even a copy
 // a failed erase left unretired is used. A refused retiring word is written
-// at the next power-up.
+// at the next power-up. With two slots left there is no copy, which a torn
+// retiring word in the last slot would leave live.
 void TestStaleMirrorCopy() {
   test_checker.Start("TestStaleMirrorCopy");
   const State defaults = Defaults();
   const PersistentData calibration = Calibration(0.07f);
   // Stock's erase, its four calibration words, or a new calibration.
   const int budgets[] = { 1, 5, 5 };
-  for (int i = 0; i < 6; ++i) {
+  for (int i = 0; i < 7; ++i) {
     Setup(calibration, kStateChunks - 1);
-    if (i == 3) {
-      // One slot left: no copy, since nothing could retire it.
+    if (i == 3 || i == 6) {
       static uint8_t used[kSectorSize];
       memset(used, 0, sizeof(used));
       Poke(MirrorStateChunk(1), used,
-          kSectorSize - kCalibrationChunk - kStateChunk);
+          kSectorSize - kCalibrationChunk - (i == 3 ? 1 : 2) * kStateChunk);
     }
     Settings s;
     CHECK(s.Init(false));
     s.mutable_state()->gain = 201;
     TestFlash().on_write = i == 4 ? &RefuseErase : NULL;
     // The copy, the erase, four calibration words and the State.
-    TestFlashBudget() = i == 5 ? 7 : -1;
+    TestFlashBudget() = i >= 5 ? 7 : -1;
     s.SaveState();
     TestFlashBudget() = -1;
     CHECK(s.chunk_storage_.next_state_chunk_index_ == (i == 4 ? 0xffff : 2));
-    if (i == 5) {
+    if (i == 6) {
+      TestFlashDamage(MirrorStateChunk(kStateChunks));
+    }
+    if (i >= 5) {
       Settings boot;
       CHECK(boot.Init(false) && SameState(boot, s.state()));
     }
@@ -799,7 +822,8 @@ void TestStaleMirrorCopy() {
 
 // The boot after a cut restores the State from the mirror and rewrites the
 // sector. A torn copy in that rewrite doesn't hide the State, and with no
-// room for a new copy the old one is still retired.
+// room for a new copy the old one is still retired, in the last slot past a
+// torn one.
 void TestMirrorRecovery() {
   test_checker.Start("TestMirrorRecovery");
   const State defaults = Defaults();
@@ -811,11 +835,11 @@ void TestMirrorRecovery() {
     Settings s;
     CHECK(s.Init(false));
     if (room) {
-      // Two free slots: one for the copy, one to retire it.
+      // Three free slots: the copy and two to retire it.
       static uint8_t used[kSectorSize];
       memset(used, 0, sizeof(used));
       Poke(MirrorStateChunk(1), used,
-          kSectorSize - kCalibrationChunk - 2 * kStateChunk);
+          kSectorSize - kCalibrationChunk - 3 * kStateChunk);
     }
     s.mutable_state()->gain = 201;
     const State saved = s.state();
@@ -841,6 +865,7 @@ void TestMirrorRecovery() {
       CHECK(loaded.Init(false) && SameState(loaded, saved));
       CHECK(StockLoads(calibration, saved));
     } else {
+      TestFlashDamage(MirrorStateChunk(kStateChunks - 1));
       Settings loaded;
       CHECK(loaded.Init(false) && SameState(loaded, saved));
       // A stock rewrite cut short later can't bring that copy back.
