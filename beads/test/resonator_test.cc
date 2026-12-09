@@ -294,6 +294,36 @@ float TunedFrequency(const RandomizedParameter& pitch) {
   return processor.resonator_.frequency_ * processor.sample_rate();
 }
 
+// Across a midpoint the tuning holds its note until 1/16 of a step past it,
+// and a scale turned off and on again forgets it (#441).
+void TestResonatorScaleReset() {
+  test_checker.Start("TestResonatorScaleReset");
+  Init(Processor::MEDIA_DIGITAL, false, RESONATOR_AFTER_GRAINS);
+  processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  RandomizedParameter pitch;
+  memset(&pitch, 0, sizeof(pitch));
+  pitch.base = 0.49f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  pitch.base = 0.54f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+  processor.set_pitch_scale(PITCH_SCALE_OFF);
+  TunedFrequency(pitch);
+  ForgetQuantizedNotes();
+  processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
+  pitch.base = 0.46f;
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
+  pitch.base = 0.43f;
+  CHECK(fabsf(TunedFrequency(pitch) - 130.813f) < 0.1f);
+  // Scales published while the resonator is not playing count too.
+  pitch.base = 0.54f;
+  ForgetQuantizedNotes();
+  ForgetQuantizedNotes();
+  CHECK(fabsf(TunedFrequency(pitch) - 138.591f) < 0.1f);
+  processor.set_pitch_scale(PITCH_SCALE_OFF);
+}
+
 void TestResonatorPitch() {
   test_checker.Start("TestResonatorPitch");
   Init(Processor::MEDIA_DIGITAL, false, RESONATOR_AFTER_GRAINS);
@@ -533,6 +563,7 @@ void TestResonatorSpectralReset() {
   for (int block = 0; block < 50; ++block) {
     processor.Buffer();
     Process();
+    CHECK(processor.resonator_sample_rate_ == 0.0f);
   }
   processor.set_spectral(false);
   processor.Configure(Processor::MEDIA_DIGITAL, false);
@@ -1839,6 +1870,30 @@ void TestResonatorFeedback() {
       0.6f * kResonatorLoopDry) < 1.0e-6f);
 }
 
+// A reconfigure at the same rate restarts the resonator from silence, in
+// each placement (#474).
+void TestResonatorReconfigure() {
+  test_checker.Start("TestResonatorReconfigure");
+  const int placements[] = { RESONATOR_AFTER_GRAINS, RESONATOR_FEEDBACK };
+  for (int p = 0; p < 2; ++p) {
+    Init(Processor::MEDIA_DIGITAL, false, placements[p]);
+    processor.set_resonator_controls(Controls(1, 1));
+    mix.feedback = 0.6f;
+    density.base = 0.5f;
+    processor.set_attack_trigger(true);
+    Process();
+    processor.set_attack_trigger(false);
+    for (int block = 0; block < 100; ++block) {
+      Process();
+    }
+    CHECK(ResonatorEnergy() > 0.0f);
+    processor.Configure(Processor::MEDIA_CLEAN_TAPE, false);
+    CHECK(processor.sample_rate() == 48000.0f);
+    Process();
+    CHECK(ResonatorEnergy() == 0.0f);
+  }
+}
+
 // Where After the grains dies away, so does the loop (delay, FEEDBACK 0.9,
 // Bright, Marimba Short): the full resonance had run away there.
 void TestResonatorFeedbackDecays() {
@@ -2511,6 +2566,7 @@ int main() {
   TestResonatorDefaults();
   TestResonatorBank();
   TestResonatorPitch();
+  TestResonatorScaleReset();
   TestResonatorLevel();
   TestResonatorTonalLevel();
   TestResonatorAfterGrains();
@@ -2525,6 +2581,7 @@ int main() {
   TestResonatorSeedBlock();
   TestResonatorOptionsMatch();
   TestResonatorSpectralReset();
+  TestResonatorReconfigure();
   TestResonatorLimiterAtRest();
   TestResonatorMaterials();
   TestResonatorLoopBound();

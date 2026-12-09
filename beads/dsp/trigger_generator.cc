@@ -42,6 +42,7 @@ using namespace stmlib;
 const float kMaxGrainFrequency = 130.81278f;  // Hz
 const float kDividerResetInterval = 4.0f;  // s
 const float kAudioRateInterval = 1 / 48.0f;  // Hz
+const int kMaxElapsed = (1 << 29) - 256;  // Samples, 3.1 h at 48 kHz.
 
 void TriggerGenerator::Init(float sample_rate) {
   one_hertz_ = 1.0f / sample_rate;
@@ -59,6 +60,7 @@ void TriggerGenerator::Init(float sample_rate) {
   accept_pulse_ = true;
   pulse_count_ = 0;
   elapsed_since_last_pulse_ = int(sample_rate / 2.0f);
+  held_ = 0;
   
   phase_ = 0.0f;
   target_frequency_ = frequency_ = 1.0f / float(elapsed_since_last_pulse_);
@@ -137,6 +139,8 @@ void TriggerGenerator::RenderDivider(
       : max((density - 0.52f) * 2.15f, 0.0f);
   const float probability = probability_sqrt * probability_sqrt;
   const float regularity = probability >= 1.0f ? 1.0f : 0.0f;
+  // Hours without an edge keep 4 x elapsed in range and still resynchronize.
+  elapsed_since_last_pulse_ = min(elapsed_since_last_pulse_, kMaxElapsed);
   
   while (size--) {
     ONE_POLE(frequency_, target_frequency_, frequency_lp_coefficient_);
@@ -149,7 +153,8 @@ void TriggerGenerator::RenderDivider(
     if (trigger) {
       // If we haven't seen a pulse for a long time (4s), resynchronize
       // the pulse counter with the first pulse.
-      if (elapsed_since_last_pulse_ >= divider_reset_interval_) {
+      if (elapsed_since_last_pulse_ >= divider_reset_interval_ ||
+          elapsed_since_last_pulse_ >= kMaxElapsed) {
         pulse_count_ = 0;
         phase_ = 0.0f;
       }
@@ -202,6 +207,7 @@ void TriggerGenerator::RenderDivider(
       }
       pulse_count_ = (pulse_count_ + 1) % 48;
       elapsed_since_last_pulse_ = 0;
+      held_ = 0;
     }
     ++elapsed_since_last_pulse_;
     
@@ -259,13 +265,16 @@ void TriggerGenerator::Render(
       Render(SEED_BUTTON_STATE_LOCKED, NULL, density, linear_fm,
           exponential_fm, out, size);
     }
-    // Sync and Add also start a grain at each edge.
+    // Sync and Add also start a grain at each edge, as regular as a clock.
     if (seed_button_state != SEED_BUTTON_STATE_IGNORE) {
       for (size_t i = 0; i < size; ++i) {
         if (external_input[i] & GATE_FLAG_RISING) {
           out[i].trigger = true;
           out[i].gate = true;
           out[i].fractional_sample = 0.0f;
+          // Tape qualities keep the regularity of each pair's first frame.
+          out[i & ~size_t(1)].regularity = 1.0f;
+          out[i].regularity = 1.0f;
         }
       }
     }
@@ -278,8 +287,14 @@ void TriggerGenerator::Render(
     density += linear_fm + exponential_fm;
     CONSTRAIN(density, 0.0f, 1.0f);
 
+    // End audio-rate tracking after four of its longest periods.
+    if (audio_rate_ &&
+        elapsed_since_last_pulse_ + held_ >= 4 * audio_rate_interval_) {
+      EndClockTracking();
+    }
     RenderDivider(external_input, density, out, size);
   } else {
+    EndClockTracking();
     density += linear_fm;
     CONSTRAIN(density, 0.0f, 1.0f);
 
@@ -321,6 +336,7 @@ void TriggerGenerator::Render(
       fill(&out[0], &out[size], o);
     } else {
       // Manual taps.
+      elapsed_since_last_pulse_ = min(elapsed_since_last_pulse_, kMaxElapsed);
       for (size_t i = 0; i < size; ++i) {
         phase_ += frequency_;
 

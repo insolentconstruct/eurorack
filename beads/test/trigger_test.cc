@@ -28,9 +28,13 @@
 #include <cmath>
 #include <cstdio>
 
+#include <climits>
+
 #include "stmlib/utils/random.h"
 
+#define private public
 #include "beads/dsp/trigger_generator.h"
+#undef private
 #include "beads/test/test_checker.h"
 
 using namespace beads;
@@ -200,6 +204,90 @@ void TestClockDivisions() {
   }
 }
 
+// A 100 Hz clock that stops leaves no free-running grains (#469).
+void TestStoppedAudioRateClock() {
+  test_checker.Start("TestStoppedAudioRateClock");
+  TriggerGenerator generator;
+  generator.Init(kSampleRate);
+  int during = 0;
+  int after = 0;
+  const int kBlockSize = 12;
+  for (int frame = 0; frame < 3 * kSampleRate; frame += kBlockSize) {
+    GateFlags flags[kBlockSize];
+    TriggerGenerator::Output out[kBlockSize];
+    for (int i = 0; i < kBlockSize; ++i) {
+      const int phase = (frame + i) % 480;
+      flags[i] = frame >= kSampleRate ? GATE_FLAG_LOW
+          : phase == 0 ? GATE_FLAG_HIGH | GATE_FLAG_RISING
+          : phase < 240 ? GATE_FLAG_HIGH : GATE_FLAG_LOW;
+    }
+    generator.Render(SEED_BUTTON_STATE_LOCKED, flags, 1.0f, 0, 0, out,
+        kBlockSize);
+    for (int i = 0; i < kBlockSize; ++i) {
+      if (frame < kSampleRate) {
+        during += out[i].trigger;
+      } else if (frame >= kSampleRate + kSampleRate / 10) {
+        after += out[i].trigger;
+      }
+    }
+  }
+  CHECK(during >= 95 && during <= 101);
+  CHECK(after == 0);
+  // A clock that stops high leaves no gate held on either (#491).
+  generator.Init(kSampleRate);
+  int gates = 0;
+  for (int frame = 0; frame < 2 * kSampleRate; frame += kBlockSize) {
+    GateFlags flags[kBlockSize];
+    TriggerGenerator::Output out[kBlockSize];
+    for (int i = 0; i < kBlockSize; ++i) {
+      const int phase = (frame + i) % 480;
+      flags[i] = frame >= kSampleRate ? GATE_FLAG_HIGH
+          : phase == 0 ? GATE_FLAG_HIGH | GATE_FLAG_RISING
+          : phase < 240 ? GATE_FLAG_HIGH : GATE_FLAG_LOW;
+    }
+    generator.Render(SEED_BUTTON_STATE_LOCKED, flags, 1.0f, 0, 0, out,
+        kBlockSize);
+    for (int i = 0; i < kBlockSize; ++i) {
+      if (frame >= kSampleRate + kSampleRate / 10) {
+        gates += out[i].gate || out[i].trigger;
+      }
+    }
+  }
+  CHECK(gates == 0);
+  // Unlatched, or in Ignore, soon after the clock stops low or high, then
+  // latched again with no edge: no grain or gate from the old clock (#491).
+  const SeedButtonState away[] = {
+    SEED_BUTTON_STATE_OFF, SEED_BUTTON_STATE_IGNORE };
+  for (int state = 0; state < 2; ++state) {
+    for (int high = 0; high < 2; ++high) {
+      generator.Init(kSampleRate);
+      after = 0;
+      for (int frame = 0; frame < 3 * kSampleRate; frame += kBlockSize) {
+        GateFlags flags[kBlockSize];
+        TriggerGenerator::Output out[kBlockSize];
+        for (int i = 0; i < kBlockSize; ++i) {
+          const int phase = (frame + i) % 480;
+          flags[i] = frame >= kSampleRate
+              ? (high ? GATE_FLAG_HIGH : GATE_FLAG_LOW)
+              : phase == 0 ? GATE_FLAG_HIGH | GATE_FLAG_RISING
+              : phase < 240 ? GATE_FLAG_HIGH : GATE_FLAG_LOW;
+        }
+        const bool latched = frame < kSampleRate + 480 ||
+            frame >= 2 * kSampleRate;
+        generator.Render(
+            latched ? SEED_BUTTON_STATE_LOCKED : away[state],
+            flags, 1.0f, 0, 0, out, kBlockSize);
+        for (int i = 0; i < kBlockSize; ++i) {
+          if (frame >= 2 * kSampleRate) {
+            after += out[i].trigger || out[i].gate;
+          }
+        }
+      }
+      CHECK(after == 0);
+    }
+  }
+}
+
 void TestSeedGateEnable() {
   test_checker.Start("TestSeedGateEnable");
   for (int button = 0; button < 2; ++button) {
@@ -325,7 +413,100 @@ void TestSyncFasterClock() {
       CountClocked(SEED_BUTTON_STATE_SYNC, 0.5f, 48000));
 }
 
+// A Sync or Add edge is as regular as a clock, so with no randomness its grain
+// is not panned at random (#438). Tape qualities read a block's first frame.
+void TestSyncAddEdgeRegularity() {
+  test_checker.Start("TestSyncAddEdgeRegularity");
+  const SeedButtonState states[2] = {
+    SEED_BUTTON_STATE_SYNC, SEED_BUTTON_STATE_ADD
+  };
+  const float densities[3] = { 0.5f, 0.49f, 0.9f };
+  for (int s = 0; s < 2; ++s) {
+    for (int d = 0; d < 3; ++d) {
+      TriggerGenerator generator;
+      generator.Init(kSampleRate);
+      GateFlags edges[12] = { };
+      edges[5] = GateFlags(GATE_FLAG_HIGH | GATE_FLAG_RISING);
+      TriggerGenerator::Output out[12];
+      generator.Render(states[s], edges, densities[d], 0, 0, out, 12);
+      CHECK(out[5].trigger);
+      // The edge's frame, and the first of its pair for the tape qualities.
+      CHECK(out[4].regularity == 1.0f && out[5].regularity == 1.0f);
+    }
+  }
+  // Without an edge, Add's random grains keep the knob's regularity.
+  for (int s = 0; s < 2; ++s) {
+    TriggerGenerator generator;
+    generator.Init(kSampleRate);
+    GateFlags idle[12] = { };
+    TriggerGenerator::Output out[12];
+    generator.Render(states[s], idle, 0.9f, 0, 0, out, 12);
+    for (int i = 0; i < 12; ++i) {
+      CHECK(out[i].regularity == 0.0f);
+    }
+  }
+  // Ignore starts no grain of its own and keeps the knob's regularity.
+  TriggerGenerator generator;
+  generator.Init(kSampleRate);
+  GateFlags edges[12] = { };
+  edges[5] = GateFlags(GATE_FLAG_HIGH | GATE_FLAG_RISING);
+  TriggerGenerator::Output out[12];
+  generator.Render(SEED_BUTTON_STATE_IGNORE, edges, 0.5f, 0, 0, out, 12);
+  CHECK(!out[5].trigger && out[5].regularity == 0.0f);
+}
+
+// Hours without an edge keep the divider's interval arithmetic in range (#451).
+void TestLongGapCounters() {
+  test_checker.Start("TestLongGapCounters");
+  // The patched divider, and manual taps at noon.
+  const SeedButtonState states[2] = {
+    SEED_BUTTON_STATE_LOCKED, SEED_BUTTON_STATE_OFF
+  };
+  const float densities[2] = { 0.2f, 0.5f };
+  for (int s = 0; s < 2; ++s) {
+    TriggerGenerator generator;
+    generator.Init(kSampleRate);
+    GateFlags idle[12];
+    for (int i = 0; i < 12; ++i) {
+      idle[i] = GATE_FLAG_LOW;
+    }
+    TriggerGenerator::Output out[12];
+    // Seeded as after 12.4 h at 48 kHz, just short of the signed wrap.
+    generator.elapsed_since_last_pulse_ = INT_MAX - 6;
+    generator.Render(states[s], idle, densities[s], 0, 0, out, 12);
+    CHECK(generator.elapsed_since_last_pulse_ <= (1 << 29) - 256 + 12);
+    GateFlags edges[12];
+    for (int i = 0; i < 12; ++i) {
+      edges[i] = i == 0 ? GateFlags(GATE_FLAG_HIGH | GATE_FLAG_RISING)
+          : GATE_FLAG_HIGH;
+    }
+    generator.Render(states[s], edges, densities[s], 0, 0, out, 12);
+    CHECK(generator.divider_reset_interval_ > 0);
+    CHECK(generator.pulse_count_ == 1 || s == 1);
+  }
+  // Gaps keep their stock interval (an hour sets four); after an hour, a gap
+  // of hours still resynchronizes the divider.
+  TriggerGenerator generator;
+  generator.Init(kSampleRate);
+  generator.elapsed_since_last_pulse_ = 1 << 26;
+  GateFlags edge = GateFlags(GATE_FLAG_HIGH | GATE_FLAG_RISING);
+  GateFlags low = GATE_FLAG_LOW;
+  TriggerGenerator::Output out;
+  generator.Render(SEED_BUTTON_STATE_LOCKED, &edge, 0.2f, 0, 0, &out, 1);
+  CHECK(generator.divider_reset_interval_ == 4 * (1 << 26));
+  generator.elapsed_since_last_pulse_ = 60 * 60 * kSampleRate;
+  generator.Render(SEED_BUTTON_STATE_LOCKED, &edge, 0.2f, 0, 0, &out, 1);
+  CHECK(generator.divider_reset_interval_ == 4 * 60 * 60 * kSampleRate);
+  generator.pulse_count_ = 5;
+  generator.elapsed_since_last_pulse_ = INT_MAX - 6;
+  generator.Render(SEED_BUTTON_STATE_LOCKED, &low, 0.2f, 0, 0, &out, 1);
+  generator.Render(SEED_BUTTON_STATE_LOCKED, &edge, 0.2f, 0, 0, &out, 1);
+  CHECK(generator.pulse_count_ == 1);
+}
+
 int main() {
+  TestSyncAddEdgeRegularity();
+  TestLongGapCounters();
   TestSyncBoundaryEdges();
   TestSyncFasterClock();
   TestDensityModulation();
@@ -335,6 +516,7 @@ int main() {
   TestClockedNoonSilence();
   TestClockProbability();
   TestClockDivisions();
+  TestStoppedAudioRateClock();
   TestSeedGateEnable();
   TestManualNoonEdges();
   TestExponentialTriggerFm();

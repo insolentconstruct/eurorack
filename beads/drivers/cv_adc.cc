@@ -142,9 +142,8 @@ bool CvAdc::InitializeADC() {
   // Calibrate the ADC; one that never calibrates must not stop the start-up.
   calibrated_ = false;
   for (int i = 0; i < kCalibrationAttempts && !calibrated_; ++i) {
-    calibrated_ = HAL_ADCEx_Calibration_Start(&adc_,
-                                              ADC_CALIB_OFFSET_LINEARITY,
-                                              ADC_SINGLE_ENDED) == HAL_OK;
+    calibrated_ = HAL_ADCEx_Calibration_Start(
+        &adc_, ADC_CALIB_OFFSET_LINEARITY, ADC_SINGLE_ENDED) == HAL_OK;
   }
   if (!calibrated_) {
     // It won't convert either: hold every CV at 0 V (mid-scale).

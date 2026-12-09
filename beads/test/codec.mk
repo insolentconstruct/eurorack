@@ -27,9 +27,5 @@
 TARGET = codec_test
 CC_FILES = codec_test.cc codec.cc
 STUBS = beads/test/codec_stubs
-HOST_FLAGS = -std=c++98 -fno-pie -DAPPLICATION
-HOST_LDFLAGS = -no-pie
+HOST_FLAGS = -std=c++98 -DAPPLICATION
 include beads/test/host.mk
-
-# Keep 32-bit DMA address casts on a 64-bit, non-PIE host.
-$(BUILD_DIR)codec.o: EXTRA_FLAGS = -fpermissive -Wno-error

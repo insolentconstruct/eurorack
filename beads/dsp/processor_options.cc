@@ -406,6 +406,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       ? delay_controller_.tap_gain(synchronized)
       : 1.0f;
   if (delay_mode) {
+    trigger_generator_.EndClockTracking();
     const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
     if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
       delay_controller_.RenderCrossfade(
@@ -472,10 +473,6 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     spectral_processor_.Process(
         seed_button_state, seed_input, freeze, density, parameters, feedback,
         dry_signal, out, size);
-    if (resonator) {
-      // No old tail when the grains return.
-      resonator_sample_rate_ = 0.0f;
-    }
   } else {
     // Hits, read before the grains take their mark, and SEED strike it;
     // in delay mode SEED is the clock.

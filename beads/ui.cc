@@ -56,6 +56,15 @@ const uint32_t kGestureCueTime = 500;
 const uint32_t kOptionsRetryTime = 1000;
 const uint16_t kMediaChord = SWITCH_LAST;
 const uint32_t kSwitchDebounceTime = 7;
+// Stale cues stay this old, so the 49.7-day clock wrap can't replay them.
+const uint32_t kCueAgeLimit = 0x80000000;
+
+template<typename T>
+static inline void AgeCue(uint32_t now, T* time) {
+  if (now - *time >= kCueAgeLimit) {
+    *time = now - kCueAgeLimit;
+  }
+}
 
 // Marbles' 4:1 slow/fast blink ratio.
 static bool PulseLit(PulsePattern pulses, uint32_t elapsed) {
@@ -81,14 +90,22 @@ void Ui::FlashOptionsPage(int page) {
   options_flash_time_ = system_clock.milliseconds();
 }
 
+void Ui::RefuseOptionsSave() {
+  // A save since the last refusal wrote the batch its retry was for.
+  if (settings_->options_save_generation() != refused_save_generation_) {
+    retry_options_save_ = false;
+  }
+  refused_save_generation_ = settings_->options_save_generation();
+  options_save_time_ = system_clock.milliseconds();
+  options_save_refused_ = true;
+}
+
 void Ui::SaveOptions() {
   if (settings_->SaveOptions()) {
     options_save_refused_ = false;
     FlashOptionsPage(options_save_page_);
   } else {
-    refused_save_generation_ = settings_->options_save_generation();
-    options_save_time_ = system_clock.milliseconds();
-    options_save_refused_ = true;
+    RefuseOptionsSave();
   }
 }
 
@@ -121,6 +138,7 @@ void Ui::Init(
   options_flash_page_ = 0;
   options_save_refused_ = false;
   options_save_time_ = 0;
+  refused_save_generation_ = 0;
   retry_options_save_ = false;
   options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
@@ -128,8 +146,6 @@ void Ui::Init(
   queue_.Init();
   
   fill(&press_time_[0], &press_time_[SWITCH_LAST], 0);
-  fill(&ignore_release_[0], &ignore_release_[SWITCH_LAST], false);
-  fill(&suppressed_press_[0], &suppressed_press_[SWITCH_LAST], false);
   media_chord_ = SWITCH_LAST;
   pending_freeze_press_ = false;
   
@@ -140,6 +156,7 @@ void Ui::Init(
   assign_modulation_ = 0.0f;
   delay_cue_time_ = 0;
   boot_cue_time_ = system_clock.milliseconds();
+  cue_age_time_ = boot_cue_time_;
   
   seed_button_state_ = false;
   seed_button_locked_ = true;
@@ -158,6 +175,15 @@ void Ui::Init(
   
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     assignable_cv_pot_[i].Init(1.0f, 0.0f);
+  }
+
+  // Buttons held at power-up, SEED's reset included, act once released.
+  for (int i = 0; i < SWITCH_LAST; ++i) {
+    const Switch s = Switch(i);
+    suppressed_press_[i] = ignore_release_[i] = switches_.pressed_immediate(s);
+    if (suppressed_press_[i]) {
+      switches_.StartPressed(s);
+    }
   }
 }
 
@@ -390,8 +416,12 @@ void Ui::Poll() {
   attack_mode_ = previewing
       ? AttackMode(options_.Value(FEATURE_ATTACKS)) : settings_->attack_mode();
   stereo_width_ = settings_->stereo_width();
-  pitch_scale_ = previewing
+  const PitchScale pitch_scale = previewing
       ? PitchScale(options_.Value(FEATURE_PITCH)) : settings_->pitch_scale();
+  if (pitch_scale != pitch_scale_) {
+    ForgetQuantizedNotes();  // Before the audio callback can see the scale.
+    pitch_scale_ = pitch_scale;
+  }
   intervals_mode_ = previewing
       ? RandomIntervals(options_.Value(FEATURE_INTERVALS))
       : settings_->random_intervals();
@@ -797,6 +827,8 @@ void Ui::OnSwitchPressed(const Event& e) {
 }
 
 void Ui::NextCalibrationStep() {
+  // A rejection blink may follow: it has the LEDs to itself.
+  gestures_.cue_time_ = 0;
   switch (mode_) {
     case MODE_CALIBRATION_1:
       calibrator_->CalibrateOffsets();
@@ -923,8 +955,8 @@ void Ui::DoEvents() {
     }
     if (changed) {
       options_save_page_ = options_.page();
-      retry_options_save_ = true;
       SaveOptions();
+      retry_options_save_ = options_save_refused_;
     }
     options_.ClearCommit();
   }
@@ -949,6 +981,10 @@ void Ui::DoEvents() {
     }
   }
   
+  // A State save writes State even when its options record is refused.
+  if (settings_->options_refused() && !options_save_refused_) {
+    RefuseOptionsSave();
+  }
   if (options_save_refused_ &&
       settings_->options_save_generation() != refused_save_generation_) {
     options_save_refused_ = false;
@@ -972,6 +1008,19 @@ void Ui::DoEvents() {
 
   if (queue_.idle_time() > 3000) {
     queue_.Touch();
+  }
+
+  if (system_clock.milliseconds() - cue_age_time_ >= 1000) {
+    // SysTick writes the options flash time too: no newer one than now.
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    const uint32_t now = system_clock.milliseconds();
+    cue_age_time_ = now;
+    AgeCue(now, &delay_cue_time_);
+    AgeCue(now, &boot_cue_time_);
+    AgeCue(now, &gestures_.cue_time_);
+    AgeCue(now, &options_flash_time_);
+    __set_PRIMASK(primask);
   }
 }
 

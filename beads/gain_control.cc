@@ -58,7 +58,7 @@ void GainControl::Init(
     bool reset) {
   if (reset) {
     attenuation_ = false;
-    ceiling_ = kStockCeiling;
+    ceiling_ = ramped_ceiling_ = kStockCeiling;
     stable_agc_peak_ = agc_peak_ = peak_ = 0.5f;
     gain_ = 1.0f;
     soft_clipping_amount_ = 0.0f;
@@ -165,7 +165,19 @@ void GainControl::ProcessInternal(
   }
   
   const float optimal_gain = control->OptimalGain();
-  const float automatic_gain = ceiling ? min(optimal_gain, control->ceiling_)
+  float& ramped = control->ramped_ceiling_;
+  if (ceiling && ramped != control->ceiling_) {
+    // Ramp a changed ceiling by about 0.2 dB per 4 kHz block.
+    const float step = 1.0f + 100.0f * hz;
+    ramped = ramped < control->ceiling_
+        ? min(ramped * step, control->ceiling_)
+        : max(ramped / step, control->ceiling_);
+    if (ramped == kStockCeiling) {
+      control->SelectProcess();  // Back on the stock path once ramped out.
+    }
+  }
+  const float automatic_gain = ceiling
+      ? min(optimal_gain, control->ramped_ceiling_)
       : optimal_gain;
   const float gain = control->auto_gain_ ? automatic_gain
       : control->manual_gain_;
@@ -249,7 +261,12 @@ void GainControl::ProcessRampOut(
       left_normalization, right_normalization, in, out, size);
   control->soft_clipping_amount_ = 0.0f;
   control->ramp_out_ = false;
-  control->process_ = &GainControl::ProcessInternal<attenuation, ceiling, false>;
+  if (ceiling) {
+    control->SelectProcess();  // The block may have ramped the ceiling out.
+  } else {
+    control->process_ =
+        &GainControl::ProcessInternal<attenuation, false, false>;
+  }
 }
 
 void GainControl::set_soft_clipping_mode(SoftClippingMode soft_clipping_mode) {
@@ -268,12 +285,13 @@ void GainControl::SelectProcess(const SoftClippingMode* live_mode) {
       { &ProcessRampOut<true, false>, &ProcessRampOut<true, true> },
     },
   };
-  const bool ceiling = ceiling_ < kStockCeiling;
   // Publish the clipping mode and its one-block dispatch together.
 #ifndef TEST
   const uint32_t primask = __get_PRIMASK();
   __disable_irq();
 #endif  // TEST
+  const bool ceiling = ramped_ceiling_ < kStockCeiling ||
+      ceiling_ < kStockCeiling;
   if (live_mode) {
     ramp_out_ = *live_mode == SOFT_CLIPPING_MODE_OFF &&
         soft_clipping_amount_ >= 0.001f;

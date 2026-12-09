@@ -96,9 +96,9 @@ Autosave starts after ten seconds of FREEZE. Writing the buffer and
 saving the frozen flag each get up to three retries after 10, 20 and 40
 seconds while FREEZE stays on.
 
-Thawing during an unfinished save doubles the wait for the next freeze,
-up to 320 seconds. The wait returns to ten seconds after a successful
-save, after FREEZE has been off for a minute, or after a power cycle.
+Thawing after a save, finished or not, doubles the wait for the next
+freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE
+has been off for a minute, or after a power cycle.
 
 Hygrostat
 ---------
@@ -527,13 +527,15 @@ Saved data
 
 Stock settings and calibration carry over, and so do RC1's Drizzlet
 options; Drizzlet options, width and diffusion from Beta 3 and earlier
-reset to profile defaults. Frozen buffers remain stock-compatible.
-Disable monophonic grains before downgrading. Stock ignores Drizzlet
-options and loads trimmed buffers full-length; earlier Drizzlet reads
-new settings as stock. After a return to stock, two rare cases can roll
-stock saves back to older values when Drizzlet is reinstalled: saves
-made after a power cut that Drizzlet hadn't finished handling, and saves
-after a stock recalibration that measures exactly the old values.
+reset to profile defaults. A frozen recording saved by stock firmware
+is not restored after upgrading: freeze it again once. Drizzlet's
+frozen buffers still load in stock. Disable monophonic grains before
+downgrading. Stock ignores Drizzlet options and loads trimmed buffers
+full-length; earlier Drizzlet reads new settings as stock. After a
+return to stock, two rare cases can roll stock saves back to older
+values when Drizzlet is reinstalled: saves made after a power cut that
+Drizzlet hadn't finished handling, and saves after a stock
+recalibration that measures exactly the old values.
 
 Reset and recovery
 ------------------
@@ -556,15 +558,18 @@ means success; recalibrate. Fast red and mix blinking means failure;
 retry.
 
 The updater lights [A] white at power-on and the firmware clears it once
-its interface starts. If [A] stays steady white, with every other LED
-dark, for more than a minute after the update file ends, the firmware
-isn't starting, usually because the install didn't take. Reinstall in
-erase mode: hold FREEZE and [M] while powering on until FREEZE and SEED
-alternate, then play the file. If [A] still stays white, ST-Link
-recovery is needed (below). Outside the options page, a steady red [A]
-with every button dead means the firmware crashed; the lit mix LEDs show
-how far start-up got (none: hardware, one: settings, two: sounds or
-frozen buffer, three: running). Power on holding SEED, then reinstall.
+its interface starts. If a module stays dead after an update, or [A]
+stays steady white with every other LED dark for more than a minute
+after the file ends, the install usually didn't take. Don't just play
+the file again: reinstall in erase mode. Hold FREEZE and [M] while
+powering on until FREEZE and SEED alternate, release, then wait 15
+seconds before playing the file; the erase runs with no sign of its own.
+If [A] still stays white, ST-Link recovery is needed (below).
+
+Outside the options page, a steady red [A] with every button dead means
+the firmware crashed; the lit mix LEDs show how far start-up got (none:
+hardware, one: settings, two: sounds or frozen buffer, three: running).
+Power on holding SEED, then reinstall.
 
 If reinstalling doesn't clear a crash, consult
 https://github.com/insolentconstruct/eurorack/releases/tag/

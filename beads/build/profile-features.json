@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "897e1386727d915beb86d1c054fbee244aa4baba02ff9c832a46cdda43209034",
+  "manifest_sha256": "c8238f9f590592b32bdad7a4839a2ecdc54b0be86cdd36b101bd34a287b98994",
   "record_version": 1,
   "features": [
     {
@@ -1041,9 +1041,16 @@
       "amount_slots": [],
       "actions": [],
       "stateless": false,
-      "default_state": "Off",
-      "default": 0,
-      "factory": null,
+      "default_state": "Fixed",
+      "default": 1,
+      "factory": [
+        26,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
       "touches_synth": false,
       "cpu_cost": null,
       "saved": null

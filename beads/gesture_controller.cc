@@ -52,6 +52,7 @@ void GestureController::Init(Ui* ui, Settings* settings) {
   manual_delay_requested_ = false;
   trim_flag_ = false;
   self_play_requested_ = false;
+  state_saved_ = false;
 }
 
 void GestureController::LoadOptions() {
@@ -65,16 +66,22 @@ void GestureController::LoadOptions() {
 
 void GestureController::OnChord(uint8_t slot) {
   bool pot_touched = false;
+  // The edit ends before an action's save, with no SysTick edit in between.
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     pot_touched = pot_touched ||
         ui_->assignable_cv_pot_[i].editing_hidden_parameter();
-  }
-  DoAction(slot);
-  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     ui_->assignable_cv_pot_[i].Unlock();
   }
-  // The [A] release that saves the knob's edit is consumed here.
-  if (pot_touched) {
+  __set_PRIMASK(primask);
+  state_saved_ = false;
+  DoAction(slot);
+  // The [A] release that saves the knob's edit is consumed here. After the
+  // action's State save, only an options amount can still be unsaved.
+  if (pot_touched && state_saved_) {
+    settings_->SaveOptions();
+  } else if (pot_touched) {
     settings_->SaveState();
   }
 }
@@ -129,12 +136,19 @@ bool GestureController::StepAssignment() {
     }
     return true;
   }
+  // In Oliverb and Spectral, offer the width assignment only in synth mode.
+  const bool width_heard = ui_->synth_mode_ ||
+      (ui_->active_processor_ != PROCESSOR_OLIVERB &&
+       ui_->active_processor_ != PROCESSOR_SPECTRAL);
+  // Diffusion plays in the grains and Oliverb only (#478).
+  const bool diffusion_heard = !ui_->synth_mode_ &&
+      ui_->active_processor_ != PROCESSOR_SPECTRAL;
   // Resonator damping comes last, then FEEDBACK again.
   if (ui_->resonator_assigned_) {
     ui_->resonator_assigned_ = false;
   } else if (settings_->width_assigned()) {
     // One store moves the target from width to diffusion.
-    settings_->set_diffusion_assigned(true);
+    settings_->set_diffusion_assigned(diffusion_heard);
     if (!settings_->diffusion_assigned()) {
       settings_->set_width_assigned(false);
       ui_->resonator_assigned_ = ui_->resonator_available();
@@ -143,9 +157,9 @@ bool GestureController::StepAssignment() {
     settings_->set_diffusion_assigned(false);
     ui_->resonator_assigned_ = ui_->resonator_available();
   } else if (state->assignable_cv_destination == 2 && ui_->stereo_width_ &&
-             settings_->profile().adjustable(FEATURE_WIDTH)) {
+             width_heard && settings_->profile().adjustable(FEATURE_WIDTH)) {
     settings_->set_width_assigned(true);
-  } else if (state->assignable_cv_destination == 2 &&
+  } else if (state->assignable_cv_destination == 2 && diffusion_heard &&
              settings_->diffusion_assignable() &&
              settings_->profile().adjustable(FEATURE_DIFFUSION)) {
     settings_->set_diffusion_assigned(true);
@@ -158,6 +172,13 @@ bool GestureController::StepAssignment() {
             : (state->assignable_cv_destination + 1) % 3;
   }
   return true;
+}
+
+// Its record holds any refused option: no stale cue while it saves. A
+// refusal shows when DoEvents ends.
+void GestureController::SaveOptions() {
+  ui_->options_save_refused_ = false;
+  settings_->SaveOptions();
 }
 
 /* static */
@@ -178,7 +199,7 @@ void GestureController::StepPlaitsBank() {
       (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % kNumPlaitsBanks);
 #endif  // PLAITS_BLOBS
   settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);
-  settings_->SaveOptions();
+  SaveOptions();
 #ifdef PLAITS_BLOBS
   // Past three banks the colours repeat until Hygrostat's bank colours.
   cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];
@@ -193,7 +214,7 @@ void GestureController::StepRingsPolyphony() {
       (settings_->FeatureValue(FEATURE_RINGS_POLYPHONY) + 1) %
           kFeatureDefinitions[FEATURE_RINGS_POLYPHONY].values);
   settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);
-  settings_->SaveOptions();
+  SaveOptions();
   // Rings' colours: green, yellow, red for one, two, four voices.
   cue_.color = kOptionColors[polyphony];
   cue_.pulses = PULSE_STEADY;
@@ -223,6 +244,9 @@ void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
 }
 
 void GestureController::WarnProcessor() {
+  if (ui_->mode_ == Ui::MODE_PANIC) {
+    return;  // Refused without covering the rejection blink.
+  }
   const Leds::Color red = { 255, 0, 0 };
   cue_.color = red;
   cue_.pulses = PULSE_DOUBLE;
@@ -244,7 +268,7 @@ void GestureController::ToggleSpectral() {
   ui_->return_processor_ = next == PROCESSOR_SPECTRAL
       ? ui_->active_processor_ : PROCESSOR_GRANULAR;
   settings_->SetFeatureValue(FEATURE_PROCESSOR, next);
-  settings_->SaveOptions();
+  SaveOptions();
   ui_->processor_cue_pending_ = true;
   cue_time_ = 0;
 }
@@ -267,10 +291,16 @@ bool GestureController::DoAction(uint8_t slot) {
     }
   }
   if (feature == FEATURE_MONOPHONIC) {
+    // Only the grains and the wavetable synth play it (#478).
+    if (ui_->synth_mode_ ? ui_->playing_synth_ != SYNTH_BEADS
+        : ui_->active_processor_ != PROCESSOR_GRANULAR) {
+      WarnProcessor();
+      return true;
+    }
     State* state = settings_->mutable_state();
     if (settings_->profile().adjustable(feature)) {
       state->monophonic_mode = !state->monophonic_mode;
-      settings_->SaveState();
+      state_saved_ = settings_->SaveState();
     }
     return true;
   } else if (feature == FEATURE_MANUAL_DELAY) {
@@ -308,7 +338,7 @@ bool GestureController::DoAction(uint8_t slot) {
         ? NextSynth(current, ui_->playable_synths_) : !current;
     settings_->SetFeatureValue(feature, value);
     ui_->options_.PublishGesture(feature, value);
-    settings_->SaveOptions();
+    SaveOptions();
     const OptionValue cue = FindOptionValue(feature, value);
     cue_.color = cue.color;
     cue_.pulses = cue.pulses;

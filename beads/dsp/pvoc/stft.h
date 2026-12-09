@@ -31,6 +31,8 @@
 
 #include "stmlib/stmlib.h"
 
+#include "beads/dsp/pvoc/spectral_parameters.h"
+
 // #define USE_ARM_FFT
 
 #ifdef USE_ARM_FFT
@@ -41,9 +43,9 @@
 
 namespace beads {
 
-struct SpectralParameters;
-
 const size_t kMaxFftSize = 4096;
+// Each ready frame's controls, kept until the main loop transforms it.
+const size_t kFrameParameters = 4;
 #ifdef USE_ARM_FFT
   typedef arm_rfft_fast_instance_f32 FFT;
 #else
@@ -78,10 +80,11 @@ class STFT {
       size_t size,
       size_t stride);
 
-  void Buffer();
+  // Transforms the newest frame of those before ready.
+  void Buffer(size_t ready);
 
-#ifdef DWT_CALIBRATION
   inline size_t ready() const { return ready_; }
+#ifdef DWT_CALIBRATION
   inline size_t done() const { return done_; }
 #endif  // DWT_CALIBRATION
 
@@ -109,7 +112,8 @@ class STFT {
   size_t ready_;
   size_t done_;
 
-  const SpectralParameters* parameters_;
+  // Taken as each frame is ready, so both channels see the same (#480).
+  SpectralParameters parameters_[kFrameParameters];
 
   Modifier* modifier_;
 

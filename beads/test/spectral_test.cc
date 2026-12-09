@@ -530,6 +530,72 @@ void TestSpectralBypasses() {
   CHECK(rms > 0.02);
 }
 
+// A frame's pitch holds its note across a midpoint until 1/16 of a step past
+// it; a scale turned off and on again forgets it (#441).
+void TestSpectralPitchHysteresis() {
+  test_checker.Start("TestSpectralPitchHysteresis");
+  InitProcessor(3, false, true);
+  Parameters p;
+  ModulatedParameter density;
+  Processor::MixParameters mix;
+  DefaultControls(&p, &density, &mix);
+  p.pitch.attenuverter = 0.0f;
+  processor.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  const SpectralParameters& frame = processor.spectral_processor_.parameters_;
+  // Chromatic, then Off and on again at the same pitch: a fresh note.
+  const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
+  const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
+  for (int i = 0; i < 5; ++i) {
+    if (i == 2 || i == 3) {
+      ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+    }
+    processor.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
+    p.pitch.base = pitches[i];
+    // Off for a single block between two frames is enough.
+    const size_t blocks = i == 2 ? 1 : 200;
+    for (size_t block = 0; block < blocks; ++block) {
+      FloatFrame in[12];
+      FloatFrame out[12];
+      bool freeze[12] = { };
+      for (size_t j = 0; j < 12; ++j) {
+        TestSignal(block * 12 + j, 48000.0f, &in[j]);
+      }
+      processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+          mix, in, out, 12);
+      processor.Buffer();
+    }
+    if (i != 2) {
+      CHECK(fabsf(frame.pitch - notes[i]) < 1e-6f);
+    }
+  }
+  // So does another scale for one block between two frames.
+  const float steps[3] = { 0.49f, 0.54f, 0.54f };
+  const PitchScale scales[3] = {
+    PITCH_SCALE_CHROMATIC, PITCH_SCALE_MAJOR, PITCH_SCALE_CHROMATIC
+  };
+  for (int i = 0; i < 3; ++i) {
+    if (i) {
+      ForgetQuantizedNotes();
+    }
+    processor.set_pitch_scale(scales[i]);
+    p.pitch.base = steps[i];
+    const size_t blocks = i == 1 ? 1 : 200;
+    for (size_t block = 0; block < blocks; ++block) {
+      FloatFrame in[12];
+      FloatFrame out[12];
+      bool freeze[12] = { };
+      for (size_t j = 0; j < 12; ++j) {
+        TestSignal(block * 12 + j, 48000.0f, &in[j]);
+      }
+      processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+          mix, in, out, 12);
+      processor.Buffer();
+    }
+  }
+  CHECK(frame.pitch == 1.0f);
+  processor.set_pitch_scale(PITCH_SCALE_OFF);
+}
+
 // Random values change only when a frame starts; knob values reach the
 // frame's controls through Clouds' mapping and the pitch scale.
 void TestFrameControls() {
@@ -669,11 +735,73 @@ void TestStalledFrames() {
   CHECK(replay < 1e-9);
   CHECK(after > 1.0);
   // The counters wrap.
-  STFT& s = processor.spectral_processor_.phase_vocoder_.stft_[0];
-  s.done_ = size_t(-2);
-  s.ready_ = size_t(1);
+  for (int i = 0; i < 2; ++i) {
+    STFT& s = processor.spectral_processor_.phase_vocoder_.stft_[i];
+    s.done_ = size_t(-2);
+    s.ready_ = size_t(1);
+  }
   processor.Buffer();
-  CHECK(s.ready_ == s.done_);
+  for (int i = 0; i < 2; ++i) {
+    const STFT& s = processor.spectral_processor_.phase_vocoder_.stft_[i];
+    CHECK(s.ready_ == s.done_);
+  }
+}
+
+// The interrupt readies a frozen hop between the left and right frames of
+// the hop before: both channels still transform that hop with its own
+// controls, then freeze together (#480). A centred source stays centred,
+// and the frozen spectrum plays on once the input stops.
+void TestTornFreeze() {
+  test_checker.Start("TestTornFreeze");
+  InitProcessor(3, false, true);
+  Parameters p;
+  ModulatedParameter density;
+  Processor::MixParameters mix;
+  DefaultControls(&p, &density, &mix);
+  mix.feedback = 0.0f;
+  mix.reverb_amount = 0.0f;
+  SpectralParameters& live = processor.spectral_processor_.parameters_;
+  STFT* stft = processor.spectral_processor_.phase_vocoder_.stft_;
+  bool frozen = false;
+  double l = 0.0, r = 0.0, difference = 0.0;
+  for (size_t block = 0; block < 6000; ++block) {
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12];
+    for (size_t i = 0; i < 12; ++i) {
+      TestSignal(block * 12 + i, 48000.0f, &in[i]);
+      in[i].r = in[i].l = frozen ? 0.0f : in[i].l;
+      freeze[i] = frozen;
+    }
+    processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+        mix, in, out, 12);
+    if (!frozen && block >= 2000 && stft[0].ready_ != stft[0].done_) {
+      const size_t ready = stft[0].ready();
+      stft[0].Buffer(ready);
+      frozen = true;
+      std::fill(freeze, freeze + 12, true);
+      std::fill(in, in + 12, FloatFrame());
+      for (int i = 0; i < 1000 && stft[0].ready() == ready; ++i) {
+        processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, p,
+            mix, in, out, 12);
+      }
+      CHECK(stft[0].ready() == ready + 1);
+      CHECK(live.freeze);
+      stft[1].Buffer(ready);
+    }
+    processor.Buffer();
+    for (size_t i = 0; frozen && block >= 3000 && i < 12; ++i) {
+      l += out[i].l * out[i].l;
+      r += out[i].r * out[i].r;
+      difference += (out[i].l - out[i].r) * (out[i].l - out[i].r);
+    }
+  }
+  const double imbalance = 10.0 * log10(l / r);
+  const double decorrelation = 10.0 * log10(difference / (l + r));
+  printf("Torn freeze: L/R %.3f dB, difference %.1f dB\n",
+      imbalance, decorrelation);
+  CHECK(l > 1.0 && fabs(imbalance) < 0.1);
+  CHECK(decorrelation < -10.0);
 }
 
 int main(int argc, char** argv) {
@@ -690,8 +818,10 @@ int main(int argc, char** argv) {
     { "TestSpectralLevel", TestSpectralLevel },
     { "TestSpectralBypasses", TestSpectralBypasses },
     { "TestFrameControls", TestFrameControls },
+    { "TestSpectralPitchHysteresis", TestSpectralPitchHysteresis },
     { "TestEngineBuffers", TestEngineBuffers },
     { "TestStalledFrames", TestStalledFrames },
+    { "TestTornFreeze", TestTornFreeze },
 #else
     { "TestCloudsReference", TestCloudsReference },
 #endif  // USE_ARM_FFT

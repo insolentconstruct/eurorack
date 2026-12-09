@@ -35,7 +35,12 @@
 #include "beads/test/flash_stub.h"
 
 struct GPIO_TypeDef { };
-struct TIM_TypeDef { uint32_t CCR1, CCR2, CCR3, CCR4; };
+struct TIM_TypeDef {
+  uint32_t CCR1;
+  uint32_t CCR2;
+  uint32_t CCR3;
+  uint32_t CCR4;
+};
 extern TIM_TypeDef test_tim[3];
 #define TIM1 (&test_tim[0])
 #define TIM3 (&test_tim[1])
@@ -63,6 +68,12 @@ inline int& TestFlashBudget() {
 inline uint32_t& TestFlashErases() {
   static uint32_t erases = 0;
   return erases;
+}
+// Erase cut modes: skip (0), damage the first word (1), erase past the
+// first word (2), or erase past the first 4 KB (3).
+inline int& TestFlashTear() {
+  static int tear = 0;
+  return tear;
 }
 inline bool TestFlashOperation() {
   int& budget = TestFlashBudget();
@@ -130,13 +141,44 @@ inline bool TestFlashRefused() {
   return false;
 }
 inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
-  if (TestFlashRefused() || !TestFlashOperation()) {
+  if (TestFlashRefused()) {
+    return 1;
+  }
+  if (!TestFlashOperation()) {
+    const uint32_t start = TestFlashSectorStart(e->Banks, e->Sector);
+    if (TestFlashTear() == 3) {
+      TestFlashExpose(true);
+      memset(reinterpret_cast<void*>(start + 4096), 255, 0x20000 - 4096);
+      TestFlashErased(start + 4096, 0x20000 - 4096);
+      TestFlashExpose(false);
+      TestFlashDamage(start + 4096);
+      TestFlashTear() = 0;
+      return 1;
+    }
+    if (TestFlashTear() == 2) {
+      TestFlashExpose(true);
+      memset(reinterpret_cast<void*>(start + 32), 255, 0x20000 - 32);
+      TestFlashErased(start + 32, 0x20000 - 32);
+      TestFlashExpose(false);
+      TestFlashDamage(start + 0x10000);
+    }
+    if (TestFlashTear()) {
+      TestFlashDamage(start);
+      TestFlashTear() = 0;
+    }
     return 1;
   }
   ++TestFlashErases();
   if (TestFlashStuckErases() > 0) {
     --TestFlashStuckErases();
     return 0;
+  }
+  if (TestFlash().during_erase && e->Banks == 1) {  // FLASH_BANK_2
+    FLASH->CR2 |= FLASH_CR_SER;
+    FLASH->SR2 |= FLASH_SR_QW;
+    TestFlash().during_erase();
+    FLASH->SR2 &= ~FLASH_SR_QW;
+    FLASH->CR2 &= ~FLASH_CR_SER;
   }
   const uint32_t start = TestFlashSectorStart(e->Banks, e->Sector);
   TestFlashBeginOperation();
@@ -157,7 +199,22 @@ inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
   return 0;
 }
 inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
-  if (TestFlashRefused() || !TestFlashOperation()) {
+  if (TestFlashRefused() ||
+      (TestFlash().refused_word && address == TestFlash().refused_word)) {
+    return 1;
+  }
+  if (!TestFlashOperation()) {
+    if (TestFlashTear()) {
+      TestFlashExpose(true);
+      uint8_t* dst = reinterpret_cast<uint8_t*>(uintptr_t(address));
+      const uint8_t* src = reinterpret_cast<const uint8_t*>(uintptr_t(source));
+      for (int i = 0; i < 16; ++i) {
+        dst[i] &= src[i];
+      }
+      TestFlashExpose(false);
+      TestFlashDamage(address);
+      TestFlashTear() = 0;
+    }
     return 1;
   }
   ++test_writes;
@@ -176,6 +233,32 @@ inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
   return 0;
 }
 inline void HAL_IncTick() { }
+// The NVIC's priority, enable and pending state of each interrupt.
+struct TestIrq {
+  uint32_t priority;
+  bool enabled;
+  bool pending;
+};
+inline TestIrq* TestIrqs() {
+  static TestIrq irqs[150];
+  return irqs;
+}
+inline void HAL_NVIC_SetPriority(int irq, uint32_t priority, uint32_t) {
+  if (irq >= 0) {
+    TestIrqs()[irq].priority = priority;
+  }
+}
+inline void HAL_NVIC_EnableIRQ(int irq) {
+  if (irq >= 0) {
+    TestIrqs()[irq].enabled = true;
+  }
+}
+inline void HAL_NVIC_SetPendingIRQ(int irq) {
+  if (irq >= 0) {
+    TestIrqs()[irq].pending = true;
+  }
+}
+#define TIM7_IRQn 55
 #define HAL_OK 0
 #define GPIO_MODE_INPUT 0
 #define GPIO_PULLUP 0

@@ -62,7 +62,8 @@ def load(image, directory):
     path.write_bytes(image)
     lines = subprocess.check_output([CHECK, str(path)], text=True).split("\n")
     fields = dict(line.split(" ", 1) for line in lines if line)
-    return (fields["loaded"] == "1", bytes.fromhex(fields["calibration"]),
+    # Stock reads the calibration chunk whole; this firmware's snapshot sits in its padding.
+    return (fields["loaded"] == "1", ss.strip(bytes.fromhex(fields["calibration"])),
             bytes.fromhex(fields["settings"]))
 
 
@@ -265,5 +266,48 @@ with tempfile.TemporaryDirectory() as directory:
     for args in ((wild, backup, options_backup, now), (backup, backup, options_backup, None)):
         result, out, mirror = run_mirror(directory, *args)
         assert result.returncode == 1 and not out.exists() and not mirror.exists(), result
+
+    # A record staged before a copy-sector erase that a cut interrupted: newer than the journal.
+    staging = bytearray(b"\xff" * ss.STAGING_SIZE)
+    staged = ss.chunk(ss.STGR, record(3) + struct.pack("<I", 5))
+    staging[ss.STAGED_SLOT:ss.STAGED_SLOT + len(staged)] = staged
+    staging = bytes(staging)
+    assert ss.staged_items(staging)[0] == (record(3), 5)
+    assert ss.options(options_backup, backup, staging) == record(3)
+    assert ss.options(options_backup, backup) == record(2)
+    # Once the copy sector is rewritten under a newer generation, the staged record is stale.
+    newer = ss.build_mirror(calibration(0.5), record(4), 6)
+    newer = newer + b"\xff" * (ss.SECTOR_SIZE - len(newer))
+    assert ss.options(newer, backup, staging) == record(4)
+
+    # Records fill the slots up, settings copies down from the last.
+    copy = ss.chunk(ss.SCPY, state(5) + struct.pack("<IIHH", 7, 0, 0, 0)) + b"\xff" * 20
+    older = ss.chunk(ss.SCPY, state(6) + struct.pack("<IIHH", 6, 0, 0, 0)) + b"\xff" * 20
+    mixed = ss.chunk(ss.CALI, calibration(0.5)) + ss.chunk(ss.DRZL, record(1)) + \
+        ss.chunk(ss.DRZL, record(2))
+    mixed += b"\xff" * (ss.SECTOR_SIZE - 2 * ss.SLOT - len(mixed)) + copy + older
+    assert ss.options(mixed) == record(2)
+    assert ss.newest_copy(mixed)[0] == state(5)
+
+    # Either write order, cut after the first image: the old or the restored values boot.
+    live_mirror.write_bytes(mirror_dump(calibration(0.25), [record(1)]))
+    for source, data in (("cal.bin", backup), ("set.bin", backup), ("opt.bin", options_backup),
+                         ("now.bin", now)):
+        (Path(directory) / source).write_bytes(data)
+    for path in (out, mirror):
+        if path.exists():
+            path.unlink()
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    restored = ss.erased(out.read_bytes())
+    restored_mirror = ss.erased(mirror.read_bytes())
+    old_mirror = live_mirror.read_bytes()
+    loaded = load_both(restored, restored_mirror, directory)
+    assert loaded[3][2:10] == state(3)[2:10] and loaded[4] == record(2), loaded
+    for sector, copy_sector in ((restored, old_mirror), (now, restored_mirror)):
+        unlocked, found, cali, settings, opts = load_both(sector, copy_sector, directory)
+        assert unlocked and cali in (calibration(0.5), calibration(0.25))
+        assert settings[2:10] in (state(3)[2:10], state(4)[2:10]), settings
+        assert opts in (record(1), record(2)), opts
 
 print("settings_sector_test: OK")

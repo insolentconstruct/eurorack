@@ -78,7 +78,7 @@ void Processor::ProcessResonator(
   }
   const PitchScale scale = processor_digital_.pitch_scale();
   if (scale != PITCH_SCALE_OFF) {
-    note = QuantizePitch(note, scale);
+    note = resonator_quantizer_.Process(note, scale);
   }
   CONSTRAIN(note, -48.0f, 48.0f);
   const float frequency =

@@ -61,6 +61,8 @@ const int kMaxDelay[] = {
 
 void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   STATIC_ASSERT(sizeof(BufferBackupHeader) == kFlashWordSize, one_flash_word);
+  STATIC_ASSERT(kFlashWordSize + kDelayBufferSizeBits / 8 <= \
+      kNumSectors * kSectorSize - kStagingSize, staging_past_the_buffer);
   processor_ = processor;
   settings_ = settings;
   suspended_ = false;
@@ -72,11 +74,18 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   previous_freeze_state_ = false;
   retry_count_ = 0;
   retry_pending_ = false;
+  thaw_pending_ = false;
   commit_pending_ = false;
   remaining_sectors_ = 0;
   remaining_bytes_ = 0;
   write_offset_ = 0;
   saved_trimmed_frames_ = 0;
+}
+
+void BackgroundBufferBackup::Restart() {
+  const bool thaw_pending = thaw_pending_;
+  Init(processor_, settings_);
+  thaw_pending_ = thaw_pending;
 }
 
 bool BackgroundBufferBackup::Load() {
@@ -106,12 +115,9 @@ bool BackgroundBufferBackup::Load() {
 
       if (readable) {
         *processor_->mutable_delay_write_ptr() = header.write_ptr;
-        saved_trimmed_frames_ = header.crc_tag == kCrcTag
-            ? header.trimmed_frames : 0;
-        if (header.crc_tag == kCrcTag) {
-          *processor_->mutable_delay_duration() =
-              (kMaxDelay[header.media] << header.mono) - header.trimmed_frames;
-        }
+        saved_trimmed_frames_ = header.trimmed_frames;
+        *processor_->mutable_delay_duration() =
+            (kMaxDelay[header.media] << header.mono) - header.trimmed_frames;
       } else {
         // An unreadable word: start unfrozen, without the partial copy.
         for (size_t i = 0; i < kDelayBufferSizeBits / 8; i += kFlashWordSize) {
@@ -138,8 +144,9 @@ bool BackgroundBufferBackup::Valid(const BufferBackupHeader& header) const {
       header.write_ptr >= kMaxDelay[header.media] << header.mono) {
     return false;
   }
+  // Stock writes no CRC, nor its header last: one cut short would load (#484).
   if (header.crc_tag != kCrcTag) {
-    return true;  // No CRC tag: accept after the range checks.
+    return false;
   }
   if (header.trimmed_frames >
       uint32_t(kMaxDelay[header.media] << header.mono)) {
@@ -165,13 +172,18 @@ bool BackgroundBufferBackup::SaveState(bool frozen) {
   return settings_->SaveState();
 }
 
+// One refused for a low supply is retried once it recovers (#483).
+void BackgroundBufferBackup::SaveThaw() {
+  const bool low = Flash::SupplyLow();
+  thaw_pending_ = !SaveState(false) && (low || Flash::SupplyLow());
+}
+
 void BackgroundBufferBackup::CommitSave() {
   retry_pending_ = true;  // Keep the save indicator active during the write.
   if (SaveState(true)) {
     retry_pending_ = false;
+    thaw_pending_ = false;
     commit_pending_ = false;
-    save_started_ = false;
-    backup_delay_ = kBackupDelay;
   } else {
     settings_->mutable_state()->frozen = false;
     ScheduleRetry();
@@ -189,6 +201,14 @@ void BackgroundBufferBackup::ScheduleRetry() {
 
 void BackgroundBufferBackup::EraseSector() {
   if (remaining_sectors_) {
+    // Settings staged in sector 13 go back to sectors 14 and 15 first.
+    if (settings_->staging_needed()) {
+      settings_->SaveState();
+      if (settings_->staging_needed()) {
+        ScheduleRetry();
+        return;
+      }
+    }
     save_started_ = true;
     // The header's sector first: an interrupted backup is never loaded.
     const uint32_t sector = kNumSectors - remaining_sectors_;
@@ -278,10 +298,16 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     return;
   }
   const uint32_t now = system_clock.milliseconds();
+  // A thaw in this pass saves it below, once.
+  if (thaw_pending_ && !Flash::SupplyLow() &&
+      (freeze_state || !previous_freeze_state_)) {
+    SaveThaw();
+  }
   if (!freeze_state) {
     if (freeze_state_) {
       thaw_start_time_ = now;
     }
+    // Each backup, finished or cut short, doubles the next wait (#476).
     if (save_started_) {
       backup_delay_ = min(backup_delay_ * 2, kMaxBackupDelay);
       save_started_ = false;
@@ -292,7 +318,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     if (previous_freeze_state_) {
       // Abort current save op.
       remaining_sectors_ = remaining_bytes_ = 0;
-      SaveState(false);
+      SaveThaw();
     }
     retry_count_ = 0;
     retry_pending_ = false;
@@ -308,7 +334,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
       if (trimmed_frames != saved_trimmed_frames_) {
         previous_freeze_state_ = false;
         freeze_start_time_ = now;
-        SaveState(false);
+        SaveThaw();
       }
     }
     if ((now - freeze_start_time_) >= backup_delay_ &&
@@ -316,7 +342,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
       previous_freeze_state_ = true;
       remaining_sectors_ = kNumSectors;
       if (settings_->state().frozen) {
-        SaveState(false);  // Stale: its backup was not loaded at boot.
+        SaveThaw();  // Stale: its backup was not loaded at boot.
       }
     } else if (retry_pending_ && !settings_->state().disable_autosave &&
         now - retry_start_time_ >= (kBackupDelay << retry_count_)) {

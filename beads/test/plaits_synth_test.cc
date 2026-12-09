@@ -201,7 +201,8 @@ void TestQuantizationBounds() {
           Controls c;
           c.mix.feedback = ModelCentre(model);
           c.density.base = 0.2f;
-          c.p.pitch.base = high ? 48.0f : -48.0f;
+          // PITCH's +/-24 plus the CV's +/-60 semitones.
+          c.p.pitch.base = high ? 84.0f : -84.0f;
           c.p.time.base = (corner & 1) ? 1.0f : 0.0f;
           c.p.size.base = (corner & 2) ? 1.0f : 0.0f;
           c.p.shape.base = (corner & 4) ? 1.0f : 0.0f;
@@ -499,6 +500,45 @@ void TestFreezeSustains() {
 
 // On drone exit via DENSITY or SEED, the old voice decays through its gate
 // without steps larger than the drone's own (#354).
+void TestDroneStereoWidth() {
+  test_checker.Start("TestDroneStereoWidth");
+  Reset();
+  Controls controls;
+  controls.mix.reverb_amount = 0.0f;
+  FloatFrame out[kBlockSize];
+  for (int block = 0; block < 32; ++block) {
+    Block(controls, out);
+  }
+  CHECK(synth.drone_);
+  for (const FloatFrame& frame : out) {
+    CHECK(frame.l == frame.r);
+  }
+
+  synth.set_stereo_width(1.0f, true);
+  Block(controls, out);
+  float wide = 0.0f;
+  for (const FloatFrame& frame : out) {
+    wide = std::max(wide, fabsf(frame.l - frame.r));
+  }
+  CHECK(wide > 0.001f);
+  const int voice = synth.active_voice_;
+  const float left = synth.gain_l_[voice];
+  const float right = synth.gain_r_[voice];
+  Block(controls, out);
+  CHECK(synth.gain_l_[voice] == left && synth.gain_r_[voice] == right);
+
+  synth.set_stereo_width(0.5f, true);
+  Block(controls, out);
+  CHECK(fabsf((synth.gain_l_[voice] - synth.gain_r_[voice]) -
+      0.5f * (left - right)) < 0.00001f);
+
+  synth.set_stereo_width(0.0f, false);
+  Block(controls, out);
+  for (const FloatFrame& frame : out) {
+    CHECK(frame.l == frame.r);
+  }
+}
+
 void TestDroneEndDecays() {
   test_checker.Start("TestDroneEndDecays");
   for (int ending = 0; ending < 2; ++ending) {
@@ -855,7 +895,75 @@ void TestPhonemesAfterWord() {
   CHECK(speech.playback_frame_ > frame);
 }
 
+// The last consonant plays alone: its unweighted partner is not read past
+// the phoneme table (#452; AddressSanitizer catches the read).
+void TestLastConsonant() {
+  test_checker.Start("TestLastConsonant");
+  ResetSpeech();
+  float excitation[kBlockSize];
+  float out[kBlockSize];
+  const float f0 = 100.0f / 48000.0f;
+  // r = (0.9 + 3 x 0.5 + 7 x f0) x 8 = 19: consonant 9, phoneme 14.
+  speech.Render(false, true, -1, f0, 0.3f, 0.5f, 0.9f, 0.5f, 0.8f,
+      excitation, out, kBlockSize);
+  CHECK(speech.playback_frame_ == -1);
+  CHECK(speech.last_playback_frame_ == plaits::kLPCSpeechSynthNumPhonemes);
+  for (size_t i = 0; i < kBlockSize; ++i) {
+    CHECK(std::isfinite(out[i]));
+  }
+}
+
+// The drone and new notes hold their note across a midpoint until 1/16 of a
+// step past it; a scale turned off and on again forgets it (#441).
+void TestPlaitsScaleReset() {
+  test_checker.Start("TestPlaitsScaleReset");
+  for (int drone = 0; drone < 2; ++drone) {
+    Reset();
+    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+    Controls c;
+    c.density.base = drone ? 0.5f : 0.3f;
+    FloatFrame out[kBlockSize];
+    // Chromatic, then Off and on again at the same pitch: a fresh note.
+    const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
+    const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
+    for (int i = 0; i < 5; ++i) {
+      if (i == 2 || i == 3) {
+        ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+      }
+      synth.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
+      c.p.pitch.base = pitches[i];
+      // About 4.6 notes a second at DENSITY 0.3: a second holds several.
+      for (int block = 0; block < 4000; ++block) {
+        Block(c, out);
+      }
+      CHECK(synth.drone_ == bool(drone));
+      const PlaitsPatch& patch = synth.patch_[synth.active_voice_];
+      CHECK(fabsf(patch.note - kPlaitsRootNote - notes[i]) < 1e-4f);
+    }
+    // Another scale for one block with no note in it also forgets the note.
+    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+    c.p.pitch.base = 0.49f;
+    for (int block = 0; block < 4000; ++block) {
+      Block(c, out);
+    }
+    ForgetQuantizedNotes();
+    synth.set_pitch_scale(PITCH_SCALE_MAJOR);
+    c.p.pitch.base = 0.54f;
+    Block(c, out);
+    ForgetQuantizedNotes();
+    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+    for (int block = 0; block < 4000; ++block) {
+      Block(c, out);
+    }
+    const PlaitsPatch& patch = synth.patch_[synth.active_voice_];
+    CHECK(fabsf(patch.note - kPlaitsRootNote - 1.0f) < 1e-4f);
+  }
+  synth.set_pitch_scale(PITCH_SCALE_OFF);
+}
+
 int main() {
+  TestPlaitsScaleReset();
+  TestLastConsonant();
   TestAuxSkipped();
   TestBitReversal();
   TestFmBanksShared();
@@ -868,6 +976,7 @@ int main() {
   TestBankDetents();
   TestFreezeSustains();
   TestChiptuneDroneEnd();
+  TestDroneStereoWidth();
   TestDroneEndDecays();
   TestEveryModelRenders();
   TestQuantizationBounds();

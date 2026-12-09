@@ -1,8 +1,6 @@
 # Changelog
 
-Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
-
-## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.MM.DD]`, release candidate 2 "Haar")
+Put new changes under an `## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.MM.DD]`, release candidate 2 "Haar")
 
 - Oliverb always runs at Parasites' 32 kHz, as Parasites does, whatever the
   quality. At 24 and 48 kHz its rescaled tank held some shimmer tails that
@@ -25,11 +23,37 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - The trigger divider keeps its interval arithmetic in range after hours
   without a SEED edge (#451), and Plaits Speech no longer reads past its
   phoneme table on the last consonant (#452).
+- The Rings resonator no longer reads past its damping table at full
+  damping (#468).
+- Grains stop after a fast SEED clock stops (#469), and plugging into SEED
+  no longer fires a grain from an earlier gate (#475). A fast clock that
+  stops while SEED is unlatched, in delay mode, in Oliverb, in another synth
+  or during a reverb change no longer fires its old grains or notes on
+  return, and one that stops high no longer holds OUT R high (#491). Together
+  about 3 more instructions per audio block, and 22 per silent transition
+  block.
+- Snap hears the first attack after FREEZE is released (#471). The attack
+  detector keeps running while frozen: about 290 more instructions per
+  frozen block with Snap, as Snap and trigger already spent.
+- Stereo Spectral freezes both channels at the same hop: each frame keeps
+  the controls it was ready with, and both channels transform the same
+  frame (#480).
+- Evolving frozen feedback's slower timing at 32 and 24 kHz is documented
+  (#477).
+- The Plaits drone follows Stereo width.
+
 - A FREEZE press or gate that arrives as an engine, quality or media change
   finishes fading out now holds the change (#432).
 - A pause for a same-rate handoff (a quality change at one rate, a Processor
   change, Plate or Bloom, a mono switch) lets the last queued fade blocks
-  play out instead of cutting them (#456).
+  play out instead of cutting them (#456). Quality changes at one rate are
+  now silent; changes between rates keep Beta 2's smaller converter-restart
+  click, which Mutable Instruments also found unavoidable (#53).
+- A live synth change clears the shared reverb tank instead of replaying the
+  old tail out of order (#470).
+- A reconfigure restarts the feedback resonator and the grain diffuser from
+  silence (#474).
+- Audio starts at power-up with the FREEZE gate high (#467).
 
 - Two startup failures no longer leave [A] silently white (#112). A CV
   converter that never calibrates gives up after three tries, with the CV
@@ -49,6 +73,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   edit can no longer be undone by a save running at the same moment (#440).
 - The Spectral refusal cue no longer covers the calibration rejection blink
   (#444), and LED cues no longer replay after 49.7 days powered (#445).
+- [M] skips Stereo width in Oliverb and Spectral (#472), and diffusion in the
+  synths and Spectral. [A]+SEED's monophonic grains are refused with the red
+  double flash where they aren't played: Spectral, Oliverb, Abyss, Plaits
+  and Rings. OPTIONS.md lists the settings Oliverb, Abyss and the synths
+  keep but ignore (#478).
+- With no playable synth, the Synth page keeps its value (#473).
 
 - A power cut during any save that erases a flash sector no longer resets the
   settings or the Drizzlet options: the values from before the save or the new
@@ -56,12 +86,35 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   other settings sector or, if it can't take one, to a staging area after the
   frozen recording (#447, #453). After going back to stock, two rare cases can
   roll stock saves back when Drizzlet returns; see the README, Saved data.
+- Power-up rewrites a settings sector whose States end at an unreadable
+  word, which stock firmware would fault on after a downgrade (#482).
+- A sector-14 record slot that never programs no longer erases sector 14 at
+  every power-up, and the options change is kept in staging (#485).
+- A first settings-sector State slot that never programs no longer erases
+  the sector at every power-up or save: the State stays in the
+  calibration's trailer and later saves stay in RAM until power-up (#488).
+  A slot that refuses a write after one rewrite also keeps later State saves
+  in RAM until power-up, rather than erasing the sector on each save.
+- A frozen recording is restored only when its checksum validates, so a
+  stock backup cut short no longer returns as a partial recording (#484).
+  A recording frozen by stock firmware is not restored after upgrading.
+- Thawing after a finished buffer save also doubles the wait for the next,
+  so a slow LFO on FREEZE erases the buffer sectors at most about once
+  every five minutes instead of on every cycle (#476).
+- A thaw refused for a low supply is saved once the supply recovers, so the
+  discarded recording doesn't return at power-up (#483).
 - Spectral keeps playing through a flash erase instead of cutting out for a
   second or two (#439).
 - The factory test's calibration is saved by the main loop rather than the
-  interrupt that receives the request, so it can't cut into another save (#464).
+  interrupt that receives the request, so it can't cut into another save
+  (#464). It replies 0 when that save is refused.
+- A calibration rejected at its last step no longer reaches the CVs for a
+  block; accepted values are copied in with interrupts masked (#481).
 
-- Require zero open bugs and owner approval before publishing, and publish release candidates as GitHub pre-releases.
+- Require zero open bugs and owner approval before publishing, and publish
+  release candidates as GitHub pre-releases.
+- `make wav` refuses blob builds, whose update needs the sound region; use
+  `build.sh OUTPUT_DIR --wav`.
 
 ## 2026.12.03 (tag `drizzlet-2026.12.03`, release candidate 1 "Rime")
 

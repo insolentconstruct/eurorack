@@ -72,6 +72,12 @@ class PlaitsSynth {
     clouds_style_ = clouds;
     reverb_.Reset(kSynthSampleRate, clear);
   }
+  inline void EndClockTracking() {
+    trigger_generator_.EndClockTracking();
+  }
+  inline void HoldClock(size_t size, int edge) {
+    trigger_generator_.Hold(size, edge);
+  }
   void SetReverbCharacter(uint8_t character, bool clear) {
     reverb_character_.Init(character, kSynthSampleRate);
     SetCloudsStyle(character == REVERB_CLOUDS, clear);
@@ -153,6 +159,7 @@ class PlaitsSynth {
       size_t size);
 
   void StartNote(const Parameters& p, int model);
+  void SetPan(float pan);
 
   TriggerGenerator trigger_generator_;
 
@@ -168,6 +175,7 @@ class PlaitsSynth {
   int active_voice_;
   bool noon_;
   bool drone_;
+  float drone_pan_;
 
   RandomWalkModulation harmonics_modulation_;
   RandomWalkModulation timbre_modulation_;
@@ -188,6 +196,8 @@ class PlaitsSynth {
   bool clouds_style_;
 
   Reverb::CharacterState reverb_character_;
+  // Last, so the members above keep their offsets.
+  PitchQuantizer pitch_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(PlaitsSynth);
 };

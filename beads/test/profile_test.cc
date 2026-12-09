@@ -890,6 +890,25 @@ void TestFactoryProfileIsDefaults() {
   }
 }
 
+// The factory profile fades a delay-mode SEED latch; Off stays legal (#183).
+void TestFactorySeedLatchFade() {
+  test_checker.Start("TestFactorySeedLatchFade");
+  Profile factory;
+  CHECK(factory.Init(kProfileBlock));
+  Profile fallback;
+  fallback.Defaults();
+  const Profile* profiles[2] = { &factory, &fallback };
+  for (int i = 0; i < 2; ++i) {
+    const ProfileEntry& e = profiles[i]->entry(FEATURE_SEED_LATCH_FADE);
+    CHECK(e.state == PROFILE_FIXED && e.value == 1);
+  }
+  const uint8_t off[1][6] = { { FEATURE_SEED_LATCH_FADE, PROFILE_OFF, 0, 0,
+      0, 0 } };
+  Profile p;
+  CHECK(ParseEntries(off, 1, &p));
+  CHECK(p.entry(FEATURE_SEED_LATCH_FADE).state == PROFILE_OFF);
+}
+
 // Hygrostat's codec reads the same cases and must give the same answers.
 void TestSharedCases() {
   test_checker.Start("TestSharedCases");
@@ -957,6 +976,7 @@ int main() {
   TestRingsSynthProfiles();
   TestGainKnobSlot();
   TestFactoryProfileIsDefaults();
+  TestFactorySeedLatchFade();
   TestSharedCases();
   puts("Profile validation: PASS");
   return test_checker.failures() ? 1 : 0;

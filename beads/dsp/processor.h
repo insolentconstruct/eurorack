@@ -171,6 +171,13 @@ class Processor {
     delay_mode_transition_ = -kDelayModeTransitionTime;
   }
 
+  inline void EndClockTracking() {
+    trigger_generator_.EndClockTracking();
+  }
+  inline void HoldClock(size_t size, int edge) {
+    trigger_generator_.Hold(size, edge);
+  }
+
   inline AttackInput* attack_input() { return &attack_input_; }
 
   // Attacks are marked only while granular playback records.
@@ -629,6 +636,7 @@ class Processor {
       triggers[0].trigger = true;
       triggers[0].gate = true;
       triggers[0].fractional_sample = 0.0f;
+      triggers[0].regularity = 1.0f;  // A hit pans like a clock, not at random.
     }
   }
 
@@ -718,6 +726,8 @@ class Processor {
 
   // The grains' level, which a grain's strike in a chord follows.
   float grain_level_;
+  // Last, so the members above keep their offsets.
+  PitchQuantizer resonator_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };

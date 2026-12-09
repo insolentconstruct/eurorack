@@ -46,6 +46,7 @@ void SpectralProcessor::Init(uint8_t* buffers[]) {
   buffers_[0] = buffers[0];
   buffers_[1] = buffers[1];
   pitch_scale_ = PITCH_SCALE_OFF;
+  pitch_quantizer_.Init();
   Reset(48000.0f, 1, false, kSpectralWetGain);
 }
 
@@ -160,7 +161,7 @@ void SpectralProcessor::DrawParameters(
   parameters_.position = parameters.time.value();
   float pitch = parameters.pitch.value(NULL, 0, 24.0f, false);
   if (pitch_scale_ != PITCH_SCALE_OFF) {
-    pitch = QuantizePitch(pitch, pitch_scale_);
+    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
   }
   parameters_.pitch = pitch;
 

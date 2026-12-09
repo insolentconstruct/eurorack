@@ -566,7 +566,14 @@
       "amount": false,
       "actions": [],
       "stateless": false,
-      "touches_synth": false
+      "touches_synth": false,
+      "factory": {
+        "state": "Fixed",
+        "value": 1,
+        "page_slot": 0,
+        "amount_slot": 0,
+        "action": 0
+      }
     },
     {
       "id": 27,

@@ -78,6 +78,7 @@ class GestureController {
   void StepPlaitsBank();
   void StepRingsPolyphony();
   bool DoAction(uint8_t slot);
+  void SaveOptions();
   void ToggleSpectral();
   void WarnProcessor();
 
@@ -89,6 +90,7 @@ class GestureController {
   volatile bool manual_delay_requested_;
   bool trim_flag_;
   bool self_play_requested_;
+  bool state_saved_;  // The action wrote State, with any knob edit in it.
   static const BankCue plaits_bank_cues_[kNumPlaitsBanks];
 
   DISALLOW_COPY_AND_ASSIGN(GestureController);

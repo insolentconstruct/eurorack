@@ -39,9 +39,10 @@ volatile Stats stats __attribute__((section(".dwt_calibration"), aligned(8)));
 // The spectral engine's main-loop frames, timed per channel. Defined here so
 // that the release build's phase_vocoder.cc keeps its line numbers.
 void PhaseVocoder::Buffer() {
+  const size_t ready = stft_[0].ready();
   for (int32_t i = 0; i < num_channels_; ++i) {
     dwt_calibration::FrameTimer calibration_frame(stft_[i].done());
-    stft_[i].Buffer();
+    stft_[i].Buffer(ready);
     calibration_frame.Stop(i, stft_[i].ready(), stft_[i].done());
   }
 }

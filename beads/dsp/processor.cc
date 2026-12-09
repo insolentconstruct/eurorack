@@ -45,6 +45,7 @@ void Processor::Init(
     uint16_t* reverb_buffer) {
   options_ = 0;
   resonator_reset_pending_ = false;
+  resonator_quantizer_.Init();
   suspended_ = false;
   time_scan_.Init();
   attack_input_.Init();
@@ -52,7 +53,6 @@ void Processor::Init(
   clouds_style_ = false;
   evolving_feedback_ = false;
   diffusion_ = 0.0f;
-  diffuser_.Init(diffuser_buffer_);
   diffuser_.set_amount(diffusion_);
   output_limiter_mode_ = OUTPUT_LIMITER_STOCK;
   processor_digital_.Init(48000.0f, buffers);
@@ -90,6 +90,7 @@ void Processor::SetCloudsStyle(bool clouds) {
 
 void Processor::Configure(Media media, bool mono) {
   attack_input_.Reset();
+  diffuser_.Init(diffuser_buffer_);
   feedback_diffuser_.Init();
   media_ = media;
   mono_ = mono;
@@ -126,6 +127,8 @@ void Processor::Configure(Media media, bool mono) {
   trigger_generator_.Init(sr);
   delay_controller_.Init(sr, max_delay * (mono ? 2 : 1));
   reverb_.Reset(sr);
+  // The resonator restarts from silence, also at the same rate (#474).
+  resonator_sample_rate_ = resonator_loop_feedback_ = 0.0f;
 }
 #endif  // BEADS_FIXED_REVERB_DECAY || BEADS_EXTENDED_REVERB
 
@@ -244,6 +247,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   // Extract grain triggers.
   if (delay_mode) {
     triggers = NULL;
+    trigger_generator_.EndClockTracking();
     const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
     delay_controller_.Render(
         free_running ? SEED_BUTTON_STATE_LOCKED : seed_button_state,

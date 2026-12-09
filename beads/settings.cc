@@ -106,6 +106,7 @@ bool Settings::Init(bool recovery_mode) {
 bool Settings::Init(bool recovery_mode,
     const volatile uint8_t* profile_block) {
   options_save_generation_ = 0;
+  options_refused_ = false;
   profile_locked_ = !profile_.Init(profile_block);
   ConfigurePitchScales(&profile_.scale(0), profile_.scale_count(),
       profile_.custom_bank());
@@ -159,19 +160,28 @@ bool Settings::Init(bool recovery_mode,
   OptionsRecord default_record;
   DefaultRecord(&default_record);
   record_ = default_record;
+  // New storage writes the same defaults the first options save would pack.
+  amount_overrides_ = 0;
+  start_quality_pending_ = false;
+  PackRecord();
+  const OptionsRecord new_record = record_;
   repair_ = STORAGE_REPAIR_NONE;
   
   Flash::Init();  // Every write checks the supply from here on.
   chunk_storage_.set_calibration_check(&CalibrationPlausible, &factory_);
   StorageStatus status = chunk_storage_.Init(
       &persistent_data_, &stored_state_, &record_, profile_locked_);
+  // Bytes 10-23 are written as zero, as stock writes them, from the boot on.
+  fill(&stored_state_.padding[0],
+      &stored_state_.padding[sizeof(stored_state_.padding)], 0);
   // Another version's record, or none, gives the profile's defaults.
   const bool record_valid = chunk_storage_.record_found() && \
       record_.version == kOptionsRecordVersion;
   if (!record_valid) {
-    record_ = default_record;
+    record_ = status == STORAGE_NEW ? new_record : default_record;
   }
   stored_record_ = record_;
+  record_durable_ = record_valid;
   if (!chunk_storage_.record_found()) {
     stored_record_.version = 0;  // The first save writes one.
   }
@@ -222,6 +232,7 @@ bool Settings::Init(bool recovery_mode,
     chunk_storage_.Lock();
     stored_state_ = defaults;
     record_ = default_record;
+    record_durable_ = false;  // No saved options are in use.
     if (start_quality_unsaved) {
       record_.profile_identity = ~profile_.identity();
     }
@@ -244,7 +255,6 @@ bool Settings::Init(bool recovery_mode,
   }
   // Sanitize settings read from flash.
   state_ = stored_state_;
-  fill(&state_.padding[0], &state_.padding[sizeof(state_.padding)], 0);
   LoadOptions();
   CONSTRAIN(state_.media, 0, 3);
   CONSTRAIN(state_.assignable_cv_destination, 0, 3);
@@ -264,9 +274,20 @@ bool Settings::Init(bool recovery_mode,
   if (recovery_mode && !profile_locked_) {
     SaveOptions();
   }
+  // A rewrite or options a power cut left in sector 14 or 13 complete, once
+  // the calibration is chosen, as does a sector that would fault stock.
+  if (!recovery_mode && status != STORAGE_RESTORED &&
+      (chunk_storage_.state_pending() ||
+          (chunk_storage_.state_unreadable() && !Flash::SupplyLow()))) {
+    chunk_storage_.RestorePersistentData();
+  }
+  if (chunk_storage_.staging_needed() && !chunk_storage_.staged_slot_torn()) {
+    SaveOptions();
+  }
   if (!state_.gain) {
     state_.gain = DefaultGain();
   }
+  CheckRecord();  // Boot's own rewrites, as any storage write.
   // A new module runs the factory test, unless SEED is held.
   return status != STORAGE_NEW || recovery_mode;
 }
@@ -303,11 +324,38 @@ bool Settings::SavePersistentData() {
   PackRecord();
   PackState();
   const bool saved = chunk_storage_.SavePersistentData();
+  CheckRecord();
   if (saved && start_quality_pending_) {
     start_quality_pending_ = false;
     SaveOptions();
   }
   return saved;
+}
+
+// After any storage write, what boot would load decides: the record in RAM
+// is saved, or a saved one was lost and the options are refused.
+void Settings::CheckRecord() {
+  if (chunk_storage_.Loads(record_)) {
+    stored_record_ = record_;
+    record_durable_ = true;
+    if (!start_quality_pending_) {
+      options_refused_ = false;
+      ++options_save_generation_;
+    }
+  } else if (record_durable_ && !chunk_storage_.Loads(stored_record_)) {
+    record_durable_ = false;
+    options_refused_ = true;
+    stored_record_.version = 0;  // The next options save writes it again.
+  }
+}
+
+// The options in RAM are the record boot loads, the start quality's pending
+// profile identity aside.
+bool Settings::OptionsKept() {
+  PackRecord();
+  OptionsRecord kept = record_;
+  kept.profile_identity = stored_record_.profile_identity;
+  return chunk_storage_.Loads(kept);
 }
 
 bool Settings::ReadPersistentData(PersistentData* data) {
@@ -327,6 +375,9 @@ bool Settings::ReadPersistentData(PersistentData* data) {
 }
 
 void Settings::NormalizeOptions() {
+  // Masked, so an [M] edit in SysTick can't land between the read and stores.
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   // One store, so the audio interrupt never sees the target cleared.
   cv_target_ = width_assigned() && stereo_width() &&
       profile_.adjustable(FEATURE_WIDTH) ? 1
@@ -335,6 +386,7 @@ void Settings::NormalizeOptions() {
   if (cv_target_) {
     state_.assignable_cv_destination = 0;
   }
+  __set_PRIMASK(primask);
 }
 
 // Usually write options first, then append the stock State.
@@ -343,7 +395,11 @@ bool Settings::SaveState() {
     NormalizeOptions();
     ApplyProfile();
     PackState();
-    if (!chunk_storage_.SaveState()) {
+    const bool saved = chunk_storage_.SaveState();
+    CheckRecord();
+    if (!saved) {
+      // The options wait for the start quality: lost unless boot loads them.
+      options_refused_ = !OptionsKept();
       return false;
     }
     start_quality_pending_ = false;
@@ -352,7 +408,13 @@ bool Settings::SaveState() {
   }
   SaveOptions();
   PackState();
-  return chunk_storage_.SaveState();
+  bool skipped_for_low_supply = false;
+  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
+  // A State save refused before touching flash cannot change what boot loads.
+  if (!skipped_for_low_supply) {
+    CheckRecord();
+  }
+  return saved;
 }
 
 bool Settings::SaveOptions() {
@@ -362,8 +424,11 @@ bool Settings::SaveOptions() {
   if (start_quality_pending_) {
     const uint8_t media = stored_state_.media;
     stored_state_.media = state_.media;
-    if (!chunk_storage_.SaveState()) {
+    const bool saved = chunk_storage_.SaveState();
+    CheckRecord();
+    if (!saved) {
       stored_state_.media = media;
+      options_refused_ = !OptionsKept();
       return false;
     }
     start_quality_pending_ = false;
@@ -371,11 +436,15 @@ bool Settings::SaveOptions() {
   PackRecord();
   if (chunk_storage_.record_pending() ||
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
-    if (!chunk_storage_.SaveRecord()) {
+    // A refused write of the record boot already loads still saved it.
+    if (!chunk_storage_.SaveRecord() && !chunk_storage_.Loads(record_)) {
+      options_refused_ = true;
       return false;
     }
     stored_record_ = record_;
+    record_durable_ = true;
   }
+  options_refused_ = false;
   ++options_save_generation_;
   return true;
 }

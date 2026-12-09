@@ -580,6 +580,19 @@ def boot_saved_clouds(image, region):
   return r
 
 
+def boot_freeze_gate(image, region):
+  # A FREEZE gate high from power-up, nothing frozen saved (#467).
+  r = Rig(image, region)
+  r.freeze_gate = True
+  r.m.gpio[GPIOB_IDR] = 0xffff & ~(1 << 11)
+  r.m.write_gpio()
+  r.recording = True
+  r.tick(350)
+  r.expect(any(c[0] == 'audio' and not c[2] for c in r.calls),
+           'audio starts with the FREEZE gate high')
+  return r
+
+
 def scenario_steady(r):
   r.recording = True
   r.tick(50)
@@ -811,6 +824,8 @@ def run(arguments):
   start = time.time()
   if name == 'saved_clouds':
     r = boot_saved_clouds(Image(path), region)
+  elif name == 'freeze_boot':
+    r = boot_freeze_gate(Image(path), region)
   else:
     r = Rig(Image(path), region)
     r.settle()

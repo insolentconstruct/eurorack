@@ -150,7 +150,7 @@ faults = [
   ('stale', 'beads/profile.h',
       'FEATURE_RESONATOR = 41,', 'FEATURE_RESONATOR = 40,'),
   ('stale', 'beads/profile.cc',
-      '0x1f, 0x02, 0x00, 0x00', '0x1f, 0x02, 0x01, 0x00'),
+      '0x1a, 0x01, 0x01, 0x00', '0x1a, 0x01, 0x00, 0x00'),
   ('stale', 'beads/profile.cc',
       '{ FEATURE_TRIM, PROFILE_FIXED, 1, 0,',
       '{ FEATURE_TRIM, PROFILE_FIXED, 0, 0,'),

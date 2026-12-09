@@ -34,7 +34,8 @@
 
 using namespace beads;
 
-GPIO_TypeDef fake_gpio_b;
+static GPIO_TypeDef gpio_b;
+GPIO_TypeDef* fake_gpio_b = &gpio_b;
 GPIO_TypeDef fake_gpio_c;
 GPIO_TypeDef fake_gpio_e;
 SAI_Block_TypeDef fake_sai_tx;
@@ -192,10 +193,10 @@ HAL_StatusTypeDef HAL_DMA_Abort(DMA_HandleTypeDef* dma) {
 }
 
 HAL_StatusTypeDef HAL_DMA_Start(DMA_HandleTypeDef* dma,
-    uint32_t source, uint32_t destination, uint32_t size) {
+    uintptr_t source, uintptr_t destination, uint32_t size) {
   const Device device = DmaDevice(dma);
   if (device == TX) {
-    tx_buffer = reinterpret_cast<Codec::Frame*>(uintptr_t(source));
+    tx_buffer = reinterpret_cast<Codec::Frame*>(source);
     CHECK(destination == uintptr_t(&fake_sai_tx.DR));
   } else if (device == RX) {
     CHECK(source == uintptr_t(&fake_sai_rx.DR));
@@ -332,6 +333,17 @@ void TestStartUnchanged() {
   CHECK(tick == 0);
 }
 
+void TestDmaAddresses() {
+  test_checker.Start("TestDmaAddresses");
+  // Exercise a stack register address, which can exceed 32 bits.
+  GPIO_TypeDef registers;
+  fake_gpio_b = &registers;
+  ResetHarness();
+  CHECK(codec.Start(48000, 24, &Process));
+  CHECK(codec.Restart(48000, 32000, 16, &Process));
+  fake_gpio_b = &gpio_b;
+}
+
 void TestRestartNullCallback() {
   test_checker.Start("TestRestartNullCallback");
   ResetHarness();
@@ -453,14 +465,46 @@ void TestOneFrameDelay() {
   }
 }
 
+bool HalfSilent(size_t half, size_t size) {
+  for (size_t i = half * size; i < (half + 1) * size; ++i) {
+    if (tx_buffer[i].l || tx_buffer[i].r) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void TestPauseFinishesQueuedBlocks() {
+  test_checker.Start("TestPauseFinishesQueuedBlocks");
+  RunningCodec(48000);
+  const size_t size = 48000 / 2000;
+  // Both halves hold the end of a fade: the playing one and the queued one.
+  codec.Pause();
+  CHECK(!HalfSilent(0, size) && !HalfSilent(1, size));
+  codec.Fill(0);
+  CHECK(callback_calls == 0);
+  CHECK(HalfSilent(0, size) && !HalfSilent(1, size));
+  codec.Fill(1);
+  CHECK(TxSilent());
+  // Resuming before a paused interrupt keeps the queued block too.
+  RunningCodec(48000);
+  codec.Pause();
+  codec.Resume(&Process);
+  CHECK(!HalfSilent(1, size));
+  codec.Fill(0);
+  CHECK(callback_calls == 1 && !HalfSilent(1, size));
+}
+
 int main() {
   TestRestartOrder();
   TestStartUnchanged();
+  TestDmaAddresses();
   TestRestartNullCallback();
   TestRestartInitFailure();
   TestRestartDmaFailure();
   TestRestartDmaAbortTimeout();
   TestOneFrameDelay();
-  printf("Codec: 7 tests, %d failures\n", test_checker.failures());
+  TestPauseFinishesQueuedBlocks();
+  printf("Codec: 8 tests, %d failures\n", test_checker.failures());
   return test_checker.failures() ? 1 : 0;
 }

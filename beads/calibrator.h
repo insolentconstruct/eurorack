@@ -125,31 +125,48 @@ class Calibrator {
     return true;
   }
   
+  inline const AdcCalibrationData* calibration_data() const {
+    return calibration_data_;
+  }
+
+  inline bool Save() { return Save(calibration_data_); }
+
   // Settings keep the calibration that will be loaded on reboot.
-  inline bool Save() {
-    AdcCalibrationData* c = \
-        settings_->mutable_persistent_data()->adc_calibration;
+  inline bool Save(const AdcCalibrationData* data) {
+    PersistentData* p = settings_->mutable_persistent_data();
+    PersistentData candidate = *p;
+    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], candidate.adc_calibration);
+    // A rejected calibration never reaches the CVs (#481).
+    if (!settings_->CalibrationPlausible(candidate)) {
+      return false;
+    }
+    AdcCalibrationData* c = p->adc_calibration;
     AdcCalibrationData previous[CV_ADC_CHANNEL_LAST];
     std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &previous[0]);
-    std::copy(
-        &calibration_data_[0], &calibration_data_[CV_ADC_CHANNEL_LAST], c);
+    Publish(data);
     const bool saved = settings_->SavePersistentData();
     PersistentData durable;
     if (!saved) {
-      if (settings_->ReadPersistentData(&durable)) {
-        std::copy(&durable.adc_calibration[0],
-            &durable.adc_calibration[CV_ADC_CHANNEL_LAST], c);
-      } else {
-        std::copy(&previous[0], &previous[CV_ADC_CHANNEL_LAST], c);
-      }
-    }
-    if (settings_->FeatureValue(FEATURE_TIME_CV_RANGE)) {
-      cv_reader_->RefreshFineTimeCv(c[CV_ADC_CHANNEL_TIME]);
+      Publish(settings_->ReadPersistentData(&durable)
+          ? durable.adc_calibration : previous);
     }
     return saved;
   }
   
  private:
+  // Masked, so no audio block reads half of one calibration.
+  void Publish(const AdcCalibrationData* data) {
+    AdcCalibrationData* c = \
+        settings_->mutable_persistent_data()->adc_calibration;
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);
+    if (settings_->FeatureValue(FEATURE_TIME_CV_RANGE)) {
+      cv_reader_->RefreshFineTimeCv(c[CV_ADC_CHANNEL_TIME]);
+    }
+    __set_PRIMASK(primask);
+  }
+
   CalibratorChannel calibrator_[2];
   
   AdcCalibrationData calibration_data_[CV_ADC_CHANNEL_LAST];

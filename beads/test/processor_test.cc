@@ -104,6 +104,30 @@ void CheckQuality(Line& line, int capacity, float step) {
   }
 }
 
+void TestDiffuserReconfigure() {
+  test_checker.Start("TestDiffuserReconfigure");
+  for (int mono = 0; mono < 2; ++mono) {
+    rig.Init(Processor::MEDIA_DIGITAL, false);
+    rig.processor.set_diffusion(1.0f);
+    FloatFrame impulse = { 0.5f, -0.5f };
+    rig.processor.diffuser_.Process(&impulse, 1);
+    CHECK(fabsf(impulse.l) < 0.1f);  // Diffusion is active.
+
+    rig.processor.Configure(
+        mono ? Processor::MEDIA_DIGITAL : Processor::MEDIA_CLEAN_TAPE, mono);
+    FloatFrame tail[512] = { };
+    rig.processor.diffuser_.Process(tail, 512);
+    float peak = 0.0f;
+    for (const FloatFrame& frame : tail) {
+      peak = std::max(peak, std::max(fabsf(frame.l), fabsf(frame.r)));
+    }
+    CHECK(peak == 0.0f);
+    impulse.l = 0.5f;
+    rig.processor.diffuser_.Process(&impulse, 1);
+    CHECK(fabsf(impulse.l) < 0.1f);  // The configured amount survives.
+  }
+}
+
 void TestBrightRecording() {
   test_checker.Start("TestBrightRecording");
   rig.Init(Processor::MEDIA_DIGITAL, false);
@@ -383,6 +407,40 @@ void TestTimeScan() {
   CHECK(time.base == 0.75f);
 }
 
+// A fast SEED clock tracked in granular mode stops being tracked in delay
+// mode, with or without the options, so one stopped there fires no grain or
+// gate on return (#491).
+void TestDelayModeEndsClockTracking() {
+  test_checker.Start("TestDelayModeEndsClockTracking");
+  for (int options = 0; options < 2; ++options) {
+    rig.Init(Processor::MEDIA_DIGITAL, false);
+    rig.processor.set_delay_crossfade(options);
+    rig.density.base = 1.0f;
+    FloatFrame input[12] = { };
+    bool freeze[12] = { };
+    const int size = int(rig.processor.sample_rate()) / 4000;
+    stmlib::GateFlags seed[12];
+    for (int block = 0; block < 400; ++block) {
+      for (int i = 0; i < size; ++i) {
+        const int phase = (block * size + i) % 480;
+        seed[i] = phase == 0 ? stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING
+            : phase < 240 ? stmlib::GATE_FLAG_HIGH : stmlib::GATE_FLAG_LOW;
+      }
+      rig.processor.Process(SEED_BUTTON_STATE_LOCKED, seed, freeze,
+          rig.density, rig.parameters, rig.mix, input, rig.output, size);
+    }
+    CHECK(rig.processor.trigger_generator_.audio_rate_);
+    // Stopped high, then delay mode at once, well within the timeout.
+    std::fill(&seed[0], &seed[12], stmlib::GATE_FLAG_HIGH);
+    rig.parameters.size.base = 1.0f;
+    rig.processor.delay_mode_transition_ = 0.001f;
+    rig.processor.Process(SEED_BUTTON_STATE_LOCKED, seed, freeze,
+        rig.density, rig.parameters, rig.mix, input, rig.output, size);
+    CHECK(!rig.processor.trigger_generator_.audio_rate_);
+    CHECK(!rig.processor.trigger_generator_.accept_pulse_);
+  }
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -392,6 +450,7 @@ int main() {
   TestTimeScan();
   TestTrimDispatch();
   TestTrimGrowth();
+  TestDiffuserReconfigure();
   TestBrightRecording();
   TestFreezeButtonRecording();
   TestFreezeGateRecording();
@@ -400,5 +459,6 @@ int main() {
   TestSunnyRecording();
   TestCassetteRecording();
   TestUnfreezeCrossfade();
+  TestDelayModeEndsClockTracking();
   return test_checker.failures() ? 1 : 0;
 }
