@@ -1,6 +1,6 @@
 # Bug classes
 
-**TL;DR:** the ways this kind of firmware goes wrong, Drizzlet's own examples of each, and the check that guards against it. The generic catalogue (mechanisms, code patterns, detection, examples from other firmware) lives in its own repository: CATALOGUE-LINK-PENDING. This page lists only what is specific to Drizzlet.
+**TL;DR:** the ways this kind of firmware goes wrong, Drizzlet's own examples of each, and the check that guards against it. The generic catalogue (mechanisms, code patterns, detection, examples from other firmware) lives in its own repository: [audio-firmware-bug-classes](https://github.com/insolentconstruct/audio-firmware-bug-classes). This page lists only what is specific to Drizzlet.
 
 Use it when reviewing a change, planning tests, or sweeping a release candidate. The checks named here are those of RC2 "Haar".
 
