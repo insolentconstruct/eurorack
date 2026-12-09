@@ -156,8 +156,6 @@ void BackgroundBufferBackup::CommitSave() {
   if (SaveState(true)) {
     retry_pending_ = false;
     commit_pending_ = false;
-    save_started_ = false;
-    backup_delay_ = kBackupDelay;
   } else {
     settings_->mutable_state()->frozen = false;
     ScheduleRetry();
@@ -262,6 +260,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     if (freeze_state_) {
       thaw_start_time_ = now;
     }
+    // Each backup, finished or cut short, doubles the next wait.
     if (save_started_) {
       backup_delay_ = min(backup_delay_ * 2, kMaxBackupDelay);
       save_started_ = false;

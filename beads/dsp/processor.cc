@@ -131,6 +131,7 @@ void Processor::Process(
   // Extract grain triggers.
   if (delay_mode) {
     triggers = NULL;
+    trigger_generator_.EndClockTracking();
     delay_controller_.Render(
         seed_button_state,
         seed_input,

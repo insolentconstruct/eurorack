@@ -4,8 +4,8 @@ This branch starts at the vanilla source in `origin/master` (`f4cfa76`).
 It carries bug fixes, flash and start-up protections, short output fades,
 a reproducible compiler kit and six audio-preserving CPU optimizations.
 Controls, gestures, settings layout and default sound follow that source; a
-copy of the calibration is also kept in bank 2 sector 6, which stock firmware
-leaves unused. Options that master compiles out stay compiled out.
+copy of the calibration and the settings is also kept in bank 2 sector 6, which
+stock firmware leaves unused. Options that master compiles out stay compiled out.
 
 The beads-tuneup-2026.11.20 build was tested on one 2021 module: installing by audio, playback, the quality button,
 delay mode and the one-frame output delay (clean audio up to about 97% of the
@@ -45,12 +45,17 @@ Changes from master, one line per change:
 - Clear stale saved FREEZE before erasure: a backup skipped at startup cannot be restored after an interrupted replacement ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
 - Unlock flash before each backup block: saving a setting during a backup no longer breaks the recording save ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
 - Validate backup ranges and CRC: malformed tagged recordings are rejected; stock recordings still load ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
+- Bound the SEED clock divider's counters: hours without an edge no longer overflow them; shorter gaps are unchanged ([#451](https://github.com/insolentconstruct/eurorack/issues/451)).
+- End audio-rate SEED clock tracking 83 ms (four periods at 48 Hz) after the clock stops, or when SEED is unlatched or delay mode runs: grains no longer fire on indefinitely ([#469](https://github.com/insolentconstruct/eurorack/issues/469)).
+- Clear the SEED event delay when the jack is unplugged: a replug no longer fires a grain from a stale gate ([#475](https://github.com/insolentconstruct/eurorack/issues/475)).
 - Initialize dummy grain triggers: background CPU padding no longer reads undefined fields ([#34](https://github.com/insolentconstruct/eurorack/issues/34)).
 - Pad the wavetable with a duplicate final row: interpolation at the last wave stays within the table ([#35](https://github.com/insolentconstruct/eurorack/issues/35)).
-- **Behaviour fix:** interrupted FREEZE saves double the next wait from 10 s up to 320 s, reducing flash wear; completion, one minute unfrozen or reboot resets the wait ([#56](https://github.com/insolentconstruct/eurorack/issues/56)).
+- **Behaviour fix:** each FREEZE save, interrupted or completed, doubles the next wait from 10 s up to 320 s, reducing flash wear; one minute unfrozen or reboot resets the wait ([#56](https://github.com/insolentconstruct/eurorack/issues/56), [#476](https://github.com/insolentconstruct/eurorack/issues/476)).
 - **Behaviour fix:** settings saves check every flash operation and only write onto erased flash. A corrected ECC error left over from an earlier read made the HAL skip the sector erase, and the records were then written over the old ones, leaving a module that crashes at every start ([#149](https://github.com/insolentconstruct/eurorack/issues/149)).
 - **Behaviour fix:** bank 2 (settings and frozen buffer) is read with faults masked, so an uncorrectable ECC word no longer crashes the module at every start; a damaged frozen buffer is skipped ([#148](https://github.com/insolentconstruct/eurorack/issues/148)).
 - **Behaviour fix:** the calibration is copied to bank 2 sector 6 before each settings erase and restored from it when the stored one is lost or implausible, so a save interrupted by a power cut keeps the calibration; at worst the settings return to their defaults. Master instead resets the calibration to factory values and starts the factory test on a damaged calibration record, and resets everything when no settings follow it ([#148](https://github.com/insolentconstruct/eurorack/issues/148)).
+- **Behaviour fix:** the settings are copied to free slots of bank 2 sector 6, after the calibration's copy, before each settings erase; a power cut during the erase or rewrite restores them instead of the defaults. Stock firmware never reads that sector ([#453](https://github.com/insolentconstruct/eurorack/issues/453)).
+- **Behaviour fix:** power-up rewrites a settings sector whose saved settings end at an unreadable word, as a power cut during a save can leave it; stock firmware reads that word and crashes at every start ([#482](https://github.com/insolentconstruct/eurorack/issues/482)).
 - **Behaviour fix:** a usable calibration copy in bank 2 is erased only while the settings sector holds a usable calibration, read back; otherwise the copy is first written to the settings sector, and left alone if that fails. Before, once a failed restore at power-up had left the settings sector blank, a recalibration erased the only copy, and a power cut during that save lost the calibration ([#317](https://github.com/insolentconstruct/eurorack/issues/317)).
 - **Behaviour fix:** a settings sector holding exactly the factory calibration gives way, at power-up, to a different usable calibration in the bank 2 copy, with the settings that loaded. Stock firmware writes the factory values when an interrupted save leaves the calibration record blank or invalid; the next settings rewrite here then replaced the copy, the module's own calibration, with them. A module's own calibration is never exactly the factory values ([#370](https://github.com/insolentconstruct/eurorack/issues/370)).
 - **Behaviour fix:** a recalibration more than 25% from the factory values is refused: the stored calibration stays in use, in flash and in its copy, and all LEDs blink for about a second, as master does for a rejected calibration step. Master saves and uses it.
@@ -64,7 +69,7 @@ Changes from master, one line per change:
 - Add `beads/build/tools/settings_sector.py`: restore the calibration, the settings or both from a settings-sector backup.
 - **Behaviour fix:** quality, mono/stereo and synth changes that keep the sample rate leave the converter running on silence instead of stopping it, which removes the pop it made; changes to or from vintage digital (32 kHz) and dirty tape (24 kHz) still restart it ([#53](https://github.com/insolentconstruct/eurorack/issues/53)).
 - **Behaviour fix:** a sample rate change holds the converter in reset with the old clocks running for 2048 frames, changes clocks while it is powered down and releases reset once the new clocks run, as the PCM3060 datasheet specifies. The same change cut the click by about 25 dB in Drizzlet Beta 2; a small click remains ([#53](https://github.com/insolentconstruct/eurorack/issues/53)).
-- **Behaviour fix:** quality, mono/stereo and synth changes fade the output out over 10 ms before the converter pauses or restarts, then fade it back in ([#53](https://github.com/insolentconstruct/eurorack/issues/53)).
+- **Behaviour fix:** quality, mono/stereo and synth changes fade the output out over 10 ms before the converter pauses or restarts, then fade it back in ([#53](https://github.com/insolentconstruct/eurorack/issues/53)). A pause at the same rate lets the fade's last two queued blocks play out ([#456](https://github.com/insolentconstruct/eurorack/issues/456)).
 - Compile the app with pinned GCC 9 and the bootloader with pinned GCC 4.9.3; explicit `fmaf` preserves random-pan rounding.
 - Round pan, shape and speed explicitly: sound is identical to the previous build in 20 emulated scenarios, and GCC 9-16 now match as measured on Drizzlet.
 - Select mono/stereo processing once per block with a template, sum grains locally and use unsigned read-index modulo; audio stays bit-identical.

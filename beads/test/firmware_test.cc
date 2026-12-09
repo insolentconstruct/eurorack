@@ -1285,8 +1285,10 @@ void TestRejectedCalibrationCue() {
     CHECK(ui.mode_ == (rejected ? Ui::MODE_PANIC : Ui::MODE_NORMAL));
     CHECK(SameCalibration(settings.persistent_data(), rejected ? stored : attempt));
     TestFlashExpose(true);
+    // The mirror's calibration; its State slots take a copy at each rewrite.
     const bool same_mirror = !memcmp(
-        mirror, reinterpret_cast<const void*>(0x081c0000), sizeof(mirror));
+        mirror, reinterpret_cast<const void*>(0x081c0000),
+        (8 + sizeof(PersistentData) + 31) & ~31u);
     TestFlashExpose(false);
     CHECK(same_mirror == rejected);
     if (rejected) {
@@ -1380,6 +1382,58 @@ void TestUnfinishedCalibrationKept() {
   }
 }
 
+// A gate delayed before SEED was unpatched starts no grain on a replug (#475).
+void TestSeedReplugDiscardsDelayedGate() {
+  test_checker.Start("TestSeedReplugDiscardsDelayedGate");
+  Rig r(false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  r.Settle();
+  // Control the detector's decision independently of the audio callback.
+  normalization_detector.prescaler_count_ = 0x7fffffff;
+  bool& normalized = normalization_detector.normalized_[
+      NORMALIZATION_DETECTOR_CHANNEL_SEED];
+  r.seed_patched = true;
+  normalized = false;
+  test_seed_input = true;
+  r.Block();
+  CHECK(!ui.seed_led_state_);
+
+  r.seed_patched = false;
+  test_seed_input = false;
+  normalization_detector.prescaler_count_ = 1;
+  normalization_detector.decision_count_ =
+      NormalizationDetector::kProbeSequenceDuration - 1;
+  normalization_detector.mismatch_count_[NORMALIZATION_DETECTOR_CHANNEL_SEED] = 0;
+  r.Block();
+  CHECK(normalized);
+  normalization_detector.prescaler_count_ = 0x7fffffff;
+  r.seed_patched = true;
+  normalized = false;
+
+  const int pulses = processor.trigger_generator_.pulse_count_;
+  for (int i = 0; i < 12; ++i) {
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+  CHECK(processor.trigger_generator_.pulse_count_ == pulses);
+
+  // A new patched pulse still traverses the 2.5 ms delay.
+  test_seed_input = true;
+  r.Block();
+  test_seed_input = false;
+  for (int i = 0; i < 8; ++i) {
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+  r.Block();
+  CHECK(ui.seed_led_state_);
+  r.Block();
+  CHECK(ui.seed_led_state_);
+  r.Block();
+  CHECK(!ui.seed_led_state_);
+  CHECK(processor.trigger_generator_.pulse_count_ == (pulses + 1) % 48);
+}
+
 int main() {
   InitTestFpu();
   setbuf(stdout, NULL);
@@ -1414,5 +1468,6 @@ int main() {
   TestCalibrationExitResumesNormalization();
   TestFaultCue();
   TestUncalibratedCvs();
+  TestSeedReplugDiscardsDelayedGate();
   return test_checker.failures() ? 1 : 0;
 }
