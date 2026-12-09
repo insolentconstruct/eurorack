@@ -59,6 +59,14 @@ class TriggerGenerator {
   };
 
   void Init(float sample_rate);
+
+  // Tracked clock grains and gates stop until the divider's next edge.
+  inline void EndClockTracking() {
+    if (audio_rate_) {
+      audio_rate_ = false;
+      accept_pulse_ = false;
+    }
+  }
   
   void Render(
       SeedButtonState seed_button_state,

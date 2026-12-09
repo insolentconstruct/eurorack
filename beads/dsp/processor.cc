@@ -247,6 +247,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   // Extract grain triggers.
   if (delay_mode) {
     triggers = NULL;
+    trigger_generator_.EndClockTracking();
     const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
     delay_controller_.Render(
         free_running ? SEED_BUTTON_STATE_LOCKED : seed_button_state,

@@ -287,10 +287,11 @@ void TriggerGenerator::Render(
 
     // End audio-rate tracking after four of its longest periods.
     if (audio_rate_ && elapsed_since_last_pulse_ >= 4 * audio_rate_interval_) {
-      audio_rate_ = false;
+      EndClockTracking();
     }
     RenderDivider(external_input, density, out, size);
   } else {
+    EndClockTracking();
     density += linear_fm;
     CONSTRAIN(density, 0.0f, 1.0f);
 
