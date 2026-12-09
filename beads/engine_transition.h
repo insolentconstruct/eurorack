@@ -53,8 +53,9 @@ class EngineTransition {
   EngineTransition() { }
   ~EngineTransition() { }
 
-  void Init(Codec* codec, Synth* synth, PlaitsSynth* plaits_synth,
-      RingsSynth* rings_synth, Ui* ui, uint8_t* bank, size_t bank_size);
+  void Init(Codec* codec, Processor* processor, Synth* synth,
+      PlaitsSynth* plaits_synth, RingsSynth* rings_synth, Ui* ui,
+      uint8_t* bank, size_t bank_size);
 
   inline bool Blanking(Codec::Frame* out, size_t size) {
     if (!codec_transition_frames_) {
@@ -70,7 +71,8 @@ class EngineTransition {
 
   inline bool Hold(bool requested_style, bool engine_change,
       Processor* processor, Synth* synth, PlaitsSynth* plaits_synth,
-      RingsSynth* rings_synth, Codec::Frame* out, size_t size) {
+      RingsSynth* rings_synth, const stmlib::GateFlags* seed_input,
+      Codec::Frame* out, size_t size) {
     reverb_style_previous_gain_ = reverb_style_gain_;
     if (requested_style != clouds_style_ || engine_change || codec_fade_) {
       reverb_style_gain_ = std::max(
@@ -83,6 +85,13 @@ class EngineTransition {
           plaits_synth->SetCloudsStyle(clouds_style_, false);
           rings_synth->SetCloudsStyle(clouds_style_, false);
         }
+        int edge = 0;
+        for (size_t i = 0; seed_input && i < size; ++i) {
+          if (seed_input[i] & stmlib::GATE_FLAG_RISING) {
+            edge = size - i;
+          }
+        }
+        HoldClock(size, edge);
         Codec::Frame silence;
         silence.l = 0;
         silence.r = 0;
@@ -104,6 +113,15 @@ class EngineTransition {
         out[i] = out[i] * gain.Next();
       }
     }
+  }
+
+  // Another engine plays next: none may resume a SEED clock that stopped
+  // while it was silent (#491).
+  inline void EndClockTracking() {
+    processor_->EndClockTracking();
+    synth_->EndClockTracking();
+    plaits_synth_->EndClockTracking();
+    rings_synth_->EndClockTracking();
   }
 
   void Start(int sample_rate, Codec::FillBufferCallback callback,
@@ -147,6 +165,15 @@ class EngineTransition {
  private:
   void StartCodec(int sample_rate, Codec::FillBufferCallback callback);
 
+  // No engine renders while held: a tracked SEED clock's timeout counts
+  // the held samples (#491).
+  inline void HoldClock(size_t size, int edge) {
+    processor_->HoldClock(size, edge);
+    synth_->HoldClock(size, edge);
+    plaits_synth_->HoldClock(size, edge);
+    rings_synth_->HoldClock(size, edge);
+  }
+
   // Blank codec output while normalization detection catches up with a restart.
   int codec_transition_frames_;
   bool clouds_style_;
@@ -165,6 +192,7 @@ class EngineTransition {
   SynthEngine playing_synth_;
   SynthEngine bank_owner_;
   Codec* codec_;
+  Processor* processor_;
   Synth* synth_;
   PlaitsSynth* plaits_synth_;
   RingsSynth* rings_synth_;

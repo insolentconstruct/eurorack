@@ -364,6 +364,38 @@ void TestSynthSwapClearsReverb() {
   r.Settle();
 }
 
+// A live synth swap or a change to or from synth mode leaves no engine
+// tracking a SEED clock that may stop before it plays again; the playing
+// synth keeps its clock through a bank change (#491).
+void TestSynthSwapEndsClockTracking() {
+  test_checker.Start("TestSynthSwapEndsClockTracking");
+  extern void ConfigureAndStartCodec(bool new_synth_mode,
+      bool reset_gain_control);
+  Rig r(false, false);
+  r.Settle();
+  TriggerGenerator* generators[] = { &processor.trigger_generator_,
+      &synth.trigger_generator_, &plaits_synth.trigger_generator_,
+      &rings_synth.trigger_generator_ };
+  SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
+  for (int change = 0; change < 4; ++change) {
+    for (int i = 0; i < 4; ++i) {
+      generators[i]->audio_rate_ = generators[i]->accept_pulse_ = true;
+    }
+    if (change == 0) {
+      SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
+    } else if (change == 1) {
+      SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
+    } else {
+      ConfigureAndStartCodec(change == 2, true);
+    }
+    for (int i = 0; i < 4; ++i) {
+      CHECK(generators[i]->audio_rate_ == (change == 0));
+      CHECK(generators[i]->accept_pulse_ == (change == 0));
+    }
+  }
+  r.Settle();
+}
+
 void TestSynthEntryCancelsBackup() {
   test_checker.Start("TestSynthEntryCancelsBackup");
   extern float& reverb_style_gain;
@@ -1852,6 +1884,108 @@ void TestCloudsSwitch() {
   }
 }
 
+// The grains wait silent through a reverb change, and while main has yet to
+// swap an engine. A running SEED clock keeps its tracking through a short
+// hold, also with an edge in the held block; the held samples count toward
+// the timeout of one that stopped (#491).
+void TestHeldReverbEndsClockTracking() {
+  test_checker.Start("TestHeldReverbEndsClockTracking");
+  extern float& reverb_style_gain;
+  Rig r(false, false);
+  r.seed_patched = true;
+  settings.mutable_state()->media = Processor::MEDIA_DIGITAL;
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 65535;
+  r.Settle();
+  CHECK(codec.block_size_ == 12);
+  ui.seed_button_locked_ = true;
+  TriggerGenerator& trigger = processor.trigger_generator_;
+  // A 95 Hz clock, 42 blocks of 12 samples: a missed edge leaves the next
+  // one just inside the tracking threshold.
+  int block = 0;
+  for (int phase = 0; phase < 42; ++phase) {
+    for (int i = 0; i < 400 || block % 42 != phase; ++i, ++block) {
+      test_seed_input = block % 42 < 21;
+      r.Block();
+    }
+    CHECK(trigger.audio_rate_);
+    settings.set_clouds_style(phase % 2 == 0);
+    SysTick_Handler();
+    bool held = false;
+    for (int i = 0; i < 160; ++i, ++block) {
+      test_seed_input = block % 42 < 21;
+      const float gain = reverb_style_gain;
+      r.Block();
+      held |= gain == 0.0f;
+      CHECK(trigger.audio_rate_);
+    }
+    CHECK(held);
+  }
+  // Main has yet to swap an engine, so the hold lasts. A clock running
+  // through it keeps every engine's tracking; once it stops, each ends.
+  TriggerGenerator* generators[] = { &trigger, &synth.trigger_generator_,
+      &plaits_synth.trigger_generator_, &rings_synth.trigger_generator_ };
+  CHECK(!transition.Fade());
+  for (int i = 0; i < 400 && reverb_style_gain != 0.0f; ++i, ++block) {
+    test_seed_input = block % 42 < 21;
+    r.Block();
+  }
+  for (int i = 1; i < 4; ++i) {
+    generators[i]->audio_rate_ = generators[i]->accept_pulse_ = true;
+    generators[i]->elapsed_since_last_pulse_ = 0;
+  }
+  for (int i = 0; i < 600; ++i, ++block) {
+    test_seed_input = block % 42 < 21;
+    r.Block();
+  }
+  CHECK(reverb_style_gain == 0.0f);
+  for (int i = 0; i < 4; ++i) {
+    CHECK(generators[i]->audio_rate_);
+  }
+  test_seed_input = false;
+  const int timeout = 4 * trigger.audio_rate_interval_;
+  int samples = 0;
+  while (trigger.audio_rate_ && samples < 2 * timeout) {
+    r.Block();
+    samples += codec.block_size_;
+  }
+  // The last edge may still be in the 2.5 ms SEED delay.
+  CHECK(samples <= timeout + 11 * int(codec.block_size_));
+  for (int i = 0; i < 4; ++i) {
+    CHECK(!generators[i]->audio_rate_ && !generators[i]->accept_pulse_);
+  }
+  // The next hold counts afresh: a restarted clock keeps its tracking.
+  transition.Cancel();
+  for (int i = 0; i < 400; ++i, ++block) {
+    test_seed_input = block % 42 < 21;
+    r.Block();
+  }
+  CHECK(trigger.audio_rate_);
+  settings.set_clouds_style(!settings.clouds_style());
+  SysTick_Handler();
+  for (int i = 0; i < 160; ++i, ++block) {
+    test_seed_input = block % 42 < 21;
+    r.Block();
+    CHECK(trigger.audio_rate_);
+  }
+  // A clock that stops before a hold that main then cancels ends four
+  // periods after its last edge, held samples included.
+  test_seed_input = false;
+  CHECK(!transition.Fade());
+  int stopped = 0;
+  for (int i = 0; i < 200; ++i) {
+    r.Block();
+    stopped += codec.block_size_;
+  }
+  CHECK(reverb_style_gain == 0.0f && trigger.audio_rate_);
+  transition.Cancel();
+  while (trigger.audio_rate_ && stopped < 2 * timeout) {
+    r.Block();
+    stopped += codec.block_size_;
+  }
+  CHECK(stopped <= timeout + 11 * int(codec.block_size_));
+  r.Settle();
+}
+
 // Byte 21 selects the synth; leaving Plaits clears its borrowed delay RAM.
 // The Rings stand-in stores its target in RAM.
 
@@ -3133,6 +3267,38 @@ void TestOliverbRate() {
     r.Settle();
     CHECK(processor.media() == media[i]);
     CHECK(codec.sample_rate_ == int(processor.sample_rate()));
+  }
+}
+
+// A fast SEED clock tracked up to Oliverb and stopped there fires no grain
+// on the return to a compatible granular recording, and no synth resumes a
+// clock either: every engine change passes through the silent hold (#491).
+void TestOliverbEndsClockTracking() {
+  test_checker.Start("TestOliverbEndsClockTracking");
+  extern uint8_t active_processor_mode;
+  Rig r(false, false);
+  r.seed_patched = true;
+  r.Settle();
+  ui.seed_button_locked_ = true;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  r.Settle();
+  CHECK(active_processor_mode == PROCESSOR_OLIVERB);
+  TriggerGenerator& trigger = processor.trigger_generator_;
+  TriggerGenerator* generators[] = { &trigger, &synth.trigger_generator_,
+      &plaits_synth.trigger_generator_, &rings_synth.trigger_generator_ };
+  for (int i = 0; i < 4; ++i) {
+    generators[i]->audio_rate_ = generators[i]->accept_pulse_ = true;
+  }
+  trigger.elapsed_since_last_pulse_ = 0;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+  for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_GRANULAR;
+       ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(active_processor_mode == PROCESSOR_GRANULAR);
+  CHECK(trigger.elapsed_since_last_pulse_ < 4 * trigger.audio_rate_interval_);
+  for (int i = 0; i < 4; ++i) {
+    CHECK(!generators[i]->audio_rate_ && !generators[i]->accept_pulse_);
   }
 }
 
@@ -5973,6 +6139,9 @@ int main() {
   TestSeedLatchFadeProfile();
   TestManualGainProfile();
   TestOliverbRate();
+  TestOliverbEndsClockTracking();
+  TestSynthSwapEndsClockTracking();
+  TestHeldReverbEndsClockTracking();
   TestOliverbQualityKeepsTail();
   TestGainClippingOffOnInit();
   TestOliverbQualityTapLive();

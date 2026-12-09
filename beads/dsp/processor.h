@@ -171,6 +171,13 @@ class Processor {
     delay_mode_transition_ = -kDelayModeTransitionTime;
   }
 
+  inline void EndClockTracking() {
+    trigger_generator_.EndClockTracking();
+  }
+  inline void HoldClock(size_t size, int edge) {
+    trigger_generator_.Hold(size, edge);
+  }
+
   inline AttackInput* attack_input() { return &attack_input_; }
 
   // Attacks are marked only while granular playback records.

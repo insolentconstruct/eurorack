@@ -60,6 +60,7 @@ void TriggerGenerator::Init(float sample_rate) {
   accept_pulse_ = true;
   pulse_count_ = 0;
   elapsed_since_last_pulse_ = int(sample_rate / 2.0f);
+  held_ = 0;
   
   phase_ = 0.0f;
   target_frequency_ = frequency_ = 1.0f / float(elapsed_since_last_pulse_);
@@ -206,6 +207,7 @@ void TriggerGenerator::RenderDivider(
       }
       pulse_count_ = (pulse_count_ + 1) % 48;
       elapsed_since_last_pulse_ = 0;
+      held_ = 0;
     }
     ++elapsed_since_last_pulse_;
     
@@ -286,7 +288,8 @@ void TriggerGenerator::Render(
     CONSTRAIN(density, 0.0f, 1.0f);
 
     // End audio-rate tracking after four of its longest periods.
-    if (audio_rate_ && elapsed_since_last_pulse_ >= 4 * audio_rate_interval_) {
+    if (audio_rate_ &&
+        elapsed_since_last_pulse_ + held_ >= 4 * audio_rate_interval_) {
       EndClockTracking();
     }
     RenderDivider(external_input, density, out, size);

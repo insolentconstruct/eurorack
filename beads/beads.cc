@@ -489,7 +489,7 @@ inline void ProcessAudio(
       : ui.spectral() != processor.spectral()) &&
       !ui.should_ignore_state_change();
   if (transition.Hold(requested_style, engine_change, &processor, &synth,
-      &plaits_synth, &rings_synth, out, size)) {
+      &plaits_synth, &rings_synth, seed_input, out, size)) {
     return;
   }
 #ifdef DWT_CALIBRATION
@@ -829,7 +829,7 @@ void ProcessAbyss(
   const bool change = ui.processor_mode() != PROCESSOR_ABYSS &&
       !ui.should_ignore_state_change();
   if (transition.Hold(transition.clouds_style(), change, &processor, &synth,
-      &plaits_synth, &rings_synth, codec_out, size)) {
+      &plaits_synth, &rings_synth, NULL, codec_out, size)) {
     return;
   }
 
@@ -961,6 +961,9 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
   if (new_synth_mode && background_buffer_backup.saving()) {
     background_buffer_backup.Process(false);
   }
+  if (new_synth_mode != synth_mode) {
+    transition.EndClockTracking();
+  }
   synth_mode = new_synth_mode;
   synth_fade = false;
   synth_mode_start_time = 0;
@@ -1031,8 +1034,8 @@ void Init() {
   plaits_synth.Init(reverb_buffer);
   rings_synth.Init(reverb_buffer);
   playable_synths = SynthMask(true, true, false);
-  transition.Init(&codec, &synth, &plaits_synth, &rings_synth, &ui,
-      delay_buffer_1, kBank0Size);
+  transition.Init(&codec, &processor, &synth, &plaits_synth, &rings_synth,
+      &ui, delay_buffer_1, kBank0Size);
   background_buffer_backup.Init(&processor, &settings);
 
   ui.Init(&settings, &gain_control, &calibrator, &background_buffer_backup);
@@ -1246,6 +1249,7 @@ void MonitorStateChange() {
     }
 
     transition.Pause();
+    transition.EndClockTracking();
     oliverb_mode = wants_oliverb;
     if (oliverb_mode) {
       if (background_buffer_backup.saving()) {

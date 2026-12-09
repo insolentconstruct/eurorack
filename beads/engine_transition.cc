@@ -33,10 +33,11 @@
 
 namespace beads {
 
-void EngineTransition::Init(Codec* codec, Synth* synth,
+void EngineTransition::Init(Codec* codec, Processor* processor, Synth* synth,
     PlaitsSynth* plaits_synth, RingsSynth* rings_synth, Ui* ui, uint8_t* bank,
     size_t bank_size) {
   codec_ = codec;
+  processor_ = processor;
   synth_ = synth;
   plaits_synth_ = plaits_synth;
   rings_synth_ = rings_synth;
@@ -149,6 +150,7 @@ void EngineTransition::SwapPaused(SynthEngine owner, SynthEngine playing,
     } else if (playing == SYNTH_BEADS) {
       synth_->SetReverbCharacter(character, true);
     }
+    EndClockTracking();
   }
   playing_synth_ = playing;
   ui_->set_playing_synth(playing);

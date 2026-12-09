@@ -62,6 +62,12 @@ class Synth {
     clouds_style_ = clouds;
     reverb_.Reset(kSynthSampleRate, clear);
   }
+  inline void EndClockTracking() {
+    trigger_generator_.EndClockTracking();
+  }
+  inline void HoldClock(size_t size, int edge) {
+    trigger_generator_.Hold(size, edge);
+  }
   void SetReverbCharacter(uint8_t character, bool clear) {
     reverb_character_.Init(character, kSynthSampleRate);
     SetCloudsStyle(character == REVERB_CLOUDS, clear);
