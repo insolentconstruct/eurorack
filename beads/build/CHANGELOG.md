@@ -60,6 +60,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   damping (#468).
 - Grains stop after a fast SEED clock stops (#469). With #475 this adds
   about 3 instructions per audio block.
+- A fast SEED clock that stops while SEED is unlatched, in delay mode, in
+  Oliverb, in another synth or during a reverb change no longer fires its
+  old grains or notes on return, and one that stops high no longer holds
+  OUT R high (#491). About 3 more instructions per granular audio block, 22
+  per silent transition block.
 - A live synth change clears the shared reverb tank instead of replaying the
   old tail out of order (#470).
 - Snap hears the first attack after FREEZE is released (#471). The attack

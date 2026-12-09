@@ -233,6 +233,59 @@ void TestStoppedAudioRateClock() {
   }
   CHECK(during >= 95 && during <= 101);
   CHECK(after == 0);
+  // A clock that stops high leaves no gate held on either (#491).
+  generator.Init(kSampleRate);
+  int gates = 0;
+  for (int frame = 0; frame < 2 * kSampleRate; frame += kBlockSize) {
+    GateFlags flags[kBlockSize];
+    TriggerGenerator::Output out[kBlockSize];
+    for (int i = 0; i < kBlockSize; ++i) {
+      const int phase = (frame + i) % 480;
+      flags[i] = frame >= kSampleRate ? GATE_FLAG_HIGH
+          : phase == 0 ? GATE_FLAG_HIGH | GATE_FLAG_RISING
+          : phase < 240 ? GATE_FLAG_HIGH : GATE_FLAG_LOW;
+    }
+    generator.Render(SEED_BUTTON_STATE_LOCKED, flags, 1.0f, 0, 0, out,
+        kBlockSize);
+    for (int i = 0; i < kBlockSize; ++i) {
+      if (frame >= kSampleRate + kSampleRate / 10) {
+        gates += out[i].gate || out[i].trigger;
+      }
+    }
+  }
+  CHECK(gates == 0);
+  // Unlatched, or in Ignore, soon after the clock stops low or high, then
+  // latched again with no edge: no grain or gate from the old clock (#491).
+  const SeedButtonState away[] = {
+    SEED_BUTTON_STATE_OFF, SEED_BUTTON_STATE_IGNORE };
+  for (int state = 0; state < 2; ++state) {
+    for (int high = 0; high < 2; ++high) {
+      generator.Init(kSampleRate);
+      after = 0;
+      for (int frame = 0; frame < 3 * kSampleRate; frame += kBlockSize) {
+        GateFlags flags[kBlockSize];
+        TriggerGenerator::Output out[kBlockSize];
+        for (int i = 0; i < kBlockSize; ++i) {
+          const int phase = (frame + i) % 480;
+          flags[i] = frame >= kSampleRate
+              ? (high ? GATE_FLAG_HIGH : GATE_FLAG_LOW)
+              : phase == 0 ? GATE_FLAG_HIGH | GATE_FLAG_RISING
+              : phase < 240 ? GATE_FLAG_HIGH : GATE_FLAG_LOW;
+        }
+        const bool latched = frame < kSampleRate + 480 ||
+            frame >= 2 * kSampleRate;
+        generator.Render(
+            latched ? SEED_BUTTON_STATE_LOCKED : away[state],
+            flags, 1.0f, 0, 0, out, kBlockSize);
+        for (int i = 0; i < kBlockSize; ++i) {
+          if (frame >= 2 * kSampleRate) {
+            after += out[i].trigger || out[i].gate;
+          }
+        }
+      }
+      CHECK(after == 0);
+    }
+  }
 }
 
 void TestSeedGateEnable() {

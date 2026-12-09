@@ -1,7 +1,7 @@
 # Testing
 
-The 26 host programs in the table below hold 590 named test sections and
-4,860 assertion sites; the mutation check has 1,247 deliberate fault patterns.
+The 26 host programs in the table below hold 594 named test sections and
+4,885 assertion sites; the mutation check has 1,269 deliberate fault patterns.
 On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
 and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
 passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
@@ -17,8 +17,8 @@ The Beta 2 release build reproduces application `2558dd77…`, timing image
 `8459e0fa…` and WAV `28e28efa…`, and decodes the WAV back to the application.
 The Beta 3 “Smirr” release build reproduces application `e0546edb…`,
 combined image `e8f171f7…` and WAV `664acbf4…`, and decodes the WAV back to
-the application. The checked-in manifests pin application `9c059ad1…` and
-WAV `bcef4705…`. The release documentation and generated guides pass their
+the application. The checked-in manifests pin application `1586a7dd…` and
+WAV `21ef58c9…`. The release documentation and generated guides pass their
 checker. Beta 3 module results are under [On a module](#beta-3), including the
 audio install and the upgrade from Beta 2.
 
@@ -80,7 +80,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay | 12 | 47 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 101 | 1,013 |
+| firmware | 104 | 1,033 |
 | gain | 8 | 40 |
 | granular | 28 | 128 |
 | mix | 14 | 73 |
@@ -89,16 +89,16 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | pitch_quantizer | 9 | 94 |
 | plaits_synth | 18 | 89 |
 | power_cut | 16 | 70 |
-| processor | 12 | 48 |
+| processor | 13 | 51 |
 | profile | 12 | 154 |
 | record | 33 | 309 |
 | resonator | 36 | 260 |
 | spectral | 14 | 53 |
 | storage | 46 | 602 |
-| trigger | 15 | 49 |
+| trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 14 | 68 |
-| **Total** | **590** | **4,860** |
+| **Total** | **594** | **4,885** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

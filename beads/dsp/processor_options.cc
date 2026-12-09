@@ -406,6 +406,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       ? delay_controller_.tap_gain(synchronized)
       : 1.0f;
   if (delay_mode) {
+    trigger_generator_.EndClockTracking();
     const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
     if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
       delay_controller_.RenderCrossfade(

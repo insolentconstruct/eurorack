@@ -59,6 +59,25 @@ class TriggerGenerator {
   };
 
   void Init(float sample_rate);
+
+  // Tracked clock grains and gates stop until the divider's next edge.
+  inline void EndClockTracking() {
+    if (audio_rate_) {
+      audio_rate_ = false;
+      accept_pulse_ = false;
+    }
+  }
+
+  // A block held silent counts toward a tracked clock's timeout, from an
+  // edge seen in it (edge samples before its end) if any.
+  inline void Hold(size_t size, int edge) {
+    if (audio_rate_) {
+      held_ = edge ? edge - elapsed_since_last_pulse_ : held_ + int(size);
+      if (elapsed_since_last_pulse_ + held_ >= 4 * audio_rate_interval_) {
+        EndClockTracking();
+      }
+    }
+  }
   
   void Render(
       SeedButtonState seed_button_state,
@@ -100,6 +119,8 @@ class TriggerGenerator {
   bool accept_pulse_;
   int pulse_count_;
   int elapsed_since_last_pulse_;
+  // Samples held silent since the last edge, counted for the timeout only.
+  int held_;
 
   int divider_reset_interval_;
   int default_reset_interval_;
