@@ -94,6 +94,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   A recording frozen by stock firmware is not restored after upgrading.
 - A sector-14 record slot that never programs no longer erases sector 14 at
   every power-up, and the options change is kept in staging (#485).
+- A first settings-sector State slot that never programs no longer erases
+  the sector at every power-up or save: the State stays in the
+  calibration's trailer and later saves stay in RAM until power-up (#488).
 - The Plaits drone follows Stereo width.
 - A State slot that refuses a write after one rewrite keeps later State
   saves in RAM until power-up, rather than erasing the sector on each save.

@@ -1026,6 +1026,39 @@ void TestRefusedStateSlot() {
   CHECK(TestFlashErases() == before + 1);
 }
 
+// A first State slot that never programs after a rewrite: the trailer
+// keeps the State, with no erase per save or per power-up (#488).
+void TestRefusedFirstSlot() {
+  test_checker.Start("TestRefusedFirstSlot");
+  const PersistentData calibration = Calibration(0.1f);
+  const Saved saved = Setup(calibration, 3);
+  TestFlash().refused_word = StateChunk(1);
+  {
+    Settings s;
+    CHECK(s.Init(false));
+    CHECK(!s.SavePersistentData());
+    const uint32_t erases = TestFlashErases();
+    s.mutable_state()->gain = 77;
+    CHECK(!s.SaveState());
+    CHECK(TestFlashErases() == erases);
+  }
+  const uint32_t erases = TestFlashErases();
+  for (int power_up = 0; power_up < 3; ++power_up) {
+    Settings s;
+    CHECK(s.Init(false) && !s.write_locked());
+    CHECK(SameState(s, saved));
+    s.mutable_state()->gain = uint8_t(20 + power_up);
+    CHECK(!s.SaveState());
+    CHECK(TestFlashErases() == erases);
+  }
+  // Once the slot programs, power-up writes the State there, unerased.
+  TestFlash().refused_word = 0;
+  Settings s;
+  CHECK(s.Init(false) && SameState(s, saved));
+  CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
+  CHECK(TestFlashErases() == erases);
+}
+
 void TestMirrorWrites() {
   test_checker.Start("TestMirrorWrites");
   const PersistentData calibration = Calibration(0.1f);
@@ -2235,6 +2268,7 @@ int main() {
   TestRepairFailures();
   TestRepairPowerLoss();
   TestRefusedStateSlot();
+  TestRefusedFirstSlot();
   TestMirrorWrites();
   TestLowSupply();
   TestSupplyDrop();

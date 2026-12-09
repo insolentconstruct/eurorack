@@ -221,11 +221,16 @@ class ChunkStorage {
       // first, or the boot rewrites the sector.
       *state_data = trailer.state;
       HAL_FLASH_Unlock();
-      if (status == STORAGE_RESTORED && \
-          Flash::IsBlank(chunk_address(1),
-              FLASH_STORAGE_LAST - chunk_address(1)) && \
+      const bool blank = Flash::IsBlank(chunk_address(1),
+          FLASH_STORAGE_LAST - chunk_address(1));
+      if (status == STORAGE_RESTORED && blank && \
           WriteChunk(chunk_address(1), state_data)) {
         next_state_chunk_index_ = 2;
+        status = STORAGE_OK;
+      } else if (status == STORAGE_RESTORED && blank && !locked() && \
+          !Flash::SupplyLow()) {
+        // Slot 1 refuses: the trailer holds the State, no erase (#488).
+        refused_state_chunk_index_ = 1;
         status = STORAGE_OK;
       }
       HAL_FLASH_Lock();
@@ -270,8 +275,8 @@ class ChunkStorage {
   }
 
   bool SaveState(bool* skipped_for_low_supply = NULL) {
-    if (locked()) {
-      return false;
+    if (locked() || refused_state_chunk_index_ == 1) {
+      return false;  // Slot 1 refused after a rewrite: in RAM until power-up.
     }
     if (Flash::SupplyLow()) {
       if (skipped_for_low_supply) {
@@ -868,12 +873,16 @@ class ChunkStorage {
         : MirrorGeneration();
     trailer.marker = SECTOR_MARKER;
     next_state_chunk_index_ = REWRITE_NEEDED;
-    if (!WriteCalibration(sector_index, FLASH_STORAGE_BASE, data, trailer) || \
-        !WriteChunk(chunk_address(1), &state)) {
+    const bool written = WriteCalibration(
+        sector_index, FLASH_STORAGE_BASE, data, trailer);
+    if (!written || !WriteChunk(chunk_address(1), &state)) {
       // A word refused by the last rewrite too never programs: no more
       // rewrites until power-up. The State stays carried or copied.
       sector_failed_ = rewrite_failed_ && !Flash::SupplyLow();
       rewrite_failed_ = true;
+      if (written && !Flash::SupplyLow()) {
+        refused_state_chunk_index_ = 1;  // The trailer holds it (#488).
+      }
       return false;
     }
     rewrite_failed_ = false;
