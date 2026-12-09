@@ -132,7 +132,7 @@ Hygrostat can replace the complete scale bank with up to 14 scales, each with 1â
 
 Synth reverb tail is a separate profile choice: Keep is the stock default; Fixed Clear clears the tail when leaving either synth by manual stop, input patching or processor changes. It adds no panel gesture or options-page slot. Sample-rate changes still restart the converter and briefly interrupt audio.
 
-Delay SEED latch fade is a separate profile choice: the factory profile fades; Off switches at once, as stock. Fixed Fade briefly dips the delay around a delay-mode SEED latch or unlatch by hand, or SEED patched while latched, instead of popping; a clocked latch switches at once. It adds no panel gesture or options-page slot.
+Delay SEED latch fade is a separate profile choice: the factory profile fades; Off switches at once, as stock. Fixed Fade briefly dips the delay around a delay-mode SEED latch or unlatch by hand, or SEED plugged or unplugged while latched, instead of popping; a clocked latch switches at once. It adds no panel gesture or options-page slot.
 
 Options page idle timeout is a separate profile choice: Off, the default, keeps the pages open until you close them; 5, 10, 20 or 30 s closes them after that long without a button press, page change or turn of an option knob on the page, keeping your changes.
 
@@ -156,7 +156,7 @@ Hold [A] and press FREEZE while Plaits plays to step banks or while Rings plays 
 
 ## Saved data
 
-Stock settings and calibration carry over, and so do RC1's Drizzlet options; Drizzlet options, width and diffusion from Beta 3 and earlier reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading: freeze it again once. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; earlier Drizzlet reads new settings as stock. After a return to stock, two rare cases can roll stock saves back to older values when Drizzlet is reinstalled: saves made after a power cut that Drizzlet hadn't finished handling, and saves after a stock recalibration that measures exactly the old values.
+Stock settings and calibration carry over, and so do RC1's Drizzlet options with the same profile; Drizzlet options, width and diffusion from Beta 3 and earlier reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading: freeze it again once. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; Beta 3 and earlier read new settings as stock. After a return to stock, two rare cases can roll stock saves back to older values when Drizzlet is reinstalled: saves made after a power cut that Drizzlet hadn't finished handling, and saves after a stock recalibration that measures exactly the old values.
 
 ## Reset and recovery
 

@@ -10,12 +10,12 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 
 ### Changes
 
-- **Delay SEED latch fade** is now on by default: in delay mode (SIZE fully clockwise), latching or unlatching SEED by hand, or patching it while latched, dips the delay for about 20 ms instead of popping; a clocked latch switches at once, as before. A Hygrostat profile can switch at once, as stock.
+- **Delay SEED latch fade** is now on by default: in delay mode (SIZE fully clockwise), latching or unlatching SEED by hand, or plugging or unplugging it while latched, dips the delay for about 20 ms instead of popping; a clocked latch switches at once, as before. A Hygrostat profile can switch at once, as stock.
 
 ### Bug fixes
 
 - **Power-cut protection:** a power cut during any save no longer resets the settings (State) or the Drizzlet options. Each keeps its values from before the save or loads the new ones.
-- **FREEZE backups:** thawing after a finished backup also doubles the wait before the next one, from 10 seconds up to about five minutes, so a slow LFO on FREEZE backs off to about one backup erase every five minutes instead of one on every cycle; a minute with FREEZE off, in a mode that makes backups, resets the wait. A thaw refused on a low supply is saved once the supply recovers and backups run again, so the discarded recording doesn't return.
+- **FREEZE backups:** thawing after a finished backup also doubles the wait before the next one, from 10 seconds up to about five minutes, so a slow LFO on FREEZE whose off phases are shorter than a minute backs off to about one backup erase every five minutes instead of one on every cycle; a minute with FREEZE off, in a mode that makes backups, resets the wait. A thaw refused on a low supply is saved once the supply recovers and backups run again, so the discarded recording doesn't return.
 - **Spectral** keeps playing while the module erases flash for a save, instead of cutting out for a second or two.
 - **Stereo Spectral** freezes both channels at the same moment, instead of sometimes one hop apart.
 - **Fast SEED clocks:** grains stop after a fast clock on SEED stops. A clock that stops while SEED is unlatched, in delay mode, in Oliverb or a synth, or during a reverb change no longer fires old grains or notes when the module resumes; one that stops high no longer holds OUT R high; and plugging into SEED no longer fires a grain from an earlier gate.
@@ -30,7 +30,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 - **Handoffs:** a quality change at the same sample rate, a Processor change, Plate or Bloom, or a mono switch no longer cuts the end of the fade-out. A live synth change clears the reverb instead of replaying the old tail, and a change restarts the resonator and grain diffuser from silence.
 - **Snap** hears the first attack after FREEZE is released.
 - **Refused saves:** [A] gestures and [A]+knob amounts that can't be saved blink [A] slowly red, as the options pages do.
-- **Small fixes:** [A]+SEED after an [A]+knob edit saves once instead of twice; an [M]+knob change can't be undone by a save at the same moment; presses around the end of the storage warning are neither dropped nor let through; the gain ceiling ramps when changed while playing; the Spectral refusal cue no longer hides the calibration rejection blink; LED cues no longer replay after 49.7 days powered; with no playable synth the Synth page keeps its value; the Plaits drone follows stereo width; a calibration rejected at its last step no longer reaches the CVs for a moment.
+- **Small fixes:** [A]+SEED after an [A]+knob edit saves once instead of twice; an [M]+knob change can't be undone by a save at the same moment; presses begun during the storage warning stay ignored until released, and a fresh press after it works at once; the gain ceiling ramps when changed while playing; the Spectral refusal cue no longer hides the calibration rejection blink; LED cues no longer replay after 49.7 days powered; with no playable synth the Synth page keeps its value; the Plaits drone follows stereo width; a calibration rejected at its last step no longer reaches the CVs for a moment.
 - **Long-running safety:** the SEED trigger divider stays in range after hours without an edge; Plaits Speech and the Rings resonator no longer read past their tables. Same sound.
 
 ### Costs

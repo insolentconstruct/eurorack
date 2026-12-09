@@ -91,9 +91,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   can roll stock saves back when Drizzlet returns; see the README, Saved data.
 - Power-up rewrites a settings sector whose States end at an unreadable
   word, which stock firmware would fault on after a downgrade (#482).
-- When sector 14 was rebuilt for a staged options record and its first slot
-  never programs while it reads blank, power-up no longer erases sector 14:
-  the change stays staged, or in RAM if staging is full (#485).
+- When sector 14 was rebuilt for a staged options record and its blank first
+  slot never programs, power-up no longer erases sector 14: the staged
+  record still loads, and a later change that staging can't hold stays in
+  RAM (#485).
 - A first settings-sector State slot that never programs and still reads
   blank no longer erases the sector at every power-up or save: the State
   stays in the calibration's trailer and later saves stay in RAM until
@@ -103,9 +104,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   stock backup cut short no longer returns as a partial recording (#484).
   A recording frozen by stock firmware is not restored after upgrading.
 - Thawing after a finished buffer save also doubles the wait for the next,
-  from 10 s up to 320 s, so a slow LFO on FREEZE backs off to about one
-  buffer erase every five minutes instead of one on every cycle. A minute
-  with FREEZE off, in a mode that makes backups, resets the wait (#476).
+  from 10 s up to 320 s, so a slow LFO on FREEZE with off phases under a
+  minute backs off to about one buffer erase every five minutes instead of
+  one on every cycle. A minute with FREEZE off, in a mode that makes
+  backups, resets the wait (#476).
 - A thaw refused for a low supply is saved once the supply recovers and
   backups run again, so the discarded recording doesn't return at power-up
   (#483).
