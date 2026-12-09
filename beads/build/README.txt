@@ -528,14 +528,15 @@ Saved data
 Stock settings and calibration carry over, and so do RC1's Drizzlet
 options with the same profile; Drizzlet options, width and diffusion
 from Beta 3 and earlier reset to profile defaults. A frozen recording
-saved by stock firmware is not restored after upgrading: freeze it again
-once. Drizzlet's frozen buffers still load in stock. Disable monophonic
-grains before downgrading. Stock ignores Drizzlet options and loads
-trimmed buffers full-length; Beta 3 and earlier read new settings as
-stock. After a return to stock, two rare cases can roll stock saves back
-to older values when Drizzlet is reinstalled: saves made after a power
-cut that Drizzlet hadn't finished handling, and saves after a stock
-recalibration that measures exactly the old values.
+saved by stock firmware is not restored after upgrading; record it
+elsewhere first to keep it. Drizzlet's frozen buffers still load in
+stock. Disable monophonic grains before downgrading. Stock ignores
+Drizzlet options and loads trimmed buffers full-length; Beta 3 and
+earlier read new settings as stock. After a return to stock, two rare
+cases can roll stock saves back to older values when Drizzlet is
+reinstalled: saves made after a power cut that Drizzlet hadn't finished
+handling, and saves after a stock recalibration that measures exactly
+the old values.
 
 Reset and recovery
 ------------------

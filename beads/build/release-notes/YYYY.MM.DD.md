@@ -15,7 +15,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 ### Bug fixes
 
 - **Power-cut protection:** a power cut during any save no longer resets the settings (State) or the Drizzlet options. Each keeps its values from before the save or loads the new ones.
-- **FREEZE backups:** thawing after a finished backup also doubles how long FREEZE must stay on before the next one, from 10 seconds up to about five minutes, so an LFO on FREEZE whose off phases are under a minute no longer erases the backup flash on every cycle: a shorter on phase skips the backup. A minute with FREEZE off, in a mode that makes backups, resets the wait. A thaw refused on a low supply is saved once the supply recovers and backups run again, so the discarded recording doesn't return.
+- **FREEZE backups:** thawing after a finished backup also doubles how long FREEZE must stay on before the next one, from 10 seconds up to about five minutes, so a FREEZE that keeps toggling, such as a slow LFO, erases the backup flash less often: a backup starts only once FREEZE has stayed on for the wait. A minute with FREEZE off, in a mode that makes backups, resets the wait. A thaw refused on a low supply is saved once the supply recovers and backups run again, so the discarded recording doesn't return.
 - **Spectral** keeps playing while the module erases flash for a save, instead of cutting out for a second or two.
 - **Stereo Spectral** freezes both channels at the same moment, instead of sometimes one hop apart.
 - **Fast SEED clocks:** grains stop after a fast clock on SEED stops. A clock that stops while SEED is unlatched, in delay mode, or in Oliverb or a synth no longer fires old grains or notes when the module resumes, and a reverb change no longer pauses its timeout; one that stops high no longer holds OUT R high; and plugging into SEED no longer fires a grain from an earlier gate.
@@ -83,7 +83,7 @@ The [options guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/bea
 ## Update and recovery
 
 - From RC1 with the same profile, settings, options and recordings frozen in Drizzlet carry over. From Beta 3 and earlier, Drizzlet options, width and diffusion reset to the profile's defaults. Calibration and stock settings carry over.
-- **Recordings from stock:** a recording frozen by stock firmware is not restored after the update, even one that RC1 or an earlier release restored but never froze again, so freeze it again once. Drizzlet now restores only recordings carrying its checksum, which stock firmware doesn't write.
+- **Recordings from stock:** a recording frozen by stock firmware is not restored after the update, even one that RC1 or an earlier release restored but never froze again. Record it elsewhere before updating if you want to keep it. Drizzlet now restores only recordings carrying its checksum, which stock firmware doesn't write.
 - The update WAV plays for about [PENDING] minutes.
 - Disconnect speakers during audio updates: the update audio can harm hearing.
 - If an update stops with all LEDs blinking, power on with FREEZE held and play it again from the start.
