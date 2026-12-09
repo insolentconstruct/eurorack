@@ -15,10 +15,10 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 ### Bug fixes
 
 - **Power-cut protection:** a power cut during any save no longer resets the settings (State) or the Drizzlet options. The module starts with the values from before the save or the new ones. A flash spot that refuses to program no longer makes every power-up or save erase a sector.
-- **FREEZE backups:** thawing after a finished backup also lengthens the wait before the next one, so a slow LFO on FREEZE erases the backup flash at most about once every five minutes instead of on every cycle. A thaw refused on a low supply is saved once the supply recovers, so the discarded recording doesn't return.
+- **FREEZE backups:** thawing after a finished backup also doubles the wait before the next one, from 10 seconds up to about five minutes, so a slow LFO on FREEZE backs off to about one backup erase every five minutes instead of one on every cycle. A thaw refused on a low supply is saved once the supply recovers, so the discarded recording doesn't return.
 - **Spectral** keeps playing while the module erases flash for a save, instead of cutting out for a second or two.
 - **Stereo Spectral** freezes both channels at the same moment, instead of sometimes one hop apart.
-- **Fast SEED clocks:** grains stop when a fast clock on SEED stops, in every mode: latched or not, in delay mode, Oliverb and the synths, and during a reverb change. Old grains or notes no longer fire when it returns, a clock that stops high no longer holds OUT R high, and plugging into SEED no longer fires a grain from an earlier gate.
+- **Fast SEED clocks:** grains stop after a fast clock on SEED stops. A clock that stops while SEED is unlatched, in delay mode, in Oliverb or a synth, or during a reverb change no longer fires old grains or notes when the module resumes; one that stops high no longer holds OUT R high; and plugging into SEED no longer fires a grain from an earlier gate.
 - **Ignored settings:** [M] skips stereo width in Oliverb and Spectral and diffusion in the synths and Spectral, where they do nothing. [A]+SEED's monophonic grains are refused with the red double flash in Spectral, Oliverb, Abyss, Plaits and Rings. The [options guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/beads/build/docs/OPTIONS.md) lists the settings these modes keep but ignore.
 - **Oliverb** always runs at Parasites' 32 kHz, whatever the quality, so maximum-DENSITY tails die away as they do in Parasites. High DENSITY can still self-oscillate where Parasites does; FREEZE is the hold. In Oliverb the quality sets input clipping, and a quality change keeps the tail.
 - **Pitch scale:** Plaits, Rings, Spectral and the resonator hold their note through CV noise near the midpoint between two scale notes, as Braids does, instead of warbling.
@@ -35,7 +35,7 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 
 ### Costs
 
-- The SEED clock fix adds about 3 instructions per audio block. Snap now listens while frozen, which costs no more than it already spends when not frozen.
+- Stopping grains after a fast SEED clock stops costs about 3 instructions per audio block. Ending a stopped clock cleanly in every mode costs about 3 more per granular audio block, and up to 22 in a silent block during a change. Snap now listens while frozen, which costs no more than it already spends when not frozen.
 - The firmware uses about 30 KB more flash, mostly for power-cut protection.
 
 Recording-quality changes between sample rates still click briefly, about 25 dB less than stock. Mutable Instruments found that click unavoidable: it comes from restarting the audio converter.

@@ -1,6 +1,8 @@
 # Changelog
 
-Put new changes under an `## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.MM.DD]`, release candidate 2 "Haar")
+Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
+
+## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.MM.DD]`, release candidate 2 "Haar")
 
 - Oliverb always runs at Parasites' 32 kHz, as Parasites does, whatever the
   quality. At 24 and 48 kHz its rescaled tank held some shimmer tails that
@@ -26,12 +28,12 @@ Put new changes under an `## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.M
 - The Rings resonator no longer reads past its damping table at full
   damping (#468).
 - Grains stop after a fast SEED clock stops (#469), and plugging into SEED
-  no longer fires a grain from an earlier gate (#475). A fast clock that
-  stops while SEED is unlatched, in delay mode, in Oliverb, in another synth
-  or during a reverb change no longer fires its old grains or notes on
-  return, and one that stops high no longer holds OUT R high (#491). Together
-  about 3 more instructions per audio block, and 22 per silent transition
-  block.
+  no longer fires a grain from an earlier gate (#475); together they add
+  about 3 instructions per audio block. A fast clock that stops while SEED
+  is unlatched, in delay mode, in Oliverb, in another synth or during a
+  reverb change no longer fires its old grains or notes on return, and one
+  that stops high no longer holds OUT R high (#491). About 3 more
+  instructions per granular audio block, 22 per silent transition block.
 - Snap hears the first attack after FREEZE is released (#471). The attack
   detector keeps running while frozen: about 290 more instructions per
   frozen block with Snap, as Snap and trigger already spent.
@@ -90,17 +92,17 @@ Put new changes under an `## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.M
   word, which stock firmware would fault on after a downgrade (#482).
 - A sector-14 record slot that never programs no longer erases sector 14 at
   every power-up, and the options change is kept in staging (#485).
-- A first settings-sector State slot that never programs no longer erases
-  the sector at every power-up or save: the State stays in the
-  calibration's trailer and later saves stay in RAM until power-up (#488).
-  A slot that refuses a write after one rewrite also keeps later State saves
-  in RAM until power-up, rather than erasing the sector on each save.
+- A first settings-sector State slot that never programs and still reads
+  blank no longer erases the sector at every power-up or save: the State
+  stays in the calibration's trailer and later saves stay in RAM until
+  power-up (#488). A later slot that still refuses after one rewrite keeps
+  State saves in RAM while it refuses, rather than erasing on each save.
 - A frozen recording is restored only when its checksum validates, so a
   stock backup cut short no longer returns as a partial recording (#484).
   A recording frozen by stock firmware is not restored after upgrading.
 - Thawing after a finished buffer save also doubles the wait for the next,
-  so a slow LFO on FREEZE erases the buffer sectors at most about once
-  every five minutes instead of on every cycle (#476).
+  from 10 s up to 320 s, so a slow LFO on FREEZE backs off to about one
+  buffer erase every five minutes instead of one on every cycle (#476).
 - A thaw refused for a low supply is saved once the supply recovers, so the
   discarded recording doesn't return at power-up (#483).
 - Spectral keeps playing through a flash erase instead of cutting out for a
