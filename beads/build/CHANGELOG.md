@@ -30,11 +30,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Grains stop after a fast SEED clock stops (#469), and plugging into SEED
   no longer fires a grain from an earlier gate (#475); together they add
   about 3 instructions per audio block. A fast clock that stops while SEED
-  is unlatched, in delay mode, in Oliverb, in another synth or during a
-  reverb change no longer fires its old grains or notes on return, and one
-  that stops high no longer holds OUT R high (#491). About 3 more
-  instructions per granular audio block, up to 22 per silent transition
-  block.
+  is unlatched, in delay mode, in Oliverb or in another synth no longer
+  fires its old grains or notes on return, its timeout keeps running
+  through a reverb change, and one that stops high no longer holds OUT R
+  high (#491). About 3 more instructions per granular audio block, up to
+  22 per silent transition block.
 - Snap hears the first attack after FREEZE is released (#471). The attack
   detector keeps running while frozen: about 290 more instructions per
   frozen block with Snap, as Snap and trigger already spent.
@@ -89,8 +89,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   the other settings sector or, if it can't take one, in a staging area after
   the frozen recording (#447, #453). After going back to stock, two rare cases
   can roll stock saves back when Drizzlet returns; see the README, Saved data.
-- Power-up rewrites a settings sector whose States end at an unreadable
-  word, which stock firmware would fault on after a downgrade (#482).
+- Power-up rewrites, when the supply allows, a settings sector whose
+  States end at an unreadable word, which stock firmware would fault on
+  after a downgrade (#482).
 - When sector 14 was rebuilt for a staged options record and its blank first
   slot never programs, power-up no longer erases sector 14: the staged
   record still loads, and a later change that staging can't hold stays in
@@ -103,11 +104,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A frozen recording is restored only when its checksum validates, so a
   stock backup cut short no longer returns as a partial recording (#484).
   A recording frozen by stock firmware is not restored after upgrading.
-- Thawing after a finished buffer save also doubles the wait for the next,
-  from 10 s up to 320 s, so a slow LFO on FREEZE with off phases under a
-  minute backs off to about one buffer erase every five minutes instead of
-  one on every cycle. A minute with FREEZE off, in a mode that makes
-  backups, resets the wait (#476).
+- Thawing after a finished buffer save also doubles how long FREEZE must
+  stay on before the next, from 10 s up to 320 s, so a slow LFO on FREEZE
+  no longer erases the buffer sectors on every cycle. A minute with FREEZE
+  off, in a mode that makes backups, resets the wait (#476).
 - A thaw refused for a low supply is saved once the supply recovers and
   backups run again, so the discarded recording doesn't return at power-up
   (#483).
