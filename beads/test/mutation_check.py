@@ -623,6 +623,9 @@ cases = [
     '    trigger_generator_.EndClockTracking();\n',
     ''),
   ('TestStoppedAudioRateClock', 'trigger', 'beads/dsp/trigger_generator.cc',
+    '      audio_rate_ = false;\n      accept_pulse_ = false;',
+    '      audio_rate_ = false;'),
+  ('TestStoppedAudioRateClock', 'trigger', 'beads/dsp/trigger_generator.cc',
     'elapsed_since_last_pulse_ >= 4 * audio_rate_interval_',
     'elapsed_since_last_pulse_ >= 400 * audio_rate_interval_'),
   # #475: gates delayed before SEED was unpatched are dropped.

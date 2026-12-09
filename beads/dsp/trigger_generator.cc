@@ -248,9 +248,11 @@ void TriggerGenerator::Render(
     density += linear_fm + exponential_fm;
     CONSTRAIN(density, 0.0f, 1.0f);
 
-    // End audio-rate tracking after four of its longest periods.
+    // End audio-rate tracking after four of its longest periods; grains and
+    // the gate output wait for the next edge.
     if (audio_rate_ && elapsed_since_last_pulse_ >= 4 * audio_rate_interval_) {
       audio_rate_ = false;
+      accept_pulse_ = false;
     }
     RenderDivider(external_input, density, out, size);
   } else {
