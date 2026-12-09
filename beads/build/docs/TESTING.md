@@ -17,8 +17,8 @@ The Beta 2 release build reproduces application `2558dd77…`, timing image
 `8459e0fa…` and WAV `28e28efa…`, and decodes the WAV back to the application.
 The Beta 3 “Smirr” release build reproduces application `e0546edb…`,
 combined image `e8f171f7…` and WAV `664acbf4…`, and decodes the WAV back to
-the application. The checked-in manifests pin application `3635db53…` and
-WAV `f134191e…`. The release documentation and generated guides pass their
+the application. The checked-in manifests pin application `2f867bd2…` and
+WAV `8a22ef37…`. The release documentation and generated guides pass their
 checker. Beta 3 module results are under [On a module](#beta-3), including the
 audio install and the upgrade from Beta 2.
 
