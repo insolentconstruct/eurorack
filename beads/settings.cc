@@ -118,10 +118,14 @@ bool Settings::Init(bool recovery_mode) {
     // Sanitize settings read from flash.
     CONSTRAIN(state_.media, 0, 3);
     CONSTRAIN(state_.assignable_cv_destination, 0, 3);
-    // States that end at an unreadable word would fault stock.
-    if (!recovery_mode && status == STORAGE_OK &&
-        chunk_storage_.state_unreadable()) {
-      chunk_storage_.SavePersistentData();
+    // States that end at an unreadable word would fault stock. A copy a
+    // refused write left live is retired.
+    if (!recovery_mode && status == STORAGE_OK) {
+      if (chunk_storage_.state_unreadable()) {
+        chunk_storage_.SavePersistentData();
+      } else {
+        chunk_storage_.RetireMirrorState();
+      }
     }
   }
   

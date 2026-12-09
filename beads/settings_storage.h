@@ -219,6 +219,20 @@ class ChunkStorage {
 
   inline bool locked() const { return locked_; }
 
+  // Once the sector holds the State, a live copy in the mirror is retired
+  // with a cleared word, so another firmware's later cut can't revive it.
+  void RetireMirrorState() {
+    StateData copy;
+    uint16_t slot;
+    if (ReadMirrorState(&copy, &slot) && \
+        mirror_address(slot + 1) <= MIRROR_LAST) {
+      const uint8_t retired[BLOCK_SIZE] = { 0 };
+      HAL_FLASH_Unlock();
+      ProgramWord(mirror_address(slot), retired);
+      HAL_FLASH_Lock();
+    }
+  }
+
   // The States end at a word stock can't read and would fault on.
   bool state_unreadable() {
     StateData state;
@@ -297,10 +311,8 @@ class ChunkStorage {
       saved = EraseSector(sector_index, FLASH_STORAGE_BASE) &&
           WriteChunk(chunk_address(0), persistent_data_) &&
           WriteChunk(chunk_address(1), state_data_);
-      if (saved && ReadMirrorState(&copy, &slot) && \
-          mirror_address(slot + 1) <= MIRROR_LAST) {
-        const uint8_t retired[BLOCK_SIZE] = { 0 };
-        ProgramWord(mirror_address(slot), retired);
+      if (saved) {
+        RetireMirrorState();
       }
     }
     // Retry the whole sector on the next save after a flash failure.

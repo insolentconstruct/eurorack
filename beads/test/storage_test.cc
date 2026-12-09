@@ -743,14 +743,15 @@ void RefuseErase() {
 // A stock rewrite cut short after this firmware's last rollover: the copy
 // was retired, or never made with one slot left, so it is not used and the
 // State resets as before #453. After a stock recalibration, not even a copy
-// a failed erase left unretired is used.
+// a failed erase left unretired is used. A refused retiring word is written
+// at the next power-up.
 void TestStaleMirrorCopy() {
   test_checker.Start("TestStaleMirrorCopy");
   const State defaults = Defaults();
   const PersistentData calibration = Calibration(0.07f);
   // Stock's erase, its four calibration words, or a new calibration.
   const int budgets[] = { 1, 5, 5 };
-  for (int i = 0; i < 5; ++i) {
+  for (int i = 0; i < 6; ++i) {
     Setup(calibration, kStateChunks - 1);
     if (i == 3) {
       // One slot left: no copy, since nothing could retire it.
@@ -763,8 +764,15 @@ void TestStaleMirrorCopy() {
     CHECK(s.Init(false));
     s.mutable_state()->gain = 201;
     TestFlash().on_write = i == 4 ? &RefuseErase : NULL;
+    // The copy, the erase, four calibration words and the State.
+    TestFlashBudget() = i == 5 ? 7 : -1;
     s.SaveState();
+    TestFlashBudget() = -1;
     CHECK(s.chunk_storage_.next_state_chunk_index_ == (i == 4 ? 0xffff : 2));
+    if (i == 5) {
+      Settings boot;
+      CHECK(boot.Init(false) && SameState(boot, s.state()));
+    }
     PersistentData data;
     State state;
     const int wide = TestFlash().wide_sectors;
@@ -796,7 +804,9 @@ void TestMirrorRecovery() {
   test_checker.Start("TestMirrorRecovery");
   const State defaults = Defaults();
   const PersistentData calibration = Calibration(0.07f);
-  for (int room = 0; room < 2; ++room) {
+  // A torn copy unreadable, or readable with a bad checksum; then no room.
+  for (int c = 0; c < 3; ++c) {
+    const bool room = c == 2;
     Setup(calibration, kStateChunks - 1);
     Settings s;
     CHECK(s.Init(false));
@@ -819,7 +829,14 @@ void TestMirrorRecovery() {
       TestFlashBudget() = 0;
       CHECK(torn.Init(false) && SameState(torn, saved));
       TestFlashBudget() = -1;
-      TestFlashDamage(MirrorStateChunk(slot));
+      if (c == 0) {
+        TestFlashDamage(MirrorStateChunk(slot));
+      } else {
+        uint8_t chunk[kStateChunk];
+        Peek(chunk, MirrorStateChunk(slot - 1), sizeof(chunk));
+        chunk[12] ^= 0x5a;
+        Poke(MirrorStateChunk(slot), chunk, sizeof(chunk));
+      }
       Settings loaded;
       CHECK(loaded.Init(false) && SameState(loaded, saved));
       CHECK(StockLoads(calibration, saved));
