@@ -56,6 +56,9 @@ class TriggerGenerator {
   };
 
   void Init(float sample_rate);
+
+  // The divider's clock tracking restarts from the edges it sees next.
+  inline void EndClockTracking() { audio_rate_ = false; }
   
   void Render(
       SeedButtonState seed_button_state,
