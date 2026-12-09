@@ -675,6 +675,13 @@ uint32_t MirrorStateChunk(int index) {
   return kMirror + kCalibrationChunk + kStateChunk * (index - 1);
 }
 
+int FreeMirrorSlot(Settings* s) {
+  State unused;
+  uint16_t slot;
+  s->chunk_storage_.ReadMirrorState(&unused, &slot);
+  return slot;
+}
+
 // #453: a cut at any step of a full sector's rewrite keeps the old or the
 // new State, never the defaults: the mirror takes a copy first. Also with
 // the mirror's next slot unreadable, as a cut copy leaves it. With no room
@@ -691,7 +698,7 @@ void TestRolloverKeepsState() {
       CHECK(s.Init(false) && !s.write_locked());
       CHECK(s.chunk_storage_.next_state_chunk_index_ == kStateChunks + 1);
       if (mirror == 1) {
-        TestFlashDamage(MirrorStateChunk(s.chunk_storage_.ScanMirror(NULL)));
+        TestFlashDamage(MirrorStateChunk(FreeMirrorSlot(&s)));
       } else if (mirror == 2) {
         static uint8_t used[kSectorSize];
         memset(used, 0, sizeof(used));
@@ -778,6 +785,61 @@ void TestStaleMirrorCopy() {
         i == 2 || i == 4 ? Calibration(-0.07f) : calibration));
     if (!CHECK(SameState(loaded, defaults))) {
       printf("  case %d\n", i);
+    }
+  }
+}
+
+// The boot after a cut restores the State from the mirror and rewrites the
+// sector. A torn copy in that rewrite doesn't hide the State, and with no
+// room for a new copy the old one is still retired.
+void TestMirrorRecovery() {
+  test_checker.Start("TestMirrorRecovery");
+  const State defaults = Defaults();
+  const PersistentData calibration = Calibration(0.07f);
+  for (int room = 0; room < 2; ++room) {
+    Setup(calibration, kStateChunks - 1);
+    Settings s;
+    CHECK(s.Init(false));
+    if (room) {
+      // Two free slots: one for the copy, one to retire it.
+      static uint8_t used[kSectorSize];
+      memset(used, 0, sizeof(used));
+      Poke(MirrorStateChunk(1), used,
+          kSectorSize - kCalibrationChunk - 2 * kStateChunk);
+    }
+    s.mutable_state()->gain = 201;
+    const State saved = s.state();
+    TestFlashBudget() = 2;  // The copy and the erase.
+    s.SaveState();
+    TestFlashBudget() = -1;
+    if (!room) {
+      // The boot's rewrite tears its copy before erasing.
+      Settings torn;
+      const int slot = FreeMirrorSlot(&torn);
+      TestFlashBudget() = 0;
+      CHECK(torn.Init(false) && SameState(torn, saved));
+      TestFlashBudget() = -1;
+      TestFlashDamage(MirrorStateChunk(slot));
+      Settings loaded;
+      CHECK(loaded.Init(false) && SameState(loaded, saved));
+      CHECK(StockLoads(calibration, saved));
+    } else {
+      Settings loaded;
+      CHECK(loaded.Init(false) && SameState(loaded, saved));
+      // A stock rewrite cut short later can't bring that copy back.
+      PersistentData data;
+      State state;
+      const int wide = TestFlash().wide_sectors;
+      stmlib::ChunkStorage<15, PersistentData, State> stock;
+      CHECK(stock.Init(&data, &state));
+      state.gain = 202;
+      stock.SaveState();
+      TestFlashBudget() = 1;
+      stock.SavePersistentData();
+      TestFlashBudget() = -1;
+      TestFlash().wide_sectors = wide;  // stmlib names the sector 15.
+      Settings after;
+      CHECK(after.Init(false) && SameState(after, defaults));
     }
   }
 }
@@ -1733,6 +1795,7 @@ int main() {
   TestUnreadableTerminatorRewritten();
   TestRolloverKeepsState();
   TestStaleMirrorCopy();
+  TestMirrorRecovery();
   TestInterruptedAppend();
   TestInterruptedRewrite();
   TestMirrorOnlyCopy();

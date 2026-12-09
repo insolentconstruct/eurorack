@@ -43,7 +43,7 @@
 // The mirror also takes a copy of the State before each erase of the sector,
 // in the sector's own State slots, so a cut there doesn't reset the State. A
 // cleared word after the copy retires it once the sector holds the State
-// again. Stock firmware never reads the mirror.
+// again; torn slots after it are passed over. Stock never reads the mirror.
 
 #ifndef BEADS_SETTINGS_STORAGE_H_
 #define BEADS_SETTINGS_STORAGE_H_
@@ -244,7 +244,8 @@ class ChunkStorage {
       // Erased, then the power went: the mirror holds the calibration.
       const ChunkStatus mirror = ReadChunk(MIRROR_BASE, persistent_data);
       if (mirror == CHUNK_VALID) {
-        ScanMirror(state_data);
+        uint16_t slot;
+        ReadMirrorState(state_data, &slot);
         return STORAGE_RESTORED;
       }
       // A mirror that isn't blank may have been the only copy left.
@@ -265,7 +266,8 @@ class ChunkStorage {
         (calibration != CHUNK_VALID || \
             mirror.SameCalibration(*persistent_data))) {
       // No State survived the sector's rewrite: the mirror's copy did.
-      ScanMirror(state_data);
+      uint16_t slot;
+      ReadMirrorState(state_data, &slot);
     }
     if (calibration != CHUNK_VALID) {
       return STORAGE_CALIBRATION_LOST;
@@ -284,17 +286,21 @@ class ChunkStorage {
     HAL_FLASH_Unlock();
     bool saved = MirrorPersistentData();
     if (saved) {
-      // Without the copy a cut loses only the State, as on stock; a cleared
-      // word retires it once the sector holds the State again.
-      const uint16_t index = ScanMirror(NULL);
-      const bool copied = mirror_address(index + 2) <= MIRROR_LAST && \
-          WriteChunk(mirror_address(index), state_data_);
+      // Without a copy a cut loses only the State, as on stock. A copy is
+      // made only where a cleared word can follow it to retire it.
+      StateData copy;
+      uint16_t slot;
+      ReadMirrorState(&copy, &slot);
+      if (mirror_address(slot + 2) <= MIRROR_LAST) {
+        WriteChunk(mirror_address(slot), state_data_);
+      }
       saved = EraseSector(sector_index, FLASH_STORAGE_BASE) &&
           WriteChunk(chunk_address(0), persistent_data_) &&
           WriteChunk(chunk_address(1), state_data_);
-      if (saved && copied) {
+      if (saved && ReadMirrorState(&copy, &slot) && \
+          mirror_address(slot + 1) <= MIRROR_LAST) {
         const uint8_t retired[BLOCK_SIZE] = { 0 };
-        ProgramWord(mirror_address(index + 1), retired);
+        ProgramWord(mirror_address(slot), retired);
       }
     }
     // Retry the whole sector on the next save after a flash failure.
@@ -375,20 +381,40 @@ class ChunkStorage {
     return false;
   }
 
-  // Reads the State copy in the mirror's last used slot, unless retired.
-  // Returns the slot after the last one used, past the end when full.
-  uint16_t ScanMirror(StateData* state_data) {
+  // Reads the newest State copy in the mirror, back from its last used slot
+  // over torn ones to a cleared word. Sets the first free slot, past the
+  // end when full.
+  bool ReadMirrorState(StateData* state_data, uint16_t* free_slot) {
     uint16_t index = 1;
     while (mirror_address(index + 1) <= MIRROR_LAST && \
         !Flash::IsBlank(mirror_address(index), ChunkSize<StateData>())) {
       ++index;
     }
-    StateData copy;
-    if (state_data && index > 1 && \
-        ReadChunk(mirror_address(index - 1), &copy) == CHUNK_VALID) {
-      *state_data = copy;
+    *free_slot = index;
+    while (--index) {
+      StateData copy;
+      const ChunkStatus status = ReadChunk(mirror_address(index), &copy);
+      if (status == CHUNK_VALID) {
+        *state_data = copy;
+        return true;
+      } else if (status == CHUNK_INVALID && Retired(index)) {
+        return false;
+      }
     }
-    return index;
+    return false;
+  }
+
+  bool Retired(uint16_t index) {
+    uint32_t words[BLOCK_SIZE / 4];
+    if (!Flash::Read(mirror_address(index), words, BLOCK_SIZE)) {
+      return false;
+    }
+    for (size_t i = 0; i < BLOCK_SIZE / 4; ++i) {
+      if (words[i]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   // Reads a whole chunk in one masked read.
