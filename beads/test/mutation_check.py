@@ -641,8 +641,8 @@ cases = [
   # #453: the mirror keeps a State copy through the sector's erase, retired
   # once the sector holds the State again.
   ('TestRolloverKeepsState', 'storage', 'beads/settings_storage.h',
-    '        WriteChunk(mirror_address(slot), state_data_);',
-    '        (void)slot;'),
+    '          WriteChunk(mirror_address(slot), state_data_);',
+    '          false;'),
   ('TestRolloverKeepsState', 'storage', 'beads/settings_storage.h',
     '        uint16_t slot;\n'
     '        ReadMirrorState(state_data, &slot);\n        return STORAGE_RESTORED;',
@@ -678,8 +678,8 @@ cases = [
     '            mirror.SameCalibration(*persistent_data))) {',
     '        true) {'),
   ('TestInterruptedRewrite', 'storage', 'beads/settings_storage.h',
-    '        WriteChunk(mirror_address(slot), state_data_);',
-    '        WriteChunk(mirror_address(slot + 1), state_data_);'),
+    '          WriteChunk(mirror_address(slot), state_data_);',
+    '          WriteChunk(mirror_address(slot + 1), state_data_);'),
   # #482: States ending at an unreadable word are rewritten at power-up only.
   ('TestUnreadableTerminatorRewritten', 'storage', 'beads/settings.cc',
     '      if (chunk_storage_.state_unreadable()) {',
