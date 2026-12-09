@@ -622,7 +622,7 @@ cases = [
   ('TestDelayModeEndsClockTracking', 'processor', 'beads/dsp/processor.cc',
     '    trigger_generator_.EndClockTracking();\n',
     ''),
-  ('TestStoppedAudioRateClock', 'trigger', 'beads/dsp/trigger_generator.cc',
+  ('TestStoppedAudioRateClock', 'trigger', 'beads/dsp/trigger_generator.h',
     '      audio_rate_ = false;\n      accept_pulse_ = false;',
     '      audio_rate_ = false;'),
   ('TestStoppedAudioRateClock', 'trigger', 'beads/dsp/trigger_generator.cc',
