@@ -96,7 +96,7 @@ SEED starts latched. Latching it in stock delay can pop (#183); a Hygrostat prof
 
 Autosave starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
 
-Thawing during an unfinished save doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after a successful save, after FREEZE has been off for a minute, or after a power cycle.
+Thawing after a save, finished or not, doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE has been off for a minute, or after a power cycle.
 
 ## Hygrostat
 
@@ -132,7 +132,7 @@ Hygrostat can replace the complete scale bank with up to 14 scales, each with 1â
 
 Synth reverb tail is a separate profile choice: Keep is the stock default; Fixed Clear clears the tail when leaving either synth by manual stop, input patching or processor changes. It adds no panel gesture or options-page slot. Sample-rate changes still restart the converter and briefly interrupt audio.
 
-Delay SEED latch fade is a separate profile choice: switching at once is the stock default; Fixed Fade briefly dips the delay around a delay-mode SEED latch, unlatch or cable change, instead of popping. It adds no panel gesture or options-page slot.
+Delay SEED latch fade is a separate profile choice: the factory profile fades; Off switches at once, as stock. Fixed Fade briefly dips the delay around a delay-mode SEED latch, unlatch or cable change, instead of popping. It adds no panel gesture or options-page slot.
 
 Options page idle timeout is a separate profile choice: Off, the default, keeps the pages open until you close them; 5, 10, 20 or 30 s closes them after that long without a button press, page change or turn of an option knob on the page, keeping your changes.
 
@@ -156,7 +156,7 @@ Hold [A] and press FREEZE while Plaits plays to step banks or while Rings plays 
 
 ## Saved data
 
-Stock settings and calibration carry over; Drizzlet options, width and diffusion from earlier releases, Beta 2 and 3 included, reset to profile defaults. Frozen buffers remain stock-compatible. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; earlier Drizzlet reads new settings as stock.
+Stock settings and calibration carry over; Drizzlet options, width and diffusion from earlier releases, Beta 2 and 3 included, reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading: freeze it again once. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; earlier Drizzlet reads new settings as stock.
 
 ## Reset and recovery
 

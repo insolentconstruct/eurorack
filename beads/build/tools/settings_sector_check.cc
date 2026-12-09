@@ -66,12 +66,14 @@ bool Load(const char* path, uint32_t address) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  void* const bank = reinterpret_cast<void*>(0x081c0000);
-  if (argc < 2 || argc > 3 || mmap(bank, 0x40000, PROT_READ | PROT_WRITE,
+  // The staging tail of sector 13 (blank), the copy and settings sectors.
+  void* const bank = reinterpret_cast<void*>(0x081c0000 - kStagingSize);
+  const size_t size = 0x40000 + kStagingSize;
+  if (argc < 2 || argc > 3 || mmap(bank, size, PROT_READ | PROT_WRITE,
       MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != bank) {
     return 2;
   }
-  memset(bank, 255, 0x40000);
+  memset(bank, 255, size);
   if (!Load(argv[1], 0x081e0000) || (argc == 3 && !Load(argv[2], 0x081c0000))) {
     return 2;
   }

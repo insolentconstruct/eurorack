@@ -31,6 +31,7 @@
 #include "beads/cv_reader.h"
 #include "beads/drivers/codec.h"
 #include "beads/drivers/debug_pin.h"
+#include "beads/drivers/flash.h"
 #include "beads/drivers/freeze_input.h"
 #include "beads/drivers/seed_input.h"
 #include "beads/drivers/system.h"
@@ -195,9 +196,8 @@ enum BootStage {
 
 volatile uint8_t boot_stage = BOOT_STAGE_HARDWARE;
 
-// Quality LED red, not the updater's white, until the watchdog (once
-// started) restarts the module.
-// Registers only, as Leds::Write would set them: little code to be damaged.
+// Drive the fault LEDs directly in case the LED driver code is damaged.
+// Once started, the watchdog restarts the module and clears the cue.
 void ShowFault() {
   const uint32_t on = 191;
   TIM1->CCR1 = 0;  // The RGB LED sinks current.
@@ -219,6 +219,10 @@ void SysTick_Handler() {
   Watchdog::Reload();
   if (!ready) {
     return;
+  }
+  // An erase holds up the main loop: compute its spectral frames meanwhile.
+  if (Flash::Erasing()) {
+    HAL_NVIC_SetPendingIRQ(TIM7_IRQn);
   }
   ui.Poll();
   if (!skip_factory_test) {
@@ -243,6 +247,14 @@ void UsageFault_Handler() {
   HardFault_Handler();
 }
 
+// TIM7 is unused: its interrupt, at the lowest priority, stands in for the
+// main loop while an erase blocks it.
+void TIM7_IRQHandler() {
+  if (Flash::Erasing()) {
+    processor.Buffer();
+  }
+}
+
 }
 
 
@@ -257,6 +269,13 @@ bool fixed_reverb_decay;
 stmlib::DelayLine<Codec::Event, 256> event_delay;
 
 #endif  // BEADS_EXTENDED_AUDIO
+
+inline void ProcessNormalization(
+    const Codec::Event& event, const Codec::Frame& input) {
+  if (normalization_detector.Process(event, input, cv_reader.cv_values())) {
+    event_delay.Reset();
+  }
+}
 
 inline float OliverbControl(const RandomizedParameter& control, float lo, float hi) {
   float value = control.base;
@@ -295,10 +314,7 @@ inline void ProcessAudio(
 
 
   // Normalization detection.
-  normalization_detector.Process(
-      events[size - 1],
-      in[size - 1],
-      cv_reader.cv_values());
+  ProcessNormalization(events[size - 1], in[size - 1]);
   
   // CV Reading
   cv_reader.Read();
@@ -320,11 +336,11 @@ inline void ProcessAudio(
   if (!play_oliverb && attack_mode != processor.attack_input()->mode()) {
     processor.SetAttacks(attack_mode, ui.attack_threshold());
   }
-  // Snap and trigger keeps listening while frozen, only to start grains.
+  // Keep listening while frozen so the first attack after thawing is heard.
+  // Only Snap and trigger starts grains while frozen.
   const bool attack_trigger_mode = attack_mode == ATTACK_MODE_SNAP_AND_TRIGGER;
   bool attack_onset = false;
   if (!play_oliverb && attack_mode && !transition.blanking() &&
-      (!freeze_block || attack_trigger_mode) &&
       !synth_mode && processor.attack_recording()) {
     attack_onset = processor.attack_input()->Process(
         in,
@@ -779,8 +795,7 @@ void ProcessAbyss(
   FloatFrame input[kMaxCodecBlockSize];
   FloatFrame output[kMaxCodecBlockSize];
   bool freeze[kMaxCodecBlockSize];
-  normalization_detector.Process(
-      events[size - 1], in[size - 1], cv_reader.cv_values());
+  ProcessNormalization(events[size - 1], in[size - 1]);
   cv_reader.Read();
   for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
     ui.ProcessPot(Ui::MixParameter(i), cv_reader.pot(
@@ -992,6 +1007,8 @@ void Init() {
 #endif  // PLAITS_BLOBS
   System sys;
   sys.Init(true);
+  HAL_NVIC_SetPriority(TIM7_IRQn, 15, 0);
+  HAL_NVIC_EnableIRQ(TIM7_IRQn);
 #ifdef DWT_CALIBRATION
   dwt_calibration::Init();
 #endif  // DWT_CALIBRATION
@@ -1014,7 +1031,7 @@ void Init() {
   plaits_synth.Init(reverb_buffer);
   rings_synth.Init(reverb_buffer);
   playable_synths = SynthMask(true, true, false);
-  transition.Init(&codec, &plaits_synth, &rings_synth, &ui,
+  transition.Init(&codec, &synth, &plaits_synth, &rings_synth, &ui,
       delay_buffer_1, kBank0Size);
   background_buffer_backup.Init(&processor, &settings);
 
@@ -1028,7 +1045,8 @@ void Init() {
   
   gain_control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_OFF, true);
 
-  const bool recovery_mode = ui.pressed_immediate(SWITCH_SEED);
+  // The sample Ui::Init took: a held SEED starts its history pressed.
+  const bool recovery_mode = ui.switches().pressed(SWITCH_SEED);
   boot_stage = BOOT_STAGE_SETTINGS;
   const bool freshly_baked = !settings.Init(recovery_mode);
   ui.LoadOptions();
@@ -1159,9 +1177,11 @@ void MonitorStateChange() {
       kRingsPolyphonies[settings.FeatureValue(FEATURE_RINGS_POLYPHONY)]);
   const SynthEngine wanted = EffectiveSynth(ui.synth(), playable_synths);
   ui.set_synth_fault(wanted == SYNTH_SILENT);
-  // FREEZE pressed or gated since the last block holds before it shows.
+  // FREEZE pressed or gated since the last block holds a handoff before it
+  // shows; the first codec start is no handoff.
   const bool hold = ui.should_ignore_state_change() ||
-      ui.freeze_button_state() || freeze_input.Read();
+      (transition.codec_running() &&
+      (ui.freeze_button_state() || freeze_input.Read()));
   // A settled zone or polyphony change reconfigures Rings off the interrupt,
   // also while FREEZE sustains it.
   if (synth_mode && transition.codec_running() &&
@@ -1250,7 +1270,7 @@ void MonitorStateChange() {
           transition.bank_owner() != SYNTH_SILENT;
       if (reset) {
         processor.set_spectral(ui.spectral());
-        background_buffer_backup.Init(&processor, &settings);
+        background_buffer_backup.Restart();
         processor.Configure(media, resume_mono);
       }
       if (!ui.spectral() && (reset || oliverb_restore_pending) &&
@@ -1298,7 +1318,7 @@ void MonitorStateChange() {
     processor.set_spectral(active_processor_mode == PROCESSOR_SPECTRAL);
     SetResonatorAvailable();
     if (active_processor_mode != PROCESSOR_GRANULAR) {
-      background_buffer_backup.Init(&processor, &settings);
+      background_buffer_backup.Restart();
     }
     processor.Configure(Processor::Media(settings.state().media),
         normalization_detector.mono());
@@ -1397,6 +1417,7 @@ int main(void) {
 
   while (1) {
     ui.DoEvents();
+    factory_test.DoEvents();
     MonitorStateChange();
     if (!synth_mode && !processor.spectral()) {
       background_buffer_backup.Process(ui.freeze_led_state());

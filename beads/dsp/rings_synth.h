@@ -50,6 +50,8 @@ const float kRingsLowestNote = 12.0f + 66.67f - 84.26f;
 const float kRingsHighestNote = 72.0f + 66.67f;
 // Rings' STRUCTURE range (cv_scaler.cc).
 const float kRingsMaxStructure = 0.9995f;
+// The float just below 1.0: Rings' Q table reads one entry past 1.0.
+const float kRingsMaxDamping = 0.99999994f;
 // Rings' out and aux into Beads: its median peak and RMS then fall within
 // about 1 dB of the Plaits synth's (whose voices are scaled to 10 Vpp).
 const float kRingsGain = 1.12f;
@@ -209,6 +211,8 @@ class RingsSynth {
   float feedback_;
 
   Reverb::CharacterState reverb_character_;
+  // Last, so the members above keep their offsets.
+  PitchQuantizer pitch_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(RingsSynth);
 };

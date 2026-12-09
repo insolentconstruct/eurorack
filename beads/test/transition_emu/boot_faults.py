@@ -26,18 +26,14 @@
 #
 # -----------------------------------------------------------------------------
 #
-# Boot an application ELF (stock or Drizzlet) over start-up faults and report
-# what the LEDs show (#112). The run starts from the updater's hand-off: LED
-# compare registers at 0, the quality LED white (it is a current sink).
+# Boot an application ELF through startup faults and report the LED cue.
+# The handoff starts with compare registers at zero, showing white.
 #
 #   boot_faults.py [--candidate] APP.elf OUT.json [CASE ...]
 #   boot_faults.py --bootloader BOOTLOADER.elf OUT.json
 #
-# Outcomes: "runs" (SysTick's UI pass wrote the LEDs), "fault" (a fault
-# before the UI ran; once the watchdog has started it restarts the module
-# every 2 s and the updater sets white again within milliseconds; before
-# that the frame stays), "hang" (the budget ran out
-# while SysTick, not modelled, would keep feeding the watchdog).
+# Report "runs" once SysTick writes the LEDs, "fault" on a CPU exception,
+# or "hang" when the instruction budget runs out first.
 
 import json
 import struct

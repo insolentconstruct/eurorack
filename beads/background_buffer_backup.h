@@ -42,6 +42,8 @@ class BackgroundBufferBackup {
   ~BackgroundBufferBackup() { }
   
   void Init(Processor* processor, Settings* settings);
+  // For an engine change: a refused thaw save stays pending (#483).
+  void Restart();
   bool Load();
   void Process(bool freeze_state);
   inline void set_suspended(bool suspended) { suspended_ = suspended; }
@@ -49,6 +51,7 @@ class BackgroundBufferBackup {
   void EraseSector();
   void WriteBlock();
   bool SaveState(bool freeze_state);
+  void SaveThaw();
   // After a settings repair: erases the sectors holding an unreadable word.
   void EraseDamagedSectors();
   
@@ -94,6 +97,8 @@ class BackgroundBufferBackup {
   bool save_started_;
   bool previous_freeze_state_;
   volatile bool retry_pending_;
+  // A thaw save refused for a low supply, retried once it recovers.
+  bool thaw_pending_;
   bool commit_pending_;
   bool suspended_;
   

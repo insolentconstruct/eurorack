@@ -26,9 +26,12 @@
 //
 // Input gain DSP tests.
 
+#include <algorithm>
 #include <cmath>
 
+#define private public
 #include "beads/gain_control.h"
+#undef private
 #include "beads/test/test_checker.h"
 
 using namespace beads;
@@ -176,7 +179,47 @@ void TestGainCeilings() {
   }
 }
 
+// A ceiling changed while playing ramps the gain down and back up, by at most
+// 0.5 dB per 24-frame block, then lands on the new limit (#446).
+void TestGainCeilingRamp() {
+  test_checker.Start("TestGainCeilingRamp");
+  control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_OFF, true);
+  control.Restart();
+  const float level = 0.0001f;
+  Render(0.0f, 0, 16000, true);
+  CHECK(fabsf(Render(level, 0, 16000, true).l / level - 40.0f) < 0.001f);
+  const float targets[3] = { 3.981072f, 15.848932f, 40.0f };
+  const uint8_t values[3] = { 3, 1, 0 };
+  float gain = Render(level, 0, 1, true).l / level;
+  for (int t = 0; t < 3; ++t) {
+    control.set_ceiling(values[t]);
+    float largest = 1.0f;
+    for (int block = 0; block < 2000; ++block) {
+      const float next = Render(level, 0, 1, true).l / level;
+      largest = std::max(largest, std::max(next / gain, gain / next));
+      gain = next;
+    }
+    CHECK(largest < 1.06f);
+    CHECK(fabsf(gain - targets[t]) < 0.001f);
+  }
+  // Ramped out, the stock gain path runs again.
+  CHECK((control.process_ ==
+      &GainControl::ProcessInternal<false, false, false>));
+  // Also when a manual-gain soft clipping ramp-out ends in the same block.
+  control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_ON, true);
+  control.set_ceiling(3);
+  Render(level, 128, 100, true);
+  control.set_ceiling(0);
+  control.ramped_ceiling_ = 39.0f;
+  control.set_soft_clipping_mode(GainControl::SOFT_CLIPPING_MODE_OFF);
+  CHECK((control.process_ == &GainControl::ProcessRampOut<false, true>));
+  Render(level, 128, 1, true);
+  CHECK((control.process_ ==
+      &GainControl::ProcessInternal<false, false, false>));
+}
+
 int main() {
+  TestGainCeilingRamp();
   TestGainCeilings();
   TestInputAttenuation();
   TestGainLearningWindow();

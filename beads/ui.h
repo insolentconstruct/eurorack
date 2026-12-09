@@ -86,7 +86,9 @@ class Ui {
     gestures_.ObserveProcessor(active, busy);
   }
   void FlushEvents();
+  // The rejection blink has the LEDs to itself: no gesture cue over it.
   void Panic() {
+    gestures_.cue_time_ = 0;
     mode_ = MODE_PANIC;
   }
   // At power-up: damaged storage, or the result of its repair.
@@ -239,6 +241,7 @@ class Ui {
 
   friend class GestureController;
   void FlashOptionsPage(int page);
+  void RefuseOptionsSave();
   void SaveOptions();
 
   void OnSwitchPressed(const stmlib::Event& e);
@@ -287,6 +290,7 @@ class Ui {
   float assign_modulation_;
   uint32_t delay_cue_time_;
   uint32_t boot_cue_time_;
+  uint32_t cue_age_time_;
   bool seed_led_state_;
   
   float overwrite_reserve_;

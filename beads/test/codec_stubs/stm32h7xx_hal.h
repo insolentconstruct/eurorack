@@ -132,7 +132,7 @@ enum {
 #define ENABLE 1
 #define __HAL_RCC_SAI1_CLK_ENABLE() ((void)0)
 
-extern GPIO_TypeDef fake_gpio_b;
+extern GPIO_TypeDef* fake_gpio_b;
 extern GPIO_TypeDef fake_gpio_c;
 extern GPIO_TypeDef fake_gpio_e;
 extern SAI_Block_TypeDef fake_sai_tx;
@@ -141,7 +141,7 @@ extern DMA_Stream_TypeDef fake_dma_tx;
 extern DMA_Stream_TypeDef fake_dma_rx;
 extern DMA_Stream_TypeDef fake_dma_idr;
 extern DMA_TypeDef fake_dma;
-#define GPIOB (&fake_gpio_b)
+#define GPIOB (fake_gpio_b)
 #define GPIOC (&fake_gpio_c)
 #define GPIOE (&fake_gpio_e)
 #define SAI1_Block_A (&fake_sai_tx)
@@ -161,7 +161,7 @@ HAL_StatusTypeDef HAL_SAI_DeInit(SAI_HandleTypeDef*);
 HAL_StatusTypeDef HAL_SAI_DMAResume(SAI_HandleTypeDef*);
 HAL_StatusTypeDef HAL_DMA_Init(DMA_HandleTypeDef*);
 HAL_StatusTypeDef HAL_DMA_Start(
-    DMA_HandleTypeDef*, uint32_t, uint32_t, uint32_t);
+    DMA_HandleTypeDef*, uintptr_t, uintptr_t, uint32_t);
 HAL_StatusTypeDef HAL_DMA_Abort(DMA_HandleTypeDef*);
 HAL_StatusTypeDef HAL_DMAEx_ConfigMuxSync(
     DMA_HandleTypeDef*, HAL_DMA_MuxSyncConfigTypeDef*);

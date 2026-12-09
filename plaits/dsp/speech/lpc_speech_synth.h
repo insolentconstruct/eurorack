@@ -75,9 +75,10 @@ class LPCSpeechSynth {
     if (!interpolate) {
       frame_fractional = 0.0f;
     }
+    // Without interpolation the next frame has no weight: don't read it.
     PlayFrame(
         frames[frame_integral],
-        frames[frame_integral + 1],
+        frames[frame_integral + (interpolate ? 1 : 0)],
         frame_fractional);
   }
 

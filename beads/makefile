@@ -85,11 +85,18 @@ include stmlib/makefile.inc
 # Keep the application out of bank 2.
 LINKER_SCRIPT = beads/flash_application.ld
 
-# Rule for building the firmware update file
+# A release update includes the sound region after the application.
+.PHONY: wav
+ifeq ($(PLAITS_BLOBS),1)
+wav:
+	@echo "Use beads/build/build.sh OUTPUT_DIR --wav for a blob-enabled update." >&2
+	@exit 2
+else
 wav:  $(TARGET_BIN)
 	python stm_audio_bootloader/qpsk/encoder.py \
 		-t stm32h7 -k -s 48000 -b 12000 -c 6000 -p 256 \
 		$(TARGET_BIN)
+endif
 
 # Rule for dumping the settings block
 image_settings:

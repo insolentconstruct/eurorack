@@ -154,6 +154,7 @@ class GainControl {
   size_t active_time_;
   
   float ceiling_;
+  float ramped_ceiling_;
   volatile ProcessFunction process_;
 
   DISALLOW_COPY_AND_ASSIGN(GainControl);

@@ -250,21 +250,21 @@ bool Codec::Start(
 
   HAL_DMA_Start(
       &dma_sai_idr_,
-      (uint32_t)&IDR_PORT->IDR,
-      (uint32_t)idr_buffer_,
+      reinterpret_cast<uintptr_t>(&IDR_PORT->IDR),
+      reinterpret_cast<uintptr_t>(idr_buffer_),
       buffer_size_in_words);
   HAL_DMAEx_EnableMuxRequestGenerator(&dma_sai_idr_);
 
   HAL_DMA_Start(
       &dma_sai_tx_,
-      (uint32_t)(&tx_dma_buffer_[0]),
-      (uint32_t)&sai_tx_.Instance->DR,
+      reinterpret_cast<uintptr_t>(&tx_dma_buffer_[0]),
+      reinterpret_cast<uintptr_t>(&sai_tx_.Instance->DR),
       buffer_size_in_words);
 
   HAL_DMA_Start(
       &dma_sai_rx_,
-      (uint32_t)&sai_rx_.Instance->DR,
-      (uint32_t)(&rx_dma_buffer_[0]),
+      reinterpret_cast<uintptr_t>(&sai_rx_.Instance->DR),
+      reinterpret_cast<uintptr_t>(&rx_dma_buffer_[0]),
       buffer_size_in_words);
 
   // Enable TC and HT interrupts for the DMA associated with data reception.
@@ -286,19 +286,19 @@ bool Codec::StartDma(size_t block_size) {
 
   if (HAL_DMA_Start(
           &dma_sai_idr_,
-          (uint32_t)&IDR_PORT->IDR,
-          (uint32_t)idr_buffer_,
+          reinterpret_cast<uintptr_t>(&IDR_PORT->IDR),
+          reinterpret_cast<uintptr_t>(idr_buffer_),
           buffer_size_in_words) != HAL_OK ||
       HAL_DMAEx_EnableMuxRequestGenerator(&dma_sai_idr_) != HAL_OK ||
       HAL_DMA_Start(
           &dma_sai_tx_,
-          (uint32_t)(&tx_dma_buffer_[0]),
-          (uint32_t)&sai_tx_.Instance->DR,
+          reinterpret_cast<uintptr_t>(&tx_dma_buffer_[0]),
+          reinterpret_cast<uintptr_t>(&sai_tx_.Instance->DR),
           buffer_size_in_words) != HAL_OK ||
       HAL_DMA_Start(
           &dma_sai_rx_,
-          (uint32_t)&sai_rx_.Instance->DR,
-          (uint32_t)(&rx_dma_buffer_[0]),
+          reinterpret_cast<uintptr_t>(&sai_rx_.Instance->DR),
+          reinterpret_cast<uintptr_t>(&rx_dma_buffer_[0]),
           buffer_size_in_words) != HAL_OK) {
     return false;
   }
@@ -320,6 +320,7 @@ bool Codec::Restart(
 
   // Play silence while the old clocks keep running.
   Pause();
+  memset(tx_dma_buffer_, 0, sizeof(tx_dma_buffer_));
   // Assert reset with synchronized clocks (PCM3060, p.16).
   CODEC_RESET_GPIO_PORT->BSRR = CODEC_RESET_GPIO_PIN << 16U;
   if (previous_sample_rate) {
@@ -373,11 +374,27 @@ void Codec::Stop() {
   block_size_ = 0;
 }
 
+#ifdef APPLICATION
+// Pause cleared out_buffer_, which Fill then plays.
+static void Silence(const Codec::Event*, const Codec::Frame*, Codec::Frame*,
+    size_t) { }
+#endif  // APPLICATION
+
 void Codec::Pause() {
+#ifdef APPLICATION
+  // The queued blocks finish a fade; the blocks after them are silent.
+#ifndef TEST
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+#endif  // TEST
+  memset(out_buffer_, 0, sizeof(out_buffer_));
+  callback_ = &Silence;
+#ifndef TEST
+  __set_PRIMASK(primask);
+#endif  // TEST
+#else
   callback_ = NULL;
   memset(tx_dma_buffer_, 0, sizeof(tx_dma_buffer_));
-#ifdef APPLICATION
-  memset(out_buffer_, 0, sizeof(out_buffer_));
 #endif  // APPLICATION
 }
 

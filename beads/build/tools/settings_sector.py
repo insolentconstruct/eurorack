@@ -33,11 +33,14 @@ Each settings input is a dump of the settings sector (0x081E0000, 128 KB) from t
 RECOVERY.md's backup command makes. OUT holds the calibration record of the first and the latest
 settings record of the second. Each dump needs only the requested record. OUT uses stmlib's
 ChunkStorage layout after an erase. It contains only those two records (160 bytes), so the
-firmware's later saves land on erased flash.
+firmware's later saves land on erased flash. Its calibration carries this firmware's snapshot of
+the settings (and, with --mirror-out, the options) under a new generation, which stock ignores.
 
 With --mirror-out, MIRROR is the image for the calibration copy sector (0x081C0000): the same
-calibration, then the latest options record of OPTIONS, a dump of that sector (none: the options
-start from their defaults). NOW, the current settings sector, decides which image goes first to
+calibration, the latest options record of OPTIONS, a dump of that
+sector read with SETTINGS as the firmware reads the pair (none: the options start from their
+defaults). Either write order boots the old or the restored values if interrupted between the
+two writes. NOW, the current settings sector, decides which image goes first to
 protect the measured calibration during the restore. COPY is the current mirror dump. Its
 usable calibration takes precedence if the chosen live calibration is damaged, or if the
 chosen and current calibrations both match factory values and COPY holds a measured one.
@@ -47,6 +50,7 @@ import argparse
 import os
 import struct
 import sys
+import zlib
 
 SECTOR_SIZE = 0x20000
 CALI = 0x494C4143
@@ -58,6 +62,22 @@ STATE_CHUNK = 32
 DRZL = 0x4C5A5244
 OPTIONS_SIZE = 56  # OptionsRecord.
 OPTIONS_CHUNK = 64
+SCPY = 0x59504353
+# State, the generation, and of what it replaces: the calibration chunk's CRC, the first State's
+# checksum and the number of States.
+COPY_SIZE = 36
+SLOT = 64
+SECTOR_MARKER = 0x5341
+MIRROR_MARKER = 0x424d
+CARRIED = 30  # Options record bytes the settings sector's calibration carries.
+# The staging area: the last 16 KB of the sector before the copy sector, 96-byte slots holding an
+# options record staged before a copy-sector erase (STGR) or a settings copy (SCPY).
+STAGING_SIZE = 16384
+STAGED_SLOT = 96
+STGR = 0x52475453
+STAGED_SIZE = OPTIONS_SIZE + 4
+# Above any generation a module can have reached: flash endurance bounds them far below.
+GENERATION_STEP = 0x100000
 # Settings::Init's factory calibration: (scale, offset) per CV channel.
 FACTORY = [(-2.0, 1.0), (-2.0, 1.0), (-120.0, 60.0), (-3.2, 1.6), (-3.2, 1.6), (-3.2, 1.6)]
 FACTORY_BYTES = b"".join(struct.pack("<ff", *pair) for pair in FACTORY)
@@ -84,15 +104,29 @@ def check_sector_size(sector):
         raise ValueError("a dump is %d bytes, not %d" % (len(sector), SECTOR_SIZE))
 
 
+def trailer(calibration, marker):
+    """This firmware's fields in a calibration's padding, or None without its marker."""
+    if calibration is None:
+        return None
+    fields = struct.unpack_from("<H30s24sIIH", calibration, 48)
+    return fields if fields[5] == marker else None
+
+
+def strip(calibration):
+    """The calibration as the firmware hands it out: its padding cleared."""
+    return calibration[:48] + bytes(72)
+
+
 def read_calibration(sector):
     check_sector_size(sector)
     calibration = read_chunk(sector, 0, CALI, CALI_SIZE)
     if calibration is None:
         raise ValueError("no valid calibration record")
-    return calibration
+    return strip(calibration)
 
 
-def read_state(sector):
+def read_state(sector, mirror=None, staging=None):
+    """The newest settings, as the firmware picks them from a settings sector and its copy sector."""
     check_sector_size(sector)
     state = None
     address = CALI_CHUNK
@@ -102,9 +136,59 @@ def read_state(sector):
             break
         state = record
         address += STATE_CHUNK
+    calibration = read_chunk(sector, 0, CALI, CALI_SIZE)
+    marked = trailer(calibration, SECTOR_MARKER)
+    if state is None and marked:
+        state = marked[2]
+    copy = newest_copy(mirror) if mirror else None
+    staged = staged_items(staging)[1] if staging else None
+    if staged and (copy is None or staged[1] > copy[1]):
+        copy = staged
+    if copy:
+        first = read_chunk(sector, CALI_CHUNK, STAT, STATE_SIZE)
+        if calibration is None:
+            in_sector = first is not None and first == copy[0] and (
+                checksum(first) != copy[3] or count_states(sector) > copy[4])
+        elif marked:
+            in_sector = marked[3] >= copy[1]
+        else:
+            first = read_chunk(sector, CALI_CHUNK, STAT, STATE_SIZE)
+            in_sector = state is not None and (zlib.crc32(sector[:CALI_CHUNK]) != copy[2] or
+                                               checksum(first) != copy[3])
+        if not in_sector:
+            state = copy[0]
     if state is None:
         raise ValueError("no valid settings record")
     return state
+
+
+def blank(sector, address):
+    return sector[address:address + SLOT] == b"\xff" * SLOT
+
+
+def count_states(sector):
+    count = 0
+    while CALI_CHUNK + (count + 1) * STATE_CHUNK <= SECTOR_SIZE and read_chunk(
+            sector, CALI_CHUNK + count * STATE_CHUNK, STAT, STATE_SIZE) is not None:
+        count += 1
+    return count
+
+
+def newest_copy(mirror):
+    """The settings copy with the highest generation in a copy sector, (State, generation, CRC):
+    the copies fill the slots down from the last."""
+    if read_chunk(mirror, 0, CALI, CALI_SIZE) is None:
+        return None
+    newest = None
+    for address in range(SECTOR_SIZE - SLOT, CALI_CHUNK - 1, -SLOT):
+        if blank(mirror, address):
+            break
+        data = read_chunk(mirror, address, SCPY, COPY_SIZE)
+        if data is not None:
+            copy = (data[:24],) + struct.unpack_from("<IIHH", data, 24)
+            if newest is None or copy[1] > newest[1]:
+                newest = copy
+    return newest
 
 
 def parse(sector):
@@ -121,29 +205,94 @@ def usable(calibration):
     return True
 
 
-def options(sector):
-    """The latest options record of a calibration copy sector dump, as the firmware reads it."""
+def carried(fields):
+    record = fields[1] + b"\xff" * (OPTIONS_SIZE - CARRIED)
+    return record if checksum(record) == fields[0] else None
+
+
+def staged_items(staging):
+    """The newest staged options record (record, generation) and settings copy in a staging dump."""
+    if len(staging) != STAGING_SIZE:
+        raise ValueError("a staging dump is %d bytes, not %d" % (len(staging), STAGING_SIZE))
+    record = copy = None
+    for address in range(0, STAGING_SIZE - STAGED_SLOT + 1, STAGED_SLOT):
+        data = read_chunk(staging, address, STGR, STAGED_SIZE)
+        if data is not None:
+            generation = struct.unpack_from("<I", data, OPTIONS_SIZE)[0]
+            if record is None or generation >= record[1]:
+                record = (data[:OPTIONS_SIZE], generation)
+            continue
+        data = read_chunk(staging, address, SCPY, COPY_SIZE)
+        if data is not None:
+            item = (data[:24],) + struct.unpack_from("<IIHH", data, 24)
+            if copy is None or item[1] >= copy[1]:
+                copy = item
+    return record, copy
+
+
+def options(sector, settings=None, staging=None):
+    """The newest options record of a calibration copy sector dump, read with the settings sector
+    dump (and staging dump) of the same moment as the firmware reads them."""
     if len(sector) != SECTOR_SIZE:
         raise ValueError("a dump is %d bytes, not %d" % (len(sector), SECTOR_SIZE))
-    if read_chunk(sector, 0, CALI, CALI_SIZE) is None:
-        return None
+    marked = trailer(read_chunk(settings, 0, CALI, CALI_SIZE), SECTOR_MARKER) if settings else None
+    mirror_calibration = read_chunk(sector, 0, CALI, CALI_SIZE)
+    mirror_fields = trailer(mirror_calibration, MIRROR_MARKER) if mirror_calibration else None
+    generation = mirror_fields[3] if mirror_fields else 0
+    # The records fill the slots up from the first, read until an invalid one.
     latest = None
-    address = CALI_CHUNK
-    while address + OPTIONS_CHUNK <= SECTOR_SIZE:
-        record = read_chunk(sector, address, DRZL, OPTIONS_SIZE)
-        if record is None:
-            break
-        latest = record
-        address += OPTIONS_CHUNK
-    return latest
+    if mirror_calibration is not None:
+        for address in range(CALI_CHUNK, SECTOR_SIZE - SLOT + 1, SLOT):
+            record = read_chunk(sector, address, DRZL, OPTIONS_SIZE)
+            if record is None:
+                break
+            latest = record
+    staged = staged_items(staging)[0] if staging else None
+    # A staged record no rewrite of either sector has followed.
+    if staged and (staged[1] > generation or (staged[1] == generation and latest is None)) and (
+            not marked or staged[1] > max(marked[3], marked[4])):
+        return staged[0]
+    if mirror_calibration is not None and (not marked or generation >= marked[4]) and latest:
+        return latest
+    return carried(marked) if marked else None
 
 
-def build_mirror(calibration, record):
-    return chunk(CALI, calibration) + (chunk(DRZL, record) if record else b"")
+def generation(*dumps):
+    """Above every generation in the dumps, and any a module may hold beyond them."""
+    highest = 0
+    for dump in dumps:
+        if not dump:
+            continue
+        calibration = read_chunk(dump, 0, CALI, CALI_SIZE)
+        for marker in (SECTOR_MARKER, MIRROR_MARKER):
+            fields = trailer(calibration, marker)
+            if fields:
+                highest = max(highest, fields[3], fields[4] if marker == SECTOR_MARKER else 0)
+        copy = newest_copy(dump) if len(dump) == SECTOR_SIZE else None
+        if copy:
+            highest = max(highest, copy[1])
+        if len(dump) == STAGING_SIZE:
+            for item in staged_items(dump):
+                if item:
+                    highest = max(highest, item[1])
+    return highest + GENERATION_STEP
 
 
-def build(calibration, state):
-    return chunk(CALI, calibration) + chunk(STAT, state)
+def build_mirror(calibration, record, mirror_generation):
+    """The copy sector image: only the records, so later saves land on erased flash."""
+    padding = b"\xff" * 56 + struct.pack("<IIH", mirror_generation, 0xffffffff, MIRROR_MARKER) + \
+        b"\xff" * 6
+    return chunk(CALI, calibration[:48] + padding) + (chunk(DRZL, record) if record else b"")
+
+
+def build(calibration, state, record=None, sector_generation=1, mirror_generation=0):
+    """The settings sector image: its calibration carries the settings and the options record."""
+    canonical = record[:CARRIED] + b"\xff" * (OPTIONS_SIZE - CARRIED) if record else None
+    padding = struct.pack("<H", checksum(canonical) if canonical else 0xffff)
+    padding += canonical[:CARRIED] if canonical else b"\xff" * CARRIED
+    padding += state + struct.pack("<IIH", sector_generation, mirror_generation, SECTOR_MARKER)
+    padding += b"\xff" * 6
+    return chunk(CALI, calibration[:48] + padding) + chunk(STAT, state)
 
 
 def erased(image):
@@ -157,6 +306,8 @@ def main(argv):
     parser.add_argument("--settings", required=True, help="dump to take the settings from")
     parser.add_argument("--calibration-copy", help="current calibration copy sector dump")
     parser.add_argument("--options", help="calibration copy sector dump to take the options from")
+    parser.add_argument("--staging", help="staging area dump (16 KB at 0x081BC000) taken with --options")
+    parser.add_argument("--staging-now", help="the staging area as it is now")
     parser.add_argument("--now", help="the settings sector as it is now")
     parser.add_argument("--mirror-out", help="calibration copy sector image to write (must not exist)")
     parser.add_argument("out", help="image to write (must not exist)")
@@ -193,21 +344,39 @@ def main(argv):
             calibration, calibration_source = copy, args.calibration_copy
     if calibration is None:
         raise ValueError("no valid calibration record")
+    calibration = strip(calibration)
     with open(args.settings, "rb") as f:
-        state = read_state(f.read())
+        settings_dump = f.read()
+    options_dump = copy_dump = None
+    if args.options:
+        with open(args.options, "rb") as f:
+            options_dump = f.read()
+    if args.calibration_copy:
+        with open(args.calibration_copy, "rb") as f:
+            copy_dump = f.read()
+    staging_dump = staging_now = None
+    if args.staging:
+        with open(args.staging, "rb") as f:
+            staging_dump = f.read()
+    if args.staging_now:
+        with open(args.staging_now, "rb") as f:
+            staging_now = f.read()
+    state = read_state(settings_dump, options_dump, staging_dump)
     if not usable(calibration):
         raise ValueError("the calibration is more than 25% from the factory values")
-    image = build(calibration, state)
+    # Above the live sectors' generations too: nothing left in them stays newer.
+    base = generation(calibration_dump, settings_dump, options_dump, now, copy_dump, staging_dump,
+                      staging_now)
+    record = options(options_dump, settings_dump, staging_dump) if options_dump else None
+    # Settings only: the copy sector's journal still counts (mirror generation 0).
+    image = build(calibration, state, record, base + 1, base + 2 if args.mirror_out else 0)
     if parse(erased(image)) != (calibration, state):
         raise ValueError("the image does not read back")
-    record = None
     if args.mirror_out:
-        if args.options:
-            with open(args.options, "rb") as f:
-                record = options(f.read())
-        mirror = build_mirror(calibration, record)
-        if read_chunk(erased(mirror), 0, CALI, CALI_SIZE) != calibration or \
-                options(erased(mirror)) != record:
+        mirror = build_mirror(calibration, record, base + 2)
+        if strip(read_chunk(erased(mirror), 0, CALI, CALI_SIZE)) != calibration or \
+                options(erased(mirror), erased(image)) != record or \
+                read_state(erased(image), erased(mirror)) != state:
             raise ValueError("the copy image does not read back")
         with open(args.mirror_out, "xb") as f:
             f.write(mirror)

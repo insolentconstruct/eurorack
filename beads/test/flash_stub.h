@@ -24,8 +24,8 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Bank 2 error flags, uncorrectable ECC errors and the core registers the
-// masked reader uses, shared by the HAL stubs.
+// Bank 2 error flags, uncorrectable ECC errors, the core registers the
+// masked reader uses and PRIMASK, shared by the HAL stubs.
 //
 // A read covering a damaged flash word sets DBECCERR, and counts as a fault
 // unless FAULTMASK and BFHFNMIGN are set. With the guard on, the pages
@@ -49,6 +49,8 @@
 #define FLASH_FLAG_ALL_ERRORS_BANK2 0x87ee0000U
 #define FLASH_FLAG_SNECCERR_BANK2 (FLASH_SR_SNECCERR | 0x80000000U)
 #define FLASH_FLAG_DBECCERR_BANK2 (FLASH_SR_DBECCERR | 0x80000000U)
+#define FLASH_CR_SER (1U << 2)
+#define FLASH_SR_QW (1U << 2)
 #define SCB_CCR_BFHFNMIGN_Msk (1U << 8)
 #define SCB_CFSR_PRECISERR_Msk (1U << 9)
 #define SCB_CFSR_BFARVALID_Msk (1U << 15)
@@ -69,6 +71,11 @@ struct TestStatusRegister {
     value &= ~bits;
     return *this;
   }
+};
+
+struct FLASH_TypeDef {
+  uint32_t CR2;
+  uint32_t SR2;
 };
 
 struct SCB_Type {
@@ -121,10 +128,15 @@ struct TestFlashState {
   int low_supply_writes;
   // Erase scattered bits from this word, then cut power during the erase.
   uint32_t partial_erase_word;
+  // A flash word whose programs are always refused.
+  uint32_t refused_word;
   // Called after each erase or program, as a power cut could follow it.
   void (*after_operation)();
   // Called on each masked read.
   void (*on_read)();
+  FLASH_TypeDef flash;
+  // Called while each erase runs, with the main loop held up.
+  void (*during_erase)();
 };
 
 
@@ -147,6 +159,7 @@ inline uint32_t& TestFlashErrors() {
   return TestFlash().errors;
 }
 
+#define FLASH (&TestFlash().flash)
 #define SCB (&TestFlash().scb)
 #define PWR (&TestFlash().pwr)
 
@@ -261,6 +274,34 @@ inline void __set_FAULTMASK(uint32_t faultmask) {
 
 inline void __DSB() { }
 inline void __ISB() { }
+
+// PRIMASK. An interrupt the test raises while it is set runs once it clears.
+typedef void (*TestInterrupt)();
+inline uint32_t& TestPrimask() {
+  static uint32_t primask = 0;
+  return primask;
+}
+inline TestInterrupt& TestPendingInterrupt() {
+  static TestInterrupt pending = 0;
+  return pending;
+}
+inline void TestRaiseInterrupt(TestInterrupt handler) {
+  if (TestPrimask()) {
+    TestPendingInterrupt() = handler;
+  } else {
+    handler();
+  }
+}
+inline uint32_t __get_PRIMASK() { return TestPrimask(); }
+inline void __disable_irq() { TestPrimask() = 1; }
+inline void __set_PRIMASK(uint32_t primask) {
+  TestPrimask() = primask;
+  const TestInterrupt pending = TestPendingInterrupt();
+  if (!primask && pending) {
+    TestPendingInterrupt() = 0;
+    pending();
+  }
+}
 
 inline void SCB_InvalidateDCache_by_Addr(uint32_t* address, int32_t size) {
   TestFlashState& f = TestFlash();

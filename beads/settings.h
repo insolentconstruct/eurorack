@@ -130,6 +130,8 @@ class Settings {
   inline uint32_t options_save_generation() const {
     return options_save_generation_;
   }
+  // The last options save, a State save's included, was refused.
+  inline bool options_refused() const { return options_refused_; }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);
@@ -291,12 +293,20 @@ class Settings {
     return persistent_data_;
   }
 
+  inline bool CalibrationPlausible(const PersistentData& data) const {
+    return CalibrationPlausible(data, factory_);
+  }
+
   // Damaged storage found at power-up: settings change in RAM only.
   inline bool storage_damaged() const {
     return chunk_storage_.storage_damaged();
   }
 
   inline bool write_locked() const { return chunk_storage_.locked(); }
+
+  // The newest options or State are only in sector 13's staging area until
+  // the next save: the frozen buffer's backup must not erase them.
+  inline bool staging_needed() { return chunk_storage_.staging_needed(); }
 
   inline StorageRepair repair() const { return repair_; }
 
@@ -312,6 +322,8 @@ class Settings {
 
  private:
   void NormalizeOptions();
+  void CheckRecord();
+  bool OptionsKept();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;
   void LoadOptions();
@@ -334,6 +346,8 @@ class Settings {
   OptionsRecord record_;
   OptionsRecord stored_record_;
   uint32_t options_save_generation_;
+  bool options_refused_;
+  bool record_durable_;  // The stored record is what boot loads.
   Profile profile_;
   bool profile_locked_;
   bool start_quality_pending_;

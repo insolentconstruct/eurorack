@@ -295,13 +295,9 @@ void TestPackedStereoFormat() {
 
 void TestFrozenTrimBackup() {
   test_checker.Start("TestFrozenTrimBackup");
-  for (int stock = 0; stock < 2; ++stock) {
+  {
     Wipe();
-    if (stock) {
-      WriteStock(3, 0, 123, 7);
-    } else {
-      Save(Processor::MEDIA_DIGITAL, false, 123, 7);
-    }
+    Save(Processor::MEDIA_DIGITAL, false, 123, 7);
     Rig r;
     CHECK(r.Boot());
     CHECK(processor.duration_ == kMaxDelay[3]);
@@ -323,37 +319,47 @@ void TestFrozenTrimBackup() {
   }
 }
 
+// A stock backup has no CRC, and stock writes its header before the audio,
+// so one cut short looks complete: none is restored (#484).
 void TestStock() {
   test_checker.Start("TestStock");
   for (int media = 0; media < 4; ++media) {
     for (int mono = 0; mono < 2; ++mono) {
       WriteStock(media, mono, 123, 9);
       Rig r;
-      CHECK(r.Boot());
-      CHECK(processor.duration_ == kMaxDelay[media] << mono);
+      CHECK(!r.Boot());
+      CHECK(processor.configured_ == 0);
     }
   }
+  // The next freeze saves over it.
   WriteStock(2, 0, 12345, 9);
   Rig rig;
-  CHECK(rig.Boot());
-  CHECK(processor.media_ == 2 && !processor.mono_ &&
-      processor.write_ptr_ == 12345);
-  CHECK(Restored(9));
-  CHECK(processor.duration_ == kMaxDelay[2]);
+  CHECK(!rig.Boot());
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(4);
+  CHECK(rig.Freeze(0));
+  Rig after;
+  CHECK(after.Boot() && Restored(4));
+  // Out-of-range fields are refused even with a valid CRC.
   const int bad[][3] = {
     { 4, 0, 0 }, { 255, 0, 0 }, { 0, 2, 0 }, { 3, 0, -1 },
     { 3, 0, 192000 }, { 3, 1, 384000 }, { 0, 1, 768000 }, { 1, 0, 256000 },
   };
   for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
-    WriteStock(bad[i][0], bad[i][1], bad[i][2], 1);
-    Rig rig;
-    CHECK(!rig.Boot());
+    Wipe();
+    Save(Processor::MEDIA_DIGITAL, false, 123, 1);
+    kHeader->media = bad[i][0];
+    kHeader->mono = bad[i][1];
+    kHeader->write_ptr = bad[i][2];
+    kHeader->trimmed_frames = 0;
+    kHeader->crc = 0;
+    kHeader->crc = Crc(Crc(0, kFlash + 32, kAudio), kHeader, sizeof(Header));
+    Rig refused;
+    CHECK(!refused.Boot());
     CHECK(processor.configured_ == 0);
   }
-  WriteStock(0, 1, 767999, 3);
-  Rig edge;
-  CHECK(edge.Boot() && Restored(3));
-  printf("PASS stock backups load; out-of-range headers are refused\n");
+  printf("PASS stock backups are not restored; out-of-range headers are "
+      "refused\n");
 }
 
 void TestCorruption() {
@@ -376,8 +382,9 @@ void TestCorruption() {
   printf("PASS corrupted audio or header is refused\n");
 }
 
-// With autosave off, interrupt a save over an old backup (no CRC for stock).
-// Reboot must load one complete version, even after a partial erase.
+// With autosave off, interrupt a save over an old backup (a stock one is
+// never loaded). Reboot must load one complete version, even after a
+// partial erase.
 void CheckPowerLoss(bool half, bool stock) {
   int checked = 0, loaded[3] = { 0, 0, 0 };
   for (int budget = 0; budget <= 24010; budget += budget < 40 ? 1 :
@@ -549,8 +556,9 @@ void TestBackupBackoff() {
   CHECK(rig.backup.backup_delay_ == 10000);
 }
 
-void TestBackupCompletionReset() {
-  test_checker.Start("TestBackupCompletionReset");
+// A finished backup also doubles the next wait (#476).
+void TestBackupCompletionBackoff() {
+  test_checker.Start("TestBackupCompletionBackoff");
   Wipe();
   Rig rig;
   rig.Boot();
@@ -561,11 +569,48 @@ void TestBackupCompletionReset() {
     rig.backup.Process(true);
   }
   CHECK(rig.settings.state().frozen);
-  CHECK(rig.backup.backup_delay_ == 10000);
+  CHECK(rig.backup.backup_delay_ == 20000);
   rig.backup.Process(false);
+  CHECK(rig.backup.backup_delay_ == 40000);
   const int erases = test_erases;
-  Run(rig, true, 10001);
-  CHECK(test_erases == erases + 2);
+  Run(rig, true, 39999);
+  CHECK(test_erases == erases);
+  Run(rig, true, 1);
+  CHECK(test_erases == erases + 1);
+}
+
+// A slow LFO on FREEZE: each backup finishes, the waits still double.
+void TestSlowFreezeCycles() {
+  test_checker.Start("TestSlowFreezeCycles");
+  Wipe();
+  Rig rig;
+  rig.Boot();
+  uint32_t delay = 10000;
+  for (int cycle = 0; cycle < 7; ++cycle) {
+    const int erases = test_erases;
+    Run(rig, true, delay - 1);
+    CHECK(test_erases == erases && !rig.settings.state().frozen);
+    Run(rig, true, 1);
+    while (rig.backup.busy()) {
+      rig.backup.Process(true);
+    }
+    CHECK(test_erases == erases + 6 && rig.settings.state().frozen);
+    Run(rig, false, 5000);
+    delay = delay < 320000 ? delay * 2 : 320000;
+    CHECK(rig.backup.backup_delay_ == delay);
+  }
+  Run(rig, false, 55000);
+  CHECK(rig.backup.backup_delay_ == 320000);
+  Run(rig, false, 1);
+  CHECK(rig.backup.backup_delay_ == 10000);
+  // Forty 45 s cycles: three backups, the third cut short, then none.
+  Wipe();
+  rig.Boot();
+  for (int cycle = 0; cycle < 40; ++cycle) {
+    Run(rig, true, 45000);
+    Run(rig, false, 5000);
+    CHECK(test_erases == (cycle == 0 ? 6 : cycle == 1 ? 12 : 18));
+  }
 }
 
 void TestBackupThawReset() {
@@ -693,8 +738,8 @@ bool Cleared() {
 
 void TestDamagedBuffer() {
   test_checker.Start("TestDamagedBuffer");
-  // An uncorrectable word in the header, in the audio (found by the CRC
-  // pass), and in a stock backup's audio (found by the copy).
+  // An uncorrectable word in the header or in the audio (found by the CRC
+  // pass); a stock backup is refused at its header.
   const uint32_t words[] = { 0, 32, 32 * 1000, 32 + kAudio - 32 };
   for (int stock = 0; stock < 2; ++stock) {
     for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
@@ -710,8 +755,8 @@ void TestDamagedBuffer() {
       CHECK(!r.Boot());
       CHECK(!r.settings.write_locked());
       CHECK(Cleared());
-      // Caught before the processor is touched, except by a stock copy.
-      CHECK(processor.configured_ == (stock && words[i] ? 1 : 0));
+      // Caught before the processor is touched.
+      CHECK(processor.configured_ == 0);
       // The next freeze saves over it.
       processor.Configure(Processor::MEDIA_DIGITAL, false);
       Fill(8);
@@ -728,11 +773,9 @@ void TestFrozenNoReads() {
   test_checker.Start("TestFrozenNoReads");
   // Frozen after a load, or after a save, the main loop reads no flash, and
   // an unchanged trim (here not the full length) saves nothing.
-  for (int stock = 0; stock < 2; ++stock) {
+  {
     Wipe();
-    if (stock) {
-      WriteStock(3, 0, 123, 7);
-    } else {
+    {
       Rig r;
       r.Boot();
       processor.Configure(Processor::MEDIA_DIGITAL, false);
@@ -937,6 +980,62 @@ void TestLowSupplyBackup() {
   CHECK(TestFlash().low_supply_writes == 0);
 }
 
+// A thaw refused for a low supply is saved once the supply is back, so the
+// discarded recording doesn't return at power-up (#483).
+void TestLowSupplyThaw() {
+  test_checker.Start("TestLowSupplyThaw");
+  TestFlashPowerUp();
+  Wipe();
+  Rig r;
+  r.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(r.Freeze(0) && r.settings.state().frozen);
+  TestFlash().supply_low = true;
+  for (int i = 0; i < 100; ++i) {
+    r.backup.Process(false);
+  }
+  CHECK(r.backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  r.backup.Process(false);
+  CHECK(!r.backup.thaw_pending_);
+  CHECK(TestFlash().low_supply_writes == 0);
+  Rig after;
+  CHECK(!after.Boot());
+  // Pending, then frozen again with a backup refused: one thaw saves once.
+  Wipe();
+  Rig twice;
+  twice.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(twice.Freeze(0));
+  TestFlash().supply_low = true;
+  twice.backup.Process(false);
+  Run(twice, true, 20001);  // The finished backup doubled the wait.
+  CHECK(twice.backup.thaw_pending_ && twice.backup.previous_freeze_state_);
+  TestFlash().supply_low = false;
+  const uint16_t index =
+      twice.settings.chunk_storage_.next_state_chunk_index_;
+  twice.backup.Process(false);
+  CHECK(!twice.backup.thaw_pending_);
+  CHECK(twice.settings.chunk_storage_.next_state_chunk_index_ == index + 1);
+  // The same after a trim under a FREEZE gate, then a thaw.
+  Wipe();
+  Save(Processor::MEDIA_DIGITAL, false, 123, 6);
+  Rig trimmed;
+  CHECK(trimmed.Boot() && Restored(6));
+  TestFlash().supply_low = true;
+  processor.duration_ = 1000;
+  trimmed.backup.Process(true);
+  CHECK(trimmed.backup.thaw_pending_);
+  // The supply back with FREEZE still high saves it too.
+  TestFlash().supply_low = false;
+  trimmed.backup.Process(true);
+  CHECK(!trimmed.backup.thaw_pending_);
+  Rig later;
+  CHECK(!later.Boot());
+}
+
 void TestSupplyDropBackup() {
   test_checker.Start("TestSupplyDropBackup");
   TestFlashPowerUp();
@@ -1083,6 +1182,80 @@ void OnUnmaskedRead(int) {
   _exit(1);
 }
 
+// The backup can erase sector 13 only after moving staged options back
+// to sector 14.
+struct Staged {
+  uint32_t tag;
+  uint16_t size;
+  uint16_t checksum;
+  OptionsRecord record;
+  uint32_t generation;
+};
+
+// The cut came right after sector 14's erase; a low supply at power-up then
+// refused the restore.
+void BootStaged(Rig* r, Staged* staged) {
+  Wipe();
+  {
+    Rig first;
+    first.Boot();
+    first.settings.set_pitch_scale(PITCH_SCALE_MINOR);
+    CHECK(first.settings.SaveOptions());
+    staged->tag = 0x52475453;  // STGR
+    staged->size = sizeof(OptionsRecord) + sizeof(uint32_t);
+    staged->record = first.settings.record_;
+  }
+  staged->record.values[0] = PITCH_SCALE_PELOG;
+  staged->generation = 1 << 20;
+  uint16_t sum = 0;
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&staged->record);
+  for (size_t i = 0; i < staged->size; ++i) {
+    sum += bytes[i];
+  }
+  staged->checksum = sum ^ 0xffff;
+  TestFlashExpose(true);
+  memset(kFlash + 0xc0000, 255, 0x20000);
+  memcpy(kFlash + 0xc0000 - kStagingSize, staged, sizeof(*staged));
+  TestFlashExpose(false);
+  TestFlash().supply_low = true;
+  r->Boot();
+  TestFlash().supply_low = false;
+  CHECK(r->settings.staging_needed());
+  CHECK(r->settings.pitch_scale() == PITCH_SCALE_PELOG);
+}
+
+void TestStagedOptionsKept() {
+  test_checker.Start("TestStagedOptionsKept");
+  Staged staged;
+  {
+    Rig r;
+    BootStaged(&r, &staged);
+    r.backup.remaining_sectors_ = 6;
+    while (r.backup.remaining_sectors_) {
+      r.backup.EraseSector();
+    }
+    CHECK(!r.settings.staging_needed());
+    Rig t;
+    t.Boot();
+    CHECK(t.settings.pitch_scale() == PITCH_SCALE_PELOG);
+  }
+  // While sector 14 refuses the record, sector 13 stays.
+  Rig r;
+  BootStaged(&r, &staged);
+  TestFlash().refused_word = 0x081c0000 + 128;
+  r.backup.remaining_sectors_ = 6;
+  while (r.backup.remaining_sectors_) {
+    r.backup.EraseSector();
+  }
+  CHECK(r.settings.staging_needed());
+  CHECK(!memcmp(kFlash + 0xc0000 - kStagingSize, &staged, sizeof(staged)));
+  TestFlash().refused_word = 0;
+  Rig t;
+  t.Boot();
+  CHECK(!t.settings.staging_needed());
+  CHECK(t.settings.pitch_scale() == PITCH_SCALE_PELOG);
+}
+
 int main() {
   setvbuf(stdout, NULL, _IONBF, 0);
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
@@ -1094,7 +1267,8 @@ int main() {
   TestFreezeDeadlineAndCancel();
   TestModulatedFreeze();
   TestBackupBackoff();
-  TestBackupCompletionReset();
+  TestBackupCompletionBackoff();
+  TestSlowFreezeCycles();
   TestBackupThawReset();
   TestBackupEarlyCancel();
   TestBackupClockWrap();
@@ -1117,10 +1291,12 @@ int main() {
   TestRetriedBufferErase();
   TestStuckBufferErase();
   TestLowSupplyBackup();
+  TestLowSupplyThaw();
   TestRetryWhileFrozen();
   TestBackupRetryLimit();
   TestBackupRetryStateSave();
   TestBackupRetryStateExhausted();
   TestSupplyDropBackup();
+  TestStagedOptionsKept();
   return test_checker.failures() ? 1 : 0;
 }

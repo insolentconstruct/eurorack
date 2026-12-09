@@ -153,6 +153,7 @@ class PlaitsSynth {
       size_t size);
 
   void StartNote(const Parameters& p, int model);
+  void SetPan(float pan);
 
   TriggerGenerator trigger_generator_;
 
@@ -168,6 +169,7 @@ class PlaitsSynth {
   int active_voice_;
   bool noon_;
   bool drone_;
+  float drone_pan_;
 
   RandomWalkModulation harmonics_modulation_;
   RandomWalkModulation timbre_modulation_;
@@ -188,6 +190,8 @@ class PlaitsSynth {
   bool clouds_style_;
 
   Reverb::CharacterState reverb_character_;
+  // Last, so the members above keep their offsets.
+  PitchQuantizer pitch_quantizer_;
 
   DISALLOW_COPY_AND_ASSIGN(PlaitsSynth);
 };

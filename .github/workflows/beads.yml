@@ -219,7 +219,7 @@ jobs:
           - shard: 1
             scenarios: steady media
           - shard: 2
-            scenarios: clouds_style processor saved_clouds
+            scenarios: clouds_style processor saved_clouds freeze_boot
           - shard: 3
             scenarios: freeze_fade gestures
           - shard: 4

@@ -122,6 +122,7 @@ void RigBlock(Rig* r);
 
 void MainLoopStep() {
   ui.DoEvents();
+  factory_test.DoEvents();
   MonitorStateChange();
   if (!synth_mode && !processor.spectral()) {
     background_buffer_backup.Process(ui.freeze_led_state());
@@ -183,7 +184,7 @@ struct Rig {
     Reboot(false);
   }
 
-  void Reboot(bool seed) {
+  void Reboot(bool seed, bool freeze = false) {
     ready = false;
     PowerOnObject(&background_buffer_backup);
     PowerOnObject(&calibrator);
@@ -202,6 +203,7 @@ struct Rig {
     previous_seed = GATE_FLAG_LOW;
     std::fill(test_down, test_down + 4, false);
     test_down[SWITCH_SEED] = seed;
+    test_down[SWITCH_FREEZE] = freeze;
     test_freeze_input = test_seed_input = false;
     Init();
     CHECK(codec.idle_stops_ == 0);
@@ -338,6 +340,28 @@ void TestSynthSwitchBeforeCodecStart() {
   CHECK(playing_synth == SYNTH_BEADS);
   CHECK(codec.callback_ == &Process && !synth_mode);
   CHECK(bank_owner == SYNTH_SILENT);
+}
+
+// A live swap starts the new synth's reverb on an empty tank; the playing
+// synth keeps its tail (#470).
+void TestSynthSwapClearsReverb() {
+  test_checker.Start("TestSynthSwapClearsReverb");
+  extern uint16_t reverb_buffer[32768];
+  Rig r(false, false);
+  r.Settle();
+  SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
+  std::fill(&reverb_buffer[0], &reverb_buffer[32768], 0x1234);
+  plaits_synth.reverb_.lp_1_ = 0.5f;
+  SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
+  CHECK(std::count(&reverb_buffer[0], &reverb_buffer[32768], 0) == 32768);
+  CHECK(plaits_synth.reverb_.lp_1_ == 0.0f);
+  std::fill(&reverb_buffer[0], &reverb_buffer[32768], 0x1234);
+  SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
+  CHECK(reverb_buffer[100] == 0x1234);
+  synth.reverb_.lp_2_ = 0.5f;
+  SwapPaused(SYNTH_PLAITS, SYNTH_BEADS);
+  CHECK(reverb_buffer[100] == 0 && synth.reverb_.lp_2_ == 0.0f);
+  r.Settle();
 }
 
 void TestSynthEntryCancelsBackup() {
@@ -679,6 +703,15 @@ void TestStartupBranches() {
   CHECK(settings.state().media == 3 && settings.state().gain == 0);
   CHECK(settings.persistent_data().adc_calibration[0].offset == 0.987f);
   CHECK(!factory_test.running());
+  // SEED read open by Ui::Init, down a moment later: one reading decides,
+  // so no reset and no ignored press (#442).
+  settings.mutable_state()->media = 1;
+  settings.SaveState();
+  TestGpioHighOnce() = SEED_SW_GPIO_PIN;
+  r.Reboot(true);
+  CHECK(TestGpioHighOnce() == -1);
+  CHECK(settings.state().media == 1);
+  CHECK(!ui.suppressed_press_[SWITCH_SEED]);
   // A new module's blank storage starts the factory test.
   memset(reinterpret_cast<void*>(0x08100000), 255, 0x100000);
   r.Reboot(false);
@@ -728,17 +761,22 @@ extern volatile uint8_t boot_stage;
 void ShowFault();
 TIM_TypeDef test_tim[3];
 uint8_t stages_read = 0;
+uint8_t staging_stages_read = 0;
 
-// The stage of each masked read, by region: settings, or the frozen buffer.
+// The stage of each masked read, by region: settings, the frozen buffer, or
+// the staging area between them, which both read.
 void RecordStage() {
-  const bool settings_read = TestFlash().range_start >= 0x081c0000;
+  const uint32_t start = TestFlash().range_start;
+  if (start >= 0x081c0000 - kStagingSize && start < 0x081c0000) {
+    staging_stages_read |= 1 << boot_stage;
+    return;
+  }
+  const bool settings_read = start >= 0x081c0000;
   stages_read |= 1 << (boot_stage + (settings_read ? 0 : 4));
 }
 
-// Start-up passes every stage, and a fault replaces the updater's white with
-// red and one ASSIGN LED per stage passed (#112).
-// An ADC1 that never calibrated reads nothing: every CV holds 0 V whatever
-// the converter's buffer or the saved calibration (#112).
+// A startup fault shows red and one ASSIGN LED per completed stage.
+// Failed ADC1 calibration holds every CV at 0 V.
 void TestUncalibratedCvs() {
   test_checker.Start("TestUncalibratedCvs");
   Rig r(false, true);
@@ -784,13 +822,14 @@ void TestFaultCue() {
   // SEED repair scans the frozen buffer's sectors in their own stage.
   TestFlashDamage(0x08100000 + 32);
   boot_stage = 0;
-  stages_read = 0;
+  stages_read = staging_stages_read = 0;
   TestFlash().on_read = &RecordStage;
   r.Reboot(true);
   TestFlash().on_read = NULL;
   CHECK(boot_stage == 3);
   CHECK((stages_read & 0x0f) == (1 << 1));
   CHECK((stages_read >> 4) == (1 << 2));
+  CHECK(staging_stages_read == ((1 << 1) | (1 << 2)));
   for (int stage = 0; stage < 4; ++stage) {
     boot_stage = stage;
     // The updater's hand-off: every compare at 0, the quality LED white.
@@ -1294,6 +1333,24 @@ void TestQuantizedPitchChain() {
   CHECK(ui.pitch_scale() == PITCH_SCALE_FIFTHS);
 }
 
+// SysTick forgets every held quantized note when it publishes a new scale,
+// before the audio callback can play it (#441).
+void TestPitchScaleForgets() {
+  test_checker.Start("TestPitchScaleForgets");
+  Rig r(false, false);
+  settings.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  r.Settle();
+  const uint32_t epoch = quantized_notes_epoch;
+  r.Settle();
+  CHECK(quantized_notes_epoch == epoch);
+  settings.set_pitch_scale(PITCH_SCALE_MAJOR);
+  SysTick_Handler();
+  CHECK(ui.pitch_scale() == PITCH_SCALE_MAJOR);
+  CHECK(quantized_notes_epoch != epoch);
+  settings.set_pitch_scale(PITCH_SCALE_OFF);
+  r.Settle();
+}
+
 // Random intervals reaches the grains: with PITCH's attenurandomizer fully
 // counter-clockwise, grains differ by fifths and octaves only.
 void TestRandomIntervalsChain() {
@@ -1365,17 +1422,29 @@ void TestRecentNotesChain() {
   CHECK(off_notes[0] > 30 && off_notes[1] == 0);
 }
 
-void TestSelfPlayFrozenBackup() {
-  test_checker.Start("TestSelfPlayFrozenBackup");
-  Rig r(true, true);
-  // A stock-format frozen buffer, with no CRC extension.
+// Defined once, with the backup, by stmlib/utils/crc32.h.
+uint32_t crc32(uint32_t crc, const void* buf, size_t size);
+
+// A frozen buffer with its CRC over the audio in flash; stock ones, without
+// it, aren't restored (#484).
+void WriteFrozenHeader(int write_ptr) {
   BackgroundBufferBackup::BufferBackupHeader* header =
       reinterpret_cast<BackgroundBufferBackup::BufferBackupHeader*>(0x08100000);
   memset(header, 0, sizeof(*header));
   header->tag = 0x5a5a5246;
-  header->write_ptr = 1234;
+  header->write_ptr = write_ptr;
   header->media = Processor::MEDIA_DIGITAL;
-  header->mono = false;
+  header->crc_tag = 0x31435243;
+  header->crc = crc32(crc32(0, header + 1, kDelayBufferSizeBits / 8),
+      header, sizeof(*header));
+}
+
+void TestSelfPlayFrozenBackup() {
+  test_checker.Start("TestSelfPlayFrozenBackup");
+  Rig r(true, true);
+  BackgroundBufferBackup::BufferBackupHeader* header =
+      reinterpret_cast<BackgroundBufferBackup::BufferBackupHeader*>(0x08100000);
+  WriteFrozenHeader(1234);
   settings.mutable_state()->frozen = true;
   settings.SaveState();
   r.Reboot(false);
@@ -1457,6 +1526,10 @@ void TestLegacyPackedStereoBackup() {
     settings.mutable_state()->frozen = true;
     CHECK(settings.SaveState());
     r.Reboot(false);
+    if (!crc) {
+      CHECK(!ui.freeze_button_state());  // Stock's isn't restored (#484).
+      continue;
+    }
     CHECK(ui.freeze_button_state());
     CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
     CHECK(!processor.mono());
@@ -2080,6 +2153,76 @@ double RunSquare(Rig* r, int blocks) {
 
 // Engine fades clear recording; granular restores saved freezes.
 // Spectral must never start wavetable synthesis.
+// A thaw refused for a low supply is still saved after a trip to Spectral,
+// whose engine change restarts the backup (#483).
+void TestThawPendingAcrossEngines() {
+  test_checker.Start("TestThawPendingAcrossEngines");
+  extern uint8_t active_processor_mode;
+  Rig r(false, false);
+  WriteFrozenHeader(1234);
+  settings.mutable_state()->frozen = true;
+  CHECK(settings.SaveState());
+  r.Reboot(false);
+  CHECK(ui.freeze_button_state());
+  TestFlash().supply_low = true;
+  test_down[SWITCH_FREEZE] = true;
+  r.Tick(10, true);
+  test_down[SWITCH_FREEZE] = false;
+  r.Tick(10, true);
+  CHECK(!ui.freeze_button_state() && background_buffer_backup.thaw_pending_);
+  RunSquare(&r, 2400);
+  settings.set_spectral(true);
+  SysTick_Handler();
+  for (int i = 0; i < 400 && !processor.spectral(); ++i) {
+    RunSquare(&r, 1);
+  }
+  CHECK(processor.spectral() && background_buffer_backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  settings.set_spectral(false);
+  SysTick_Handler();
+  for (int i = 0; i < 4000 && processor.spectral(); ++i) {
+    RunSquare(&r, 1);
+  }
+  RunSquare(&r, 2400);
+  CHECK(!processor.spectral());
+  CHECK(!background_buffer_backup.thaw_pending_);
+  r.Reboot(false);
+  CHECK(!ui.freeze_button_state());
+  // The same through Oliverb and a quality change, whose return resets.
+  WriteFrozenHeader(1234);
+  settings.mutable_state()->frozen = true;
+  CHECK(settings.SaveState());
+  r.Reboot(false);
+  CHECK(ui.freeze_button_state());
+  TestFlash().supply_low = true;
+  test_down[SWITCH_FREEZE] = true;
+  r.Tick(10, true);
+  test_down[SWITCH_FREEZE] = false;
+  r.Tick(10, true);
+  CHECK(background_buffer_backup.thaw_pending_);
+  RunSquare(&r, 2400);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_OLIVERB;
+       ++i) {
+    RunSquare(&r, 1);
+  }
+  settings.mutable_state()->media = (settings.state().media + 1) % 4;
+  RunSquare(&r, 400);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+  for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_GRANULAR;
+       ++i) {
+    RunSquare(&r, 1);
+  }
+  RunSquare(&r, 2400);
+  CHECK(active_processor_mode == PROCESSOR_GRANULAR);
+  CHECK(background_buffer_backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  RunSquare(&r, 10);
+  CHECK(!background_buffer_backup.thaw_pending_);
+  r.Reboot(false);
+  CHECK(!ui.freeze_button_state());
+}
+
 void TestSpectralEngine() {
   test_checker.Start("TestSpectralEngine");
   extern float& reverb_style_gain;
@@ -2089,11 +2232,7 @@ void TestSpectralEngine() {
   PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
   BackgroundBufferBackup::BufferBackupHeader* header =
       reinterpret_cast<BackgroundBufferBackup::BufferBackupHeader*>(0x08100000);
-  memset(header, 0, sizeof(*header));
-  header->tag = 0x5a5a5246;
-  header->write_ptr = 1234;
-  header->media = Processor::MEDIA_DIGITAL;
-  header->mono = false;
+  WriteFrozenHeader(1234);
   settings.mutable_state()->frozen = true;
   RunSquare(&r, 2400);
   CHECK(!synth_mode && !processor.spectral() && !ui.freeze_button_state());
@@ -2180,6 +2319,91 @@ void TestSpectralEngine() {
   CHECK(settings.state().frozen && header->tag == 0x5a5a5246);
   RunSquare(&r, 4000);
   CHECK(processor.spectral() && !synth_mode);
+}
+
+// An erase holds up the main loop for about a second. The interrupt that
+// stands in for it keeps the spectral frames coming: no gap (#439).
+extern "C" void TIM7_IRQHandler();
+Rig* erase_rig;
+std::vector<double>* erase_energy;
+
+void RunErase() {
+  for (int ms = 0; ms < 1000; ++ms) {
+    double energy = 0.0;
+    for (int i = 0; i < 4; ++i) {
+      erase_rig->audio = i / 2 ? 0x10000000 : -0x10000000;
+      erase_rig->Block();
+      for (size_t j = 0; j < codec.block_size_; ++j) {
+        const double l = erase_rig->out[j].l / 2147483648.0;
+        const double r = erase_rig->out[j].r / 2147483648.0;
+        energy += l * l + r * r;
+      }
+    }
+    SysTick_Handler();
+    // The NVIC takes an enabled TIM7 once SysTick returns.
+    TestIrq& irq = TestIrqs()[TIM7_IRQn];
+    if (irq.pending && irq.enabled) {
+      irq.pending = false;
+      TIM7_IRQHandler();
+    }
+    erase_energy->push_back(energy);
+  }
+}
+
+void TestSpectralEraseStall() {
+  test_checker.Start("TestSpectralEraseStall");
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
+  RunSquare(&r, 2400);
+  settings.set_spectral(true);
+  SysTick_Handler();
+  for (int i = 0; i < 400 && !processor.spectral(); ++i) {
+    RunSquare(&r, 1);
+  }
+  CHECK(processor.spectral());
+  RunSquare(&r, 8000);
+  std::vector<double> energy;
+  erase_rig = &r;
+  erase_energy = &energy;
+  TestFlash().during_erase = &RunErase;
+  // Below every other interrupt, so the audio and SysTick preempt it.
+  CHECK(TestIrqs()[TIM7_IRQn].enabled && TestIrqs()[TIM7_IRQn].priority == 15);
+  CHECK(!TestIrqs()[TIM7_IRQn].pending);
+  CHECK(settings.SavePersistentData());
+  TestFlash().during_erase = NULL;
+  CHECK(energy.size() >= 1000);
+  // The quietest 10 ms of each erase past its first frame, against the level
+  // just after; the level is still rising slowly.
+  const double after = RunSquare(&r, 400) / 10.0;
+  double quietest = after;
+  for (size_t start = 0; start + 1000 <= energy.size(); start += 1000) {
+    for (size_t w = start + 100; w < start + 1000; w += 10) {
+      double e = 0.0;
+      for (size_t ms = w; ms < w + 10; ++ms) {
+        e += energy[ms];
+      }
+      quietest = std::min(quietest, e);
+    }
+  }
+  printf("Erase: %zu ms, quietest 10 ms %.3g, after %.3g\n",
+      energy.size(), quietest, after);
+  CHECK(quietest > 0.1 * after);
+  // Outside an erase the interrupt leaves a waiting frame to the main loop.
+  const STFT& stft = processor.spectral_processor_.phase_vocoder_.stft_[0];
+  for (int i = 0; i < 400 && stft.ready_ == stft.done_; ++i) {
+    r.Block();
+  }
+  const size_t done = stft.done_;
+  CHECK(stft.ready_ != done);
+  TIM7_IRQHandler();
+  CHECK(stft.done_ == done);
+  // Nor with SER left set and no operation under way.
+  FLASH->CR2 |= FLASH_CR_SER;
+  SysTick_Handler();
+  CHECK(!TestIrqs()[TIM7_IRQn].pending);
+  TIM7_IRQHandler();
+  CHECK(stft.done_ == done);
+  FLASH->CR2 &= ~FLASH_CR_SER;
 }
 
 // Codec restarts fade out first (#53): the output steps down to silence
@@ -2270,6 +2494,32 @@ void TestFreezeAtHandoff() {
     CHECK(processor.media() != before);
   }
   r.Settle();
+}
+
+// FREEZE gated or held from power-up, with no frozen recording, still starts
+// the audio (#467).
+void TestFreezeAtBoot() {
+  test_checker.Start("TestFreezeAtBoot");
+  Rig r(false, false);
+  for (int button = 0; button < 2; ++button) {
+    r.Reboot(false, button);
+    // Init never reads the gate pin; it is high from the first main pass.
+    test_freeze_input = !button;
+    CHECK(!codec.running_ && !transition.codec_running());
+    std::vector<int32_t> peaks;
+    r.peaks = &peaks;
+    for (int ms = 0; ms < 600; ++ms) {
+      r.audio = ms & 1 ? 0x20000000 : -0x20000000;
+      r.Tick(1, true);
+    }
+    r.peaks = NULL;
+    CHECK(codec.running_ && codec.callback_ == &Process);
+    CHECK(peaks.size() > 2000 && peaks.back() > 0x08000000);
+    CHECK(button || ui.freeze_led_state());
+    test_freeze_input = false;
+    test_down[SWITCH_FREEZE] = false;
+    r.Settle();
+  }
 }
 
 // A change at the same sample rate keeps the converter clocked (#53): only
@@ -2394,6 +2644,19 @@ void BootWithProfile(Rig* r, const uint8_t* pairs, size_t count) {
   FlashProfile(factory_profile);
 }
 
+// Each flash operation of a save sees one calibration in use: fine TIME CV
+// follows the TIME channel's (#481).
+int fine_time_mismatches = 0;
+
+void CheckFineTimeCv() {
+  const AdcCalibrationData& c =
+      settings.persistent_data().adc_calibration[CV_ADC_CHANNEL_TIME];
+  if (cv_reader.fine_time_cv_.offset != c.offset * 0.125f ||
+      cv_reader.fine_time_cv_.scale != c.scale * 0.125f) {
+    ++fine_time_mismatches;
+  }
+}
+
 void TestFineTimeCvProfile() {
   test_checker.Start("TestFineTimeCvProfile");
   Rig r(false, false);
@@ -2424,7 +2687,11 @@ void TestFineTimeCvProfile() {
     AdcCalibrationData& c =
         calibrator.calibration_data_[CV_ADC_CHANNEL_TIME];
     c.offset += 0.0625f;
+    fine_time_mismatches = 0;
+    TestFlash().after_operation = value ? &CheckFineTimeCv : NULL;
     CHECK(calibrator.Save());
+    TestFlash().after_operation = NULL;
+    CHECK(fine_time_mismatches == 0);
     r.Tick(16, true);
     CHECK(fabsf(cv_reader.cv(CV_ADC_CHANNEL_TIME) - previous -
         0.0625f * (value ? 0.125f : 1.0f)) < 1.0e-6f);
@@ -2622,6 +2889,57 @@ void TestPitchNotchLaw() {
   }
 }
 
+void TestSeedReplugDiscardsDelayedGate() {
+  test_checker.Start("TestSeedReplugDiscardsDelayedGate");
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  r.Settle();
+  // Control the detector's decision independently of the audio callback.
+  normalization_detector.Stop();
+  bool& normalized = normalization_detector.normalized_[
+      NORMALIZATION_DETECTOR_CHANNEL_SEED];
+  r.seed_patched = true;
+  normalized = false;
+  test_seed_input = true;
+  r.Block();
+  CHECK(!ui.seed_led_state_);
+
+  r.seed_patched = false;
+  test_seed_input = false;
+  normalization_detector.prescaler_count_ = 1;
+  normalization_detector.decision_count_ =
+      NormalizationDetector::kProbeSequenceDuration - 1;
+  normalization_detector.mismatch_count_[NORMALIZATION_DETECTOR_CHANNEL_SEED] = 0;
+  r.Block();
+  CHECK(normalized);
+  normalization_detector.Stop();
+  r.seed_patched = true;
+  normalized = false;
+
+  const int pulses = processor.trigger_generator_.pulse_count_;
+  for (int i = 0; i < 12; ++i) {
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+  CHECK(processor.trigger_generator_.pulse_count_ == pulses);
+
+  // A new patched pulse still traverses the 2.5 ms delay.
+  test_seed_input = true;
+  r.Block();
+  test_seed_input = false;
+  for (int i = 0; i < 8; ++i) {
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+  r.Block();
+  CHECK(ui.seed_led_state_);
+  r.Block();
+  CHECK(ui.seed_led_state_);
+  r.Block();
+  CHECK(!ui.seed_led_state_);
+  CHECK(processor.trigger_generator_.pulse_count_ == (pulses + 1) % 48);
+}
+
 // Off identity is checked against the release executable's existing audio
 // hashes. Comparing two profiles through ApplyProfile is not independent.
 void TestSeedLatchPatched() {
@@ -2709,26 +3027,27 @@ void TestSeedLatchFadeProfile() {
   test_checker.Start("TestSeedLatchFadeProfile");
   Rig r(false, false);
   r.Settle();
+  // The factory profile fades (#183).
   CHECK(settings.profile().entry(FEATURE_SEED_LATCH_FADE).state ==
-      PROFILE_OFF);
+      PROFILE_FIXED);
   const DelayController& delay = processor.delay_controller_;
-  processor.set_seed_latch_fade(true);
-  MonitorStateChange();
-  CHECK(!delay.test_timing_fade());
-  FixedFeatureProfile(FEATURE_SEED_LATCH_FADE);
-  r.Settle();
   CHECK(delay.test_timing_fade());
   // A quality change turns it off until the next main loop pass.
   processor.Configure(Processor::MEDIA_CLEAN_TAPE, false);
   CHECK(!delay.test_timing_fade());
   r.Settle();
   CHECK(delay.test_timing_fade());
-  // The factory profile omits the entry, so a reboot returns to stock.
-  r.Reboot(false);
+  // A profile can still switch at once, as stock.
+  const uint8_t off[] = { FEATURE_SEED_LATCH_FADE, 0 };
+  FixedFeaturesProfile(off, 1);
   r.Settle();
   processor.set_seed_latch_fade(true);
   MonitorStateChange();
   CHECK(!delay.test_timing_fade());
+  // A reboot returns to the factory fade.
+  r.Reboot(false);
+  r.Settle();
+  CHECK(delay.test_timing_fade());
 }
 
 void RunBlocks(Rig* r, int blocks) {
@@ -3107,6 +3426,33 @@ void TestAttackTriggers() {
     }
   }
   PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+}
+
+// Snap keeps ageing its reference while frozen: a hit just after a thaw, no
+// louder than the level before FREEZE, is marked (#471).
+void TestSnapAfterThaw() {
+  test_checker.Start("TestSnapAfterThaw");
+  Rig r(false, false);
+  settings.set_attack_mode(ATTACK_MODE_SNAP);
+  settings.SaveState();
+  r.Reboot(false);
+  r.audio = 0x10000000;
+  r.Settle();
+  CHECK(processor.attack_input_.mode() == ATTACK_MODE_SNAP);
+  const AttackDetector& detector = processor.processor_digital_.attacks_;
+  ui.set_freeze_button_state(true);
+  r.Tick(20, true);
+  r.audio = 0x1000000;
+  r.Tick(1000, true);
+  const uint32_t frozen_marks = detector.count_;
+  ui.set_freeze_button_state(false);
+  RunBlocks(&r, 8);
+  CHECK(detector.count_ == frozen_marks);
+  r.audio = 0x10000000;
+  RunBlocks(&r, 4);
+  CHECK(detector.count_ > frozen_marks);
+  r.audio = 0x1000000;
+  r.Settle();
 }
 
 // With SEED patched, a hit adds a grain whatever the latch does with the
@@ -4214,6 +4560,18 @@ bool SameCalibration(const PersistentData& a, const PersistentData& b) {
 
 // A recalibration out of range is not saved: the stored calibration stays,
 // in use too, and all LEDs blink as for a rejected step.
+// No flash read, the main loop's longest wait, sees a rejected calibration
+// in use (#481).
+const PersistentData* rejected_check = NULL;
+int rejected_in_use = 0;
+
+void CheckRejectedNotInUse() {
+  if (rejected_check &&
+      !SameCalibration(settings.persistent_data(), *rejected_check)) {
+    ++rejected_in_use;
+  }
+}
+
 void TestRejectedCalibrationCue() {
   test_checker.Start("TestRejectedCalibrationCue");
   for (int wild = 0; wild < 2; ++wild) {
@@ -4241,7 +4599,13 @@ void TestRejectedCalibrationCue() {
     }
     CHECK(ui.queue_.idle_time() > 1500);
     ui.mode_ = Ui::MODE_CALIBRATION_4;
+    rejected_check = wild ? &stored : NULL;
+    rejected_in_use = 0;
+    TestFlash().on_read = &CheckRejectedNotInUse;
     ui.NextCalibrationStep();
+    TestFlash().on_read = NULL;
+    rejected_check = NULL;
+    CHECK(rejected_in_use == 0);
     CHECK(ui.mode_ == (wild ? Ui::MODE_PANIC : Ui::MODE_NORMAL));
     CHECK(SameCalibration(settings.persistent_data(), wild ? stored : attempt));
     if (wild) {
@@ -4272,14 +4636,12 @@ void TestFinalCalibrationPersistence() {
       Storage;
   Storage& storage = settings.chunk_storage_;
   const size_t cali_bytes = storage.ChunkSize<PersistentData>();
-  const int cali_words = cali_bytes / storage.BLOCK_SIZE;
-  // S15 repair, then S14 CALI/options, then S15 CALI/STAT.
-  const int settings_erased = 3 + 2 * cali_words +
-      storage.ChunkSize<OptionsRecord>() / storage.BLOCK_SIZE;
-  const int complete = settings_erased + cali_words +
-      storage.ChunkSize<State>() / storage.BLOCK_SIZE;
+  // Count operations in an uncut repair followed by recalibration, then
+  // cut after each operation, including the State copy before each erase.
+  int complete = 0;
   for (int hal = 0; hal < 2; ++hal) {
-    for (int cut = 0; cut <= complete; ++cut) {
+    bool new_loaded = false;
+    for (int cut = -1; cut < complete; ++cut) {
       const int failures = test_checker.failures();
       Rig r(false, false);
       r.cv_patched[CV_ADC_CHANNEL_DENSITY] = true;
@@ -4316,7 +4678,7 @@ void TestFinalCalibrationPersistence() {
       CHECK(Settings::CalibrationPlausible(attempt, settings.factory_));
       CHECK(!SameCalibration(measured, attempt));
 
-      const bool success = cut == complete;
+      const bool success = cut < 0;
       ui.mode_ = Ui::MODE_CALIBRATION_4;
       const uint32_t operations = TestFlashErases() + test_writes;
       if (!success) {
@@ -4333,13 +4695,22 @@ void TestFinalCalibrationPersistence() {
       CHECK(TestFlashErases() + test_writes == operations);
       test_down[SWITCH_MEDIA] = false;
       r.Advance(20);
-      CHECK(TestFlashErases() + test_writes - operations == uint32_t(cut));
+      const uint32_t done = TestFlashErases() + test_writes - operations;
+      if (success) {
+        complete = int(done);
+      } else {
+        CHECK(done == uint32_t(cut));
+      }
       CHECK(!hal || success || TestFlashBudget() == 0);
       CHECK(hal || success || TestFlash().supply_low);
-      const PersistentData& expected = cut >= settings_erased
-          ? attempt : measured;
       CHECK(ui.mode_ == (success ? Ui::MODE_NORMAL : Ui::MODE_PANIC));
-      CHECK(SameCalibration(settings.persistent_data(), expected));
+      // The old or the new calibration, the new one once saved; after a
+      // failed save, the one in flash.
+      CHECK(SameCalibration(settings.persistent_data(), attempt) ||
+          (!success && SameCalibration(settings.persistent_data(), measured)));
+      PersistentData durable;
+      CHECK(success || (settings.ReadPersistentData(&durable) &&
+          SameCalibration(settings.persistent_data(), durable)));
       if (!success) {
         for (int phase = 0; phase < 2; ++phase) {
           ui.UpdateLeds();
@@ -4357,11 +4728,20 @@ void TestFinalCalibrationPersistence() {
       TestFlashBudget() = -1;
       TestFlashPowerUp();
       r.Reboot(false);
-      CHECK(SameCalibration(settings.persistent_data(), expected));
-      // The first erase removes the old STAT; the last word writes the new one.
-      const uint8_t expected_amount =
-          success ? new_amount : cut == 0 ? old_amount : default_amount;
-      CHECK(settings.state().assignable_cv_amount[0] == expected_amount);
+      CHECK(SameCalibration(settings.persistent_data(), attempt) ||
+          (!success && SameCalibration(settings.persistent_data(), measured)));
+      // Nothing is written at cut 0; once the new one loads, it always does.
+      const bool loads_new =
+          SameCalibration(settings.persistent_data(), attempt);
+      CHECK(cut != 0 || !loads_new);
+      CHECK(cut <= 0 || !new_loaded || loads_new);
+      new_loaded = new_loaded || (cut >= 0 && loads_new);
+      // The old State, or the new one once its copy is in S14: never the
+      // defaults (#453).
+      const uint8_t amount = settings.state().assignable_cv_amount[0];
+      CHECK(success ? amount == new_amount : (amount == old_amount ||
+          (cut > 0 && amount == new_amount)));
+      CHECK(amount != default_amount || default_amount == old_amount);
       if (test_checker.failures() != failures) {
         printf("Calibration cut after %d operations (%s)\n",
             cut, hal ? "HAL" : "PVD");
@@ -4438,34 +4818,102 @@ void TestUnfinishedCalibrationKept() {
   }
 }
 
-// The factory test may repeat its last step: the completed run stays in the
-// calibrator, so the repeat saves the same offsets and pitch again.
+// Runs the factory test's steps up to the last, left to the caller.
+void FactoryCalibrationSteps(Rig* r) {
+  // Readings that give a calibration within 25% of the factory one.
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    r->cv_patched[i] = true;
+    r->cv[i] = 30000;
+  }
+  r->cv[CV_ADC_CHANNEL_PITCH] = 28000;
+  r->cv[CV_ADC_CHANNEL_DENSITY] = 22938;
+  r->Settle();
+  CHECK(factory_test.Calibrate(3) && factory_test.Calibrate(4));
+  r->cv[CV_ADC_CHANNEL_PITCH] -= 13107;
+  r->Settle();
+  CHECK(factory_test.Calibrate(5) && factory_test.Calibrate(6));
+  r->cv[CV_ADC_CHANNEL_DENSITY] -= 13107;
+  r->Settle();
+}
+
+// A repeated last step saves the same run again. Requests arrive in SysTick;
+// the main loop saves.
 void TestFactoryCalibrationRepeat() {
   test_checker.Start("TestFactoryCalibrationRepeat");
   Rig r(false, false);
-  // Readings that give a calibration within 25% of the factory one.
-  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
-    r.cv_patched[i] = true;
-    r.cv[i] = 30000;
-  }
-  r.cv[CV_ADC_CHANNEL_PITCH] = 28000;
-  r.cv[CV_ADC_CHANNEL_DENSITY] = 22938;
-  r.Settle();
   const PersistentData stored = settings.persistent_data();
-  CHECK(factory_test.Calibrate(3) && factory_test.Calibrate(4));
-  r.cv[CV_ADC_CHANNEL_PITCH] -= 13107;
-  r.Settle();
-  CHECK(factory_test.Calibrate(5) && factory_test.Calibrate(6));
-  r.cv[CV_ADC_CHANNEL_DENSITY] -= 13107;
-  r.Settle();
+  FactoryCalibrationSteps(&r);
+  // The request, handled in SysTick, writes nothing: the main loop saves.
+  const uint32_t operations = test_writes + TestFlashErases();
   CHECK(factory_test.Calibrate(7));
+  CHECK(test_writes + TestFlashErases() == operations);
+  CHECK(SameCalibration(settings.persistent_data(), stored));
+  MainLoopStep();
+  CHECK(test_writes + TestFlashErases() > operations);
   const PersistentData measured = settings.persistent_data();
   CHECK(!SameCalibration(measured, stored));
   CHECK(factory_test.Calibrate(7));
+  MainLoopStep();
   CHECK(SameCalibration(settings.persistent_data(), measured));
   Settings loaded;
   CHECK(loaded.Init(false));
   CHECK(SameCalibration(loaded.persistent_data(), measured));
+}
+
+PersistentData factory_accepted;
+bool factory_reply_durable = false;
+
+void CheckFactoryReply() {
+  PersistentData durable;
+  factory_reply_durable = settings.ReadPersistentData(&durable) && \
+      SameCalibration(durable, factory_accepted);
+}
+
+// Over the serial port: the last step replies once the main loop has saved
+// what it accepted; a queued or panel restart meanwhile changes nothing.
+void TestFactoryCalibrationRestart() {
+  test_checker.Start("TestFactoryCalibrationRestart");
+  Rig r(false, false);
+  const PersistentData stored = settings.persistent_data();
+  FactoryCalibrationSteps(&r);
+  factory_test.Start();
+  TestDebugPortState& port = TestDebugPort();
+  memset(&port, 0, sizeof(port));
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 7;
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 3;
+  factory_test.Poll();
+  PersistentData& accepted = factory_accepted;
+  accepted = stored;
+  std::copy(calibrator.calibration_data(),
+      calibrator.calibration_data() + CV_ADC_CHANNEL_LAST,
+      accepted.adc_calibration);
+  CHECK(!SameCalibration(accepted, stored));
+  factory_reply_durable = false;
+  port.on_reply = &CheckFactoryReply;
+  factory_test.Poll();
+  CHECK(port.read == 1 && port.replied == 0);
+  calibrator.Start();  // The panel's calibration chord.
+  MainLoopStep();
+  port.on_reply = NULL;
+  CHECK(port.replied == 1 && port.replies[0] == 1);
+  CHECK(factory_reply_durable);
+  CHECK(SameCalibration(settings.persistent_data(), accepted));
+  factory_test.Poll();
+  CHECK(port.read == 2 && port.replied == 2 && port.replies[1] == 1);
+  MainLoopStep();
+  Settings loaded;
+  CHECK(loaded.Init(false));
+  CHECK(SameCalibration(loaded.persistent_data(), accepted));
+  // A refused save replies 0, and the calibration in flash stays.
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 7;
+  factory_test.Poll();
+  TestFlash().supply_low = true;
+  MainLoopStep();
+  TestFlash().supply_low = false;
+  CHECK(port.replied == 3 && port.replies[2] == 0);
+  Settings kept;
+  CHECK(kept.Init(false));
+  CHECK(SameCalibration(kept.persistent_data(), accepted));
 }
 
 // #347: with the profile refused, nothing can be saved: a recalibration
@@ -5131,6 +5579,11 @@ void TestOptionFanOut() {
   test_checker.Start("TestOptionFanOut");
   Rig r(false, false);
   r.Settle();
+  // The factory profile fades a delay-mode SEED latch (#183); start from Off.
+  CHECK(processor.delay_controller_.timing_gain_ !=
+      DelayController::TIMING_FADE_OFF);
+  settings.SetFeatureValue(FEATURE_SEED_LATCH_FADE, 0);
+  MainLoopStep();
 
   // Main loop: one pass applies them, even while frozen or blanking. SEED
   // latch and TIME scan come from the page, which SysTick publishes first.
@@ -5469,6 +5922,7 @@ int main() {
   TestSynthFadeSurvivesTimerReset();
   TestSynthSwapResume();
   TestSynthSwitchBeforeCodecStart();
+  TestSynthSwapClearsReverb();
   TestSynthEntryCancelsBackup();
   TestRequestedSelfPlay();
   TestManualSelfPlayIdleQuality();
@@ -5492,24 +5946,30 @@ int main() {
   TestFineTimeCvProfile();
   TestPitchChain();
   TestQuantizedPitchChain();
+  TestPitchScaleForgets();
   TestRandomIntervalsChain();
   TestRecentNotesChain();
   TestSelfPlayFrozenBackup();
+  TestThawPendingAcrossEngines();
   TestLegacyPackedStereoBackup();
   TestPlaitsSynthSelection();
   TestRingsSynthOwnership();
   TestFreezeGestureFollowsPlayingSynth();
   TestSpectralEngine();
+  TestSpectralEraseStall();
   TestCodecRestartFade();
   TestFreezeAtHandoff();
+  TestFreezeAtBoot();
   TestCodecRestartRetry();
   TestCodecKeepsClocks();
   TestSynthLevel();
   TestSynthStopClearsReverb();
   TestPitchNotchLaw();
+  TestSeedReplugDiscardsDelayedGate();
   TestSeedLatchPatched();
   TestAttackTriggers();
   TestAttackTriggersPatched();
+  TestSnapAfterThaw();
   TestSeedLatchFadeProfile();
   TestManualGainProfile();
   TestOliverbRate();
@@ -5547,6 +6007,7 @@ int main() {
   TestUnfinishedCalibrationKept();
   TestLockedCalibrationCue();
   TestFactoryCalibrationRepeat();
+  TestFactoryCalibrationRestart();
   TestTransitionTraces();
   TestTransitionFadeLevels();
   TestOptionFanOut();
