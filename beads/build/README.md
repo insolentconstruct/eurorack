@@ -168,7 +168,7 @@ Damaged calibration restores automatically from its copy; damaged frozen buffers
 
 Power on holding SEED to repair. Blinking green [A] with mix LEDs lit means success; recalibrate. Fast red and mix blinking means failure; retry.
 
-The updater lights [A] white at power-on and the firmware clears it once its interface starts. If a module stays dead after an update, or [A] stays steady white with every other LED dark for more than a minute after the file ends, the install usually didn't take. Don't just play the file again: reinstall in erase mode. Hold FREEZE and [M] while powering on until FREEZE and SEED alternate, release, then wait 15 seconds before playing the file; the erase runs with no sign of its own. If [A] still stays white, ST-Link recovery is needed (below).
+The updater lights [A] white at power-on and the firmware clears it once its interface starts. If a module stays dead after an update, or [A] stays steady white with every other LED dark for more than a minute after the file ends, the install usually didn't take. Don't just play the file again: reinstall in erase mode. Hold FREEZE and [M] while powering on, and keep holding for two seconds after FREEZE and SEED start alternating. Then release and wait 15 seconds before playing the file; the erase runs with no sign of its own. If [A] still stays white, ST-Link recovery is needed (below).
 
 Outside the options page, a steady red [A] with every button dead means the firmware crashed; the lit mix LEDs show how far start-up got (none: hardware, one: settings, two: sounds or frozen buffer, three: running). Power on holding SEED, then reinstall.
 

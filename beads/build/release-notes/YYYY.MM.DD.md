@@ -1,6 +1,6 @@
 **Release candidate 2 “Haar”** — alternative Beads firmware. Standard options default to stock behaviour, except that delay-mode SEED latching now fades instead of popping.
 
-**TL;DR:** a bug-fix release. Settings and options survive a power cut during any save, Spectral plays on while the module saves, and the pitch scale holds notes steady against CV noise. Oliverb tails now die away as in Clouds Parasites, and delay-mode SEED latching fades instead of popping. A stopped fast SEED clock ends cleanly, and a firmware crash now shows where start-up stopped. **Updating from RC1 with the same profile keeps everything; from Beta 3 or earlier, Drizzlet options, stereo width and diffusion reset to the profile's defaults. Calibration and stock settings carry over. A recording frozen by stock firmware is lost once when upgrading from stock.**
+**TL;DR:** a bug-fix release. Settings and options survive a power cut during any save, Spectral plays on while the module saves, and the pitch scale holds notes steady against CV noise. Oliverb tails now die away as in Clouds Parasites, and delay-mode SEED latching fades instead of popping. A stopped fast SEED clock ends cleanly, and a firmware crash now shows where start-up stopped. **Updating from RC1 with the same profile keeps settings, options and recordings frozen in Drizzlet; from Beta 3 or earlier, Drizzlet options, stereo width and diffusion reset to the profile's defaults. Calibration and stock settings carry over. A recording still saved by stock firmware is lost once.**
 
 Released [PENDING YYYY.MM.DD] · tag `{TAG}`
 
@@ -14,8 +14,8 @@ Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentcon
 
 ### Bug fixes
 
-- **Power-cut protection:** a power cut during any save no longer resets the settings (State) or the Drizzlet options. Each keeps its values from before the save or loads the new ones. A first settings or options slot that never programs no longer makes every power-up erase that sector.
-- **FREEZE backups:** thawing after a finished backup also doubles the wait before the next one, from 10 seconds up to about five minutes, so a slow LFO on FREEZE backs off to about one backup erase every five minutes instead of one on every cycle; a minute with FREEZE off resets the wait. A thaw refused on a low supply is saved once the supply recovers and backups run again, so the discarded recording doesn't return.
+- **Power-cut protection:** a power cut during any save no longer resets the settings (State) or the Drizzlet options. Each keeps its values from before the save or loads the new ones.
+- **FREEZE backups:** thawing after a finished backup also doubles the wait before the next one, from 10 seconds up to about five minutes, so a slow LFO on FREEZE backs off to about one backup erase every five minutes instead of one on every cycle; a minute with FREEZE off, in a mode that makes backups, resets the wait. A thaw refused on a low supply is saved once the supply recovers and backups run again, so the discarded recording doesn't return.
 - **Spectral** keeps playing while the module erases flash for a save, instead of cutting out for a second or two.
 - **Stereo Spectral** freezes both channels at the same moment, instead of sometimes one hop apart.
 - **Fast SEED clocks:** grains stop after a fast clock on SEED stops. A clock that stops while SEED is unlatched, in delay mode, in Oliverb or a synth, or during a reverb change no longer fires old grains or notes when the module resumes; one that stops high no longer holds OUT R high; and plugging into SEED no longer fires a grain from an earlier gate.
@@ -82,12 +82,12 @@ The [options guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/bea
 
 ## Update and recovery
 
-- From RC1 with the same profile, everything carries over. From Beta 3 and earlier, Drizzlet options, width and diffusion reset to the profile's defaults. Calibration and stock settings carry over.
-- **Upgrading from stock:** a recording frozen by stock firmware is not restored after the update, so freeze it again once. Drizzlet now restores only recordings carrying its checksum, which stock firmware doesn't write.
+- From RC1 with the same profile, settings, options and recordings frozen in Drizzlet carry over. From Beta 3 and earlier, Drizzlet options, width and diffusion reset to the profile's defaults. Calibration and stock settings carry over.
+- **Recordings from stock:** a recording frozen by stock firmware is not restored after the update, even one that RC1 or an earlier release restored but never froze again, so freeze it again once. Drizzlet now restores only recordings carrying its checksum, which stock firmware doesn't write.
 - The update WAV plays for about [PENDING] minutes.
 - Disconnect speakers during audio updates: the update audio can harm hearing.
 - If an update stops with all LEDs blinking, power on with FREEZE held and play it again from the start.
-- **If the module stays dead after an update**, or [A] stays steady white with every other LED dark for more than a minute after the file ends, the install usually didn't take. Don't just play the file again: reinstall in erase mode. Hold FREEZE and [M] while powering on until FREEZE and SEED alternate, release, then wait 15 seconds before playing the file; the erase runs with no sign of its own. If [A] still stays white, the module needs an ST-Link ([recovery guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/beads/build/docs/RECOVERY.md)).
+- **If the module stays dead after an update**, or [A] stays steady white with every other LED dark for more than a minute after the file ends, the install usually didn't take. Don't just play the file again: reinstall in erase mode. Hold FREEZE and [M] while powering on, and keep holding for two seconds after FREEZE and SEED start alternating. Then release and wait 15 seconds before playing the file; the erase runs with no sign of its own. If [A] still stays white, the module needs an ST-Link ([recovery guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/beads/build/docs/RECOVERY.md)).
 - Never use a full-chip or mass erase: it also wipes calibration and settings. For ST-Link, back up calibration first and erase only the sectors you write.
 - **A steady red [A] with every button dead** means the firmware crashed; the lit mix LEDs show how far start-up got. Power on holding SEED, then reinstall.
 - If all LEDs blink fast for three seconds at power-on, calibration was lost. Power on holding SEED to repair it, then recalibrate.

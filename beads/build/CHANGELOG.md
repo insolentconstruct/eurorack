@@ -84,11 +84,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - With no playable synth, the Synth page keeps its value (#473).
 
 - A power cut during any save that erases a flash sector no longer resets the
-  settings or the Drizzlet options: each keeps its values from before the
-  save or loads the new ones. Before each settings or options sector erase, a copy goes to the
-  other settings sector or, if it can't take one, to a staging area after the
-  frozen recording (#447, #453). After going back to stock, two rare cases can
-  roll stock saves back when Drizzlet returns; see the README, Saved data.
+  settings or the Drizzlet options: each keeps its values from before the save
+  or loads the new ones. Any record the erase would remove is kept first in
+  the other settings sector or, if it can't take one, in a staging area after
+  the frozen recording (#447, #453). After going back to stock, two rare cases
+  can roll stock saves back when Drizzlet returns; see the README, Saved data.
 - Power-up rewrites a settings sector whose States end at an unreadable
   word, which stock firmware would fault on after a downgrade (#482).
 - When sector 14 was rebuilt for a staged options record and its first slot
@@ -105,7 +105,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Thawing after a finished buffer save also doubles the wait for the next,
   from 10 s up to 320 s, so a slow LFO on FREEZE backs off to about one
   buffer erase every five minutes instead of one on every cycle. A minute
-  with FREEZE off resets the wait (#476).
+  with FREEZE off, in a mode that makes backups, resets the wait (#476).
 - A thaw refused for a low supply is saved once the supply recovers and
   backups run again, so the discarded recording doesn't return at power-up
   (#483).
