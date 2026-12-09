@@ -1026,6 +1026,13 @@ void TestRefusedStateSlot() {
   CHECK(TestFlashErases() == before + 1);
 }
 
+// The tear leaves the supply on: later operations go ahead.
+void SupplyBackAfterTear() {
+  if (TestFlashTear() == 0 && TestFlashBudget() == 0) {
+    TestFlashBudget() = -1;
+  }
+}
+
 // A first State slot that never programs after a rewrite: the trailer
 // keeps the State, with no erase per save or per power-up (#488).
 void TestRefusedFirstSlot() {
@@ -1057,6 +1064,25 @@ void TestRefusedFirstSlot() {
   CHECK(s.Init(false) && SameState(s, saved));
   CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
   CHECK(TestFlashErases() == erases);
+  // A boot write that leaves slot 1 unreadable is not latched: the boot
+  // repairs the sector, so stock never meets the word.
+  Setup(calibration, 3);
+  TestFlash().refused_word = StateChunk(1);
+  {
+    Settings refused;
+    CHECK(refused.Init(false));
+    CHECK(!refused.SavePersistentData());
+  }
+  TestFlash().refused_word = 0;
+  TestFlashBudget() = 0;
+  TestFlashTear() = 1;
+  TestFlash().on_read = &SupplyBackAfterTear;
+  Settings torn;
+  CHECK(torn.Init(false) && SameState(torn, saved));
+  TestFlash().on_read = NULL;
+  TestFlashBudget() = -1;
+  CHECK(!TestFlashDamaged(StateChunk(1), StateChunk(1) + 32));
+  CHECK(torn.chunk_storage_.next_state_chunk_index_ == 2);
 }
 
 void TestMirrorWrites() {

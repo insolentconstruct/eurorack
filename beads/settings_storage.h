@@ -228,8 +228,9 @@ class ChunkStorage {
         next_state_chunk_index_ = 2;
         status = STORAGE_OK;
       } else if (status == STORAGE_RESTORED && blank && !locked() && \
-          !Flash::SupplyLow()) {
-        // Slot 1 refuses: the trailer holds the State, no erase (#488).
+          !Flash::SupplyLow() && \
+          Flash::IsBlank(chunk_address(1), ChunkSize<StateData>())) {
+        // Slot 1 refuses, still blank: the trailer holds the State (#488).
         refused_state_chunk_index_ = 1;
         status = STORAGE_OK;
       }

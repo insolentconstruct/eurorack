@@ -3952,6 +3952,10 @@ cases = [
   ('TestRefusedFirstSlot', 'storage', 'beads/settings_storage.h',
     '        refused_state_chunk_index_ = 1;  // The trailer holds it (#488).',
     '        (void)written;'),
+  ('TestRefusedFirstSlot', 'storage', 'beads/settings_storage.h',
+    '          !Flash::SupplyLow() && \\\n'
+    '          Flash::IsBlank(chunk_address(1), ChunkSize<StateData>())) {',
+    '          !Flash::SupplyLow()) {'),
   ('TestWavTarget', 'wav_target', 'beads/makefile',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',
