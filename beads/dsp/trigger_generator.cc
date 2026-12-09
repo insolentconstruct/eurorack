@@ -254,6 +254,8 @@ void TriggerGenerator::Render(
     }
     RenderDivider(external_input, density, out, size);
   } else {
+    // The divider's tracking restarts from the edges after it is latched.
+    audio_rate_ = false;
     density += linear_fm;
     CONSTRAIN(density, 0.0f, 1.0f);
 

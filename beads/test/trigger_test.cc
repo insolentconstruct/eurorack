@@ -234,7 +234,7 @@ void TestStoppedAudioRateClock() {
   CHECK(during >= 95 && during <= 101);
   CHECK(after == 0);
   // Unlatched soon after the clock stops, then latched again with no edge:
-  // the divider's own time still ends the tracking within 0.1 s.
+  // no grain from the old clock.
   generator.Init(kSampleRate);
   after = 0;
   for (int frame = 0; frame < 3 * kSampleRate; frame += kBlockSize) {
@@ -251,7 +251,7 @@ void TestStoppedAudioRateClock() {
     generator.Render(latched ? SEED_BUTTON_STATE_LOCKED : SEED_BUTTON_STATE_OFF,
         flags, 1.0f, 0, 0, out, kBlockSize);
     for (int i = 0; i < kBlockSize; ++i) {
-      if (frame >= 2 * kSampleRate + kSampleRate / 10) {
+      if (frame >= 2 * kSampleRate) {
         after += out[i].trigger;
       }
     }

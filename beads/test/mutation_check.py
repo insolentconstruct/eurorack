@@ -617,6 +617,9 @@ cases = [
     'const int kMaxElapsed = 1 << 27;'),
   # #469: a stopped audio-rate SEED clock ends the free-running grains.
   ('TestStoppedAudioRateClock', 'trigger', 'beads/dsp/trigger_generator.cc',
+    '    audio_rate_ = false;\n    density += linear_fm;',
+    '    density += linear_fm;'),
+  ('TestStoppedAudioRateClock', 'trigger', 'beads/dsp/trigger_generator.cc',
     'elapsed_since_last_pulse_ >= 4 * audio_rate_interval_',
     'elapsed_since_last_pulse_ >= 400 * audio_rate_interval_'),
   # #475: gates delayed before SEED was unpatched are dropped.
