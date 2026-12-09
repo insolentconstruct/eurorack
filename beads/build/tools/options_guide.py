@@ -335,12 +335,16 @@ DETAILS = [
     "sound on sound ([Delay feedback](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#delay-feedback)) and make "
     "DENSITY crossfade to a new delay time instead of bending the pitch "
     "([Delay time](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#delay-time)).",
-    "On page 5, choose where the resonator sits in the signal path. In Chord, "
-    "each new grain strikes one of three voices at its own pitch "
+    "On page 5, choose where the resonator sits in the signal path. "
+    "Material and Ring time can be set with the resonator Off or in an "
+    "engine without one; they take effect once a resonator plays. In "
+    "Chord, each new grain strikes one of three voices at its own pitch "
     "([Resonator](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#resonator)).",
-    "Frozen feedback Evolving runs frozen grains, or frozen delay slices in "
-    "delay mode, through a slowly moving all-pass loop; FEEDBACK sets how "
-    "far they drift.",
+    "Frozen feedback Evolving runs frozen grains, or frozen delay "
+    "slices in delay mode, through a slowly moving all-pass loop; "
+    "FEEDBACK sets how far they drift. Its timing is set in samples for "
+    "48 kHz, so at 32 and 24 kHz the drift, the fade-in and the loop's "
+    "echoes are 1.5 and 2 times slower.",
     "Processor Spectral: Clouds' spectral processing replaces the grains. "
     "TIME picks the stored spectrum, SIZE warps it, SHAPE quantizes it and "
     "PITCH shifts it (following the pitch scale). DENSITY sets how quickly "
@@ -364,6 +368,12 @@ DETAILS = [
     "FREEZE mutes the reverb input, sets loop gain to one and opens the "
     "damping filters. Pitch shift and modulation continue. SEED has no audio "
     "effect, and OUT R is silent in gate mode.",
+    "Oliverb and Abyss keep the Granular settings for when Granular "
+    "returns: Reverb character, Pitch scale, Synth and Synth start, "
+    "Frozen feedback, Delay mode, Random pitch steps, Attacks, SEED "
+    "latch and the page-5 resonator settings can still be edited there "
+    "but have no effect in them. The resonator settings also do nothing "
+    "in Spectral and the synths.",
     "Oliverb always runs at Parasites' 32 kHz. In Oliverb the quality sets "
     "input clipping and the quality to return to, and its LED shows the "
     "selected quality; changing it keeps the tail. Release FREEZE to change "
@@ -410,7 +420,8 @@ GESTURES = [
         "Monophonic grains",
         "Hold the quality button [A], then press SEED [C] to toggle. Best "
         "with the first two SHAPE settings (square and decay). The [A] LED "
-        "is dimmed while on.",
+        "is dimmed while on. Only Granular and the wavetable synth play it; "
+        "elsewhere [A] flashes red twice and the setting stays.",
         "Hold [A], press SEED [C]. Suits square and decay shapes.",
     ),
     (
@@ -450,7 +461,10 @@ GESTURES = [
     (
         "Grain diffusion",
         "Hold [A] and turn REVERB; fully CCW is none. Once set, [M] can "
-        "route CV to it (REVERB LED pulsing).",
+        "route CV to it (REVERB LED pulsing) in Granular and Oliverb; "
+        "the synths and Spectral skip it. A target chosen there stays "
+        "when you change engine, and is idle where diffusion isn't "
+        "played (delay mode, Spectral, Abyss and the synths).",
         "Hold [A], turn REVERB; fully CCW is none. [M] can route CV to it.",
     ),
     (
