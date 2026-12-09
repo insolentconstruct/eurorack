@@ -105,9 +105,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   stock backup cut short no longer returns as a partial recording (#484).
   A recording frozen by stock firmware is not restored after upgrading.
 - Thawing after a finished buffer save also doubles how long FREEZE must
-  stay on before the next backup starts, from 10 s up to 320 s, so a slow
-  LFO on FREEZE erases the buffer sectors less often. A minute with FREEZE
-  off, in a mode that makes backups, resets the wait (#476).
+  stay on before the next backup starts, from 10 s up to 320 s; an on
+  phase shorter than the wait skips the backup, so a slow LFO on FREEZE
+  can erase the buffer sectors less often. A minute with FREEZE off, in a
+  mode that makes backups, resets the wait (#476).
 - A thaw refused for a low supply is saved once the supply recovers and
   backups run again, so the discarded recording doesn't return at power-up
   (#483).
