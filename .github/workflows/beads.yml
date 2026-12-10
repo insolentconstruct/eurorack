@@ -317,7 +317,7 @@ jobs:
             beads/build/CHANGELOG.md
             beads/build/release-notes/
           sparse-checkout-cone-mode: false
-      - name: Require zero open bugs before release approval
+      - name: Require zero open Drizzlet bugs before release approval
         id: bugs
         env:
           GH_TOKEN: ${{ github.token }}

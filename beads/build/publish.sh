@@ -37,13 +37,16 @@ if grep -qF -e '[PENDING' -e '{TAG}' <<<"$changes"$'\n'"$notes"; then
 fi
 
 check_bugs() {
-  local bugs
-  if ! bugs=$(gh issue list --repo "$repo" --label bug --state open --limit 500 --json number,title,url); then
+  local query="repos/$repo/issues?state=open&labels=bug&sort=updated&per_page=100" bugs again
+  # gh issue list --label searches an index that can lag; the issues API does not.
+  # Pages can shift and skip a row; the gate compares two reads.
+  if ! bugs=$(gh api --paginate --slurp "$query") ||
+      ! again=$(gh api --paginate --slurp "$query"); then
     echo "Cannot fetch open bugs for $repo" >&2
     [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "Release bug gate: cannot fetch open bugs." >> "$GITHUB_STEP_SUMMARY"
     return 1
   fi
-  python3 beads/build/tools/bug_gate.py "$tag" "$@" <<<"$bugs"
+  python3 beads/build/tools/bug_gate.py "$tag" "$@" <<<"[$bugs,$again]"
 }
 
 if [[ $dir == --check-bugs ]]; then
