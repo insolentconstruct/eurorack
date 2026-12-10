@@ -27,6 +27,7 @@
 
 import argparse
 import hashlib
+import html
 import json
 import os
 import sys
@@ -92,6 +93,12 @@ def read_bugs(stream):
   return bugs
 
 
+def line(bug):
+  # Escaped, so a title can't hide text from the approver as HTML.
+  return (f"- #{bug['number']} {html.escape(bug['title'], quote=False)} "
+          f"({bug['url']})")
+
+
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument('tag')
@@ -116,15 +123,13 @@ def main():
     if errors:
       summary.extend([f'Release bug gate failed for {args.tag}.', '', *errors, ''])
     summary.extend(['Open bugs:', ''])
-    summary.extend(f"- #{bug['number']} {bug['title']} ({bug['url']})"
-                   for bug in blocking)
+    summary.extend(line(bug) for bug in blocking)
     if not blocking:
       summary.append('None.')
     if other:
       summary.extend(
           ['', f'Open bugs labelled {OTHER_MODULE}, not gating:', ''])
-      summary.extend(f"- #{bug['number']} {bug['title']} ({bug['url']})"
-                     for bug in other)
+      summary.extend(line(bug) for bug in other)
     report = '\n'.join(summary).rstrip() + '\n'
     print(report, end='')
     if summary_path := os.environ.get('GITHUB_STEP_SUMMARY'):

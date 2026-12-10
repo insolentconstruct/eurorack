@@ -110,6 +110,15 @@ class BugGateTest(unittest.TestCase):
     self.assertEqual(result.returncode, 1)
     self.assertIn('The open bug list changed', result.stdout)
 
+  def test_titles_are_escaped(self):
+    hidden = dict(PEAKS, title='<!-- Peaks & ramp -->')
+    result = self.run_gate(json.dumps([[hidden, dict(BUG, title='<b>x</b>')]]))
+    self.assertEqual(result.returncode, 1)
+    report = self.summary.read_text(encoding='utf-8')
+    self.assertIn(f'- #420 &lt;b&gt;x&lt;/b&gt; ({URL}420)', report)
+    self.assertIn(f'- #90 &lt;!-- Peaks &amp; ramp --&gt; ({URL}90)', report)
+    self.assertNotIn('<', report)
+
   def test_pages_beyond_the_first(self):
     others = [dict(PEAKS, number=n, html_url=f'{URL}{n}')
               for n in range(1000, 1101)]
