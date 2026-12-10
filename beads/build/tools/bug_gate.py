@@ -27,9 +27,9 @@
 
 import argparse
 import hashlib
-import html
 import json
 import os
+import re
 import sys
 
 
@@ -93,10 +93,15 @@ def read_bugs(stream):
   return bugs
 
 
+# GitHub drops a larger job summary but keeps the step green.
+SUMMARY_LIMIT = 1000000
+
+
 def line(bug):
-  # Escaped, so a title can't hide text from the approver as HTML.
-  return (f"- #{bug['number']} {html.escape(bug['title'], quote=False)} "
-          f"({bug['url']})")
+  # Inline code, so a title can't hide text from the approver as Markdown.
+  title = ' '.join(bug['title'].split())
+  fence = '`' * (max(map(len, re.findall('`+', title)), default=0) + 1)
+  return f"- #{bug['number']} {fence} {title} {fence} ({bug['url']})"
 
 
 def main():
@@ -131,6 +136,8 @@ def main():
           ['', f'Open bugs labelled {OTHER_MODULE}, not gating:', ''])
       summary.extend(line(bug) for bug in other)
     report = '\n'.join(summary).rstrip() + '\n'
+    if len(report.encode()) > SUMMARY_LIMIT:
+      raise ValueError('the bug list is too long for the job summary')
     print(report, end='')
     if summary_path := os.environ.get('GITHUB_STEP_SUMMARY'):
       with open(summary_path, 'a', encoding='utf-8') as output:

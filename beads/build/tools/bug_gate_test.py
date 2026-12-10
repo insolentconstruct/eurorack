@@ -77,7 +77,7 @@ class BugGateTest(unittest.TestCase):
     self.assertEqual(report, result.stdout)
     self.assertIn('A release requires zero open Drizzlet bugs.', report)
     for bug in (BUG, another):
-      self.assertIn(f"- #{bug['number']} {bug['title']} ({bug['html_url']})",
+      self.assertIn(f"- #{bug['number']} ` {bug['title']} ` ({bug['html_url']})",
                     report)
     self.assertFalse(self.output.exists())
 
@@ -86,7 +86,7 @@ class BugGateTest(unittest.TestCase):
     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
     self.assertIn('Open bugs:\n\nNone.', result.stdout)
     self.assertIn('labelled other-module, not gating:\n\n'
-                  f"- #90 Peaks ramp ({URL}90)", result.stdout)
+                  f"- #90 ` Peaks ramp ` ({URL}90)", result.stdout)
     self.assertTrue(
         self.output.read_text(encoding='utf-8').startswith('bug-list='))
 
@@ -94,7 +94,7 @@ class BugGateTest(unittest.TestCase):
     result = self.run_gate(json.dumps([[PEAKS, BUG]]), '--record-approval')
     self.assertEqual(result.returncode, 1)
     self.assertIn('A release requires zero open Drizzlet bugs.', result.stdout)
-    self.assertIn(f"Open bugs:\n\n- #420 Oliverb sustain ({URL}420)",
+    self.assertIn(f"Open bugs:\n\n- #420 ` Oliverb sustain ` ({URL}420)",
                   result.stdout)
     self.assertFalse(self.output.exists())
 
@@ -110,14 +110,27 @@ class BugGateTest(unittest.TestCase):
     self.assertEqual(result.returncode, 1)
     self.assertIn('The open bug list changed', result.stdout)
 
-  def test_titles_are_escaped(self):
-    hidden = dict(PEAKS, title='<!-- Peaks & ramp -->')
-    result = self.run_gate(json.dumps([[hidden, dict(BUG, title='<b>x</b>')]]))
+  def test_titles_are_literal(self):
+    titles = {90: '<!-- Peaks -->', 420: '[](https://example.com) `x`',
+              53: '``\n# y'}
+    bugs = [dict(BUG, number=n, title=t, html_url=f'{URL}{n}')
+            for n, t in titles.items()]
+    result = self.run_gate(json.dumps([bugs]))
     self.assertEqual(result.returncode, 1)
     report = self.summary.read_text(encoding='utf-8')
-    self.assertIn(f'- #420 &lt;b&gt;x&lt;/b&gt; ({URL}420)', report)
-    self.assertIn(f'- #90 &lt;!-- Peaks &amp; ramp --&gt; ({URL}90)', report)
-    self.assertNotIn('<', report)
+    self.assertIn(f'- #53 ``` `` # y ``` ({URL}53)', report)
+    self.assertIn(f'- #90 ` <!-- Peaks --> ` ({URL}90)', report)
+    self.assertIn(f'- #420 `` [](https://example.com) `x` `` ({URL}420)',
+                  report)
+
+  def test_summary_too_long(self):
+    others = [dict(PEAKS, number=n, title='x' * 1000, html_url=f'{URL}{n}')
+              for n in range(1, 1001)]
+    result = self.run_gate(json.dumps([others]), '--record-approval')
+    self.assertEqual(result.returncode, 1)
+    self.assertIn('too long for the job summary', result.stderr)
+    self.assertFalse(self.summary.exists())
+    self.assertFalse(self.output.exists())
 
   def test_pages_beyond_the_first(self):
     others = [dict(PEAKS, number=n, html_url=f'{URL}{n}')
@@ -126,11 +139,11 @@ class BugGateTest(unittest.TestCase):
     result = self.run_gate(json.dumps(pages), '--record-approval')
     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
     self.assertIn('Open bugs:\n\nNone.', result.stdout)
-    self.assertIn(f'- #1100 Peaks ramp ({URL}1100)', result.stdout)
+    self.assertIn(f'- #1100 ` Peaks ramp ` ({URL}1100)', result.stdout)
     self.output.unlink()
     result = self.run_gate(json.dumps([*pages, [BUG]]), '--record-approval')
     self.assertEqual(result.returncode, 1)
-    self.assertIn(f"Open bugs:\n\n- #420 Oliverb sustain ({URL}420)",
+    self.assertIn(f"Open bugs:\n\n- #420 ` Oliverb sustain ` ({URL}420)",
                   result.stdout)
     self.assertFalse(self.output.exists())
 
@@ -152,7 +165,7 @@ class BugGateTest(unittest.TestCase):
                 pull_request={})
     result = self.run_gate(json.dumps([[PEAKS, pull, BUG]]))
     self.assertEqual(result.returncode, 1)
-    self.assertIn(f"Open bugs:\n\n- #420 Oliverb sustain ({URL}420)\n\n",
+    self.assertIn(f"Open bugs:\n\n- #420 ` Oliverb sustain ` ({URL}420)\n\n",
                   result.stdout)
     self.assertNotIn('#7', result.stdout)
     result = self.run_gate(json.dumps([[PEAKS, pull]]))

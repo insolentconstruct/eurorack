@@ -114,7 +114,7 @@ export BUGS='[[{"number":90,"title":"Peaks ramp","html_url":"https://github.com/
 status=0
 bash beads/build/publish.sh "$tag" "$tmp/assets" > "$tmp/log" 2>&1 || status=$?
 if [[ $status != 1 || -e $RELEASE_CALL ]] ||
-    ! grep -qF '#420 Oliverb sustain' "$tmp/log"; then
+    ! grep -qF '#420 ` Oliverb sustain `' "$tmp/log"; then
   echo 'ERROR: publish must stop before release creation when a bug is open' >&2
   cat "$tmp/log" >&2
   exit 1
@@ -128,7 +128,7 @@ export BUGS='[[{"number":90,"title":"Peaks ramp","html_url":"https://github.com/
 status=0
 bash beads/build/publish.sh "$tag" "$tmp/assets" > "$tmp/log" 2>&1 || status=$?
 if [[ $status != 42 || ! -e $RELEASE_CALL ]] ||
-    ! grep -qF '#90 Peaks ramp' "$tmp/log"; then
+    ! grep -qF '#90 ` Peaks ramp `' "$tmp/log"; then
   echo 'ERROR: an other-module bug must be listed without stopping release' >&2
   cat "$tmp/log" >&2
   exit 1
