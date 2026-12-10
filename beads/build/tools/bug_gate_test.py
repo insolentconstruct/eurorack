@@ -56,10 +56,12 @@ class BugGateTest(unittest.TestCase):
                     GITHUB_OUTPUT=str(self.output))
     self.env.pop('APPROVED_BUG_LIST', None)
 
-  def run_gate(self, data, *options):
+  def run_gate(self, data, *options, again=None):
+    # publish.sh sends two reads of the pages.
     return subprocess.run(
         [sys.executable, str(GATE), 'drizzlet-test', *options],
-        input=data, env=self.env, capture_output=True, text=True)
+        input=f'[{data},{data if again is None else again}]', env=self.env,
+        capture_output=True, text=True)
 
   def test_no_open_bugs(self):
     result = self.run_gate('[[]]')
@@ -96,18 +98,43 @@ class BugGateTest(unittest.TestCase):
                   result.stdout)
     self.assertFalse(self.output.exists())
 
-  def test_approval_covers_other_module_labels(self):
-    # The relabelled list passes on its own; only its digest differs.
-    relabelled = dict(PEAKS, labels=[*PEAKS['labels'], {'name': 'tuneup'}])
-    result = self.run_gate(json.dumps([[relabelled]]))
-    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+  def test_approval_covers_only_the_summary(self):
     result = self.run_gate(json.dumps([[PEAKS]]), '--record-approval')
     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
     self.env['APPROVED_BUG_LIST'] = self.output.read_text(
         encoding='utf-8').strip().split('=')[1]
+    relabelled = dict(PEAKS, labels=[*PEAKS['labels'], {'name': 'tuneup'}])
     result = self.run_gate(json.dumps([[relabelled]]))
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    result = self.run_gate(json.dumps([[dict(PEAKS, title='Peaks EG')]]))
     self.assertEqual(result.returncode, 1)
     self.assertIn('The open bug list changed', result.stdout)
+
+  def test_pages_beyond_the_first(self):
+    others = [dict(PEAKS, number=n, html_url=f'{URL}{n}')
+              for n in range(1000, 1101)]
+    pages = [others[:100], others[100:]]
+    result = self.run_gate(json.dumps(pages), '--record-approval')
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    self.assertIn('Open bugs:\n\nNone.', result.stdout)
+    self.assertIn(f'- #1100 Peaks ramp ({URL}1100)', result.stdout)
+    self.output.unlink()
+    result = self.run_gate(json.dumps([*pages, [BUG]]), '--record-approval')
+    self.assertEqual(result.returncode, 1)
+    self.assertIn(f"Open bugs:\n\n- #420 Oliverb sustain ({URL}420)",
+                  result.stdout)
+    self.assertFalse(self.output.exists())
+
+  def test_reads_must_agree(self):
+    # A page shift between reads skips an issue in one of them.
+    for again in ([[PEAKS]], [[BUG]],
+                  [[dict(BUG, labels=[*PEAKS['labels']])]]):
+      with self.subTest(again=again):
+        result = self.run_gate(json.dumps([[PEAKS, BUG]]), '--record-approval',
+                               again=json.dumps(again))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('changed while they were read', result.stderr)
+        self.assertFalse(self.output.exists())
 
   def test_pull_requests_are_skipped(self):
     pull = dict(BUG, number=7, title='Fix', html_url=f'{PULL}7',
@@ -129,8 +156,7 @@ class BugGateTest(unittest.TestCase):
                  json.dumps([[dict(BUG, labels=['other-module'])]]),
                  json.dumps([[dict(PEAKS, labels=[{'name': 'other-module'}])]]),
                  json.dumps([[BUG, BUG]]),
-                 json.dumps([[PEAKS], []]),
-                 json.dumps([[PEAKS], [BUG]]),
+                 json.dumps([[PEAKS], [PEAKS]]),
                  json.dumps([[dict(BUG, pull_request=None)]]),
                  json.dumps([[dict(BUG, pull_request=True)]]),
                  json.dumps([[dict(BUG, pull_request={})]]),

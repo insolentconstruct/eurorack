@@ -43,17 +43,13 @@ def unique(pairs):
   return dict(pairs)
 
 
-def read_bugs(stream):
-  """Return the open bugs, without pull requests, from the issues API pages."""
-  pages = json.load(stream, object_pairs_hook=unique)
+def parse(pages):
+  """Return the open bugs, without pull requests, from one read of the pages."""
   if (not isinstance(pages, list) or not pages or
       any(not isinstance(page, list) or
           any(not isinstance(issue, dict) for issue in page)
           for page in pages)):
     raise ValueError('expected the issues API pages as JSON lists')
-  # Pages fetched one by one can shift and skip an issue; refuse a second page.
-  if len(pages) > 1:
-    raise ValueError('more than one page of open bugs (over 100)')
   bugs = []
   for issue in (issue for page in pages for issue in page):
     if 'pull_request' in issue:
@@ -73,10 +69,23 @@ def read_bugs(stream):
                        'bug label')
     bugs.append({'number': issue['number'], 'title': issue['title'],
                  'url': issue['html_url'],
-                 'labels': sorted(label['name'] for label in labels)})
+                 'other': any(label['name'] == OTHER_MODULE
+                              for label in labels)})
   if len({bug['number'] for bug in bugs}) != len(bugs):
     raise ValueError('an issue appears twice')
   return sorted(bugs, key=lambda bug: bug['number'])
+
+
+def read_bugs(stream):
+  """Return the open bugs from two reads of the issues API pages."""
+  reads = json.load(stream, object_pairs_hook=unique)
+  if not isinstance(reads, list) or len(reads) != 2:
+    raise ValueError('expected two reads of the issues API pages')
+  # Pages read one by one can shift and skip an issue; a shift shows as a change.
+  bugs, again = (parse(pages) for pages in reads)
+  if bugs != again:
+    raise ValueError('the open bugs changed while they were read; rerun')
+  return bugs
 
 
 def main():
@@ -87,8 +96,8 @@ def main():
 
   try:
     bugs = read_bugs(sys.stdin)
-    other = [bug for bug in bugs if OTHER_MODULE in bug['labels']]
-    blocking = [bug for bug in bugs if bug not in other]
+    other = [bug for bug in bugs if bug['other']]
+    blocking = [bug for bug in bugs if not bug['other']]
     errors = []
     if blocking:
       errors.append('A release requires zero open Drizzlet bugs.')
