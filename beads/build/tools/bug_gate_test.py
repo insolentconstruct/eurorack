@@ -127,7 +127,9 @@ class BugGateTest(unittest.TestCase):
 
   def test_reads_must_agree(self):
     # A page shift between reads skips an issue in one of them.
-    for again in ([[PEAKS]], [[BUG]],
+    pull = dict(BUG, number=7, title='Fix', html_url=f'{PULL}7',
+                pull_request={})
+    for again in ([[PEAKS]], [[BUG]], [[PEAKS, BUG, pull]],
                   [[dict(BUG, labels=[*PEAKS['labels']])]]):
       with self.subTest(again=again):
         result = self.run_gate(json.dumps([[PEAKS, BUG]]), '--record-approval',
@@ -160,6 +162,7 @@ class BugGateTest(unittest.TestCase):
                  json.dumps([[dict(BUG, pull_request=None)]]),
                  json.dumps([[dict(BUG, pull_request=True)]]),
                  json.dumps([[dict(BUG, pull_request={})]]),
+                 json.dumps([[{'pull_request': {}, 'html_url': f'{PULL}7'}]]),
                  '[[{"number": 90, "title": "Peaks ramp", "html_url": "u",'
                  ' "labels": [{"name": "bug"}],'
                  ' "labels": [{"name": "bug"}, {"name": "other-module"}]}]]'):

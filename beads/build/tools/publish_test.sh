@@ -42,7 +42,7 @@ tag=drizzlet-test
 export GITHUB_REPOSITORY=insolentconstruct/eurorack
 export CHANGELOG="$tmp/CHANGELOG.md" RELEASE_NOTES="$tmp/notes.md"
 export PATH="$tmp:$PATH" RELEASE_CALL="$tmp/release-call"
-unset APPROVED_BUG_LIST GITHUB_STEP_SUMMARY BUGS RELEASE_ENVIRONMENT ISSUE_QUERY_FAIL
+unset APPROVED_BUG_LIST GITHUB_STEP_SUMMARY BUGS BUGS_AGAIN RELEASE_ENVIRONMENT ISSUE_QUERY_FAIL
 mkdir "$tmp/assets"
 printf 'Test release notes.\n' > "$RELEASE_NOTES"
 for name in "$tag-wav.zip" "$tag-combo.zip" "$tag-combo.hex" NOTICE.txt \
@@ -60,7 +60,14 @@ case "$1 $2" in
   'api --paginate')
     [[ ${ISSUE_QUERY_FAIL:-0} != 1 ]] || exit 1
     [[ $* == 'api --paginate --slurp repos/insolentconstruct/eurorack/issues?state=open&labels=bug&per_page=100' ]] || exit 3
-    printf '%s\n' "${BUGS:-[[]]}"
+    # publish.sh reads twice; BUGS_AGAIN is the second read.
+    reads=$(cat "$RELEASE_CALL-reads" 2>/dev/null || echo 0)
+    echo $(((reads + 1) % 2)) > "$RELEASE_CALL-reads"
+    if [[ $reads == 1 ]]; then
+      printf '%s\n' "${BUGS_AGAIN:-${BUGS:-[[]]}}"
+    else
+      printf '%s\n' "${BUGS:-[[]]}"
+    fi
     ;;
   'release view') exit 1 ;;
   'release create') printf '%s\n' "$@" > "$RELEASE_CALL"; exit 42 ;;
@@ -127,7 +134,20 @@ if [[ $status != 42 || ! -e $RELEASE_CALL ]] ||
   exit 1
 fi
 
-unset BUGS RELEASE_NOTES
+# A pull request closed between the reads can hide a shifted bug.
+export BUGS_AGAIN='[[{"number":90,"title":"Peaks ramp","html_url":"https://github.com/insolentconstruct/eurorack/issues/90",
+  "labels":[{"name":"bug"},{"name":"other-module"}]}]]'
+mv "$RELEASE_CALL" "$tmp/previous-call"
+status=0
+bash beads/build/publish.sh "$tag" "$tmp/assets" > "$tmp/log" 2>&1 || status=$?
+if [[ $status != 1 || -e $RELEASE_CALL ]] ||
+    ! grep -qF 'changed while they were read' "$tmp/log"; then
+  echo 'ERROR: publish must compare two reads of the bug list' >&2
+  cat "$tmp/log" >&2
+  exit 1
+fi
+
+unset BUGS BUGS_AGAIN RELEASE_NOTES
 export GITHUB_OUTPUT="$tmp/output" GITHUB_STEP_SUMMARY="$tmp/summary"
 owner='{"type":"User","reviewer":{"login":"insolentconstruct"}}'
 other='{"type":"User","reviewer":{"login":"other-user"}}'

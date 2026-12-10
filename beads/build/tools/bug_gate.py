@@ -44,12 +44,15 @@ def unique(pairs):
 
 
 def parse(pages):
-  """Return the open bugs, without pull requests, from one read of the pages."""
+  """Return the open bugs, without pull requests, and every row's number."""
   if (not isinstance(pages, list) or not pages or
       any(not isinstance(page, list) or
           any(not isinstance(issue, dict) for issue in page)
           for page in pages)):
     raise ValueError('expected the issues API pages as JSON lists')
+  rows = [issue.get('number') for page in pages for issue in page]
+  if any(type(number) is not int or number < 1 for number in rows):
+    raise ValueError('expected issues and pull requests with a number')
   bugs = []
   for issue in (issue for page in pages for issue in page):
     if 'pull_request' in issue:
@@ -58,8 +61,7 @@ def parse(pages):
         raise ValueError('expected a pull request with a pull URL')
       continue
     labels = issue.get('labels')
-    if (type(issue.get('number')) is not int or issue['number'] < 1 or
-        not isinstance(issue.get('title'), str) or
+    if (not isinstance(issue.get('title'), str) or
         not isinstance(issue.get('html_url'), str) or
         not isinstance(labels, list) or
         any(not isinstance(label, dict) or
@@ -73,7 +75,7 @@ def parse(pages):
                               for label in labels)})
   if len({bug['number'] for bug in bugs}) != len(bugs):
     raise ValueError('an issue appears twice')
-  return sorted(bugs, key=lambda bug: bug['number'])
+  return sorted(bugs, key=lambda bug: bug['number']), sorted(rows)
 
 
 def read_bugs(stream):
@@ -81,9 +83,10 @@ def read_bugs(stream):
   reads = json.load(stream, object_pairs_hook=unique)
   if not isinstance(reads, list) or len(reads) != 2:
     raise ValueError('expected two reads of the issues API pages')
-  # Pages read one by one can shift and skip an issue; a shift shows as a change.
-  bugs, again = (parse(pages) for pages in reads)
-  if bugs != again:
+  # Newest first, a row skipped by a shift follows one removed mid-read; any
+  # removed row, pull requests too, is then in one read only.
+  (bugs, rows), again = (parse(pages) for pages in reads)
+  if (bugs, rows) != again:
     raise ValueError('the open bugs changed while they were read; rerun')
   return bugs
 
