@@ -84,7 +84,7 @@ The [options guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/bea
 
 - From RC1 with the same profile, settings, options and recordings frozen in Drizzlet carry over. From Beta 3 and earlier, Drizzlet options, width and diffusion reset to the profile's defaults. Calibration and stock settings carry over.
 - **Recordings from stock:** a recording frozen by stock firmware is not restored after the update, even one that RC1 or an earlier release restored but never froze again. Record it elsewhere before updating if you want to keep it. Drizzlet now restores only recordings carrying its checksum, which stock firmware doesn't write.
-- The update WAV plays for about [PENDING] minutes.
+- The update WAV plays for about 11.5 minutes.
 - Disconnect speakers during audio updates: the update audio can harm hearing.
 - If an update stops with all LEDs blinking, power on with FREEZE held and play it again from the start.
 - **If the module stays dead after an update**, or [A] stays steady white with every other LED dark for more than a minute after the file ends, the install usually didn't take. Don't just play the file again: reinstall in erase mode. Hold FREEZE and [M] while powering on, and keep holding for two seconds after FREEZE and SEED start alternating. Then release and wait 15 seconds before playing the file; the erase runs with no sign of its own. If [A] still stays white, the module needs an ST-Link ([recovery guide](https://github.com/insolentconstruct/eurorack/blob/{TAG}/beads/build/docs/RECOVERY.md)).
@@ -103,7 +103,7 @@ The [README](https://github.com/insolentconstruct/eurorack/blob/{TAG}/beads/buil
 
 [PENDING: RC2 module results, TL;DR first, as for RC1.]
 
-All [PENDING] host test programs pass and all [PENDING] deliberate faults are detected.
+All 26 host test programs pass and all 1,269 deliberate faults are detected.
 
 Thanks to **Jakelake111** for patiently reporting a module stuck on a white [A] after an update, which led to the startup fixes and the erase-mode advice, and to **ryjtyj** for the grain panning report.
 
