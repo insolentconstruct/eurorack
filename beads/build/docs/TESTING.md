@@ -252,7 +252,7 @@ Of 117 behaviours in the Beads manual, the module page and the [April 2021 updat
 
 ## Before release
 
-A Drizzlet release requires zero open issues labelled `bug`. The `release-gate` job lists open bugs and blocks approval if any are open. Configure the owner as the sole required reviewer for the protected `release` environment and disable administrator bypass before pushing a release tag. The owner reviews the gate summary before approving. Publishing checks the open bug list again and requires its digest to match the one recorded before approval.
+A Drizzlet release requires zero open issues labelled `bug`, except those also labelled `other-module`: bugs in another module's firmware, such as a Peaks tuneup. The `release-gate` job lists every open bug and blocks approval if any Drizzlet bug is open, or if more than 100 bugs and pull requests are labelled `bug`, which it can't read atomically. Configure the owner as the sole required reviewer for the protected `release` environment and disable administrator bypass before pushing a release tag. The owner reviews the gate summary before approving. Publishing checks the open bug list again and requires its digest to match the one recorded before approval.
 
 External checks; scripts and results are not in this repository.
 

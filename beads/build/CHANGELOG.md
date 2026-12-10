@@ -4,6 +4,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- The release gate ignores open bugs labelled `other-module`, such as a
+  Peaks tuneup bug, and lists them in its summary.
 - The delay-mode SEED latch fade is on in the factory profile; a profile
   can still switch at once, as stock (#183).
 - Grains from SEED latch Sync or Add edges and from Snap and trigger hits no

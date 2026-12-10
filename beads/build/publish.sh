@@ -38,7 +38,8 @@ fi
 
 check_bugs() {
   local bugs
-  if ! bugs=$(gh issue list --repo "$repo" --label bug --state open --limit 500 --json number,title,url); then
+  # gh issue list --label searches an index that can lag; the issues API does not.
+  if ! bugs=$(gh api --paginate --slurp "repos/$repo/issues?state=open&labels=bug&per_page=100"); then
     echo "Cannot fetch open bugs for $repo" >&2
     [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "Release bug gate: cannot fetch open bugs." >> "$GITHUB_STEP_SUMMARY"
     return 1

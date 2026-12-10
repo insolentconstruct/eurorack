@@ -57,9 +57,10 @@ case "$1 $2" in
     [[ $# == 2 && ${RELEASE_ENVIRONMENT:-missing} != missing ]] || exit 1
     printf '%s\n' "$RELEASE_ENVIRONMENT"
     ;;
-  'issue list')
+  'api --paginate')
     [[ ${ISSUE_QUERY_FAIL:-0} != 1 ]] || exit 1
-    printf '%s\n' "${BUGS:-[]}"
+    [[ $* == 'api --paginate --slurp repos/insolentconstruct/eurorack/issues?state=open&labels=bug&per_page=100' ]] || exit 3
+    printf '%s\n' "${BUGS:-[[]]}"
     ;;
   'release view') exit 1 ;;
   'release create') printf '%s\n' "$@" > "$RELEASE_CALL"; exit 42 ;;
@@ -88,12 +89,40 @@ check_label 'preview' true false
 check_label 'beta 4' false true
 
 mv "$RELEASE_CALL" "$tmp/previous-call"
-export BUGS='[{"number":420,"title":"Oliverb sustain","url":"https://github.com/insolentconstruct/eurorack/issues/420"}]'
+# The last labels key adds other-module; a lenient decoder would publish.
+export BUGS='[[{"number":420,"title":"Oliverb sustain","html_url":"https://github.com/insolentconstruct/eurorack/issues/420",
+  "labels":[{"name":"bug"}],"labels":[{"name":"bug"},{"name":"other-module"}]}]]'
+status=0
+bash beads/build/publish.sh "$tag" "$tmp/assets" > "$tmp/log" 2>&1 || status=$?
+if [[ $status != 1 || -e $RELEASE_CALL ]]; then
+  echo 'ERROR: publish must refuse duplicate keys in the bug list' >&2
+  cat "$tmp/log" >&2
+  exit 1
+fi
+
+export BUGS='[[{"number":90,"title":"Peaks ramp","html_url":"https://github.com/insolentconstruct/eurorack/issues/90",
+  "labels":[{"name":"bug"},{"name":"other-module"}]},
+  {"number":420,"title":"Oliverb sustain","html_url":"https://github.com/insolentconstruct/eurorack/issues/420",
+  "labels":[{"name":"bug"}]}]]'
 status=0
 bash beads/build/publish.sh "$tag" "$tmp/assets" > "$tmp/log" 2>&1 || status=$?
 if [[ $status != 1 || -e $RELEASE_CALL ]] ||
     ! grep -qF '#420 Oliverb sustain' "$tmp/log"; then
   echo 'ERROR: publish must stop before release creation when a bug is open' >&2
+  cat "$tmp/log" >&2
+  exit 1
+fi
+
+# A bug-labelled pull request is skipped.
+export BUGS='[[{"number":90,"title":"Peaks ramp","html_url":"https://github.com/insolentconstruct/eurorack/issues/90",
+  "labels":[{"name":"bug"},{"name":"other-module"}]},
+  {"number":7,"title":"Fix","html_url":"https://github.com/insolentconstruct/eurorack/pull/7","labels":[{"name":"bug"}],
+  "pull_request":{}}]]'
+status=0
+bash beads/build/publish.sh "$tag" "$tmp/assets" > "$tmp/log" 2>&1 || status=$?
+if [[ $status != 42 || ! -e $RELEASE_CALL ]] ||
+    ! grep -qF '#90 Peaks ramp' "$tmp/log"; then
+  echo 'ERROR: an other-module bug must be listed without stopping release' >&2
   cat "$tmp/log" >&2
   exit 1
 fi
