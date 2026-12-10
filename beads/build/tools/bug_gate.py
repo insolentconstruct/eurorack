@@ -83,8 +83,9 @@ def read_bugs(stream):
   reads = json.load(stream, object_pairs_hook=unique)
   if not isinstance(reads, list) or len(reads) != 2:
     raise ValueError('expected two reads of the issues API pages')
-  # Newest first, a row skipped by a shift follows one removed mid-read; any
-  # removed row, pull requests too, is then in one read only.
+  # Recently updated first, a row is skipped only after a read row is removed
+  # or an unread row is updated, which leaves one read with a missing or
+  # repeated row; compare all rows, pull requests too.
   (bugs, rows), again = (parse(pages) for pages in reads)
   if (bugs, rows) != again:
     raise ValueError('the open bugs changed while they were read; rerun')

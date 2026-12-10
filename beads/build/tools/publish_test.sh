@@ -59,7 +59,7 @@ case "$1 $2" in
     ;;
   'api --paginate')
     [[ ${ISSUE_QUERY_FAIL:-0} != 1 ]] || exit 1
-    [[ $* == 'api --paginate --slurp repos/insolentconstruct/eurorack/issues?state=open&labels=bug&per_page=100' ]] || exit 3
+    [[ $* == 'api --paginate --slurp repos/insolentconstruct/eurorack/issues?state=open&labels=bug&sort=updated&per_page=100' ]] || exit 3
     # publish.sh reads twice; BUGS_AGAIN is the second read.
     reads=$(cat "$RELEASE_CALL-reads" 2>/dev/null || echo 0)
     echo $(((reads + 1) % 2)) > "$RELEASE_CALL-reads"
