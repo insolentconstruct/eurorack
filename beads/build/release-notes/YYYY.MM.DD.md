@@ -4,7 +4,7 @@
 
 Released [PENDING YYYY.MM.DD] · tag `{TAG}`
 
-Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentconstruct/eurorack/discussions/[PENDING]); bugs as an [issue](https://github.com/insolentconstruct/eurorack/issues).
+Feedback welcome in the [RC2 feedback discussion](https://github.com/insolentconstruct/eurorack/discussions/494); bugs as an [issue](https://github.com/insolentconstruct/eurorack/issues).
 
 ## New since RC1
 
