@@ -122,6 +122,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - Require zero open bugs and owner approval before publishing, and publish
   release candidates as GitHub pre-releases.
+- The release gate ignores open bugs labelled `other-module`, such as a
+  Peaks tuneup bug, and lists them in its summary.
 - `make wav` refuses blob builds, whose update needs the sound region; use
   `build.sh OUTPUT_DIR --wav`.
 
