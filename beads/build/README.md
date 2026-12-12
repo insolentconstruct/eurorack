@@ -1,6 +1,6 @@
 # Drizzlet
 
-Drizzlet is alternative firmware for Mutable Instruments Beads, adding Plaits, spectral processing and grain controls. Release candidate 1 “Rime” was tested on one module; see [TESTING.md](docs/TESTING.md). Install at your own risk. This is not a Mutable Instruments product. All settings save; standard defaults retain stock behaviour.
+Drizzlet is alternative firmware for Mutable Instruments Beads, adding Plaits, spectral processing and grain controls. Release candidate 2 “Haar” builds on release candidate 1, which was tested on one module; see [TESTING.md](docs/TESTING.md). Install at your own risk. This is not a Mutable Instruments product. All settings save; standard defaults retain stock behaviour, except that delay-mode SEED latching fades instead of popping.
 
 ## Downloads and installation
 
@@ -27,7 +27,7 @@ Output limiter: REVERB on page 4 selects Stock, Fast release or Off in thirds, i
 
 Pitch scale. Three zones: Off, Chromatic and Scale. The factory bank cycles through Fifths (steady coral), Major (steady amber), Minor (steady blue), Major pentatonic (slow amber), Minor pentatonic (slow blue), Pelog (steady teal), Raag Bhairav (steady violet) and Raag Shri (two pink pulses). Tap SEED in Scale to step; holds do nothing, and taps neither trigger nor latch. Pelog and the raags are microtonal. Pitch scale snaps each new grain's final pitch after combining PITCH, CV and randomness, including Beads wavetable grains. Plaits and Spectral also follow Pitch scale. Grains already playing, the continuous wavetable oscillator and delay pitch keep their pitch. Hygrostat can replace and reorder this bank, including each scale definition, colour and flash pattern. Use the guide generated for your profile.
 
-Random pitch steps selects Free, Fifths and octaves or Recent notes in thirds (steady green / yellow / red). Fifths and octaves snaps counter-clockwise PITCH randomness relative to the PITCH setting. For a C note, this gives C/G across octaves; G below C is a downward fourth. Recent notes, with PITCH patched, gives each new grain one of the last notes sent to PITCH, relative to the PITCH setting (a negative CV plays below it); turning the attenurandomizer further counter-clockwise chooses from more of them (up to eight); a glide faster than a tenth of a semitone per second counts where it stops. Unpatched it plays as Free. Free and clockwise stay continuous before Pitch scale, which applies afterward and can change the interval. This affects granular playback and Beads wavetable grains, not the delay pitch, the continuous oscillator, Plaits or Spectral; in the wavetable synth Recent notes plays as Free.
+Random pitch steps selects Free, Fifths and octaves or Recent notes in thirds (steady green / yellow / red). Fifths and octaves snaps counter-clockwise PITCH randomness relative to the PITCH setting. For a C note, this gives C/G across octaves; G below C is a downward fourth. Recent notes, with PITCH patched, gives each new grain one of the last notes sent to PITCH, relative to the PITCH setting (a negative CV plays below it); turning the attenurandomizer further counter-clockwise chooses from more of them (up to eight); a steady glide of 0.13 semitone per second or faster counts where it stops. Unpatched it plays as Free. Free and clockwise stay continuous before Pitch scale, which applies afterward and can change the interval. This affects granular playback and Beads wavetable grains, not the delay pitch, the continuous oscillator, Plaits or Spectral; in the wavetable synth Recent notes plays as Free.
 
 Attacks selects Off, Snap or Snap and trigger in thirds. Hits are detected relative to the recent input level, before the input gain. Snap uses the last 64 hits recorded: each new grain's start moves back to the nearest earlier hit within a tenth of a second, if there is one. TIME still scans continuously, so Snap does not slice the buffer. Turn Attacks on before freezing; an already frozen recording is not analysed. Snap and trigger also starts a grain on each hit, on top of DENSITY's grains (at noon, hits only) and while frozen too. Only granular playback uses hits: not delay, Spectral or the synths. SEED and its cable work as usual.
 
@@ -112,7 +112,7 @@ The Processor chord switches to Spectral and back to the previous engine, or to 
 
 A custom Hygrostat profile was checked on a module: its audio install and the Spectral shortcut's [A] colours. Custom scales and tail choices are checked by host tests only. Page 4 provides LED brightness and SEED latch with stock starting values. Seven additional options are off in standard firmware:
 
-- Version at boot flashes light-blue, then three times (Beta 3 and RC1), without delaying startup.
+- Version at boot flashes light-blue, then three times (Beta 3, RC1 and RC2), without delaying startup.
 - Delay indication flashes [A] red entering or leaving delay.
 - Pitch notch indication lights [A] blue at unison and octave knob plateaus, including both ends, independently of CV and randomness. These cues yield to warnings and meters.
 - Live assignment LEDs follow CV magnitude, retaining assignment patterns and stock weighting.
@@ -132,7 +132,7 @@ Hygrostat can replace the complete scale bank with up to 14 scales, each with 1�
 
 Synth reverb tail is a separate profile choice: Keep is the stock default; Fixed Clear clears the tail when leaving either synth by manual stop, input patching or processor changes. It adds no panel gesture or options-page slot. Sample-rate changes still restart the converter and briefly interrupt audio.
 
-Delay SEED latch fade is a separate profile choice: the factory profile fades; Off switches at once, as stock. Fixed Fade briefly dips the delay around a delay-mode SEED latch, unlatch or cable change, instead of popping. It adds no panel gesture or options-page slot.
+Delay SEED latch fade is a separate profile choice: the factory profile fades; Off switches at once, as stock. Fixed Fade briefly dips the delay around a delay-mode SEED latch or unlatch by hand, or SEED plugged or unplugged while latched, instead of popping; a clocked latch switches at once. It adds no panel gesture or options-page slot.
 
 Options page idle timeout is a separate profile choice: Off, the default, keeps the pages open until you close them; 5, 10, 20 or 30 s closes them after that long without a button press, page change or turn of an option knob on the page, keeping your changes.
 
@@ -156,7 +156,7 @@ Hold [A] and press FREEZE while Plaits plays to step banks or while Rings plays 
 
 ## Saved data
 
-Stock settings and calibration carry over; Drizzlet options, width and diffusion from earlier releases, Beta 2 and 3 included, reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading: freeze it again once. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; earlier Drizzlet reads new settings as stock.
+Stock settings and calibration carry over, and so do RC1's Drizzlet options with the same profile; Drizzlet options, width and diffusion from Beta 3 and earlier reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading; record it elsewhere first to keep it. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; Beta 3 and earlier read new settings as stock. After a return to stock, two rare cases can roll stock saves back to older values when Drizzlet is reinstalled: saves made after a power cut that Drizzlet hadn't finished handling, and saves after a stock recalibration that measures exactly the old values.
 
 ## Reset and recovery
 
@@ -168,9 +168,11 @@ Damaged calibration restores automatically from its copy; damaged frozen buffers
 
 Power on holding SEED to repair. Blinking green [A] with mix LEDs lit means success; recalibrate. Fast red and mix blinking means failure; retry.
 
-A steady white [A] with every other LED dark for more than a minute means the firmware never reached its interface, usually because none is running: the updater lights it at power-on and the firmware clears it once its interface starts. Reinstall in erase mode: hold FREEZE and [M] while powering on until FREEZE and SEED alternate, then play the file. Outside the options page, a steady red [A] with every button dead means the firmware crashed; the lit mix LEDs show how far start-up got (none: hardware, one: settings, two: sounds or frozen buffer, three: running). Power on holding SEED, then reinstall.
+The updater lights [A] white at power-on and the firmware clears it once its interface starts. If a module stays dead after an update, or [A] stays steady white with every other LED dark for more than a minute after the file ends, the install usually didn't take. Don't just play the file again: reinstall in erase mode. Hold FREEZE and [M] while powering on, and keep holding for two seconds after FREEZE and SEED start alternating. Then release and wait 15 seconds before playing the file; the erase runs with no sign of its own. If [A] still stays white, ST-Link recovery is needed (below).
 
-If reinstalling fails to restore startup, consult https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.10.27 and its warnings.
+Outside the options page, a steady red [A] with every button dead means the firmware crashed; the lit mix LEDs show how far start-up got (none: hardware, one: settings, two: sounds or frozen buffer, three: running). Power on holding SEED, then reinstall.
+
+If reinstalling doesn't clear a crash, consult https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.10.27 and its warnings.
 
 Back up calibration before ST-Link recovery. Erase only written sectors; a full-chip or mass erase loses calibration and settings. See [RECOVERY.md](docs/RECOVERY.md) for backup, restore and ST-Link commands. Use backups only on their original module.
 

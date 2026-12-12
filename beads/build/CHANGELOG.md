@@ -2,28 +2,8 @@
 
 Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
 
-## Unreleased
+## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.MM.DD]`, release candidate 2 "Haar")
 
-- The release gate ignores open bugs labelled `other-module`, such as a
-  Peaks tuneup bug, and lists them in its summary.
-- The delay-mode SEED latch fade is on in the factory profile; a profile
-  can still switch at once, as stock (#183).
-- Grains from SEED latch Sync or Add edges and from Snap and trigger hits no
-  longer pan at random at DENSITY noon: with no randomness they play centred,
-  as a regular clock does (#438).
-- Plaits, Rings, Spectral and the resonator hold a quantized note through CV
-  noise at a scale midpoint, with Braids' hysteresis (#441).
-- Recent notes ignores CV noise during glides: steady glides of 0.13
-  semitone per second or faster count only where they stop (#243).
-- Changing the gain ceiling while playing ramps the gain instead of
-  stepping it (#446).
-- The trigger divider keeps its interval arithmetic in range after hours
-  without a SEED edge (#451), and Plaits Speech no longer reads past its
-  phoneme table on the last consonant (#452).
-- Require zero open bugs and owner approval before publishing, and publish release candidates as GitHub pre-releases.
-
-- Keep presses that start during the storage warning suppressed until release,
-  and accept quick re-presses after the warning (#423).
 - Oliverb always runs at Parasites' 32 kHz, as Parasites does, whatever the
   quality. At 24 and 48 kHz its rescaled tank held some shimmer tails that
   Parasites lets die away, and let some of Parasites' held tails decay; both
@@ -31,9 +11,52 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   does, and FREEZE is the hold. In Oliverb the quality sets input clipping
   and the quality to return to, its LED shows the selected quality, and a
   quality change keeps the tail (#420).
+- The delay-mode SEED latch fade is on in the factory profile; a profile
+  can still switch at once, as stock (#183).
+- Grains from SEED latch Sync or Add edges and from Snap and trigger hits no
+  longer pan at random at DENSITY noon: with no randomness they play centred,
+  as a regular clock does (#438).
+- Plaits, Rings, Spectral and the resonator hold a quantized note through CV
+  noise at a scale midpoint, with Braids' hysteresis (#441).
+- Recent notes ignores CV noise during glides: steady glides of 0.13 semitone
+  per second or faster count only where they stop (#243).
+- Changing the gain ceiling while playing ramps the gain instead of
+  stepping it (#446).
+- The trigger divider keeps its interval arithmetic in range after hours
+  without a SEED edge (#451), and Plaits Speech no longer reads past its
+  phoneme table on the last consonant (#452).
+- The Rings resonator no longer reads past its damping table at full
+  damping (#468).
+- Grains stop after a fast SEED clock stops (#469), and plugging into SEED
+  no longer fires a grain from an earlier gate (#475); together they add
+  about 3 instructions per audio block. A fast clock that stops while SEED
+  is unlatched, in delay mode, in Oliverb or in another synth no longer
+  fires its old grains or notes on return, its timeout keeps running
+  through a reverb change, and one that stops high no longer holds OUT R
+  high (#491). About 3 more instructions per granular audio block, up to
+  22 per silent transition block.
+- Snap hears the first attack after FREEZE is released (#471). The attack
+  detector keeps running while frozen: about 290 more instructions per
+  frozen block with Snap, as Snap and trigger already spent.
+- Stereo Spectral freezes both channels at the same hop: each frame keeps
+  the controls it was ready with, and both channels transform the same
+  frame (#480).
+- Evolving frozen feedback's slower timing at 32 and 24 kHz is documented
+  (#477).
+- The Plaits drone follows Stereo width.
 
 - A FREEZE press or gate that arrives as an engine, quality or media change
   finishes fading out now holds the change (#432).
+- A pause for a same-rate handoff (a quality change at one rate, a Processor
+  change, Plate or Bloom, a mono switch) lets the last queued fade blocks
+  play out instead of cutting them (#456). Quality changes at one rate are
+  now silent; changes between rates keep Beta 2's smaller converter-restart
+  click, which Mutable Instruments also found unavoidable (#53).
+- A live synth change clears the shared reverb tank instead of replaying the
+  old tail out of order (#470).
+- A reconfigure restarts the feedback resonator and the grain diffuser from
+  silence (#474).
+- Audio starts at power-up with the FREEZE gate high (#467).
 
 - Two startup failures no longer leave [A] silently white (#112). A CV
   converter that never calibrates gives up after three tries, with the CV
@@ -41,8 +64,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   one mix LED per startup stage reached. The firmware clears the updater's
   white as soon as its interface starts, so steady white means the firmware
   never got that far.
-- Buttons held at power-up do nothing until released, so SEED's settings
-  reset with [A] also held no longer turns on monophonic grains (#442).
+- Buttons held at power-up start no panel gesture until released; SEED's
+  settings reset still works, and with [A] also held it no longer turns on
+  monophonic grains (#442).
+- Keep presses that start during the storage warning suppressed until release,
+  and accept quick re-presses after the warning (#423).
 - [A] gestures and [A]+knob amounts whose options save is refused (a
   profile that failed to load, a low supply or a stuck mirror sector) blink
   [A] slowly red, as options pages do (#448).
@@ -50,63 +76,54 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   edit can no longer be undone by a save running at the same moment (#440).
 - The Spectral refusal cue no longer covers the calibration rejection blink
   (#444), and LED cues no longer replay after 49.7 days powered (#445).
-- A power cut during any save that erases a flash sector no longer resets the
-  settings or the Drizzlet options: the values from before the save or the
-  new ones load. Before each erase, the other sector gets a copy (#447, #453).
-
-- The factory test's calibration is saved by the main loop rather than the
-  interrupt that receives the request, so it can't cut into another save (#464).
-  It replies 0 when that save is refused.
-- Audio starts at power-up with the FREEZE gate high (#467).
-- The Rings resonator no longer reads past its damping table at full
-  damping (#468).
-- Grains stop after a fast SEED clock stops (#469). With #475 this adds
-  about 3 instructions per audio block.
-- A fast SEED clock that stops while SEED is unlatched, in delay mode, in
-  Oliverb, in another synth or during a reverb change no longer fires its
-  old grains or notes on return, and one that stops high no longer holds
-  OUT R high (#491). About 3 more instructions per granular audio block, 22
-  per silent transition block.
-- A live synth change clears the shared reverb tank instead of replaying the
-  old tail out of order (#470).
-- Snap hears the first attack after FREEZE is released (#471). The attack
-  detector keeps running while frozen: about 290 more instructions per
-  frozen block with Snap, as Snap and trigger already spent.
 - [M] skips Stereo width in Oliverb and Spectral (#472), and diffusion in the
-  synths and Spectral (#478).
+  synths and Spectral. [A]+SEED's monophonic grains are refused with the red
+  double flash where they aren't played: Spectral, Oliverb, Abyss, Plaits
+  and Rings. OPTIONS.md lists the settings Oliverb, Abyss and the synths
+  keep but ignore (#478).
 - With no playable synth, the Synth page keeps its value (#473).
-- A reconfigure restarts the feedback resonator and the grain diffuser from
-  silence (#474).
-- Plugging into SEED no longer fires a grain from an earlier gate (#475).
-- Thawing after a finished buffer save also doubles the wait for the next,
-  so a slow LFO on FREEZE erases the buffer sectors at most about once
-  every five minutes instead of on every cycle (#476).
-- Evolving frozen feedback's slower timing at 32 and 24 kHz is documented
-  (#477).
-- [A]+SEED's monophonic grains are refused with the red double flash where
-  they aren't played: Spectral, Oliverb, Abyss, Plaits and Rings (#478).
-  OPTIONS.md lists the settings Oliverb, Abyss and the synths keep but
-  ignore.
-- Stereo Spectral freezes both channels at the same hop: each frame keeps
-  the controls it was ready with, and both channels transform the same
-  frame (#480).
-- A calibration rejected at its last step no longer reaches the CVs for a
-  block; accepted values are copied in with interrupts masked (#481).
-- A thaw refused for a low supply is saved once the supply recovers, so the
-  discarded recording doesn't return at power-up (#483).
-- Power-up rewrites a settings sector whose States end at an unreadable
-  word, which stock firmware would fault on after a downgrade (#482).
+
+- A power cut during any save that erases a flash sector no longer resets the
+  settings or the Drizzlet options: each keeps its values from before the save
+  or loads the new ones. Any record the erase would remove is kept first in
+  the other settings sector or, if it can't take one, in a staging area after
+  the frozen recording (#447, #453). After going back to stock, two rare cases
+  can roll stock saves back when Drizzlet returns; see the README, Saved data.
+- Power-up rewrites, when the supply allows, a settings sector whose
+  States end at an unreadable word, which stock firmware would fault on
+  after a downgrade (#482).
+- When sector 14 was rebuilt for a staged options record and its blank first
+  slot never programs, power-up no longer erases sector 14: the staged
+  record still loads, and a later change that staging can't hold stays in
+  RAM (#485).
+- A first settings-sector State slot that never programs and still reads
+  blank no longer erases the sector at every power-up or save: the State
+  stays in the calibration's trailer and later saves stay in RAM until
+  power-up (#488). A later slot that still refuses after one rewrite keeps
+  State saves in RAM while it refuses, rather than erasing on each save.
 - A frozen recording is restored only when its checksum validates, so a
   stock backup cut short no longer returns as a partial recording (#484).
   A recording frozen by stock firmware is not restored after upgrading.
-- A sector-14 record slot that never programs no longer erases sector 14 at
-  every power-up, and the options change is kept in staging (#485).
-- A first settings-sector State slot that never programs no longer erases
-  the sector at every power-up or save: the State stays in the
-  calibration's trailer and later saves stay in RAM until power-up (#488).
-- The Plaits drone follows Stereo width.
-- A State slot that refuses a write after one rewrite keeps later State
-  saves in RAM until power-up, rather than erasing the sector on each save.
+- Thawing after a finished buffer save also doubles how long FREEZE must
+  stay on before the next backup starts, from 10 s up to 320 s; an on
+  phase shorter than the wait skips the backup, so a slow LFO on FREEZE
+  can erase the buffer sectors less often. A minute with FREEZE off, in a
+  mode that makes backups, resets the wait (#476).
+- A thaw refused for a low supply is saved once the supply recovers and
+  backups run again, so the discarded recording doesn't return at power-up
+  (#483).
+- Spectral keeps playing through a flash erase instead of cutting out for a
+  second or two (#439).
+- The factory test's calibration is saved by the main loop rather than the
+  interrupt that receives the request, so it can't cut into another save
+  (#464). It replies 0 when that save is refused.
+- A calibration rejected at its last step no longer reaches the CVs for a
+  block; accepted values are copied in with interrupts masked (#481).
+
+- Require zero open bugs and owner approval before publishing, and publish
+  release candidates as GitHub pre-releases.
+- The release gate ignores open bugs labelled `other-module`, such as a
+  Peaks tuneup bug, and lists them in its summary.
 - `make wav` refuses blob builds, whose update needs the sound region; use
   `build.sh OUTPUT_DIR --wav`.
 

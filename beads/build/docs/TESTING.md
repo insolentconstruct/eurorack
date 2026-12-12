@@ -2,6 +2,10 @@
 
 The 26 host programs in the table below hold 594 named test sections and
 4,885 assertion sites; the mutation check has 1,269 deliberate fault patterns.
+On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
+the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
+and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
+which detected all 1,269 faults, passed.
 On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
 and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
 passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
