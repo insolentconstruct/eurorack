@@ -1042,7 +1042,16 @@ void TestLowSupplyThaw() {
   }
   CHECK(r.backup.thaw_pending_);
   TestFlash().supply_low = false;
-  r.backup.Process(false);
+  // Retries wait 10 s: dips at the save's own check meanwhile use none.
+  for (int i = 0; i < 5; ++i) {
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 2;
+    system_clock.Tick();
+    r.backup.Process(false);
+  }
+  TestFlash().supply_dips = 0;
+  CHECK(r.backup.thaw_pending_ && r.backup.thaw_retries_ == 0);
+  Run(r, false, 10000);
   CHECK(!r.backup.thaw_pending_);
   CHECK(TestFlash().low_supply_writes == 0);
   Rig after;
@@ -1083,7 +1092,7 @@ void TestLowSupplyThaw() {
       TestFlash().supply_dips = 1u << (read - 1);
       dip.backup.Process(false);
       TestFlash().supply_dips = 0;
-      dip.backup.Process(false);
+      Run(dip, false, 10000);
       CHECK(!dip.backup.thaw_pending_);
       Rig dipped;
       CHECK(!dipped.Boot());
@@ -1113,7 +1122,7 @@ void TestLowSupplyThaw() {
       TestFlash().supply_dips = (1u << (first - 1)) | (1u << (second - 1));
       two.backup.Process(false);
       TestFlash().supply_dips = 0;
-      two.backup.Process(false);
+      Run(two, false, 10000);
       CHECK(!two.backup.thaw_pending_);
       Rig rebooted;
       CHECK(!rebooted.Boot());
@@ -1130,15 +1139,18 @@ void TestLowSupplyThaw() {
     Fill(5);
     CHECK(flutter.Freeze(0));
     flutter.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
-    for (int pass = 0; pass < 20; ++pass) {
-      if (pass == 10) {
+    // Retries at 10, 30 and 70 s; none after, up to 175 s.
+    for (int ms = 0; ms < 175000; ++ms) {
+      if (ms == 75000) {
         flash_operations = 0;
       }
       TestFlash().pvd_reads = 0;
       TestFlash().supply_dips = 1u << (read - 1);
+      system_clock.Tick();
       flutter.backup.Process(false);
     }
     TestFlash().supply_dips = 0;
+    CHECK(flutter.backup.thaw_retries_ <= 3);
     CHECK(flash_operations == 0);
   }
   TestFlash().on_write = NULL;

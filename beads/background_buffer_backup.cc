@@ -71,6 +71,7 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   retry_pending_ = false;
   thaw_pending_ = false;
   thaw_retries_ = 0;
+  thaw_time_ = 0;
   commit_pending_ = false;
   remaining_sectors_ = 0;
   remaining_bytes_ = 0;
@@ -154,9 +155,12 @@ bool BackgroundBufferBackup::SaveState(bool frozen) {
 }
 
 void BackgroundBufferBackup::RetryThaw() {
-  // Bounded: a supply that keeps dipping mid-save can't erase on every pass.
+  // After 10, 20 and 40 s, as backups: a supply that keeps dipping mid-save
+  // can't erase on every pass, nor a brief one use up the retries.
   if (thaw_pending_ && !Flash::SupplyLow() &&
-      thaw_retries_ < kMaxBackupRetries) {
+      thaw_retries_ < kMaxBackupRetries &&
+      system_clock.milliseconds() - thaw_time_ >=
+          (kBackupDelay << thaw_retries_)) {
     ++thaw_retries_;
     SaveThaw();
   }
@@ -165,6 +169,7 @@ void BackgroundBufferBackup::RetryThaw() {
 // One refused for a low supply is retried once it recovers (#483).
 void BackgroundBufferBackup::SaveThaw() {
   thaw_pending_ = !SaveState(false) && settings_->supply_refused();
+  thaw_time_ = system_clock.milliseconds();
 }
 
 void BackgroundBufferBackup::CommitSave() {
