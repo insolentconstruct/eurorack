@@ -1144,11 +1144,13 @@ void TestLowSupplyThaw() {
       if (ms == 75000) {
         flash_operations = 0;
       }
-      if (ms == 29000) {
-        CHECK(flutter.backup.thaw_retries_ <= 1);
-      }
-      if (ms == 69000) {
-        CHECK(flutter.backup.thaw_retries_ <= 2);
+      // Due at 10, 30 and 70 s while the attempts keep failing.
+      const int due = ms > 70000 ? 3 : ms > 30000 ? 2 : ms > 10000 ? 1 : 0;
+      if (ms == 9000 || ms == 11000 || ms == 29000 || ms == 31000 ||
+          ms == 69000 || ms == 71000) {
+        const BackgroundBufferBackup& b = flutter.backup;
+        CHECK(b.thaw_retries_ <= due);
+        CHECK(read == 1 || !b.thaw_pending_ || b.thaw_retries_ == due);
       }
       TestFlash().pvd_reads = 0;
       TestFlash().supply_dips = 1u << (read - 1);
