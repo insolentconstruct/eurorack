@@ -109,7 +109,7 @@ void MainLoopStep() {
   MonitorStateChange();
   if (!synth_mode) {
     background_buffer_backup.Process(ui.freeze_led_state());
-  } else {
+  } else if (!ui.freeze_led_state()) {
     background_buffer_backup.RetryThaw();
   }
 }
@@ -1505,7 +1505,14 @@ void TestLowSupplyThawInSynthMode() {
   r.StartAutomatic();
   CHECK(synth_mode && background_buffer_backup.thaw_pending_);
   TestFlash().supply_low = false;
-  r.Advance(1);
+  // Not while FREEZE holds the synth.
+  ui.freeze_button_state_ = true;
+  r.Tick(1, false);  // The blocks see it first.
+  r.Tick(100);
+  CHECK(ui.freeze_led_state() && background_buffer_backup.thaw_pending_);
+  CHECK(background_buffer_backup.thaw_retries_ == 0);
+  ui.freeze_button_state_ = false;
+  r.Tick(10);
   CHECK(!background_buffer_backup.thaw_pending_);
   Settings loaded;
   CHECK(loaded.Init(false) && !loaded.state().frozen);
