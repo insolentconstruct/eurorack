@@ -188,7 +188,11 @@ bool Settings::SavePersistentData() {
 void Settings::RestorePersistentData() {
   PersistentData durable;
   if (ReadPersistentData(&durable)) {
+    // Masked, so no audio block reads half of one calibration.
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
     persistent_data_ = durable;
+    __set_PRIMASK(primask);
     chunk_storage_.SavePersistentData();
   }
 }
