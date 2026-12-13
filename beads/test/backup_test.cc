@@ -1144,6 +1144,12 @@ void TestLowSupplyThaw() {
       if (ms == 75000) {
         flash_operations = 0;
       }
+      if (ms == 29000) {
+        CHECK(flutter.backup.thaw_retries_ <= 1);
+      }
+      if (ms == 69000) {
+        CHECK(flutter.backup.thaw_retries_ <= 2);
+      }
       TestFlash().pvd_reads = 0;
       TestFlash().supply_dips = 1u << (read - 1);
       system_clock.Tick();
