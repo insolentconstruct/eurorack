@@ -6,7 +6,7 @@ Measure audio-path changes by worst-case cycles and sound identity.
 
 Historical comparison (October 2026, Beta 1 era), same panel test, whole
 callback: Drizzlet peaked at 94,311/120,000 cycles (78.6%); vanilla source at
-110,947 (92.5%). Audio is unchanged. RC1's module results go in [TESTING.md](TESTING.md).
+110,947 (92.5%). Audio is unchanged. Module results are in [TESTING.md](TESTING.md) and each release's notes.
 
 | Module, whole audio callback, worst block | Stock, panel | Stock, stress test | Clouds-style, panel |
 |---|---:|---:|---:|
@@ -256,6 +256,7 @@ Drizzlet writes each block's output one frame late: the codec driver stores the 
 - **Module (measured, beads-tuneup build).** The beads-tuneup build has the same codec driver change. On one module, late samples start at 96.9%, 97.3% and 97.7% of the block at 48, 32 and 24 kHz, up from 90.8%, 86.6% and 82.7% without the delay; just above those points the firmware flagged occasional late blocks while the output was still clean. Its release build played the crackle recipe with no clicks in about 6 minutes.
 - **Module (measured, Beta 4 test build).** A test build of an earlier Beta 4 commit held the callback at set lengths, with the DSP skipped and a test sine playing, as for beads-tuneup. It is clean up to 117,320 cycles (97.8%) at 48 kHz and 117,747 (98.1%) at 32 kHz; the firmware flagged its first late block at 98.8% and 98.6%, with the output still clean. The working limits are floor(2 × (edge − 1)) / 2, fixed before the run: 96.5% and 97.0%. The 24 kHz search was inconclusive: the SAI underrun flag was already set before its first point, most likely left by the rate change [inferred], so 24 kHz keeps 90% until it is measured.
 - **Module (measured, RC1 timing build).** All 19 workload checks passed with zero dropped callbacks, and all 10 click scans were clean. These checks do not remeasure the deadline edge. Figures: [TESTING.md](TESTING.md#release-candidate-1).
+- **Module (measured, RC2 timing build).** All 30 checks passed with zero dropped callbacks and clean click scans. Figures: [RC2 notes](../release-notes/2026.12.12.md#tested-on-a-module).
 - **Not yet measured.** The module deadline edge at 24 kHz and output behavior during deliberate overruns above 100% of the block budget. The [RC1 module checks](TESTING.md#release-candidate-1) cover synth start, rate-change flags and blanking during four quality changes.
 
 ## Rules for future changes

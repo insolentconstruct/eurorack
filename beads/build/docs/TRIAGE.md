@@ -25,7 +25,7 @@ THE SOFTWARE.
 
 The [request tracker][tracker] counts requesters. The [roadmap][roadmap]
 and vote guided the original selection. The verdicts below record that
-planning, with the shipped TIME CV choice marked.
+planning, with requests shipped since marked.
 Costs below are estimates unless marked measured. Stock risk describes
 the paths that need regression coverage. Fixed Hygrostat choices use no
 factory slot, gesture or saved field.
@@ -62,12 +62,12 @@ factory slot, gesture or saved field.
 | [#38][38] Independent decay | **No duplicate.** ID 54 in the base. Stock loop and mix mapping, separate Fixed renderer. Full-wet range is a separate question. |
 | [#48][48] Send mix and grain tails | **No duplicate.** ID 32 Send already implemented. Stock grain lifetimes provide precedent. Recording/feedback remain active; tails and default entry need coverage. |
 | [#51][51] Wavetable level | **No duplicate.** ID 50 adds synth output trim in a selected callback, following Beads' level controls and preserving OUT R gates. An independent live gain gesture remains a separate request. |
-| [#53][53] Quality-switch pop | **Later.** Same-rate fades and kept codec clocks already addressed much of this. Mutable Instruments called the stock reset click and buffer clear normal. Residual rate-change analog transient needs converter evidence, no panel change. |
+| [#53][53] Quality-switch pop | **Closed in RC2.** Quality changes at one rate are silent. Changes between rates keep a smaller converter-restart click, which Mutable Instruments also found unavoidable. |
 | [#58][58] Attack detection | **No duplicate.** Attacks and sensitivity shipped. Arbhar inspired the requested behavior; existing Beads gain follower and mark table keep the cost bounded. Snap alone and sensitivity still need module checks. |
 | [#88][88] Monsoon-style resonator | **Later** for the alternate Processor mode. Rings-derived modal option already exists. The Parasites study reused 128 KiB of delay RAM, about 9.8 KiB flash and 620 B state; it still needs a distinct control mapping and vote. |
-| [#183][183] SEED latch pop | **No duplicate.** Beta 3 opt-in fade. Stock tapped/knob timing switch is the source in emulator tests. Remaining work is a reproducible module row with the fade On and Off. |
+| [#183][183] SEED latch pop | **Shipped in RC2.** The Beta 3 fade is on in the factory profile; a profile can still switch at once, as stock. |
 | [#237][237] Shipped grain stealing | **No duplicate.** ID 34 follows the owner decision and 2021/2024 stock. Module cost previously 3.4–3.6 CPU points, Cold digital still open. |
-| [#243][243] False notes during slow glides | **No duplicate.** Existing Recent notes refinement extends the settle rule; verify stepped notes and slow glides. Custom feature, small timing state. |
+| [#243][243] False notes during slow glides | **Shipped in RC2.** Steady glides of 0.13 semitone per second or faster count only where they stop. |
 | [#285][285] Page opening and preview | **No duplicate.** IDs 37/38, two fixed UI choices on the existing page controller, no sample work; check LED timing. |
 | [#287][287] Startup quality suggestion | **No duplicate.** ID 39 existing, using profile identity and stock quality values. Verify saved settings and frozen recording precedence. |
 | [#301][301] Configurable [A] gestures | **No duplicate.** Existing custom toggle and mix assignments reuse Beads' button combos, with profile validation for bank access. Main knob takeover remains #305. |

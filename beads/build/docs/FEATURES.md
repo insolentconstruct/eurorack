@@ -109,10 +109,12 @@ and checksum loads. Stock, the alphas and Beta 1 never touch sector 14.
 A latest record of another version gives the profile's defaults; no older slot
 is read instead. A byte at or past its option's value count is not set, so the
 profile's default applies. Width and diffusion follow the installed profile
-until their amount is edited. If an earlier record has the same profile,
-amounts that differ from the defaults carry over. With a
-different profile, those earlier amounts start from the new defaults. Off and
-Fixed features keep their saved byte.
+until their amount is edited. When the profile changes, options both profiles
+leave adjustable and edited width and diffusion amounts (byte 29) carry over;
+settings the new profile fixes or turns off follow it, and their saved bytes
+are kept. A record written before byte 29 keeps amounts that differ from the
+defaults only with its own profile; with a different profile they start from
+the new defaults.
 Options are not promised across betas: Beta 2 and 3 options start from the
 profile's defaults, and their packed bytes 10–23 are ignored and cleared at the
 next state save. A new layout changes the version. `resources/features-frozen.json`
