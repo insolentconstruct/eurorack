@@ -44,6 +44,8 @@ class BackgroundBufferBackup {
   void Init(Processor* processor, Settings* settings);
   bool Load();
   void Process(bool freeze_state);
+  // Main loop in synth mode, where Process doesn't run.
+  void RetryThaw();
   
   void EraseSector();
   void WriteBlock();

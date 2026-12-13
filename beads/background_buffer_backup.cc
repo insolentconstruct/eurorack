@@ -152,6 +152,12 @@ bool BackgroundBufferBackup::SaveState(bool frozen) {
   return settings_->SaveState();
 }
 
+void BackgroundBufferBackup::RetryThaw() {
+  if (thaw_pending_ && !Flash::SupplyLow()) {
+    SaveThaw();
+  }
+}
+
 // One refused for a low supply is retried once it recovers (#483).
 void BackgroundBufferBackup::SaveThaw() {
   const bool low = Flash::SupplyLow();
@@ -265,9 +271,8 @@ void BackgroundBufferBackup::WriteBlock() {
 void BackgroundBufferBackup::Process(bool freeze_state) {
   const uint32_t now = system_clock.milliseconds();
   // A thaw in this pass saves it below, once.
-  if (thaw_pending_ && !Flash::SupplyLow() &&
-      (freeze_state || !previous_freeze_state_)) {
-    SaveThaw();
+  if (freeze_state || !previous_freeze_state_) {
+    RetryThaw();
   }
   if (!freeze_state) {
     if (freeze_state_) {

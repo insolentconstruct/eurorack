@@ -109,6 +109,8 @@ void MainLoopStep() {
   MonitorStateChange();
   if (!synth_mode) {
     background_buffer_backup.Process(ui.freeze_led_state());
+  } else {
+    background_buffer_backup.RetryThaw();
   }
 }
 
@@ -1466,6 +1468,28 @@ void TestFreezeAtBoot() {
   }
 }
 
+// A thaw refused for a low supply is saved in synth mode too, once the
+// supply recovers (#483).
+void TestLowSupplyThawInSynthMode() {
+  test_checker.Start("TestLowSupplyThawInSynthMode");
+  Rig r(false);
+  r.Settle();
+  settings.mutable_state()->frozen = 1;
+  settings.SaveState();
+  background_buffer_backup.previous_freeze_state_ = true;
+  TestFlash().supply_low = true;
+  MainLoopStep();
+  CHECK(background_buffer_backup.thaw_pending_);
+  r.left = r.right = false;
+  r.StartAutomatic();
+  CHECK(synth_mode && background_buffer_backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  r.Advance(1);
+  CHECK(!background_buffer_backup.thaw_pending_);
+  Settings loaded;
+  CHECK(loaded.Init(false) && !loaded.state().frozen);
+}
+
 // Runs the factory test's steps up to the last, left to the caller.
 void FactoryCalibrationSteps(Rig* r) {
   // Readings that give a calibration within 25% of the factory one.
@@ -1657,5 +1681,6 @@ int main() {
   TestFactoryCalibrationRestart();
   TestFreezeAtHandoff();
   TestFreezeAtBoot();
+  TestLowSupplyThawInSynthMode();
   return test_checker.failures() ? 1 : 0;
 }

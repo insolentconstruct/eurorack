@@ -577,6 +577,8 @@ int main(void) {
     MonitorStateChange();
     if (!synth_mode) {
       background_buffer_backup.Process(ui.freeze_led_state());
+    } else {
+      background_buffer_backup.RetryThaw();
     }
     processor.WasteCPUCycles(16);
   }
