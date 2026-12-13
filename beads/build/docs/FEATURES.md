@@ -108,7 +108,8 @@ and checksum loads. Stock, the alphas and Beta 1 never touch sector 14.
 
 A latest record of another version gives the profile's defaults for the options
 it holds; no older slot is read instead. A byte at or past its option's value
-count is not set, so the profile's default applies. Width and diffusion follow the installed profile
+count is not set, so the profile's default applies; width and diffusion use
+the full byte. Width and diffusion follow the installed profile
 until their amount is edited. When the profile changes, an option carries over
 where the new profile leaves it adjustable and its saved value is valid there:
 a Plaits bank past the new banks takes the start bank, and a scale missing from
