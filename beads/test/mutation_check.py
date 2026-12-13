@@ -196,12 +196,13 @@ cases = [
     '    return READ_BIT(PWR->CSR1, PWR_CSR1_PVDO);',
     '    return false;'),
   ('TestLowSupply', 'storage', 'beads/settings_storage.h',
-    '    if (Flash::SupplyLow()) {\n'
+    '    if (supply_refused_) {\n'
     '      return false;  // Kept in RAM; the next save writes it.\n'
     '    }\n',
     ''),
   ('TestSupplyDrop', 'storage', 'beads/settings_storage.h',
     '      if (Flash::SupplyLow()) {\n'
+    '        supply_refused_ = true;\n'
     '        return false;\n'
     '      }\n'
     '      ClearErrors();\n'
@@ -758,8 +759,19 @@ cases = [
     '      (true &&\n'),
   # #483: a thaw refused for a low supply is saved once it recovers, once.
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
-    '  thaw_pending_ = !SaveState(false) && (low || Flash::SupplyLow());',
-    '  SaveState(false);\n  thaw_pending_ = false;\n  (void)low;'),
+    '  thaw_pending_ = !SaveState(false) && settings_->supply_refused();',
+    '  SaveState(false);\n  thaw_pending_ = false;'),
+  # Inferring the refusal from the supply before and after the save.
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '  thaw_pending_ = !SaveState(false) && settings_->supply_refused();',
+    '  const bool low = Flash::SupplyLow();\n'
+    '  thaw_pending_ = !SaveState(false) && (low || Flash::SupplyLow());'),
+  ('TestLowSupplyThaw', 'backup', 'beads/settings_storage.h',
+    '        supply_refused_ = true;\n        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef',
+    '        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef'),
+  ('TestFactoryCalibrationRepeat', 'firmware', 'beads/factory_test.cc',
+    '        if (success) {\n          const AdcCalibrationData* c',
+    '        if (success && !save_pending_ && false) {\n          const AdcCalibrationData* c'),
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
     '  if (thaw_pending_ && !Flash::SupplyLow()) {',
     '  if (false) {'),

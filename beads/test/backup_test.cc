@@ -1060,6 +1060,29 @@ void TestLowSupplyThaw() {
   CHECK(twice.settings.chunk_storage_.next_state_chunk_index_ == index + 1);
   Rig later;
   CHECK(!later.Boot());
+  // A brief dip at any one supply check of the thaw's save, even one only
+  // the storage sees, a compaction's included: saved once the supply is back.
+  for (int read = 1; read <= 8; ++read) {
+    for (int full = 0; full < 2; ++full) {
+      Wipe();
+      Rig dip;
+      dip.Boot();
+      processor.Configure(Processor::MEDIA_DIGITAL, false);
+      Fill(5);
+      CHECK(dip.Freeze(0) && dip.settings.state().frozen);
+      if (full) {
+        dip.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+      }
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dip_read = read;
+      dip.backup.Process(false);
+      TestFlash().supply_dip_read = 0;
+      dip.backup.Process(false);
+      CHECK(!dip.backup.thaw_pending_);
+      Rig dipped;
+      CHECK(!dipped.Boot());
+    }
+  }
 }
 
 int main() {

@@ -119,6 +119,9 @@ struct TestFlashState {
   int supply_budget;
   // Erases and programs started while the supply was low.
   int low_supply_writes;
+  // PVD reads so far, and the one, counted from 1, that sees a brief dip.
+  int pvd_reads;
+  int supply_dip_read;
   void (*on_write)();
   // Called on each masked read.
   void (*on_read)();
@@ -148,10 +151,11 @@ inline uint32_t& TestFlashErrors() {
 #define PWR (&TestFlash().pwr)
 
 inline TestPvdStatus::operator uint32_t() const {
-  const TestFlashState& f = TestFlash();
+  TestFlashState& f = TestFlash();
   const bool enabled = (f.pwr.CR1 & PWR_CR1_PVDEN) &&
       (f.pwr.CR1 & PWR_CR1_PLS) == PWR_CR1_PLS_LEV6;
-  return enabled && f.supply_low ? PWR_CSR1_PVDO : 0;
+  const bool dip = ++f.pvd_reads == f.supply_dip_read;
+  return enabled && (f.supply_low || dip) ? PWR_CSR1_PVDO : 0;
 }
 
 // The supply as at power-up: PVD off, the supply good.
