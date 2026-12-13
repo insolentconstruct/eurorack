@@ -529,7 +529,7 @@ cases = [
     '    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &calibration_data_[0]);\n',
     '    (void)c;\n'),
   ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
-    '    std::copy(\n        &calibration_data_[0],\n        &calibration_data_[CV_ADC_CHANNEL_LAST],\n        candidate.adc_calibration);\n',
+    '    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], candidate.adc_calibration);\n',
     ''),
   ('TestUnfinishedCalibrationKept', 'firmware', 'beads/calibrator.h',
     '        calibration_data_[i].offset = -calibration_data_[i].scale * \\',
@@ -725,6 +725,26 @@ cases = [
   ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
     '    if (!settings_->CalibrationPlausible(candidate)) {',
     '    if (false) {'),
+  # #464: the factory test's save runs in the main loop, after its reply
+  # is held; the accepted run is saved, not the calibrator's latest.
+  ('TestFactoryCalibrationRepeat', 'firmware', 'beads/factory_test.cc',
+    '          save_pending_ = true;\n',
+    '          calibrator_->Save(accepted_);\n'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.h',
+    '        if (!save_pending_) {\n          debug_port_.Write(response);\n        }',
+    '        debug_port_.Write(response);'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.h',
+    '    if (running() && !save_pending_) {',
+    '    if (running()) {'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.cc',
+    '    debug_port_.Write(calibrator_->Save(accepted_));',
+    '    debug_port_.Write(calibrator_->Save());'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.cc',
+    '    debug_port_.Write(calibrator_->Save(accepted_));',
+    '    calibrator_->Save(accepted_);\n    debug_port_.Write(1);'),
+  ('TestMainLoopMatchesHarness', 'firmware', 'beads/beads.cc',
+    '    ui.DoEvents();\n    factory_test.DoEvents();\n',
+    '    ui.DoEvents();\n'),
 
 
 ]

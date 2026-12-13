@@ -99,6 +99,10 @@ class Calibrator {
   
   inline void ResumeNormalization() { normalization_detector_->Start(); }
 
+  inline const AdcCalibrationData* calibration_data() const {
+    return calibration_data_;
+  }
+
   inline void CalibrateOffsets() {
     for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
       if (i != CV_ADC_CHANNEL_PITCH && i != CV_ADC_CHANNEL_DENSITY) {
@@ -125,13 +129,14 @@ class Calibrator {
     return true;
   }
   
-  // Keep the calibration that will load on reboot after a failed save.
   inline bool Save() {
+    return Save(calibration_data_);
+  }
+
+  // Keep the calibration that will load on reboot after a failed save.
+  inline bool Save(const AdcCalibrationData* data) {
     PersistentData candidate = settings_->persistent_data();
-    std::copy(
-        &calibration_data_[0],
-        &calibration_data_[CV_ADC_CHANNEL_LAST],
-        candidate.adc_calibration);
+    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], candidate.adc_calibration);
     // A refused calibration never reaches the CVs (#481).
     if (!settings_->CalibrationPlausible(candidate)) {
       settings_->RestorePersistentData();
