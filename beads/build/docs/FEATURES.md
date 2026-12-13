@@ -106,13 +106,19 @@ and checksum loads. Stock, the alphas and Beta 1 never touch sector 14.
 | 29 | Amount overrides: bit 0 stereo width, bit 1 diffusion. 0xFF if unset or written by earlier firmware |
 | 30–55 | Reserved, 0xFF |
 
-A latest record of another version gives the profile's defaults; no older slot
-is read instead. A byte at or past its option's value count is not set, so the
-profile's default applies. Width and diffusion follow the installed profile
-until their amount is edited. If an earlier record has the same profile,
-amounts that differ from the defaults carry over. With a
-different profile, those earlier amounts start from the new defaults. Off and
-Fixed features keep their saved byte.
+A latest record of another version gives the profile's defaults for the options
+it holds; no older slot is read instead. A byte at or past its option's value
+count is not set, so the profile's default applies; width and diffusion use
+the full byte. Width and diffusion follow the installed profile
+until their amount is edited. When the profile changes, an option carries over
+where the new profile leaves it adjustable and its saved value is valid there:
+a Plaits bank past the new banks takes the start bank, and a scale missing from
+the new bank plays Off. Settings the new profile fixes or turns off follow it
+but keep their saved bytes for a later profile. Width and diffusion amounts are
+the exception: only edited amounts, marked in byte 29, are kept; unedited ones
+are saved as the current profile's defaults. With byte 29 at 0xFF, an amount
+that differs from the defaults counts as edited only under the profile that
+saved the record.
 Options are not promised across betas: Beta 2 and 3 options start from the
 profile's defaults, and their packed bytes 10–23 are ignored and cleared at the
 next state save. A new layout changes the version. `resources/features-frozen.json`

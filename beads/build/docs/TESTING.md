@@ -21,10 +21,15 @@ The Beta 2 release build reproduces application `2558dd77…`, timing image
 `8459e0fa…` and WAV `28e28efa…`, and decodes the WAV back to the application.
 The Beta 3 “Smirr” release build reproduces application `e0546edb…`,
 combined image `e8f171f7…` and WAV `664acbf4…`, and decodes the WAV back to
-the application. The checked-in manifests pin application `1586a7dd…` and
-WAV `21ef58c9…`. The release documentation and generated guides pass their
-checker. Beta 3 module results are under [On a module](#beta-3), including the
-audio install and the upgrade from Beta 2.
+the application. The RC1 “Rime” release build ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/47514191515))
+reproduces application `43a797da…`, full image `167e5392…`, combo
+`529a03df…` and WAV `1281ec24…`; the RC2 “Haar” release build
+([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
+reproduces application `1586a7dd…`, full image `f939496d…`, combo
+`7b4d073f…` and WAV `21ef58c9…`, the hashes the checked-in manifests pin.
+Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
+generated guides pass their checker. The newest module results are under
+[Release candidate 2](#release-candidate-2).
 
 Tests are separated into desktop/CI checks, STM32H7 development-board checks,
 unattended module measurements and attended module checks. The development
@@ -230,7 +235,7 @@ thresholds, SEED unlatched with the latch options and fade, and the smooth
 PITCH law without the notch cue, plus the Off defaults; and the Mix law
 and Reverb input choices (IDs 32-33) from the profile. Recent notes is checked from the CV input to the grains.
 Factory reference output and finite custom-scale pitch conversion have
-focused checks. Beta 3 module results are under [On a module](#beta-3).
+focused checks. Module results are under [On a module](#on-a-module).
 
 ## Coverage of the manual
 
@@ -391,9 +396,9 @@ audio remains identical. Module checks:
 | Reverse-engineered port | 0 | 1 |
 | **Total** | **261** | **21** |
 
-Every probe install verified, as did 112 settings sector writes and 13 calibration copy erases; six probe attempts stopped at a check before writing. Every audio install booted; one quiet audio update stopped partway, and replaying it at full volume worked. No bench write targeted the bootloader sector, and the module is back on the Beta 3 release. The most-written flash sector has used under 3% of its rated 10,000 erases (estimated; erases before 2026-10-30 are partly reconstructed).
+Every probe install verified, as did 112 settings sector writes and 13 calibration copy erases; six probe attempts stopped at a check before writing. Every audio install booted; one quiet audio update stopped partway, and replaying it at full volume worked. No bench write targeted the bootloader sector, and on 2026-11-17 the module was back on the Beta 3 release. The most-written flash sector has used under 3% of its rated 10,000 erases (estimated; erases before 2026-10-30 are partly reconstructed).
 
-About 63 hours of automated runs on the module (about 9.5 before the Beta 1 sessions, 34 more to the Beta 2 release, 14.5 to the Beta 3 release and 5.4 since), counted from run logs, excluding waits for owner actions; a run recorded by several instruments counts once.
+To 2026-11-17, about 63 hours of automated runs on the module (about 9.5 before the Beta 1 sessions, 34 more to the Beta 2 release, 14.5 to the Beta 3 release and 5.4 after it), counted from run logs, excluding waits for owner actions; a run recorded by several instruments counts once.
 
 ### Release candidate 2
 

@@ -1,10 +1,10 @@
 # Scale profiles
 
-Beta 2 scale profiles let Hygrostat replace the musical scale bank, choose its
-cycle order, and assign each scale an RGB colour and indication pattern.
-Off and Chromatic remain the first two direct knob choices. The Scale choice
-uses the editable bank. This document describes the Beta 2 format. Custom banks
-are checked by host tests, not yet on a module.
+Scale profiles, added in Beta 2, let Hygrostat replace the musical scale
+bank, choose its cycle order, and assign each scale an RGB colour and
+indication pattern. Off and Chromatic remain the first two direct knob
+choices. The Scale choice uses the editable bank. Custom banks are checked by
+host tests, not yet on a module.
 
 ## Identity and limits
 
@@ -24,8 +24,8 @@ channels; indication patterns are steady, slow, fast or two pulses.
 
 The profile starts at application offset 1024. Versions 2 and 3 allow up
 to 4096 bytes. Version 1 retains its 512-byte limit. The table below shows
-version 2. RC1 also reads version 3, which uses bytes 14 and 15 for the
-Plaits bank and section counts and appends both tables before the CRC.
+version 2. From RC1, builds with Plaits blobs also read version 3, which uses
+bytes 14 and 15 for the Plaits bank and section counts and appends both tables before the CRC.
 See the [version 3 ABI](../../blob/ABI.md#region-1). The profile format
 number stays 1 and is independent of the wire and options record versions.
 
