@@ -112,9 +112,8 @@ profile's default applies. Width and diffusion follow the installed profile
 until their amount is edited. When the profile changes, a saved option carries
 over where the new profile leaves it adjustable and the value is in range: a
 Plaits bank past the new banks takes the start bank, and a scale missing from
-the new bank plays Off. Settings the new profile fixes or turns off follow it;
-apart from width and diffusion, the record keeps their saved bytes for a later
-profile. Byte 29 marks edited width and diffusion amounts, which carry over;
+the new bank plays Off. Settings the new profile fixes or turns off follow it,
+and their saved values are kept for a later profile. Byte 29 marks edited width and diffusion amounts, which carry over;
 unedited amounts are saved as the current profile's defaults. With byte 29 at
 0xFF, an amount that differs from the defaults counts as edited only under the
 profile that saved the record.
