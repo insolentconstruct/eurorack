@@ -774,8 +774,11 @@ cases = [
     '        supply_refused_ = true;\n        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef',
     '        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef'),
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
-    '  if (thaw_pending_ && !Flash::SupplyLow()) {',
-    '  if (false) {'),
+    '  if (thaw_pending_ && !Flash::SupplyLow() &&',
+    '  if (false &&'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '      thaw_retries_ < kMaxBackupRetries) {',
+    '      true) {'),
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
     '  if (freeze_state || !previous_freeze_state_) {\n    RetryThaw();',
     '  if (true) {\n    RetryThaw();'),
@@ -783,8 +786,8 @@ cases = [
     '    } else {\n      background_buffer_backup.RetryThaw();\n    }',
     '    }'),
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
-    '      remaining_sectors_ = remaining_bytes_ = 0;\n      SaveThaw();',
-    '      remaining_sectors_ = remaining_bytes_ = 0;\n      SaveState(false);'),
+    '      thaw_retries_ = 0;\n      SaveThaw();\n    }',
+    '      thaw_retries_ = 0;\n      SaveState(false);\n    }'),
 
 
 ]

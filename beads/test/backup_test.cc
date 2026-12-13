@@ -1019,6 +1019,12 @@ void OnUnmaskedRead(int) {
   _exit(1);
 }
 
+int flash_operations = 0;
+
+void CountFlashOperation() {
+  ++flash_operations;
+}
+
 // A thaw refused for a low supply is saved once the supply is back, so the
 // discarded recording doesn't return at power-up (#483).
 void TestLowSupplyThaw() {
@@ -1113,6 +1119,29 @@ void TestLowSupplyThaw() {
       CHECK(!rebooted.Boot());
     }
   }
+  // A supply that dips at the same check of every attempt: the retries, and
+  // their erases, stop after three.
+  TestFlash().on_write = &CountFlashOperation;
+  for (int read = 1; read <= 12; ++read) {
+    Wipe();
+    Rig flutter;
+    flutter.Boot();
+    processor.Configure(Processor::MEDIA_DIGITAL, false);
+    Fill(5);
+    CHECK(flutter.Freeze(0));
+    flutter.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+    for (int pass = 0; pass < 20; ++pass) {
+      if (pass == 10) {
+        flash_operations = 0;
+      }
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dips = 1u << (read - 1);
+      flutter.backup.Process(false);
+    }
+    TestFlash().supply_dips = 0;
+    CHECK(flash_operations == 0);
+  }
+  TestFlash().on_write = NULL;
 }
 
 int main() {

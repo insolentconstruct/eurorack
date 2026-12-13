@@ -70,6 +70,7 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   retry_count_ = 0;
   retry_pending_ = false;
   thaw_pending_ = false;
+  thaw_retries_ = 0;
   commit_pending_ = false;
   remaining_sectors_ = 0;
   remaining_bytes_ = 0;
@@ -153,7 +154,10 @@ bool BackgroundBufferBackup::SaveState(bool frozen) {
 }
 
 void BackgroundBufferBackup::RetryThaw() {
-  if (thaw_pending_ && !Flash::SupplyLow()) {
+  // Bounded: a supply that keeps dipping mid-save can't erase on every pass.
+  if (thaw_pending_ && !Flash::SupplyLow() &&
+      thaw_retries_ < kMaxBackupRetries) {
+    ++thaw_retries_;
     SaveThaw();
   }
 }
@@ -288,6 +292,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     if (previous_freeze_state_) {
       // Abort current save op.
       remaining_sectors_ = remaining_bytes_ = 0;
+      thaw_retries_ = 0;
       SaveThaw();
     }
     retry_count_ = 0;
@@ -301,6 +306,7 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
       previous_freeze_state_ = true;
       remaining_sectors_ = kNumSectors;
       if (settings_->state().frozen) {
+        thaw_retries_ = 0;
         SaveThaw();  // Stale: its backup was not loaded at boot.
       }
     } else if (retry_pending_ && !settings_->state().disable_autosave &&
