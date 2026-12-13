@@ -1441,6 +1441,27 @@ void TestFreezeAtHandoff() {
   r.Settle();
 }
 
+// A FREEZE pulse that only the main loop saw, before any block did, leaves
+// the synth's start timer alone (#432).
+void TestLiveFreezeKeepsSynthTimer() {
+  test_checker.Start("TestLiveFreezeKeepsSynthTimer");
+  Rig r(false);
+  r.Settle();
+  r.left = r.right = false;
+  r.Settle();
+  CHECK(normalization_detector.no_input() && !synth_mode);
+  CHECK(synth_mode_start_time != 0);
+  while (system_clock.milliseconds() - synth_mode_start_time < 9900) {
+    r.Advance(1);
+  }
+  test_freeze_input = true;
+  MainLoopStep();
+  test_freeze_input = false;
+  r.Advance(300);
+  CHECK(synth_mode);
+  r.Settle();
+}
+
 // FREEZE gated or held from power-up, with no frozen recording, still starts
 // the audio (#467).
 void TestFreezeAtBoot() {
@@ -1683,6 +1704,7 @@ int main() {
   TestFactoryCalibrationRestart();
   TestFreezeAtHandoff();
   TestFreezeAtBoot();
+  TestLiveFreezeKeepsSynthTimer();
   TestLowSupplyThawInSynthMode();
   return test_checker.failures() ? 1 : 0;
 }

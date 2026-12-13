@@ -750,14 +750,18 @@ cases = [
   # #432, #467: FREEZE since the last block holds a handoff, not the first
   # codec start.
   ('TestFreezeAtHandoff', 'firmware', 'beads/beads.cc',
-    '      (ui.freeze_button_state() || freeze_input.Read()));',
-    '      (freeze_input.Read()));'),
+    '      (ui.freeze_button_state() || freeze_input.Read())) {',
+    '      (freeze_input.Read())) {'),
   ('TestFreezeAtHandoff', 'firmware', 'beads/beads.cc',
-    '      (ui.freeze_button_state() || freeze_input.Read()));',
-    '      (ui.freeze_button_state()));'),
+    '      (ui.freeze_button_state() || freeze_input.Read())) {',
+    '      (ui.freeze_button_state())) {'),
+  # A FREEZE seen only live holds the handoff, not the synth entry timer.
+  ('TestLiveFreezeKeepsSynthTimer', 'firmware', 'beads/beads.cc',
+    '    codec_fade = false;\n    synth_fade = false;\n    return;',
+    '    codec_fade = false;\n    synth_fade = false;\n    synth_mode_start_time = 0;\n    return;'),
   ('TestFreezeAtBoot', 'firmware', 'beads/beads.cc',
-    '      (codec_sample_rate &&\n',
-    '      (true &&\n'),
+    '  if (codec_sample_rate &&\n      (ui.freeze_button_state()',
+    '  if (true &&\n      (ui.freeze_button_state()'),
   # #483: a thaw refused for a low supply is saved once it recovers, once.
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
     '  thaw_pending_ = !SaveState(false) && settings_->supply_refused();',
