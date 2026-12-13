@@ -6,6 +6,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- A thaw whose save was refused for a low supply is saved once the supply recovers, so the discarded recording no longer returns at the next power-up (#483).
 - The factory test's calibration is saved by the main loop rather than the interrupt that receives the request, so it can't cut into another save; the reply waits for the save and is 0 when it is refused (#464).
 - A refused calibration no longer reaches the CVs for a moment before the stored one returns; an accepted one is copied in with interrupts masked (#481).
 - The SEED clock divider keeps its counters in range after hours without an edge; shorter gaps are unchanged (#451).

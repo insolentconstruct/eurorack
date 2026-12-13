@@ -1019,6 +1019,49 @@ void OnUnmaskedRead(int) {
   _exit(1);
 }
 
+// A thaw refused for a low supply is saved once the supply is back, so the
+// discarded recording doesn't return at power-up (#483).
+void TestLowSupplyThaw() {
+  test_checker.Start("TestLowSupplyThaw");
+  TestFlashPowerUp();
+  Wipe();
+  Rig r;
+  r.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(r.Freeze(0) && r.settings.state().frozen);
+  TestFlash().supply_low = true;
+  for (int i = 0; i < 100; ++i) {
+    r.backup.Process(false);
+  }
+  CHECK(r.backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  r.backup.Process(false);
+  CHECK(!r.backup.thaw_pending_);
+  CHECK(TestFlash().low_supply_writes == 0);
+  Rig after;
+  CHECK(!after.Boot());
+  // Pending, then frozen again with a backup refused: one thaw saves once.
+  Wipe();
+  Rig twice;
+  twice.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(twice.Freeze(0));
+  TestFlash().supply_low = true;
+  twice.backup.Process(false);
+  Run(twice, true, 20001);  // The finished backup doubled the wait.
+  CHECK(twice.backup.thaw_pending_ && twice.backup.previous_freeze_state_);
+  TestFlash().supply_low = false;
+  const uint16_t index =
+      twice.settings.chunk_storage_.next_state_chunk_index_;
+  twice.backup.Process(false);
+  CHECK(!twice.backup.thaw_pending_);
+  CHECK(twice.settings.chunk_storage_.next_state_chunk_index_ == index + 1);
+  Rig later;
+  CHECK(!later.Boot());
+}
+
 int main() {
   InitTestFpu();
   setvbuf(stdout, NULL, _IONBF, 0);
@@ -1058,5 +1101,6 @@ int main() {
   TestStuckBufferErase();
   TestLowSupplyBackup();
   TestSupplyDropBackup();
+  TestLowSupplyThaw();
   return test_checker.failures() ? 1 : 0;
 }

@@ -69,7 +69,7 @@ cases = [
   ('TestPowerLoss', 'backup',
     ('beads/background_buffer_backup.cc', 'beads/background_buffer_backup.cc'),
     ('const uint32_t sector = kNumSectors - remaining_sectors_;',
-     'SaveState(false);  // Stale: its backup was not loaded at boot.'),
+     'SaveThaw();  // Stale: its backup was not loaded at boot.'),
     ('const uint32_t sector = remaining_sectors_ - 1;',
      '(void)0;  // Stale: its backup was not loaded at boot.')),
   ('TestSettingsSaves', 'backup', 'beads/background_buffer_backup.cc',
@@ -745,6 +745,19 @@ cases = [
   ('TestMainLoopMatchesHarness', 'firmware', 'beads/beads.cc',
     '    ui.DoEvents();\n    factory_test.DoEvents();\n',
     '    ui.DoEvents();\n'),
+  # #483: a thaw refused for a low supply is saved once it recovers, once.
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '  thaw_pending_ = !SaveState(false) && (low || Flash::SupplyLow());',
+    '  SaveState(false);\n  thaw_pending_ = false;\n  (void)low;'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '  if (thaw_pending_ && !Flash::SupplyLow() &&',
+    '  if (false &&'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '      (freeze_state || !previous_freeze_state_)) {',
+    '      true) {'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '      remaining_sectors_ = remaining_bytes_ = 0;\n      SaveThaw();',
+    '      remaining_sectors_ = remaining_bytes_ = 0;\n      SaveState(false);'),
 
 
 ]
