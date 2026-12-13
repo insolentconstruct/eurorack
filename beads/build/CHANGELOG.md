@@ -2,7 +2,7 @@
 
 Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
 
-## [PENDING YYYY.MM.DD] (tag `drizzlet-[PENDING YYYY.MM.DD]`, release candidate 2 "Haar")
+## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 
 - Oliverb always runs at Parasites' 32 kHz, as Parasites does, whatever the
   quality. At 24 and 48 kHz its rescaled tank held some shimmer tails that
