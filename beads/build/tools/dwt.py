@@ -83,7 +83,7 @@ def decode(data):
 
 def openocd(action):
   if action == "sai":
-    return "mdw 0x4001581c 1\nmdw 0x4001583c 1\n"
+    return "mdw 0x40015818 1\nmdw 0x40015838 1\n"
   if action == "reset":
     return "# WARNING: writes RAM; calibration firmware must be running.\n# Use 3 instead of 1 for the synthetic fixture.\nmwb 0x3004100c 1\nmdw 0x30041010 1\n"
   return """# Run after capture has frozen. No halt or reset.
