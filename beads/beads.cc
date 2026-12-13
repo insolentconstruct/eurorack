@@ -505,7 +505,12 @@ void MonitorStateChange() {
     }
     return;
   }
-  if (ui.should_ignore_state_change() || codec_transition_frames) {
+  // FREEZE pressed or gated since the last block holds a handoff before it
+  // shows; the first codec start is no handoff (#432, #467).
+  const bool hold = ui.should_ignore_state_change() ||
+      (codec_sample_rate &&
+      (ui.freeze_button_state() || freeze_input.Read()));
+  if (hold || codec_transition_frames) {
     synth_fade = false;
     synth_mode_start_time = 0;
     codec_fade = false;

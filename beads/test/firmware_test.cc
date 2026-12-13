@@ -1401,6 +1401,71 @@ void TestUnfinishedCalibrationKept() {
   }
 }
 
+// FREEZE after the fade but before the next block still holds the handoff
+// (#432).
+void TestFreezeAtHandoff() {
+  test_checker.Start("TestFreezeAtHandoff");
+  Rig r(false);
+  for (int gate = 0; gate < 2; ++gate) {
+    r.Settle();
+    const Processor::Media before = processor.media();
+    settings.mutable_state()->media = (before + 1) % 4;
+    MainLoopStep();
+    CHECK(codec_fade);
+    for (int i = 0; i < 200 && codec_fade_gain > 0.0f; ++i) {
+      r.Block();
+    }
+    CHECK(codec_fade_gain == 0.0f && !ui.freeze_led_state());
+    if (gate) {
+      test_freeze_input = true;
+    } else {
+      ui.freeze_button_state_ = true;
+    }
+    MainLoopStep();
+    CHECK(processor.media() == before && !codec_fade);
+    for (int i = 0; i < 100; ++i) {
+      r.Block();
+      MainLoopStep();
+    }
+    CHECK(processor.media() == before && codec_fade_gain == 1.0f);
+    test_freeze_input = false;
+    ui.freeze_button_state_ = false;
+    for (int i = 0; i < 400 && processor.media() == before; ++i) {
+      r.Block();
+      MainLoopStep();
+    }
+    CHECK(processor.media() != before);
+  }
+  r.Settle();
+}
+
+// FREEZE gated or held from power-up, with no frozen recording, still starts
+// the audio (#467).
+void TestFreezeAtBoot() {
+  test_checker.Start("TestFreezeAtBoot");
+  Rig r(false);
+  for (int button = 0; button < 2; ++button) {
+    r.Reboot();
+    // Init never reads the gate pin; it is high from the first main pass.
+    test_freeze_input = !button;
+    test_down[SWITCH_FREEZE] = button;
+    CHECK(!codec.running_);
+    std::vector<int32_t> peaks;
+    r.peaks = &peaks;
+    for (int ms = 0; ms < 600; ++ms) {
+      r.audio = ms & 1 ? 0x20000000 : -0x20000000;
+      r.Tick(1, true);
+    }
+    r.peaks = NULL;
+    CHECK(codec.running_ && codec.callback_ == &Process);
+    CHECK(peaks.size() > 2000 && peaks.back() > 0x08000000);
+    CHECK(ui.freeze_led_state());
+    test_freeze_input = false;
+    test_down[SWITCH_FREEZE] = false;
+    r.Settle();
+  }
+}
+
 // Runs the factory test's steps up to the last, left to the caller.
 void FactoryCalibrationSteps(Rig* r) {
   // Readings that give a calibration within 25% of the factory one.
@@ -1590,5 +1655,7 @@ int main() {
   TestSeedReplugDiscardsDelayedGate();
   TestFactoryCalibrationRepeat();
   TestFactoryCalibrationRestart();
+  TestFreezeAtHandoff();
+  TestFreezeAtBoot();
   return test_checker.failures() ? 1 : 0;
 }

@@ -745,6 +745,17 @@ cases = [
   ('TestMainLoopMatchesHarness', 'firmware', 'beads/beads.cc',
     '    ui.DoEvents();\n    factory_test.DoEvents();\n',
     '    ui.DoEvents();\n'),
+  # #432, #467: FREEZE since the last block holds a handoff, not the first
+  # codec start.
+  ('TestFreezeAtHandoff', 'firmware', 'beads/beads.cc',
+    '      (ui.freeze_button_state() || freeze_input.Read()));',
+    '      (freeze_input.Read()));'),
+  ('TestFreezeAtHandoff', 'firmware', 'beads/beads.cc',
+    '      (ui.freeze_button_state() || freeze_input.Read()));',
+    '      (ui.freeze_button_state()));'),
+  ('TestFreezeAtBoot', 'firmware', 'beads/beads.cc',
+    '      (codec_sample_rate &&\n',
+    '      (true &&\n'),
   # #483: a thaw refused for a low supply is saved once it recovers, once.
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
     '  thaw_pending_ = !SaveState(false) && (low || Flash::SupplyLow());',
