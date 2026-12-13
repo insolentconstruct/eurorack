@@ -1051,6 +1051,10 @@ void TestLowSupplyThaw() {
   }
   TestFlash().supply_dips = 0;
   CHECK(r.backup.thaw_pending_ && r.backup.thaw_retries_ == 0);
+  // No retry while frozen again, where a backup may be under way.
+  Run(r, true, 15000);
+  CHECK(r.backup.thaw_pending_ && r.backup.thaw_retries_ == 0);
+  CHECK(!r.backup.previous_freeze_state_);
   Run(r, false, 10000);
   CHECK(!r.backup.thaw_pending_);
   CHECK(TestFlash().low_supply_writes == 0);

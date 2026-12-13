@@ -278,8 +278,9 @@ void BackgroundBufferBackup::WriteBlock() {
 
 void BackgroundBufferBackup::Process(bool freeze_state) {
   const uint32_t now = system_clock.milliseconds();
-  // A thaw in this pass saves it below, once.
-  if (freeze_state || !previous_freeze_state_) {
+  // Not while frozen, where a backup may be under way: its first erase
+  // removes the old recording. A thaw in this pass saves it below, once.
+  if (!freeze_state && !previous_freeze_state_) {
     RetryThaw();
   }
   if (!freeze_state) {
