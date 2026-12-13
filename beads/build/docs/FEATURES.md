@@ -374,7 +374,7 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
   All qualities use the same positive wet gain. FREEZE feedback smoothing keeps the same timing at 24, 32 and 48 kHz.
 - **Processor, Oliverb:** Parasites' Oliverb adapted for Beads, always at Parasites' 32 kHz whatever the quality. The quality sets input clipping and the quality to return to; its LED shows the selected quality, and changing it keeps the tail. TIME sets pre-delay from 18 to 150 ms. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold. [Issue #420](https://github.com/insolentconstruct/eurorack/issues/420)
 - **Monophonic grains:** the [A] LED is half as bright when on; the recording reserve can dim it further.
-- **Frozen-buffer autosave:** each backup, finished or cut short, doubles the next wait, up to 320 s. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
+- **Frozen-buffer autosave:** each backup, finished or cut short, doubles the next wait, up to 320 s; entering Spectral resets it. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
 - **Buffer trim:** active Granular trims and clears the latch. Spectral, Oliverb and Abyss leave FREEZE as it was and flash [A] red twice.
 - **Quality:** with both audio inputs open and Manual self-play idle, a quality request takes effect after FREEZE clears. A running synth keeps its playback rate.
 - **Live synth changes:** fade out and back in, including when returning to a retained Plaits or Rings bank.
