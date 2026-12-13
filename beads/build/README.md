@@ -6,7 +6,7 @@ Drizzlet is alternative firmware for Mutable Instruments Beads, adding Plaits, s
 
 Download audio updates and guides in `<tag>-wav.zip` from https://github.com/insolentconstruct/eurorack/releases. For ST-Link, the combo ZIP includes bootloader and application images. HEX carries its address; BIN uses 0x08000000.
 
-Updating is not a remedy for unexplained module behaviour. Disconnect speakers: update audio can harm hearing. Unplug all CV connections, connect your audio output to IN L, set TIME near noon and power on holding FREEZE. Silence other computer sounds and disable effects. Play the update WAV, adjusting TIME or the source volume until [A] shows yellow. It restarts when finished; if it doesn't, start again from the beginning. If all LEDs blink red, press FREEZE and retry louder. Otherwise, try 44.1 kHz or another computer or interface. Audio updates leave the bootloader and calibration untouched.
+Updating is not a remedy for unexplained module behaviour. Disconnect speakers: update audio can harm hearing. Unplug all CV connections, connect your audio output to IN L, set TIME near noon and power on holding FREEZE. Silence other computer sounds and disable effects. Play the update WAV, adjusting TIME or the source volume until [A] shows yellow. It restarts when finished; if it doesn't, start again from the beginning. If all LEDs blink red, press FREEZE and retry louder. If an update stops with all LEDs blinking, power on with FREEZE held and play it again from the start. Otherwise, try 44.1 kHz or another computer or interface. Audio updates leave the bootloader and calibration untouched.
 
 ## Options page
 
@@ -156,7 +156,7 @@ Hold [A] and press FREEZE while Plaits plays to step banks or while Rings plays 
 
 ## Saved data
 
-Stock settings and calibration carry over, and so do RC1's Drizzlet options with the same profile; Drizzlet options, width and diffusion from Beta 3 and earlier reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading; record it elsewhere first to keep it. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; Beta 3 and earlier read new settings as stock. After a return to stock, two rare cases can roll stock saves back to older values when Drizzlet is reinstalled: saves made after a power cut that Drizzlet hadn't finished handling, and saves after a stock recalibration that measures exactly the old values.
+Stock settings and calibration carry over, and so do RC1's Drizzlet options, except settings the new profile fixes, turns off or doesn't offer; Drizzlet options, width and diffusion from Beta 3 and earlier reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading, even one an earlier Drizzlet restored but never froze again; record it elsewhere first to keep it. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; Beta 3 and earlier read new settings as stock. After a return to stock, two rare cases can roll stock saves back to older values when Drizzlet is reinstalled: saves made after a power cut that Drizzlet hadn't finished handling, and saves after a stock recalibration that measures exactly the old values.
 
 ## Reset and recovery
 

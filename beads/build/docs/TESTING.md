@@ -395,6 +395,45 @@ Every probe install verified, as did 112 settings sector writes and 13 calibrati
 
 About 63 hours of automated runs on the module (about 9.5 before the Beta 1 sessions, 34 more to the Beta 2 release, 14.5 to the Beta 3 release and 5.4 since), counted from run logs, excluding waits for owner actions; a run recorded by several instruments counts once.
 
+### Release candidate 2
+
+**TL;DR:** all 30 checks passed on the RC2 timing build (nine of them in a rerun
+after fixes to the bench), with zero dropped callbacks and clean click scans.
+Oliverb handoffs mute once with no click detected, and none of the 17
+audio-update trials for #454 stopped early.
+
+- **CPU:** peak callback / full interrupt cycles of the Granular, resonator and
+  reverb patches by quality: Scorched cassette (24 kHz) 49,190 / 50,360
+  against a 95,095-cycle limit; Bright digital
+  (48 kHz) 60,170 / 61,572 against 104,215; Cold digital (32 kHz)
+  61,399 / 62,606 against 99,655; Sunny tape (48 kHz) 70,166 / 71,658
+  against 104,215. Plaits peaked at 80,013 / 81,436 cycles against 104,215
+  at 48 kHz; all 72 model windows passed. Oliverb, now at 32 kHz for every
+  quality, peaked at 22,549 / 23,654 against 99,655.
+- **Underruns:** zero dropped callbacks. SAI TX underrun flags appeared only in
+  checks that change the sample rate, some during engine-switch captures; the
+  timing measurements started clear and every check ended clear. RX stayed
+  clear in every reading.
+- **Clicks:** no candidates in any of the 10 scans. Both channels carried more
+  than the 0.15 FS a sensitive scan needs in every scan; the dry control
+  measured 0.371 / 0.216 FS.
+- **Oliverb handoffs:** each of the eight handoffs into and out of Oliverb, at
+  four qualities, muted once for 0.25–0.34 s (the firmware's 250 ms blank plus
+  its restart time where the sample rate changes) and faded out, with no click
+  detected as the sound faded out or returned.
+- **Recording through Oliverb:** a Scorched cassette recording stayed intact
+  while Oliverb ran, and Granular resumed recording at its saved position at
+  24 kHz.
+- **Returns:** from Oliverb at each quality the module returned to Granular,
+  Spectral, Abyss and both synths, each at its own sample rate and audible.
+- **Audio update (#454):** 11 trials through a stackable cable and 6 through a
+  direct cable all locked and received all 8 packets of a deliberately cut
+  test update before its designed stop; none stopped early as in #454.
+- **Return:** the custom firmware was restored and verified; calibration and its
+  copy were byte-identical to their starting values and were never written.
+
+All 26 host test programs pass and all 1,269 deliberate faults are detected.
+
 ### Release candidate 1
 
 **TL;DR:** all 19 timing checks passed on 2026-12-03, with zero dropped
