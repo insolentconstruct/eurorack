@@ -106,7 +106,7 @@ class Settings {
   // Damaged storage found at power-up: settings change in RAM only.
   inline bool write_locked() const { return chunk_storage_.locked(); }
 
-  // The last State save was refused for a low supply before any erase.
+  // The last State save was refused, in part, for a low supply.
   inline bool supply_refused() const {
     return chunk_storage_.supply_refused();
   }

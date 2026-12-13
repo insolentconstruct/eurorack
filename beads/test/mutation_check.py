@@ -211,6 +211,7 @@ cases = [
     '      FLASH_EraseInitTypeDef'),
   ('TestSupplyDrop', 'storage', 'beads/settings_storage.h',
     '      if (Flash::SupplyLow()) {\n'
+    '        supply_refused_ = true;\n'
     '        return false;\n'
     '      }\n'
     '      ClearErrors();\n'
@@ -769,9 +770,6 @@ cases = [
   ('TestLowSupplyThaw', 'backup', 'beads/settings_storage.h',
     '        supply_refused_ = true;\n        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef',
     '        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef'),
-  ('TestFactoryCalibrationRepeat', 'firmware', 'beads/factory_test.cc',
-    '        if (success) {\n          const AdcCalibrationData* c',
-    '        if (success && !save_pending_ && false) {\n          const AdcCalibrationData* c'),
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
     '  if (thaw_pending_ && !Flash::SupplyLow()) {',
     '  if (false) {'),

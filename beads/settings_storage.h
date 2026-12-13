@@ -226,7 +226,7 @@ class ChunkStorage {
 
   inline bool locked() const { return locked_; }
 
-  // The last State save was refused for a low supply before any erase.
+  // The last State save was refused, in part, for a low supply.
   inline bool supply_refused() const { return supply_refused_; }
 
   // Once the sector holds the State, a live copy in the mirror is retired
@@ -501,6 +501,7 @@ class ChunkStorage {
         return false;
       }
       if (Flash::SupplyLow()) {
+        supply_refused_ = true;
         return false;
       }
       ClearErrors();
