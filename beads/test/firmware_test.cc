@@ -1525,7 +1525,9 @@ void TestFactoryCalibrationRepeat() {
   const PersistentData measured = settings.persistent_data();
   CHECK(!SameCalibration(measured, stored));
   CHECK(factory_test.Calibrate(7));
+  const uint32_t repeated = test_writes + TestFlashErases();
   MainLoopStep();
+  CHECK(test_writes + TestFlashErases() > repeated);
   CHECK(SameCalibration(settings.persistent_data(), measured));
   Settings loaded;
   CHECK(loaded.Init(false));
