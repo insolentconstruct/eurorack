@@ -1245,6 +1245,18 @@ bool SameCalibration(const PersistentData& a, const PersistentData& b) {
 // A recalibration out of range is not saved: the stored calibration stays,
 // in use, in flash and in the mirror, and all LEDs blink as for a rejected
 // step. One in range is saved.
+// No flash read, the main loop's longest wait, sees a refused calibration
+// in use (#481).
+const PersistentData* refused_check = NULL;
+int refused_in_use = 0;
+
+void CheckRefusedNotInUse() {
+  if (refused_check &&
+      !SameCalibration(settings.persistent_data(), *refused_check)) {
+    ++refused_in_use;
+  }
+}
+
 void TestRejectedCalibrationCue() {
   test_checker.Start("TestRejectedCalibrationCue");
   for (int failure = 0; failure < 3; ++failure) {
@@ -1280,7 +1292,13 @@ void TestRejectedCalibrationCue() {
     CHECK(ui.queue_.idle_time() > 1500);
     ui.mode_ = Ui::MODE_CALIBRATION_4;
     TestFlash().supply_low = low_supply;
+    refused_check = wild ? &stored : NULL;
+    refused_in_use = 0;
+    TestFlash().on_read = &CheckRefusedNotInUse;
     ui.NextCalibrationStep();
+    TestFlash().on_read = NULL;
+    refused_check = NULL;
+    CHECK(refused_in_use == 0);
     TestFlash().supply_low = false;
     CHECK(ui.mode_ == (rejected ? Ui::MODE_PANIC : Ui::MODE_NORMAL));
     CHECK(SameCalibration(settings.persistent_data(), rejected ? stored : attempt));

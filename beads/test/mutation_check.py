@@ -338,8 +338,8 @@ cases = [
     '  return chunk_storage_.SavePersistentData();',
     '  chunk_storage_.SavePersistentData();\n  return true;'),
   ('TestCalibrationSavePrecedence', 'storage', 'beads/calibrator.h',
-    '    if (!settings_->ReadPersistentData(data)) {',
-    '    if (true) {'),
+    '    Publish(settings_->ReadPersistentData(&durable)',
+    '    Publish(false'),
   ('TestCalibrationSavePrecedence', 'storage', 'beads/settings.cc',
     '  return ReadPreferredMirror(valid, data) ||',
     '  return (!valid && ReadPreferredMirror(valid, data)) ||'),
@@ -529,7 +529,7 @@ cases = [
     '    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &calibration_data_[0]);\n',
     '    (void)c;\n'),
   ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
-    '    std::copy(\n        &calibration_data_[0],\n        &calibration_data_[CV_ADC_CHANNEL_LAST],\n        data->adc_calibration);\n',
+    '    std::copy(\n        &calibration_data_[0],\n        &calibration_data_[CV_ADC_CHANNEL_LAST],\n        candidate.adc_calibration);\n',
     ''),
   ('TestUnfinishedCalibrationKept', 'firmware', 'beads/calibrator.h',
     '        calibration_data_[i].offset = -calibration_data_[i].scale * \\',
@@ -539,7 +539,8 @@ cases = [
     '      calibration_data_[channel].scale = c->scale();',
     '      settings_->mutable_persistent_data()->adc_calibration[channel].scale '
     '= c->scale();'),
-  ('TestRejectedCalibrationCue', 'firmware', 'beads/settings.cc',
+  # The calibrator checks first (#481); the settings' own refusal stays.
+  ('TestOutOfRangeRecalibration', 'storage', 'beads/settings.cc',
     '    return false;\n  }\n  return chunk_storage_.SavePersistentData();',
     '    return true;\n  }\n  return chunk_storage_.SavePersistentData();'),
   ('TestRejectedCalibrationCue', 'firmware', 'beads/ui.cc',
@@ -717,6 +718,13 @@ cases = [
      '      if (commit_pending_) {\n        CommitSave();'),
     ('',
      '      if (commit_pending_) {\n        retry_pending_ = false;\n        CommitSave();')),
+  # #481: a refused calibration never reaches the CVs.
+  ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
+    '    if (!settings_->CalibrationPlausible(candidate)) {',
+    '    Publish(candidate.adc_calibration);\n    if (!settings_->CalibrationPlausible(candidate)) {'),
+  ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
+    '    if (!settings_->CalibrationPlausible(candidate)) {',
+    '    if (false) {'),
 
 
 ]

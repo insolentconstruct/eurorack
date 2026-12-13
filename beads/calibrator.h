@@ -127,22 +127,39 @@ class Calibrator {
   
   // Keep the calibration that will load on reboot after a failed save.
   inline bool Save() {
-    PersistentData* data = settings_->mutable_persistent_data();
-    const PersistentData previous = *data;
+    PersistentData candidate = settings_->persistent_data();
     std::copy(
         &calibration_data_[0],
         &calibration_data_[CV_ADC_CHANNEL_LAST],
-        data->adc_calibration);
+        candidate.adc_calibration);
+    // A refused calibration never reaches the CVs (#481).
+    if (!settings_->CalibrationPlausible(candidate)) {
+      settings_->RestorePersistentData();
+      return false;
+    }
+    const PersistentData previous = settings_->persistent_data();
+    Publish(candidate.adc_calibration);
     if (settings_->SavePersistentData()) {
       return true;
     }
-    if (!settings_->ReadPersistentData(data)) {
-      *data = previous;
-    }
+    PersistentData durable;
+    Publish(settings_->ReadPersistentData(&durable)
+        ? durable.adc_calibration
+        : previous.adc_calibration);
     return false;
   }
   
  private:
+  // Masked, so no audio block reads half of one calibration.
+  void Publish(const AdcCalibrationData* data) {
+    AdcCalibrationData* c = \
+        settings_->mutable_persistent_data()->adc_calibration;
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);
+    __set_PRIMASK(primask);
+  }
+
   CalibratorChannel calibrator_[2];
   
   AdcCalibrationData calibration_data_[CV_ADC_CHANNEL_LAST];

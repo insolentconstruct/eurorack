@@ -6,6 +6,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- A refused calibration no longer reaches the CVs for a moment before the stored one returns; an accepted one is copied in with interrupts masked (#481).
 - The SEED clock divider keeps its counters in range after hours without an edge; shorter gaps are unchanged (#451).
 - Grains stop shortly after a SEED clock faster than about 48 Hz stops, instead of firing at the divided rate indefinitely (#469).
 - Plugging a cable into SEED no longer fires a grain from a gate seen before the jack was last unplugged (#475).

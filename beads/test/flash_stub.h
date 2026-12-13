@@ -259,6 +259,14 @@ inline void __set_FAULTMASK(uint32_t faultmask) {
 inline void __DSB() { }
 inline void __ISB() { }
 
+inline uint32_t& TestPrimask() {
+  static uint32_t primask = 0;
+  return primask;
+}
+inline uint32_t __get_PRIMASK() { return TestPrimask(); }
+inline void __disable_irq() { TestPrimask() = 1; }
+inline void __set_PRIMASK(uint32_t primask) { TestPrimask() = primask; }
+
 inline void SCB_InvalidateDCache_by_Addr(uint32_t* address, int32_t size) {
   TestFlashState& f = TestFlash();
   f.range_start = uint32_t(uintptr_t(address));

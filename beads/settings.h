@@ -83,6 +83,8 @@ class Settings {
   // True when the requested calibration was saved.
   bool SavePersistentData();
   bool ReadPersistentData(PersistentData* data);
+  // A refused calibration: the stored one is loaded and rewritten.
+  void RestorePersistentData();
   bool SaveState();
   
   inline State* mutable_state() {
@@ -105,6 +107,10 @@ class Settings {
   inline bool write_locked() const { return chunk_storage_.locked(); }
 
   inline StorageRepair repair() const { return repair_; }
+
+  inline bool CalibrationPlausible(const PersistentData& data) const {
+    return CalibrationPlausible(data, factory_);
+  }
 
  private:
   bool ReadPreferredMirror(bool calibration_valid, PersistentData* data);
