@@ -104,8 +104,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A frozen recording is restored only when its checksum validates, so a
   stock backup cut short no longer returns as a partial recording (#484).
   A recording frozen by stock firmware is not restored after upgrading.
-- Each buffer backup, finished or cut short, doubles how long FREEZE must
-  stay engaged before the next backup starts, from 10 s up to 320 s; an on
+- Releasing FREEZE after a buffer backup, finished or cut short, doubles
+  how long FREEZE must stay engaged before the next backup starts, from 10 s up to 320 s; an on
   phase shorter than the wait skips the backup, so a slow LFO on FREEZE
   can erase the buffer sectors less often. A minute with FREEZE off, in a
   mode that makes backups, resets the wait (#476).
