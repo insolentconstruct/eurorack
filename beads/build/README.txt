@@ -85,9 +85,9 @@ synth switching at 48 kHz. Quality changes that switch the codec rate
 still briefly silence the output and stop synth reverb. Oliverb stays at
 32 kHz, so its quality changes keep playing.
 
-SEED starts latched. Latching it in stock delay can pop (#183); the
-factory profile fades it instead, and a Hygrostat profile can switch at
-once (below). The unresponsive-module report (#112) is unresolved; this release is not a demonstrated cure.
+SEED starts latched by default. Latching it in stock delay can pop
+(#183); the factory profile fades it instead, and a Hygrostat profile can
+switch at once (below). The unresponsive-module report (#112) is unresolved; this release is not a demonstrated cure.
 
 Frozen-buffer autosave
 ----------------------
