@@ -768,6 +768,9 @@ cases = [
     '  const bool low = Flash::SupplyLow();\n'
     '  thaw_pending_ = !SaveState(false) && (low || Flash::SupplyLow());'),
   ('TestLowSupplyThaw', 'backup', 'beads/settings_storage.h',
+    '        supply_refused_ = true;\n        return false;\n      }\n      ClearErrors();\n      if (HAL_FLASH_Program(',
+    '        return false;\n      }\n      ClearErrors();\n      if (HAL_FLASH_Program('),
+  ('TestLowSupplyThaw', 'backup', 'beads/settings_storage.h',
     '        supply_refused_ = true;\n        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef',
     '        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef'),
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',

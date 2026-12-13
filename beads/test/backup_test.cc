@@ -1074,13 +1074,43 @@ void TestLowSupplyThaw() {
         dip.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
       }
       TestFlash().pvd_reads = 0;
-      TestFlash().supply_dip_read = read;
+      TestFlash().supply_dips = 1u << (read - 1);
       dip.backup.Process(false);
-      TestFlash().supply_dip_read = 0;
+      TestFlash().supply_dips = 0;
       dip.backup.Process(false);
       CHECK(!dip.backup.thaw_pending_);
       Rig dipped;
       CHECK(!dipped.Boot());
+    }
+  }
+  // Two dips in a compaction while an older frozen State copy is still live
+  // in the mirror: the thaw stays pending until it is saved.
+  for (int first = 1; first <= 12; ++first) {
+    for (int second = first + 1; second <= 12; ++second) {
+      Wipe();
+      Rig two;
+      two.Boot();
+      processor.Configure(Processor::MEDIA_DIGITAL, false);
+      Fill(5);
+      CHECK(two.Freeze(0) && two.settings.state().frozen);
+      beads::ChunkStorage<15, 14, PersistentData, State>& storage =
+          two.settings.chunk_storage_;
+      State copy;
+      uint16_t slot;
+      storage.ReadMirrorState(&copy, &slot);
+      HAL_FLASH_Unlock();
+      CHECK(storage.WriteChunk(
+          storage.mirror_address(slot), &two.settings.state()));
+      HAL_FLASH_Lock();
+      storage.next_state_chunk_index_ = 0xffff;
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dips = (1u << (first - 1)) | (1u << (second - 1));
+      two.backup.Process(false);
+      TestFlash().supply_dips = 0;
+      two.backup.Process(false);
+      CHECK(!two.backup.thaw_pending_);
+      Rig rebooted;
+      CHECK(!rebooted.Boot());
     }
   }
 }
