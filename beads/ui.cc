@@ -795,12 +795,12 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
+    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;
     if (EndAmountEdit()) {
       settings_->SaveState();  // The knob edit this chord ends.
     }
     mode_ = MODE_CALIBRATION_1;
     calibrator_->Start();
-    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;
     return;
   }
   

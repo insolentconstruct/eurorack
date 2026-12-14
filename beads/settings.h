@@ -129,12 +129,12 @@ class Settings {
   bool SaveOptions();
   // The last options save, a State save's included, was refused.
   inline bool options_refused() const { return options_refused_; }
-  // A reboot would load other settings than RAM holds.
-  inline bool unsaved() const { return options_refused_ || state_unsaved_; }
   // Only a State save can make the reboot load what RAM holds.
   inline bool state_unsaved() const {
     return state_unsaved_ || TargetMismatch();
   }
+  // A reboot would load other settings than RAM holds.
+  inline bool unsaved() const { return options_refused_ || state_unsaved(); }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);

@@ -143,6 +143,20 @@ void LoseCalibration(int damage) {
   }
 }
 
+// An older release's State bytes 10-23: boot zeroes them in RAM, and [A]
+// stays quiet, the reboot loading the same settings.
+void TestOlderStateBytesQuiet() {
+  test_checker.Start("TestOlderStateBytesQuiet");
+  Setup(Calibration(0.1f), 2);
+  Settings s;
+  CHECK(s.Init(false));
+  memset(s.stored_state_.padding, 0x5a, sizeof(s.stored_state_.padding));
+  CHECK(s.chunk_storage_.SaveState());
+  Settings t;
+  CHECK(t.Init(false));
+  CHECK(!t.unsaved());
+}
+
 void TestCalibrationFromMirror() {
   test_checker.Start("TestCalibrationFromMirror");
   const Saved defaults = Defaults();
@@ -2480,6 +2494,7 @@ int main() {
   TestLockedCalibrationRefused();
   TestProfileSettings();
   TestSavedFeatures();
+  TestOlderStateBytesQuiet();
   TestRingsSettings();
   TestResonatorSaved();
   TestSavedFeaturePairs();

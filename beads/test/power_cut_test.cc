@@ -96,6 +96,14 @@ void CheckAfterCut(const Settings& cut_module,
         tear, cut_module.options_refused(),
         SameOptions(b, Of(cut_module)));
   }
+  // [A]'s State cue: boot loads another State than the one last packed.
+  State loaded;
+  const bool state_differs = !b.chunk_storage_.ReadState(&loaded) || \
+      memcmp(&loaded, &cut_module.stored_state_, sizeof(State));
+  if (!CHECK(cut_module.state_unsaved_ == state_differs)) {
+    printf("  %s: cut %d tear %d: State cue %d, boot differs %d\n", name,
+        cut, tear, cut_module.state_unsaved_, state_differs);
+  }
   const bool ok = booted && !b.write_locked() && \
       (SameCalibration(b, old_cal) || SameCalibration(b, new_cal)) && \
       (SameState(b, old_values) || SameState(b, new_values)) && \
@@ -863,7 +871,8 @@ void TestRefusedSeedReset() {
     u.Init(true);
     TestFlash().supply_low = false;
     CHECK(!u.state().assignable_cv_destination);
-    CHECK(u.unsaved() == low);
+    // Restored, boot loads the defaults too: nothing left to cue.
+    CHECK(u.unsaved() == (low && !restored));
     CHECK(u.SaveState() && !u.unsaved());
     Settings v;
     CHECK(v.Init(false) && !v.state().assignable_cv_destination);

@@ -5572,6 +5572,49 @@ void TestAssignChordEditDuringSave() {
   }
 }
 
+// Both buttons released during the calibration chord's save, once it has
+// ended the edit.
+int chord_releases = 0;
+
+void ReleaseTick() {
+  if (ticked_rig->ui.assignable_cv_pot_[Ui::MIX_PARAMETER_FEEDBACK].
+          editing_hidden_parameter()) {
+    return;
+  }
+  ++chord_releases;
+  test_down[SWITCH_MEDIA] = test_down[SWITCH_ASSIGN] = false;
+  for (int i = 0; i < 8; ++i) {
+    ticked_rig->ui.Poll();
+  }
+}
+
+// The chord's releases stay ignored though they come during its save: no
+// calibration step is taken.
+void TestCalibrationChordReleaseDuringSave() {
+  test_checker.Start("TestCalibrationChordReleaseDuringSave");
+  int raised = 0;
+  for (edit_boundary = 1; ; ++edit_boundary) {
+    Rig r(false);
+    r.Down(SWITCH_MEDIA);
+    r.feedback = 0.8f;
+    r.Tick(100, true);
+    test_down[SWITCH_ASSIGN] = true;
+    r.Tick(8, false);
+    ticked_rig = &r;
+    boundaries = 0;
+    boundary_interrupt = &ReleaseTick;
+    r.ui.DoEvents();
+    boundary_interrupt = NULL;
+    r.Tick(20, true);
+    CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
+    if (boundaries < edit_boundary) {
+      break;
+    }
+    ++raised;
+  }
+  CHECK(raised > 4 && chord_releases > 4);
+}
+
 // The Spectral refusal cue leaves the calibration rejection blink whole
 // (#444).
 void TestRefusalCueYieldsToPanic() {
@@ -6382,6 +6425,7 @@ int main() {
   TestCalibrationChordSave();
   TestStockFeedbackRecordRefused();
   TestAssignChordEditDuringSave();
+  TestCalibrationChordReleaseDuringSave();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();

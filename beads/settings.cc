@@ -235,7 +235,6 @@ bool Settings::Init(bool recovery_mode,
   }
   const bool restored = status == STORAGE_RESTORED && \
       chunk_storage_.RestorePersistentData();
-  bool reset_saved = restored && !masked;
   if (restored && start_quality && stored_state_.media == 4 - start_quality) {
     start_quality_unsaved = false;
   }
@@ -261,8 +260,7 @@ bool Settings::Init(bool recovery_mode,
     }
   } else {
     if (resetting && !masked && status == STORAGE_OK) {
-      reset_saved = ResetState();
-      if (reset_saved) {
+      if (ResetState()) {
         start_quality_unsaved = false;
       }
     }
@@ -278,11 +276,10 @@ bool Settings::Init(bool recovery_mode,
         : ResetState()) {
       // A restored sector has room to append; else the reset rewrites it.
       start_quality_unsaved = false;
-      reset_saved = true;
     }
   }
-  state_unsaved_ = resetting && !reset_saved;
   NoteState(false);
+  state_unsaved_ = resetting && !StateKept();  // The reset waits in RAM.
   // Sanitize settings read from flash.
   state_ = masked ? defaults : stored_state_;
   LoadOptions();
@@ -533,12 +530,12 @@ bool Settings::SaveState() {
   const bool held = target_held_;
   bool skipped_for_low_supply = false;
   const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
-  state_unsaved_ = !saved && !StateKept();
   // A State save refused before touching flash cannot change what boot loads.
   if (!skipped_for_low_supply) {
     NoteState(saved);
     CheckRecord();
   }
+  state_unsaved_ = !saved && !StateKept();
   options_refused_ = options_refused_ || destination_held_;
   if (held) {
     SaveOptions();
