@@ -156,7 +156,9 @@ Other features are not saved: they always take the profile's value. A build with
 
 Options-only changes (an options page, an [A] gesture, the Plaits bank) append
 a record and leave the settings sector alone; a change to both writes the
-record first. Either sector is erased only while the other holds a usable
+record first. The one exception is the first options save after a profile
+with a different Start in quality: it saves the State first, so the quality
+is kept before the record names the new profile. Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 
@@ -227,8 +229,8 @@ Damaged storage (boot guard). Bank 2 is read with faults masked and the ECC erro
 | Flash area | TAKEN | FREE / limit |
 |---|---|---|
 | Bootloader, 0x08000000–0x0801FFFF | Reserved 128 KiB sector; updater starts app at 0x08020000 | Not free app space <!-- beads/bootloader/bootloader.cc:53,266-280 --> |
-| CALI + STAT, 0x081E0000–0x081FFFFF | One 128 KiB sector; CALI payload 120 B (6×8 B calibration + 72 B padding), record 128 B; STAT payload 24 B, record 32 B | Append space is owned by storage, not a new feature area; CALI padding[0–71] FREE format bytes, but cleared on save; change clearing before use <!-- beads/settings.h:40-61,101; beads/drivers/cv_adc.h:45-52; beads/settings.cc:88-99; stmlib/system/sector_storage_h7xx.h:58-59,213-224 --> |
-| FRZZ, 0x08100000–0x081BFFFF | Intended reservation: six 128 KiB sectors; 32 B header word + 768,000 B audio | 18,400 B tail reserved with backup; header layout below <!-- beads/background_buffer_backup.cc; beads/background_buffer_backup.h; beads/dsp/processor.h:51; stmlib/system/sector_storage_h7xx.h:51-57 --> |
+| CALI + STAT, 0x081E0000–0x081FFFFF | One 128 KiB sector; CALI payload 120 B (6×8 B calibration + 72 B padding), record 128 B; STAT payload 24 B, record 32 B | Append space is owned by storage, not a new feature area; CALI padding[0–71] holds the power-cut recovery trailer (options record, State, generations), not free <!-- beads/settings.h:40-61,101; beads/drivers/cv_adc.h:45-52; beads/settings.cc:88-99; stmlib/system/sector_storage_h7xx.h:58-59,213-224 --> |
+| FRZZ, 0x08100000–0x081BFFFF | Intended reservation: six 128 KiB sectors; 32 B header word + 768,000 B audio | 18,400 B tail: its last 16 KiB (0x081BC000–0x081BFFFF) holds staged State copies and records, not free; header layout below <!-- beads/background_buffer_backup.cc; beads/background_buffer_backup.h; beads/dsp/processor.h:51; stmlib/system/sector_storage_h7xx.h:51-57 --> |
 | Calibration mirror and options, 0x081C0000–0x081DFFFF | TAKEN by Drizzlet: a CALI record, as in the settings sector, written before each settings-sector erase when missing or different, then the options records in 64 B slots (2,046 per erase). Stock ignores it | Restores the calibration when the settings sector is blank <!-- beads/settings_storage.h --> |
 | Application, 0x08020000–0x080FFFFF | Bank 1 after the bootloader | The build fails if the image reaches bank 2 <!-- beads/build/flash_bound.ld --> |
 
@@ -283,7 +285,7 @@ Measured on the Beta 2 code before Hygrostat profiles and the synth grain pairs 
 | App flash before FRZZ (896 KiB) | 626,248: vectors 664 + text/rodata 624,388 + exidx 8 + data load 1,188 | 291,256; app ends 0x080B8E48. The build fails if the image reaches bank 2 |
 | DTCM (128 KiB) | `.data` 1,188 + `.bss` 84,764; minimum heap/stack reservation 1,536 | 43,584 after reservation; the stack grows from 0x20020000 and must also fit; no Drizzlet high-water measurement |
 | ITCM (64 KiB) | 0 | 65,536 for explicitly placed code; adds flash load bytes |
-| D1 / D2 / D3 RAM | 524,288 delay / 262,144 delay / 65,536 reverb | 0 / 0 / 0 linker space; not interchangeable with DMA or TCM. Plaits borrows the first 168 KB of delay bank 0 in synth mode |
+| D1 / D2 / D3 RAM | 524,288 delay / 262,144 delay / 65,536 reverb | 0 / 0 / 0 linker space; not interchangeable with DMA or TCM. Plaits borrows the first 190 KiB of delay bank 0 in synth mode |
 | D2 DMA RAM (32 KiB) | 1,216 | 31,552 static space; preserve uncached DMA placement |
 
 Audio callback period is 250 µs (4,000 blocks/s): nominal budget 120,000 cycles at 480 MHz, before interrupt overhead. The makefile's 400 MHz `F_CPU` is not what the clock setup programs. On the Beta 2 image, one module peaked at 83.7% (wavetable synth, Clouds-style reverb, SIZE 97%) with no underruns; see TESTING.md.
@@ -318,7 +320,7 @@ Agreed 2026-10-14; see the [roadmap](https://github.com/insolentconstruct/eurora
 
 - **Saved fields keep their meaning permanently.** Layout and defaults in
   [Saved data](#saved-data); the options record carries a layout version.
-- **One firmware.** Plaits (#50) and spectral mode (#3) fit in the main firmware as options, so no separate variants are planned. Plaits plays in place of the wavetable synth and borrows the first 168 KB of delay bank 0 while synth mode runs; every exit from synth mode clears the banks.
+- **One firmware.** Plaits (#50) and spectral mode (#3) fit in the main firmware as options, so no separate variants are planned. Plaits plays in place of the wavetable synth and borrows the first 190 KiB of delay bank 0 while synth mode runs; every exit from synth mode clears the banks.
 - **The options page stays small.** An option has to earn its place: it fixes something users hear as a defect, or several users ask for it, and patching can't already do it. Factory cap: five pages with three settings each, including the limiter, wavetable synth and resonator; monophonic grains use [A]+SEED outside the page. Other requests stay open as issues.
 - **Buffer trim:** grains stay within the trimmed window at their start; release can run about 10 ms past it (the envelope minimum release).
 - **Gestures:** [A]+SEED is taken by monophonic grains; [A]+FREEZE = buffer trim, or the Plaits bank step in Plaits synth play; [A]+REVERB = grain diffusion amount (#2); the FREEZE long hold is unassigned; flash sector 14 holds the calibration mirror.
@@ -356,8 +358,8 @@ The recording buffer continues to bypass the resonant tail.
 | Allocation | Use |
 |---|---|
 | [A] + DRY/WET | Continuous grain width; release saves; [controls and indications](OPTIONS.md) |
-| Byte 14 | 0 Stock; 1..255 enabled width |
-| Byte 16 | 0 unassigned; 1 WIDTH assigned; all other values unassigned |
+| Record byte 18 | 0 Stock; 1..255 enabled width |
+| Record byte 1 | CV target: 0 none; 1 WIDTH; 2 DIFFUSION |
 | [M] | Optional fourth destination when width is enabled |
 
 Pitch scale quantizes the total pitch of each new grain (PITCH, CV and random variation), rooted at the unshifted recording; Plaits and Spectral also use the selected scale. Plaits, Rings, Spectral and the resonator follow PITCH continuously, so their note holds until the pitch passes 1/16 of a step beyond the midpoint, as Braids' quantizer does, and CV noise there doesn't warble (#441).
@@ -579,9 +581,10 @@ start on Manual or Adjustable with no gesture, which would leave Manual
 nothing to start the synth (#292). The firmware treats such a profile as
 invalid: standard controls, no saving.
 
-Speech decodes a new word bank over several audio blocks, 32 frames per
-block, instead of all at once (#225): one bank took up to 1.7 blocks. While
-it loads, the voice holds its current sound and a new word waits, 1.75 to
+Speech decodes its five word banks once, when the synth loads its library.
+A voice that changes bank copies the decoded bank over several audio blocks,
+32 frames per block, instead of all at once (#225): one bank took up to 1.7
+blocks. While it loads, the voice holds its current sound and a new word waits, 1.75 to
 7 ms depending on the bank, each time a voice changes bank (each voice keeps
 one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
 
