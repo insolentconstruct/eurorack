@@ -156,9 +156,9 @@ Other features are not saved: they always take the profile's value. A build with
 
 Options-only changes (an options page, an [A] gesture, the Plaits bank) append
 a record and leave the settings sector alone; a change to both writes the
-record first. The one exception is the first options save after a profile
-with a different Start in quality: it saves the State first, so the quality
-is kept before the record names the new profile. Either sector is erased only while the other holds a usable
+record first. The one exception is the first options save after a new
+profile's Start in quality has changed the saved quality: it saves the State
+first, so the quality is kept before the record names the new profile. Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 
@@ -247,7 +247,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 | 20–23 | `trimmed_frames` | Frames removed from the full buffer; 0 = full length, CRC-covered; stock ignores it |
 | 24–31 | `reserved` | Zero |
 
-Autosave starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
+Autosave runs only outside synth, Spectral, Oliverb and Abyss, and starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
 
 Saving erases the header's sector first and writes the header last, after the audio. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
@@ -285,7 +285,7 @@ Measured on the Beta 2 code before Hygrostat profiles and the synth grain pairs 
 | App flash before FRZZ (896 KiB) | 626,248: vectors 664 + text/rodata 624,388 + exidx 8 + data load 1,188 | 291,256; app ends 0x080B8E48. The build fails if the image reaches bank 2 |
 | DTCM (128 KiB) | `.data` 1,188 + `.bss` 84,764; minimum heap/stack reservation 1,536 | 43,584 after reservation; the stack grows from 0x20020000 and must also fit; no Drizzlet high-water measurement |
 | ITCM (64 KiB) | 0 | 65,536 for explicitly placed code; adds flash load bytes |
-| D1 / D2 / D3 RAM | 524,288 delay / 262,144 delay / 65,536 reverb | 0 / 0 / 0 linker space; not interchangeable with DMA or TCM. Plaits borrows the first 190 KiB of delay bank 0 in synth mode |
+| D1 / D2 / D3 RAM | 524,288 delay / 262,144 delay / 65,536 reverb | 0 / 0 / 0 linker space; not interchangeable with DMA or TCM. Plaits now borrows the first 190 KiB of delay bank 0 in synth mode |
 | D2 DMA RAM (32 KiB) | 1,216 | 31,552 static space; preserve uncached DMA placement |
 
 Audio callback period is 250 µs (4,000 blocks/s): nominal budget 120,000 cycles at 480 MHz, before interrupt overhead. The makefile's 400 MHz `F_CPU` is not what the clock setup programs. On the Beta 2 image, one module peaked at 83.7% (wavetable synth, Clouds-style reverb, SIZE 97%) with no underruns; see TESTING.md.
@@ -376,7 +376,7 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
 
 - **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Resonator uses fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
 - **Stereo width ([A] + DRY/WET):** Stock below 7%; leaves Stock above 13%, returns below 7%. Enabled width runs from zero spread at 13% to full spread at 100%, saved as 1..255 (0 = Stock). Releasing [A] saves it. The assignable CV input (7) adds to the saved width, clamped to zero and full spread.
-- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red; so does a refused save from an [A] gesture (Plaits bank, Rings polyphony, Spectral, profile toggles) or of an [A]+knob amount; State still saves (#448). After at least a second, a refused options-page save retries once when the supply is safe and storage is unlocked; gesture saves don't retry. A later successful save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
+- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red; so does a refused save from an [A] gesture (Plaits bank, Rings polyphony, Spectral, profile toggles) or of an [A]+knob amount; the State save goes ahead on its own (#448). After at least a second, a refused options-page save retries once when the supply is safe and storage is unlocked; gesture saves don't retry. A later successful save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
 - **Delay mode, Wide/smooth filter:** unfiltered zone from 40% to 60% of the SIZE attenurandomizer plus SIZE CV range.
 - **Synth start, Manual:** hold [A] 1.5 s and release to start or stop (the manual says 1 s).
 - **Processor, Spectral:** takes effect once the page has closed and FREEZE is off (until then the current engine plays on): a 10 ms fade out, the codec restarts with 250 ms of silence, then a 10 ms fade in. Spectral frames are 4096 samples with a 1024-sample hop at the quality's rate (48, 32 or 24 kHz).
@@ -807,7 +807,9 @@ loop goes half through the resonator: the grains keep FEEDBACK x sqrt(1/2)
 of their own loop (half its gain, as the gain goes with FEEDBACK squared),
 and the resonance of the previous 0.25 ms block is added to the recording
 at the other half of the grains' loop gain (3 x FEEDBACK squared, 1.5 in
-delay mode), with the tape qualities' soft clip input gain taken out. While
+delay mode), with the tape qualities' soft clip input gain taken out. With
+Bloom at 48 kHz none of this applies: the resonator rings the reverb send
+and the recording bypasses it (see Bloom, above). While
 FEEDBACK moves, the resonance takes the lower of the block's two ends and
 the soft clip's gain the higher. On its way the resonance goes through the
 grains' own feedback high-pass (40 Hz, 10 Hz in the unity delay loop) and

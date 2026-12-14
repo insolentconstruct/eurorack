@@ -50,7 +50,8 @@ removes diffusion. Until set, Stock has none and Clouds-style uses its
 own amount. Setting a nonzero amount adds DIFFUSION after REVERB and
 WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input
 7 then drives diffusion. The amount is saved. Diffusion affects the
-grains and Oliverb.
+grains and Oliverb, which keeps some diffusion even fully
+counter-clockwise.
 
 Monophonic grains
 -----------------
@@ -93,8 +94,8 @@ switch at once (below). The unresponsive-module report (#112) is unresolved; thi
 Frozen-buffer autosave
 ----------------------
 
-Autosave starts after ten seconds of FREEZE, outside the synth,
-Spectral, Oliverb and Abyss. Writing the buffer and saving the frozen
+Autosave runs outside the synth, Spectral, Oliverb and Abyss, once
+FREEZE has been on for ten seconds. Writing the buffer and saving the frozen
 flag each get up to three retries after 10, 20 and 40 seconds while
 FREEZE stays on.
 
