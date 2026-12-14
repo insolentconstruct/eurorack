@@ -81,22 +81,13 @@ void Leds::Scale(uint8_t level) {
     return;
   }
   const uint8_t percent = level == 1 ? 66 : level == 3 ? 15 : 33;
-  const Color color = {
-    intensity_[LED_MEDIA_R], intensity_[LED_MEDIA_G], intensity_[LED_MEDIA_B]
-  };
-  set_media(color, float(percent) / 100.0f);
+  const float a = float(percent) / 100.0f;
+  intensity_[LED_MEDIA_R] = DimLed(led_curve_r, intensity_[LED_MEDIA_R], a);
+  intensity_[LED_MEDIA_G] = DimLed(led_curve_g, intensity_[LED_MEDIA_G], a);
+  intensity_[LED_MEDIA_B] = DimLed(led_curve_b, intensity_[LED_MEDIA_B], a);
   for (int i = LED_FREEZE; i < LED_LAST; ++i) {
     intensity_[i] = uint16_t(intensity_[i]) * percent / 100;
   }
-}
-
-void Leds::set_media(Color color, float a) {
-  if (a != 1.0f) {
-    color.r = DimLed(led_curve_r, color.r, a);
-    color.g = DimLed(led_curve_g, color.g, a);
-    color.b = DimLed(led_curve_b, color.b, a);
-  }
-  set_media(color);
 }
 
 }  // namespace beads

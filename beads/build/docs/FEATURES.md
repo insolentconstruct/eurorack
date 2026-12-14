@@ -421,8 +421,10 @@ frame, including options and warning displays, and previews while turning. Off
 and Fixed 100% preserve every stock LED value. At 66%, 33% and 15%, measured
 red, green and blue light curves help preserve the quality LED's colour as it
 dims. The curves were measured on one module. Colour and brightness can vary
-from unit to unit and with temperature. Monophonic mode and overwrite reserve use the same curves. White LEDs, including the assignment
-LEDs, scale their PWM by the selected percentage. UI priority
+from unit to unit and with temperature. The curves apply to brightness only:
+the monophonic and overwrite reserve cues keep the stock dimming. White LEDs,
+including the assignment LEDs, scale their PWM by the selected percentage.
+UI priority
 is options and storage indications, manual meters, boot cue, delay cue, pitch notch, then
 quality/overwrite. Delay cues last 150 ms on both actual transitions. The boot
 cue is a 100 ms light-blue flash identifying Drizzlet, followed by 150 ms

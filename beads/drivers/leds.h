@@ -104,8 +104,14 @@ class Leds {
     set_media(c);
   }
 
-  void set_media(Color color, float a);
-
+  inline void set_media(Color color, float a) {
+    if (a != 1.0f) {
+      color.r = uint8_t(float(color.r) * a * a);
+      color.g = uint8_t(float(color.g) * a);
+      color.b = uint8_t(float(color.b) * a);
+    }
+    set_media(color);
+  }
   
  private:
   bool InitializeGPIO();

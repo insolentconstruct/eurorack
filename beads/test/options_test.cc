@@ -285,13 +285,13 @@ void TestMonophonicGesture() {
         r.ui.set_overwrite_reserve(1.0f);
         r.Tick(1, true);
         Leds::Color color = r.ui.media_palette_[media];
-        const int brightness = toggle ? 100 : 50;
+        const float brightness = toggle ? 1.0f : 0.5f;
         CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
-            DimmedMedia(0, color.r, brightness));
+            uint8_t(color.r * brightness * brightness));
         CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] ==
-            DimmedMedia(1, color.g, brightness));
+            uint8_t(color.g * brightness));
         CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] ==
-            DimmedMedia(2, color.b, brightness));
+            uint8_t(color.b * brightness));
       }
     }
   }
@@ -1021,13 +1021,13 @@ void TestOverwriteReserveDisplay() {
       r.ui.set_overwrite_reserve(reserve[i]);
       r.Tick(1, true);
       Leds::Color color = r.ui.media_palette_[media];
-      const int percent = int(100 * reserve[i]);
+      // LED conversion truncates; these binary fractions are exact.
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] ==
-          DimmedMedia(0, color.r, percent));
+          uint8_t(color.r * reserve[i] * reserve[i]));
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] ==
-          DimmedMedia(1, color.g, percent));
+          uint8_t(color.g * reserve[i]));
       CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] ==
-          DimmedMedia(2, color.b, percent));
+          uint8_t(color.b * reserve[i]));
     }
   }
 }
