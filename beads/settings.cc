@@ -453,10 +453,11 @@ bool Settings::BootLoads(OptionsRecord record) {
       chunk_storage_.Loads(record);
 }
 
-// Boot loads the State just packed, though its save was refused.
+// Boot loads the State just packed, though its save was refused; boot
+// ignores bytes 10-23.
 bool Settings::StateKept() const {
   return state_found_ && \
-      !memcmp(&saved_state_, &stored_state_, sizeof(State));
+      !memcmp(&saved_state_, &stored_state_, offsetof(State, padding));
 }
 
 // After a State save: the State boot loads.

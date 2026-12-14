@@ -1,7 +1,7 @@
 # Testing
 
 The 26 host programs in the table below hold 623 named test sections and
-5,185 assertion sites; the mutation check has 1,353 deliberate fault patterns.
+5,188 assertion sites; the mutation check has 1,354 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
@@ -27,7 +27,7 @@ reproduces application `43a797da…`, full image `167e5392…`, combo
 ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
 reproduces application `1586a7dd…`, full image `f939496d…`, combo
 `7b4d073f…` and WAV `21ef58c9…`. The checked-in manifests pin application
-`5d29d124…` and WAV `a8e5537e…`.
+`5a515619…` and WAV `f7846ce3…`.
 Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
 generated guides pass their checker. The newest module results are under
 [Release candidate 2](#release-candidate-2).
@@ -104,11 +104,11 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | record | 37 | 368 |
 | resonator | 36 | 260 |
 | spectral | 14 | 53 |
-| storage | 49 | 635 |
+| storage | 49 | 638 |
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **623** | **5,185** |
+| **Total** | **623** | **5,188** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

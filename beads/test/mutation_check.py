@@ -4184,7 +4184,7 @@ cases = [
   ('TestRefusedSeedReset', 'power_cut', 'beads/settings.cc',
     '      (!StateKept() || (masked && stored_state_.assignable_cv_destination));',
     '      (!StateKept() || false);'),
-  ('TestOlderStateBytesQuiet', 'storage', 'beads/settings.cc',
+  ('TestDamagedBootQuiet', 'power_cut', 'beads/settings.cc',
     '  state_unsaved_ = resetting && \\\n',
     '  state_unsaved_ = true && \\\n'),
   ('TestCutAssignment', 'power_cut', 'beads/settings.cc',
@@ -4226,7 +4226,7 @@ cases = [
     '  return state_found_ && \\\n',
     '  return true || \\\n'),
   ('TestUnmaskedAssignmentCue', 'options', 'beads/settings.cc',
-    '      !memcmp(&saved_state_, &stored_state_, sizeof(State));',
+    '      !memcmp(&saved_state_, &stored_state_, offsetof(State, padding));',
     '      false;'),
   ('TestUnmaskedAssignmentCue', 'options', 'beads/settings.cc',
     '    saved_state_ = stored_state_;\n    state_found_ = true;\n',
@@ -4285,6 +4285,9 @@ cases = [
   ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
     '  if (options_save_refused_ && (mode_ == MODE_NORMAL || calibrating)) {',
     '  if (options_save_refused_ && (mode_ == MODE_NORMAL || (false && calibrating))) {'),
+  ('TestOlderStateBytesQuiet', 'storage', 'beads/settings.cc',
+    '      !memcmp(&saved_state_, &stored_state_, offsetof(State, padding));',
+    '      !memcmp(&saved_state_, &stored_state_, sizeof(State));'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

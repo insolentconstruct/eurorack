@@ -155,6 +155,19 @@ void TestOlderStateBytesQuiet() {
   Settings t;
   CHECK(t.Init(false));
   CHECK(!t.unsaved());
+  // A refused save of the same values: boot loads them, so still quiet.
+  TestFlash().supply_low = true;
+  t.mutable_state()->gain = uint8_t(t.state().gain + 1);
+  t.SaveState();
+  t.mutable_state()->gain = uint8_t(t.state().gain - 1);
+  CHECK(!t.SaveState());
+  TestFlash().supply_low = false;
+  CHECK(!t.unsaved());
+  // A new module, nothing in flash: no edit to lose yet.
+  Wipe();
+  Settings blank;
+  blank.Init(false);
+  CHECK(!blank.unsaved());
 }
 
 void TestCalibrationFromMirror() {
