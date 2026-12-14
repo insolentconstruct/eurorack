@@ -1342,7 +1342,8 @@ void TestDelayCrossfadeFrozen() {
 }
 
 // Knob-timing renders with FEEDBACK, DENSITY and FREEZE moves, captured from
-// the build before these options; Off must stay bit-identical.
+// the build before these options; Off must stay bit-identical. Four were
+// rebaselined when the slice phase moved to the sample count (#520).
 uint32_t KnobDelayHash(int media, bool mono) {
   Rig r;
   r.processor.Configure(Processor::Media(media), mono);
@@ -1373,9 +1374,9 @@ void TestKnobDelayHashes() {
   test_checker.Start("TestKnobDelayHashes");
   const uint32_t expected[4][2] = {
     { 0x10ec0c35, 0x20590c8a },
-    { 0x5a58aee5, 0x4ee86ad8 },
-    { 0x251fdc07, 0x0ea9104d },
-    { 0x1716b800, 0xe0f81bf3 }
+    { 0x693b4faf, 0x4ee86ad8 },
+    { 0x0d9707f1, 0x0ea9104d },
+    { 0x789ad36a, 0x349d2c68 }
   };
   for (int media = 0; media < 4; ++media) {
     for (int mono = 0; mono < 2; ++mono) {
