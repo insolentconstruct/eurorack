@@ -8,6 +8,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20
   instructions per granular audio block, none per sample.
+- Releasing FREEZE while the supply is too low to save is now also kept
+  for later when the supply dips only during the settings write itself. The
+  save is tried again 10, 20 and 40 s later while FREEZE is released, in
+  synth mode, Spectral, Oliverb and Abyss too. A brief dip during a
+  settings write no longer stops later settings writes until power-up
+  (#510).
 
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 

@@ -997,7 +997,20 @@ void TestLowSupplyThaw() {
   }
   CHECK(r.backup.thaw_pending_);
   TestFlash().supply_low = false;
-  r.backup.Process(false);
+  // Retries wait 10 s: dips at the save's own check meanwhile use none.
+  for (int i = 0; i < 5; ++i) {
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 2;
+    system_clock.Tick();
+    r.backup.Process(false);
+  }
+  TestFlash().supply_dips = 0;
+  CHECK(r.backup.thaw_pending_ && r.backup.thaw_retries_ == 0);
+  // No retry while frozen again, where a backup may be under way.
+  Run(r, true, 15000);
+  CHECK(r.backup.thaw_pending_ && r.backup.thaw_retries_ == 0);
+  CHECK(!r.backup.previous_freeze_state_);
+  Run(r, false, 1);
   CHECK(!r.backup.thaw_pending_);
   CHECK(TestFlash().low_supply_writes == 0);
   Rig after;
@@ -1028,12 +1041,104 @@ void TestLowSupplyThaw() {
   processor.duration_ = 1000;
   trimmed.backup.Process(true);
   CHECK(trimmed.backup.thaw_pending_);
-  // The supply back with FREEZE still high saves it too.
+  // The supply back: saved once FREEZE falls, not while it is still high.
   TestFlash().supply_low = false;
-  trimmed.backup.Process(true);
+  Run(trimmed, true, 9999);
+  CHECK(trimmed.backup.thaw_pending_ && !trimmed.backup.busy());
+  Run(trimmed, false, 10000);
   CHECK(!trimmed.backup.thaw_pending_);
   Rig later;
   CHECK(!later.Boot());
+  // A brief dip at any one supply check of the thaw's save, even one only
+  // the storage sees, a rewrite's included, or one that rebuilds the mirror
+  // first: saved once the supply is back.
+  for (int read = 1; read <= 32; ++read) {
+    for (int full = 0; full < 3; ++full) {
+      Wipe();
+      Rig dip;
+      dip.Boot();
+      processor.Configure(Processor::MEDIA_DIGITAL, false);
+      Fill(5);
+      CHECK(dip.Freeze(0) && dip.settings.state().frozen);
+      if (full) {
+        dip.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+      }
+      if (full == 2) {
+        memset(kFlash + 0xc0000, 255, 0x20000);  // Sector 14, the mirror.
+      }
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dips = 1u << (read - 1);
+      dip.backup.Process(false);
+      TestFlash().supply_dips = 0;
+      Run(dip, false, 10000);
+      CHECK(!dip.backup.thaw_pending_);
+      Settings loaded;
+      CHECK(loaded.Init(false) && !loaded.state().frozen);
+      // Nor does the dip keep later saves in RAM.
+      dip.settings.mutable_state()->gain = 77;
+      CHECK(dip.settings.SaveState());
+      Rig dipped;
+      CHECK(!dipped.Boot());
+    }
+  }
+  // Any save such a dip fails is a low-supply refusal, so the thaw stays
+  // pending rather than leaving it to a copy the save may have made.
+  for (int read = 1; read <= 32; ++read) {
+    for (int full = 0; full < 3; ++full) {
+      Wipe();
+      Rig refused;
+      refused.Boot();
+      if (full) {
+        refused.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+      }
+      if (full == 2) {
+        memset(kFlash + 0xc0000, 255, 0x20000);
+      }
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dips = 1u << (read - 1);
+      const bool saved = refused.backup.SaveState(false);
+      TestFlash().supply_dips = 0;
+      CHECK(saved || refused.settings.supply_refused());
+    }
+  }
+  // A supply that dips at the storage's own check of every attempt: retries
+  // after 10, 20 and 40 s, then none.
+  Wipe();
+  Rig flutter;
+  flutter.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(flutter.Freeze(0));
+  TestFlash().supply_low = true;
+  flutter.backup.Process(false);
+  TestFlash().supply_low = false;
+  CHECK(flutter.backup.thaw_pending_);
+  int attempts = 0;
+  for (int ms = 1; ms < 175000; ++ms) {
+    system_clock.Tick();
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 2;  // The read after the retry's own.
+    if (ms == 20000) {
+      flutter.backup.Restart();  // An engine change keeps the count and wait.
+    }
+    flutter.backup.Process(false);
+    if (TestFlash().pvd_reads > 1) {
+      ++attempts;
+      CHECK(ms == (attempts == 1 ? 10000 : attempts == 2 ? 30000 : 70000));
+    }
+  }
+  TestFlash().supply_dips = 0;
+  CHECK(attempts == 3 && flutter.backup.thaw_pending_);
+  // A new thaw starts the retries over.
+  flutter.backup.previous_freeze_state_ = true;
+  TestFlash().supply_low = true;
+  flutter.backup.Process(false);
+  TestFlash().supply_low = false;
+  CHECK(flutter.backup.thaw_pending_);
+  Run(flutter, false, 10000);
+  CHECK(!flutter.backup.thaw_pending_);
+  Rig thawed;
+  CHECK(!thawed.Boot());
 }
 
 void TestSupplyDropBackup() {
