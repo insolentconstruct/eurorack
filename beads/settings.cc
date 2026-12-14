@@ -146,6 +146,9 @@ bool Settings::Init(bool recovery_mode,
   fill(&values_[0], &values_[FEATURE_LAST], 0);
   cv_target_ = 0;
   dormant_destination_ = 0;
+  saved_destination_ = 0;
+  saved_target_ = 0;
+  target_held_ = false;
   for (int i = 1; i < FEATURE_LAST; ++i) {
     const ProfileEntry& e = profile_.entry(ProfileFeature(i));
     SetFeatureValue(ProfileFeature(i), e.state == PROFILE_OFF ? 0 : e.value);
@@ -171,6 +174,7 @@ bool Settings::Init(bool recovery_mode,
   chunk_storage_.set_calibration_check(&CalibrationPlausible, &factory_);
   StorageStatus status = chunk_storage_.Init(
       &persistent_data_, &stored_state_, &record_, profile_locked_);
+  saved_destination_ = stored_state_.assignable_cv_destination;
   // Bytes 10-23 are written as zero, as stock writes them, from the boot on.
   fill(&stored_state_.padding[0],
       &stored_state_.padding[sizeof(stored_state_.padding)], 0);
@@ -214,12 +218,18 @@ bool Settings::Init(bool recovery_mode,
       (!factory_values || memcmp(mirror.adc_calibration,
           factory.adc_calibration, sizeof(mirror.adc_calibration)))) {
     persistent_data_ = mirror;
-    if (recovery_mode && !profile_locked_) {
-      stored_state_ = defaults;
-    }
     status = STORAGE_RESTORED;
   } else if (lost || implausible) {
     status = STORAGE_DAMAGED;
+  }
+  // SEED at power-up first drops a target the saved destination masks; the
+  // State stays until the drop is saved.
+  const bool resetting = recovery_mode && !profile_locked_ && \
+      (status == STORAGE_OK || status == STORAGE_RESTORED);
+  const bool masked = resetting && stored_record_.cv_target && \
+      stored_state_.assignable_cv_destination && !DropTarget();
+  if (resetting && !masked) {
+    stored_state_ = defaults;
   }
   if (status == STORAGE_RESTORED && chunk_storage_.RestorePersistentData() &&
       start_quality && stored_state_.media == 4 - start_quality) {
@@ -246,21 +256,45 @@ bool Settings::Init(bool recovery_mode,
       }
     }
   } else {
-    if (recovery_mode && status == STORAGE_OK && !profile_locked_) {
-      stored_state_ = defaults;
+    if (resetting && !masked && status == STORAGE_OK) {
       if (chunk_storage_.Recover(&persistent_data_, &stored_state_)) {
         start_quality_unsaved = false;
       }
     }
   }
+  // A drop refused, as before a calibration restore, is retried; the reset
+  // State follows it.
+  if (masked && DropTarget()) {
+    const State kept = stored_state_;
+    stored_state_ = defaults;
+    // A restored sector has room to append; else the reset rewrites it.
+    if (status == STORAGE_RESTORED ? chunk_storage_.SaveState()
+        : chunk_storage_.Recover(&persistent_data_, &stored_state_)) {
+      start_quality_unsaved = false;
+    } else {
+      stored_state_ = kept;
+    }
+  }
+  NoteState(false);
   // Sanitize settings read from flash.
   state_ = stored_state_;
   LoadOptions();
   CONSTRAIN(state_.media, 0, 3);
   CONSTRAIN(state_.assignable_cv_destination, 0, 3);
+  // A destination saved over a target is newer: another firmware's, or a cut
+  // before the State that clears it.
+  if (state_.assignable_cv_destination) {
+    cv_target_ = dormant_destination_ = 0;
+  }
 
   NormalizeOptions();
   ApplyProfile();
+  // SEED at power-up has yet to save its options: assume the saved target
+  // unless the profile makes it dormant.
+  const uint8_t target = saved_destination_ ? 0 : stored_record_.cv_target;
+  saved_target_ = !recovery_mode ? cv_target_
+      : (target == 1 && profile_.adjustable(FEATURE_WIDTH)) ||
+          (target == 2 && profile_.adjustable(FEATURE_DIFFUSION)) ? target : 0;
   // A newly installed profile starts in its quality once; a frozen recording
   // returning from flash keeps the quality it was made in.
   const bool restores = state_.frozen && !state_.disable_autosave && \
@@ -323,8 +357,13 @@ bool Settings::SavePersistentData() {
       0);
   PackRecord();
   PackState();
+  const bool held = target_held_;
   const bool saved = chunk_storage_.SavePersistentData();
+  NoteState(false);
   CheckRecord();
+  if (held) {
+    SaveOptions();  // The options the held record stood in for.
+  }
   if (saved && start_quality_pending_) {
     start_quality_pending_ = false;
     SaveOptions();
@@ -336,11 +375,12 @@ bool Settings::SavePersistentData() {
 // is saved, or a saved one was lost and the options are refused.
 void Settings::CheckRecord() {
   if (chunk_storage_.Loads(record_)) {
-    stored_record_ = record_;
-    record_durable_ = true;
+    NoteRecord();
     if (!start_quality_pending_) {
-      options_refused_ = false;
-      ++options_save_generation_;
+      options_refused_ = TargetMismatch();
+      if (!options_refused_) {
+        ++options_save_generation_;
+      }
     }
   } else if (record_durable_ && !chunk_storage_.Loads(stored_record_)) {
     record_durable_ = false;
@@ -355,7 +395,7 @@ bool Settings::OptionsKept() {
   PackRecord();
   OptionsRecord kept = record_;
   kept.profile_identity = stored_record_.profile_identity;
-  return chunk_storage_.Loads(kept);
+  return BootLoads(kept);
 }
 
 bool Settings::ReadPersistentData(PersistentData* data) {
@@ -389,13 +429,68 @@ void Settings::NormalizeOptions() {
   __set_PRIMASK(primask);
 }
 
-// Usually write options first, then append the stock State.
+// A target the saved destination masks, or one cleared but still saved:
+// boot routes ASSIGN otherwise than RAM does.
+bool Settings::TargetMismatch() const {
+  return (cv_target_ && saved_destination_) || target_held_;
+}
+
+// Boot loads these options, a target the saved destination masks aside.
+bool Settings::BootLoads(OptionsRecord record) {
+  if (TargetMismatch()) {
+    return false;
+  }
+  if (chunk_storage_.Loads(record)) {
+    return true;
+  }
+  record.cv_target = stored_record_.cv_target;
+  return !cv_target_ && (saved_destination_ || !saved_target_) && \
+      chunk_storage_.Loads(record);
+}
+
+// After a State save: the destination boot loads.
+void Settings::NoteState(bool saved) {
+  State loaded;
+  if (saved) {
+    saved_destination_ = stored_state_.assignable_cv_destination;
+  } else if (chunk_storage_.ReadState(&loaded)) {
+    saved_destination_ = loaded.assignable_cv_destination;
+  }
+}
+
+// The saved options without their CV target.
+bool Settings::DropTarget() {
+  const OptionsRecord kept = record_;
+  record_ = stored_record_;
+  record_.cv_target = 0;
+  const bool saved = chunk_storage_.SaveRecord();
+  if (saved) {
+    stored_record_ = record_;
+    saved_target_ = 0;
+  }
+  record_ = kept;
+  return saved;
+}
+
+// The record in RAM is saved; one packed from RAM routes by its target.
+void Settings::NoteRecord() {
+  stored_record_ = record_;
+  record_durable_ = true;
+  if (!target_held_ && record_.cv_target == cv_target_) {
+    saved_target_ = cv_target_;
+  }
+}
+
+// Usually write options first, then append the stock State. A cleared
+// target stays in the record until the State routes ASSIGN elsewhere.
 bool Settings::SaveState() {
-  if (start_quality_pending_) {
-    NormalizeOptions();
-    ApplyProfile();
+  NormalizeOptions();
+  ApplyProfile();
+  // State first, unless a new target replaces a saved destination.
+  if (start_quality_pending_ && !(cv_target_ && saved_destination_)) {
     PackState();
     const bool saved = chunk_storage_.SaveState();
+    NoteState(saved);
     CheckRecord();
     if (!saved) {
       // The options wait for the start quality: lost unless boot loads them.
@@ -408,11 +503,16 @@ bool Settings::SaveState() {
   }
   SaveOptions();
   PackState();
+  const bool held = target_held_;
   bool skipped_for_low_supply = false;
   const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
   // A State save refused before touching flash cannot change what boot loads.
   if (!skipped_for_low_supply) {
+    NoteState(saved);
     CheckRecord();
+  }
+  if (held) {
+    SaveOptions();
   }
   return saved;
 }
@@ -425,6 +525,7 @@ bool Settings::SaveOptions() {
     const uint8_t media = stored_state_.media;
     stored_state_.media = state_.media;
     const bool saved = chunk_storage_.SaveState();
+    NoteState(saved);
     CheckRecord();
     if (!saved) {
       stored_state_.media = media;
@@ -438,13 +539,15 @@ bool Settings::SaveOptions() {
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
     // A refused write of the record boot already loads still saved it.
     if (!chunk_storage_.SaveRecord() && !chunk_storage_.Loads(record_)) {
-      options_refused_ = true;
-      return false;
+      options_refused_ = !BootLoads(record_);
+      return !options_refused_;
     }
-    stored_record_ = record_;
-    record_durable_ = true;
+    NoteRecord();
   }
-  options_refused_ = false;
+  options_refused_ = TargetMismatch();
+  if (options_refused_) {
+    return false;
+  }
   ++options_save_generation_;
   return true;
 }
@@ -576,6 +679,13 @@ void Settings::PackRecord() {
       (dormant_destination_ == 1 && !profile_.adjustable(FEATURE_WIDTH)) ||
       (dormant_destination_ == 2 && !profile_.adjustable(FEATURE_DIFFUSION))
       ? dormant_destination_ : cv_target_;
+  // A cleared target keeps the saved options until the State routes ASSIGN
+  // elsewhere.
+  target_held_ = !record_.cv_target && saved_target_ && \
+      state_.assignable_cv_destination && !saved_destination_;
+  if (target_held_) {
+    record_ = stored_record_;
+  }
 }
 
 // As stock writes it; a monophonic mode the profile fixes stays dormant.
@@ -584,6 +694,10 @@ void Settings::PackState() {
   stored_state_ = state_;
   if (!profile_.adjustable(FEATURE_MONOPHONIC)) {
     stored_state_.monophonic_mode = mono;
+  }
+  // A target the record lacks leaves the saved destination routing ASSIGN.
+  if (cv_target_ && saved_destination_ && !chunk_storage_.Loads(record_)) {
+    stored_state_.assignable_cv_destination = saved_destination_;
   }
 }
 

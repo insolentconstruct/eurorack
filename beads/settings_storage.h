@@ -431,6 +431,11 @@ class ChunkStorage {
     return loads;
   }
 
+  // The newest durable State, as a boot under a usable calibration loads it.
+  bool ReadState(StateData* state) {
+    return NewestState(state);
+  }
+
   // The newest State is a copy: its settings sector rewrite was cut short.
   bool state_pending() {
     StateCopy copy;

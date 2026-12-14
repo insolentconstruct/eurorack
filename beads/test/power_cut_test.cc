@@ -53,6 +53,17 @@ bool SameValues(const Settings& a, const Settings& b) {
       SameCalibration(a, b.persistent_data());
 }
 
+// The ASSIGN routing as a whole: target, destination and custom amounts.
+bool SameAssignment(const Settings& s, const Saved& saved) {
+  const State& state = s.state();
+  return s.cv_target_ == saved.cv_target && \
+      state.assignable_cv_destination == \
+          saved.state.assignable_cv_destination && \
+      (state.assignable_cv_destination != 3 || \
+          !memcmp(state.assignable_cv_amount, saved.state.assignable_cv_amount,
+              sizeof(state.assignable_cv_amount)));
+}
+
 struct Scenario {
   const char* name;
   void (*prepare)();
@@ -82,14 +93,16 @@ void CheckAfterCut(const Settings& cut_module,
   const bool ok = booted && !b.write_locked() && \
       (SameCalibration(b, old_cal) || SameCalibration(b, new_cal)) && \
       (SameState(b, old_values) || SameState(b, new_values)) && \
-      (SameOptions(b, old_values) || SameOptions(b, new_values));
+      (SameOptions(b, old_values) || SameOptions(b, new_values)) && \
+      (SameAssignment(b, old_values) || SameAssignment(b, new_values));
   if (!CHECK(ok)) {
     printf("  %s: cut %d tear %d: booted %d locked %d cal %d/%d "
-        "state %d/%d options %d/%d media %d gain %d\n",
+        "state %d/%d options %d/%d assignment %d/%d media %d gain %d\n",
         name, cut, tear, booted, b.write_locked(),
         SameCalibration(b, old_cal), SameCalibration(b, new_cal),
         SameState(b, old_values), SameState(b, new_values),
         SameOptions(b, old_values), SameOptions(b, new_values),
+        SameAssignment(b, old_values), SameAssignment(b, new_values),
         b.state().media, b.state().gain);
     return;
   }
@@ -491,6 +504,393 @@ void TestCutMirrorOnly() {
   Run(scenario);
 }
 
+// The ASSIGN routing before the cut: a width or diffusion target, or
+// REVERB, each with the settings sector as in use or about to roll over.
+int assign_from;
+
+void PrepareAssignment(bool rollover) {
+  if (rollover) {
+    PrepareRollover();
+  } else {
+    PrepareInUse();
+  }
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_stereo_width(150);
+  s.set_diffusion(0.5f);
+  s.mutable_state()->assignable_cv_destination = 2;
+  s.set_width_assigned(assign_from == 1);
+  s.set_diffusion_assigned(assign_from == 2);
+  s.SaveState();
+  CHECK(s.Init(false) && s.cv_target_ == assign_from);
+  CHECK(s.state().assignable_cv_destination == (assign_from ? 0 : 2));
+  if (rollover) {
+    while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+      s.mutable_state()->gain = uint8_t(s.state().gain + 1);
+      s.SaveState();
+    }
+  }
+}
+
+void PrepareAssignmentInUse() {
+  PrepareAssignment(false);
+}
+
+void PrepareAssignmentRollover() {
+  PrepareAssignment(true);
+}
+
+void PrepareDiffusionOnly() {
+  PrepareInUse();
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_stereo_width(0);
+  s.set_diffusion(0.5f);
+  s.mutable_state()->assignable_cv_destination = 2;
+  s.SaveState();
+}
+
+// [M]+knob from a target: custom amounts replace it.
+void ActCustomAmounts(Settings* s) {
+  s->set_width_assigned(false);
+  s->mutable_state()->assignable_cv_destination = 3;
+  s->mutable_state()->assignable_cv_amount[1] = 77;
+  s->SaveState();
+}
+
+// [M] from REVERB: the width, else the diffusion target.
+void ActTarget(Settings* s) {
+  s->set_width_assigned(true);
+  if (!s->width_assigned()) {
+    s->set_diffusion_assigned(true);
+  }
+  s->SaveState();
+}
+
+// The width target masked by stock's REVERB, then SEED at power-up.
+void PrepareMaskedTarget() {
+  assign_from = 1;
+  PrepareAssignment(false);
+  PersistentData d;
+  State st;
+  memset(&d, 0, sizeof(d));
+  memset(&st, 0, sizeof(st));
+  StockStorage stock;
+  CHECK(stock.Init(&d, &st));
+  st.assignable_cv_destination = 2;
+  stock.SaveState();
+}
+
+// The same, with sector 15's calibration implausible: the mirror's restores.
+void PrepareMaskedRestore() {
+  PrepareMaskedTarget();
+  const PersistentData implausible = Calibration(0.5f);
+  Blank(kSector, kCalibrationChunk);
+  PokeChunk(kSector, PersistentData::tag, &implausible, sizeof(implausible));
+}
+
+void ActRecovery(Settings* s) {
+  s->Init(true);
+}
+
+int drop_operations;
+int reset_operations;
+
+// Refuses every write once the allowed ones have run.
+void RefuseRest() {
+  ++reset_operations;
+  if (drop_operations > 0 && --drop_operations == 0) {
+    TestFlashFailures() = 1000;
+  }
+}
+
+// SEED at power-up with the masked target's drop refused, some writes going
+// through, then the rest refused, then a State save: the old or new routing.
+void RunRefusedDrop(const Scenario& scenario) {
+  scenario.prepare();
+  SaveImage();
+  RestoreImage();
+  Settings before;
+  TestFlashBudget() = 0;
+  before.Init(false);
+  TestFlashBudget() = -1;
+  const Saved old_values = Of(before);
+  RestoreImage();
+  Settings after;
+  drop_operations = 0;
+  reset_operations = 0;
+  TestFlash().after_operation = &RefuseRest;
+  after.Init(true);
+  TestFlash().after_operation = 0;
+  const int count = reset_operations;
+  CHECK(after.Init(false));
+  CHECK(!after.cv_target_ && !after.state().assignable_cv_destination);
+  const Saved new_values = Of(after);
+  for (int refused = 1; refused <= 4; ++refused) {
+    for (int allowed = 1; allowed <= count; ++allowed) {
+      for (int retry = 0; retry < 2; ++retry) {
+        RestoreImage();
+        Settings t;
+        TestFlashFailures() = refused;
+        drop_operations = allowed;
+        TestFlash().after_operation = &RefuseRest;
+        t.Init(true);
+        TestFlash().after_operation = 0;
+        TestFlashFailures() = 0;
+        if (retry) {
+          t.SaveState();
+        }
+        Settings b;
+        CHECK(b.Init(false));
+        if (!CHECK(SameAssignment(b, old_values) ||
+                SameAssignment(b, new_values))) {
+          printf("  %s: refused %d allowed %d retry %d: target %d "
+              "destination %d\n", scenario.name, refused, allowed, retry,
+              b.cv_target_, b.state().assignable_cv_destination);
+        }
+      }
+    }
+  }
+}
+
+// One write refused and the rest going through, then a State, options or
+// calibration retry: the old or new routing, and [A]'s cue exactly when a reboot loses
+// the options.
+void RunRefusals(const Scenario& scenario) {
+  scenario.prepare();
+  SaveImage();
+  RestoreImage();
+  Settings before;
+  TestFlashBudget() = 0;
+  before.Init(false);
+  TestFlashBudget() = -1;
+  const Saved old_values = Of(before);
+  RestoreImage();
+  Settings s;
+  if (!scenario.boot) {
+    Boot(&s);
+  }
+  scenario.act(&s);
+  Settings after;
+  CHECK(after.Init(false));
+  const Saved new_values = Of(after);
+  for (int refused = 1; refused <= 8; ++refused) {
+    for (int retry = 0; retry < 4; ++retry) {
+      RestoreImage();
+      Settings t;
+      if (!scenario.boot) {
+        Boot(&t);
+      }
+      TestFlashFailures() = refused;
+      scenario.act(&t);
+      if (retry == 1) {
+        t.SaveState();
+      } else if (retry == 2) {
+        t.SaveOptions();
+      } else if (retry == 3) {
+        t.SavePersistentData();
+      }
+      TestFlashFailures() = 0;
+      Settings b;
+      CHECK(b.Init(false));
+      if (!CHECK(SameAssignment(b, old_values) ||
+              SameAssignment(b, new_values)) ||
+          !CHECK(t.options_refused() == !SameOptions(b, Of(t)))) {
+        printf("  %s: refused %d retry %d: target %d destination %d, "
+            "refused %d\n", scenario.name, refused, retry, b.cv_target_,
+            b.state().assignable_cv_destination, t.options_refused());
+      }
+    }
+  }
+}
+
+// Custom amounts with the State skipped for low supply.
+void ActSkippedCustomAmounts(Settings* s) {
+  TestFlash().supply_low = true;
+  ActCustomAmounts(s);
+  TestFlash().supply_low = false;
+}
+
+void ActWidthOff(Settings* s) {
+  s->set_stereo_width(0);
+  s->SaveState();
+}
+
+// Two saves in one session, each write of the second cut: the routing the
+// first left, or the second's.
+void RunSecondSave(void (*first)(Settings*), void (*second)(Settings*)) {
+  PrepareAssignmentInUse();
+  SaveImage();
+  Saved old_values = Saved();
+  Saved new_values = Saved();
+  int count = -1;
+  for (int cut = -1; cut <= count; ++cut) {
+    for (int tear = 0; tear < (cut >= 0 && cut < count ? kTears : 1);
+        ++tear) {
+      RestoreImage();
+      Settings s;
+      Boot(&s);
+      first(&s);
+      if (cut < 0) {
+        Settings b;
+        TestFlashBudget() = 0;
+        b.Init(false);
+        TestFlashBudget() = -1;
+        old_values = Of(b);
+      }
+      const uint32_t operations = test_writes + TestFlashErases();
+      TestFlashBudget() = cut;
+      TestFlashTear() = tear;
+      second(&s);
+      TestFlashBudget() = -1;
+      TestFlashTear() = 0;
+      Settings b;
+      CHECK(b.Init(false));
+      if (cut < 0) {
+        count = int(test_writes + TestFlashErases() - operations);
+        new_values = Of(b);
+      } else if (!CHECK(SameAssignment(b, old_values) ||
+          SameAssignment(b, new_values))) {
+        printf("  TestCutAssignment: second save cut %d tear %d: target %d "
+            "destination %d\n", cut, tear, b.cv_target_,
+            b.state().assignable_cv_destination);
+      }
+    }
+  }
+}
+
+// Every cut of an [M] assignment leaves the old or new routing whole; the
+// rollover's cuts for the target cleared, the refusals in use.
+void TestCutAssignment() {
+  test_checker.Start("TestCutAssignment");
+  for (assign_from = 0; assign_from < 3; ++assign_from) {
+    const Scenario scenario = { "TestCutAssignment", &PrepareAssignmentInUse,
+        assign_from ? &ActCustomAmounts : &ActTarget, false };
+    Run(scenario);
+    if (assign_from < 2) {
+      RunRefusals(scenario);
+    }
+  }
+  assign_from = 1;
+  const Scenario rollover = { "TestCutAssignment", &PrepareAssignmentRollover,
+      &ActCustomAmounts, false };
+  Run(rollover);
+  // From REVERB to diffusion too, with the width off.
+  assign_from = 0;
+  const Scenario diffusion = { "TestCutAssignment", &PrepareDiffusionOnly,
+      &ActTarget, false };
+  Run(diffusion);
+  // A SEED reset over a target stock masked: REVERB or the defaults.
+  const Scenario reset = { "TestCutAssignment", &PrepareMaskedTarget,
+      &ActRecovery, true };
+  Run(reset);
+  RunRefusals(reset);
+  RunRefusedDrop(reset);
+  const Scenario restore = { "TestCutAssignment", &PrepareMaskedRestore,
+      &ActRecovery, true };
+  Run(restore);
+  RunRefusedDrop(restore);
+  // A target set, then replaced, in one session.
+  assign_from = 0;
+  RunSecondSave(&ActTarget, &ActCustomAmounts);
+  // A held target, then its width turned off.
+  assign_from = 1;
+  RunSecondSave(&ActSkippedCustomAmounts, &ActWidthOff);
+}
+
+// The first save after a new profile's start quality sets a target: every
+// cut leaves REVERB or the width target.
+void TestCutStartQualityAssignment() {
+  test_checker.Start("TestCutStartQualityAssignment");
+  uint8_t profile[kProfileSize];
+  ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  PrepareInUse();
+  {
+    Settings s;
+    CHECK(s.Init(false));
+    s.set_stereo_width(150);
+    s.mutable_state()->media = 2;
+    s.mutable_state()->assignable_cv_destination = 2;
+    s.SaveState();
+  }
+  SaveImage();
+  int count = -1;
+  for (int cut = -1; cut <= count; ++cut) {
+    for (int tear = 0; tear < (cut >= 0 && cut < count ? kTears : 1);
+        ++tear) {
+      RestoreImage();
+      Settings s;
+      CHECK(s.Init(false, profile) && s.start_quality_pending_);
+      const uint32_t operations = test_writes + TestFlashErases();
+      TestFlashBudget() = cut;
+      TestFlashTear() = tear;
+      s.set_width_assigned(true);
+      s.SaveState();
+      TestFlashBudget() = -1;
+      TestFlashTear() = 0;
+      if (cut < 0) {
+        count = int(test_writes + TestFlashErases() - operations);
+      }
+      Settings b;
+      CHECK(b.Init(false, profile));
+      const bool reverb = !b.cv_target_ && \
+          b.state().assignable_cv_destination == 2;
+      const bool width = b.width_assigned() && \
+          !b.state().assignable_cv_destination;
+      if (!CHECK(reverb || width) || !CHECK(cut >= 0 || width)) {
+        printf("  cut %d tear %d: target %d destination %d\n", cut, tear,
+            b.cv_target_, b.state().assignable_cv_destination);
+      }
+      CHECK(s.options_refused() == !SameOptions(b, Of(s)));
+    }
+  }
+  CHECK(count > 0);
+  // From the width target, custom amounts refused for low supply, then a
+  // recalibration: [A] meanwhile, and each cut leaves width or the amounts.
+  PrepareInUse();
+  {
+    Settings s;
+    CHECK(s.Init(false));
+    s.set_stereo_width(150);
+    s.set_width_assigned(true);
+    s.mutable_state()->media = 2;
+    s.SaveState();
+  }
+  SaveImage();
+  const PersistentData recalibrated = Calibration(0.07f);
+  count = -1;
+  for (int cut = -1; cut <= count; ++cut) {
+    for (int tear = 0; tear < (cut >= 0 && cut < count ? kTears : 1);
+        ++tear) {
+      RestoreImage();
+      Settings s;
+      CHECK(s.Init(false, profile) && s.start_quality_pending_);
+      ActSkippedCustomAmounts(&s);
+      CHECK(s.options_refused());
+      *s.mutable_persistent_data() = recalibrated;
+      const uint32_t operations = test_writes + TestFlashErases();
+      TestFlashBudget() = cut;
+      TestFlashTear() = tear;
+      s.SavePersistentData();
+      TestFlashBudget() = -1;
+      TestFlashTear() = 0;
+      if (cut < 0) {
+        count = int(test_writes + TestFlashErases() - operations);
+      }
+      Settings b;
+      CHECK(b.Init(false, profile));
+      const bool width = b.width_assigned() && \
+          !b.state().assignable_cv_destination;
+      const bool amounts = !b.cv_target_ && \
+          b.state().assignable_cv_destination == 3;
+      if (!CHECK(width || amounts)) {
+        printf("  recalibration cut %d tear %d: target %d destination %d\n",
+            cut, tear, b.cv_target_, b.state().assignable_cv_destination);
+      }
+    }
+  }
+}
+
 // An RC1 journal with no free slot: the record staged before the erase.
 void TestCutEarlierFullJournal() {
   test_checker.Start("TestCutEarlierFullJournal");
@@ -676,6 +1076,8 @@ int main() {
   TestCutStockRecalibration();
   TestCutStockRollover();
   TestCutBootRestore();
+  TestCutAssignment();
+  TestCutStartQualityAssignment();
   TestStockSameCalibration();
   TestLoadsReadsAfresh();
   TestDamagedBootQuiet();

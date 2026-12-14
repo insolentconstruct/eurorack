@@ -158,8 +158,13 @@ Options-only changes (an options page, an [A] gesture, the Plaits bank) append
 a record; a change to both writes the record first. Two cases write the
 settings sector first: a compaction of sector 14 that rewrites it (below), and any
 options save while a new profile's Start in quality is pending (it is not
-when a frozen recording is to be restored), which saves the State first so the quality is kept before the record names the
-new profile. Either sector is erased only while the other holds a usable
+when a frozen recording is to be restored), which saves the State first so
+the quality is kept before the record names the new profile. Clearing an
+active width or diffusion CV target keeps the saved options as they were until
+the State giving ASSIGN its new destination is saved, so a cut or a refused write leaves the old or the new
+assignment, and [A] blinks while a reboot would route ASSIGN otherwise. SEED at
+power-up first drops a target a saved destination masks, and keeps that
+destination if the drop is refused (#511). Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 
@@ -197,7 +202,11 @@ A sector-15 rewrite never trades the calibration in use for sector 14's.
 Compatibility notes: after going back to stock firmware, stock saves made after
 a power cut that Drizzlet hadn't yet completed can be rolled back to the values
 before that cut when Drizzlet returns; so can stock saves after a stock
-recalibration that measures exactly the old values.
+recalibration that measures exactly the old values. An ASSIGN destination
+other than FEEDBACK saved beside a width or diffusion CV target is the newer
+choice, made under stock or tuneup or left by a cut, and replaces the target
+on load; FEEDBACK can't be told from no change, so the target comes back with
+it (#512).
 
 The profile table in `beads/profile.cc` owns identities and allowed controls.
 Missing or invalid profiles use the release layout and lock settings writes;

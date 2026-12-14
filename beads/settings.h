@@ -329,6 +329,11 @@ class Settings {
   void NormalizeOptions();
   void CheckRecord();
   bool OptionsKept();
+  bool TargetMismatch() const;
+  bool BootLoads(OptionsRecord record);
+  void NoteState(bool saved);
+  bool DropTarget();
+  void NoteRecord();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;
   void LoadOptions();
@@ -358,6 +363,9 @@ class Settings {
   bool start_quality_pending_;
   bool led_features_;
   uint8_t dormant_destination_;
+  uint8_t saved_destination_;  // The ASSIGN destination boot loads.
+  uint8_t saved_target_;  // The CV target boot routes ASSIGN by.
+  bool target_held_;  // The record keeps a target RAM has cleared.
   volatile uint8_t amount_overrides_;
   // Bank 2: the settings in sector 7, the calibration mirror and the
   // options in sector 6.

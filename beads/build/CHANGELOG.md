@@ -27,6 +27,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   after three attempts its knobs read as centred (#516).
 - The monophonic and overwrite reserve cues dim the quality LED as stock again;
   the measured curves apply to brightness only (#240).
+- A power cut or a refused write during an [M] assignment leaves the old
+  or the new ASSIGN routing, never FEEDBACK with neither: the record
+  clearing a width or diffusion CV target is written after the State
+  (#511).
+- An ASSIGN destination chosen under stock or tuneup is kept on return to
+  Drizzlet instead of an older width or diffusion target (#512).
 
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 

@@ -1959,6 +1959,89 @@ void TestProfileNewAssignment() {
   }
 }
 
+// Custom amounts over a target the profile leaves inactive: a cut after the
+// record leaves the options a reboot loads, so [A] stays quiet.
+void CheckDormantNotHeld(const uint8_t* a, const uint8_t* b, bool zero) {
+  bool found = false;
+  for (int budget = 1; budget < 8 && !found; ++budget) {
+    Wipe();
+    Settings s;
+    if (zero) {
+      s.Init(false, a);
+    } else {
+      s.Init(false);
+      s.set_stereo_width(129);
+    }
+    s.set_width_assigned(true);
+    s.SaveState();
+    Settings p;
+    CHECK(p.Init(false, b) && !p.width_assigned());
+    p.mutable_state()->assignable_cv_destination = 3;
+    TestFlashBudget() = budget;
+    p.SaveState();
+    TestFlashBudget() = -1;
+    Settings back;
+    CHECK(back.Init(false, b));
+    if (!back.state().assignable_cv_destination &&
+        !back.stored_record_.cv_target) {
+      found = true;
+      CHECK(!p.options_refused());
+    }
+  }
+  CHECK(found);
+  if (zero) {
+    return;
+  }
+  // The dormant target saved under the profile, then the new destination's
+  // writes refused for low supply, or SEED's: a reboot loads the same.
+  uint8_t off[kProfileSize];
+  memcpy(off, b, kProfileSize);
+  off[16 + 6 * 10 + 2] = 129;
+  ProfileChecksum(off);
+  for (int seed = 0; seed < 2; ++seed) {
+    Wipe();
+    Settings s;
+    s.Init(false, a);
+    s.set_width_assigned(true);
+    s.SaveState();
+    Settings p;
+    CHECK(p.Init(false, off));
+    p.SaveOptions();
+    CHECK(p.stored_record_.cv_target == 1);
+    TestFlash().supply_low = true;
+    if (seed) {
+      p.Init(true, off);
+    } else {
+      p.mutable_state()->assignable_cv_destination = 3;
+      p.SaveState();
+    }
+    TestFlash().supply_low = false;
+    CHECK(!p.options_refused());
+  }
+}
+
+void TestProfileDormantNotHeld() {
+  test_checker.Start("TestProfileDormantNotHeld");
+  for (int zero = 0; zero < 2; ++zero) {
+    // Width off, or adjustable from a zero default over a saved default.
+    uint8_t a[kProfileSize];
+    uint8_t b[kProfileSize];
+    ProfileTemplate(a);
+    a[16 + 6 * 10 + 2] = 129;
+    ProfileChecksum(a);
+    ProfileTemplate(b);
+    if (zero) {
+      b[16 + 6 * 10 + 2] = 0;
+    } else {
+      b[16 + 6 * 10 + 1] = PROFILE_OFF;  // Width.
+      b[16 + 6 * 10 + 4] = 0;
+    }
+    ProfileChecksum(b);
+    CheckDormantNotHeld(a, b, zero);
+  }
+}
+
+
 void TestProfileDormantAmounts() {
   test_checker.Start("TestProfileDormantAmounts");
   uint8_t b[kProfileSize];
@@ -2393,6 +2476,7 @@ int main() {
   TestProfileDormantAmounts();
   TestCarriedRecord();
   TestProfileNewAssignment();
+  TestProfileDormantNotHeld();
   TestProfileDiffusionOff();
   TestStartQualityOptionsSave();
   TestStartQualityRefusal();

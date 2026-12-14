@@ -881,6 +881,155 @@ State StateAt(int index) {
   return s;
 }
 
+// A destination stock or tuneup chose over a width or diffusion target
+// wins on return; stock left at FEEDBACK can't be told apart.
+void TestStockAssignmentReturns() {
+  test_checker.Start("TestStockAssignmentReturns");
+  for (int target = 1; target <= 2; ++target) {
+    for (int destination = 0; destination <= 3; ++destination) {
+      Setup(kCalibration, 2);
+      Settings s;
+      CHECK(s.Init(false));
+      s.set_stereo_width(150);
+      s.set_diffusion(0.5f);
+      s.mutable_state()->assignable_cv_destination = 2;
+      s.set_width_assigned(target == 1);
+      s.set_diffusion_assigned(target == 2);
+      s.SaveState();
+      PersistentData data;
+      State state;
+      StockStorage stock;
+      CHECK(StockInit(&data, &state, &stock));
+      CHECK(state.assignable_cv_destination == 0);
+      state.assignable_cv_destination = destination;
+      state.assignable_cv_amount[1] = 77;
+      stock.SaveState();
+      Settings back;
+      CHECK(back.Init(false));
+      CHECK(back.state().assignable_cv_destination == destination);
+      CHECK(back.cv_target_ == (destination ? 0 : target));
+      CHECK(back.state().assignable_cv_amount[1] == 77);
+      // The next save keeps it.
+      back.mutable_state()->gain = 9;
+      back.SaveState();
+      CHECK(!back.options_refused());
+      Settings again;
+      CHECK(again.Init(false));
+      CHECK(again.state().assignable_cv_destination == destination);
+      CHECK(again.cv_target_ == (destination ? 0 : target));
+      CHECK(again.stored_record_.cv_target == (destination ? 0 : target));
+    }
+  }
+}
+
+// A target record refused while the State saves: REVERB stays whole, and
+// [A] blinks until a later save lands both.
+void TestRefusedTargetRecord() {
+  test_checker.Start("TestRefusedTargetRecord");
+  Setup(kCalibration, 2);
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_stereo_width(150);
+  s.mutable_state()->assignable_cv_destination = 2;
+  s.SaveState();
+  CHECK(s.Init(false));
+  s.chunk_storage_.compaction_failed_ = true;
+  TestFlash().refused_word = RecordChunk(s.chunk_storage_.next_record_index_);
+  s.set_width_assigned(true);
+  s.SaveState();
+  CHECK(s.options_refused());
+  s.SaveState();
+  CHECK(s.options_refused());
+  // A calibration save keeps the saved destination too.
+  s.SavePersistentData();
+  TestFlash().refused_word = 0;
+  Settings loaded;
+  CHECK(loaded.Init(false) && !loaded.cv_target_);
+  CHECK(loaded.state().assignable_cv_destination == 2);
+  s.chunk_storage_.compaction_failed_ = false;
+  s.SaveState();
+  CHECK(!s.options_refused());
+  CHECK(loaded.Init(false) && loaded.width_assigned());
+  // The record lands, the State doesn't: an options save keeps the cue.
+  bool found = false;
+  for (int budget = 1; budget < 8 && !found; ++budget) {
+    Setup(kCalibration, 2);
+    Settings t;
+    CHECK(t.Init(false));
+    t.set_stereo_width(150);
+    t.mutable_state()->assignable_cv_destination = 2;
+    t.SaveState();
+    t.set_width_assigned(true);
+    TestFlashBudget() = budget;
+    t.SaveState();
+    TestFlashBudget() = -1;
+    Settings b;
+    CHECK(b.Init(false));
+    if (b.state().assignable_cv_destination == 2 &&
+        t.chunk_storage_.Loads(t.record_)) {
+      found = true;
+      CHECK(t.options_refused());
+      CHECK(!t.SaveOptions());
+      CHECK(t.options_refused());
+      // A calibration save refused for low supply keeps the cue.
+      const uint32_t generation = t.options_save_generation_;
+      TestFlash().supply_low = true;
+      t.SavePersistentData();
+      TestFlash().supply_low = false;
+      CHECK(t.options_refused());
+      CHECK(t.options_save_generation_ == generation);
+    }
+  }
+  CHECK(found);
+  // Custom amounts over a target, the State skipped for low supply, then a
+  // calibration save: the destination masks the held target, [A] goes quiet.
+  Setup(kCalibration, 2);
+  Settings u;
+  CHECK(u.Init(false));
+  u.set_stereo_width(150);
+  u.set_width_assigned(true);
+  u.SaveState();
+  u.set_width_assigned(false);
+  u.mutable_state()->assignable_cv_destination = 3;
+  TestFlash().supply_low = true;
+  u.SaveState();
+  u.set_pitch_scale(PITCH_SCALE_PELOG);
+  u.SaveOptions();
+  TestFlash().supply_low = false;
+  CHECK(u.options_refused());
+  CHECK(u.SavePersistentData());
+  CHECK(!u.options_refused());
+  Settings c;
+  CHECK(c.Init(false) && !c.cv_target_);
+  CHECK(c.state().assignable_cv_destination == 3);
+  CHECK(c.pitch_scale() == PITCH_SCALE_PELOG);
+  // The same, then a State save whose writes run out: the generation
+  // advances only with the cue off.
+  for (int budget = 1; budget < 12; ++budget) {
+    Setup(kCalibration, 2);
+    Settings v;
+    CHECK(v.Init(false));
+    v.set_stereo_width(150);
+    v.set_width_assigned(true);
+    v.SaveState();
+    v.set_width_assigned(false);
+    v.mutable_state()->assignable_cv_destination = 3;
+    TestFlash().supply_low = true;
+    v.SaveState();
+    v.set_pitch_scale(PITCH_SCALE_PELOG);
+    v.SaveOptions();
+    TestFlash().supply_low = false;
+    const uint32_t generation = v.options_save_generation_;
+    TestFlashBudget() = budget;
+    v.SaveState();
+    TestFlashBudget() = -1;
+    if (!CHECK(!v.options_refused() ||
+            v.options_save_generation_ == generation)) {
+      printf("  budget %d\n", budget);
+    }
+  }
+}
+
 void TestStockForeignInSector15() {
   test_checker.Start("TestStockForeignInSector15");
   // S1: after the newest State, stock's next save programs over it.
@@ -1507,6 +1656,8 @@ int main() {
   TestFullByteDefaultsThroughFixedProfile();
   TestEarlierFullByteOptions();
   TestGesturePersistence();
+  TestStockAssignmentReturns();
+  TestRefusedTargetRecord();
   TestEarlierFirmware();
   TestNoForeignTagInSector15();
   TestStockForeignInSector15();
