@@ -4282,6 +4282,9 @@ cases = [
     '    start_quality_pending_ = false;\n    SaveOptions();',
     '      return false;\n    }\n'
     '    start_quality_pending_ = false;\n    SaveOptions();'),
+  ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
+    '  if (options_save_refused_ && (mode_ == MODE_NORMAL || calibrating)) {',
+    '  if (options_save_refused_ && (mode_ == MODE_NORMAL || (false && calibrating))) {'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

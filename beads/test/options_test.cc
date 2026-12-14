@@ -747,6 +747,27 @@ void TestCalibrationChordSave() {
     r.Up(SWITCH_MEDIA);
     CHECK(r.ui.mode_ == (low ? Ui::MODE_NORMAL : Ui::MODE_CALIBRATION_1));
   }
+  // An ASSIGN step refused during calibration: [A] blinks red between the
+  // calibration's own colours.
+  {
+    Rig r(false);
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_ASSIGN);
+    r.Up(SWITCH_ASSIGN);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
+    TestFlash().supply_low = true;
+    r.Tap();
+    TestFlash().supply_low = false;
+    CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1 && r.settings.unsaved());
+    int red = 0;
+    for (int i = 0; i < 2048; ++i) {
+      r.Tick(1, true);
+      red += r.ui.leds_.intensity_[LED_MEDIA_R] &&
+          !r.ui.leds_.intensity_[LED_MEDIA_G];
+    }
+    CHECK(red > 0);
+  }
   // An earlier refused ASSIGN step, no knob moved: the chord saves it first,
   // or stays out of calibration while it is refused.
   for (int low = 0; low < 2; ++low) {
