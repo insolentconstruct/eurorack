@@ -34,7 +34,7 @@ Stereo width
 Hold [A] and turn DRY/WET to set grain width; release to save. At the
 bottom of the knob it is Stock; turn upwards to enable width, reaching
 full random spread clockwise. Minimum width preserves stereo position
-and centres mono. Each grain and triggered synth note retains its pan,
+and centres mono. Each grain and triggered Plaits note retains its pan,
 even at maximum DENSITY. The Plaits drone and Rings' stereo spread
 follow width changes while they sound. [A] meters green through yellow to red; tapping [A]
 alone changes quality. Once width is enabled, tap [M] past the three
