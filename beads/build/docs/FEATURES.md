@@ -808,9 +808,7 @@ loop goes half through the resonator: the grains keep FEEDBACK x sqrt(1/2)
 of their own loop (half its gain, as the gain goes with FEEDBACK squared),
 and the resonance of the previous 0.25 ms block is added to the recording
 at the other half of the grains' loop gain (3 x FEEDBACK squared, 1.5 in
-delay mode), with the tape qualities' soft clip input gain taken out. With
-Bloom at 48 kHz none of this applies: the resonator rings the reverb send
-and the recording bypasses it (see Bloom, above). While
+delay mode), with the tape qualities' soft clip input gain taken out. While
 FEEDBACK moves, the resonance takes the lower of the block's two ends and
 the soft clip's gain the higher. On its way the resonance goes through the
 grains' own feedback high-pass (40 Hz, 10 Hz in the unity delay loop) and
@@ -841,6 +839,8 @@ At FEEDBACK 0 it is After the grains exactly; at 0.3 and 0.5 its output
 stays within 2 dB of After
 the grains' on the same renders. Frozen, nothing is recorded and it is
 After the grains. The recording's own input limiter is still the ceiling.
+With Bloom at 48 kHz none of this applies: the resonator rings the reverb
+send and the recording bypasses it (see Bloom, above).
 
 Chord (value 4) gives each grain start a strike at the grain's pitch, including
 pitch quantization and Recent notes. Three voices share the 24 modes, with
