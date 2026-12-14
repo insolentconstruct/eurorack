@@ -304,6 +304,11 @@ class Settings {
 
   inline bool write_locked() const { return chunk_storage_.locked(); }
 
+  // The last State save was refused, in part, for a low supply.
+  inline bool supply_refused() const {
+    return chunk_storage_.supply_refused();
+  }
+
   // The newest options or State are only in sector 13's staging area until
   // the next save: the frozen buffer's backup must not erase them.
   inline bool staging_needed() { return chunk_storage_.staging_needed(); }

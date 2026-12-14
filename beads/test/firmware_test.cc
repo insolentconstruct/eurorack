@@ -127,6 +127,8 @@ void MainLoopStep() {
   MonitorStateChange();
   if (!synth_mode && !processor.spectral()) {
     background_buffer_backup.Process(ui.freeze_led_state());
+  } else if (!ui.freeze_led_state()) {
+    background_buffer_backup.RetryThaw();
   }
   processor.Buffer();
 }
@@ -2320,9 +2322,10 @@ void TestThawPendingAcrossEngines() {
   }
   RunSquare(&r, 2400);
   CHECK(!processor.spectral());
+  r.Advance(10000);  // Retries wait 10 s.
   CHECK(!background_buffer_backup.thaw_pending_);
   r.Reboot(false);
-  CHECK(!ui.freeze_button_state());
+  CHECK(!ui.freeze_button_state() && !settings.state().frozen);
   // The same through Oliverb and a quality change, whose return resets.
   WriteFrozenHeader(1234);
   settings.mutable_state()->frozen = true;
@@ -2339,23 +2342,78 @@ void TestThawPendingAcrossEngines() {
   settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
   for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_OLIVERB;
        ++i) {
-    RunSquare(&r, 1);
+    RunSquare(&r, 4);  // A SysTick each pass: the UI sees the change.
   }
+  CHECK(active_processor_mode == PROCESSOR_OLIVERB);
   settings.mutable_state()->media = (settings.state().media + 1) % 4;
   RunSquare(&r, 400);
   settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
   for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_GRANULAR;
        ++i) {
-    RunSquare(&r, 1);
+    RunSquare(&r, 4);  // A SysTick each pass: the UI sees the change.
   }
   RunSquare(&r, 2400);
   CHECK(active_processor_mode == PROCESSOR_GRANULAR);
   CHECK(background_buffer_backup.thaw_pending_);
   TestFlash().supply_low = false;
-  RunSquare(&r, 10);
+  r.Advance(10000);
   CHECK(!background_buffer_backup.thaw_pending_);
   r.Reboot(false);
-  CHECK(!ui.freeze_button_state());
+  CHECK(!ui.freeze_button_state() && !settings.state().frozen);
+}
+
+// The retry also runs where the granular backup doesn't: in synth mode,
+// Spectral, Oliverb and Abyss, only while FREEZE is not held (#483).
+void TestLowSupplyThawInOtherEngines() {
+  test_checker.Start("TestLowSupplyThawInOtherEngines");
+  extern uint8_t active_processor_mode;
+  const ProcessorMode engines[] = {
+    PROCESSOR_GRANULAR, PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+  };
+  for (size_t i = 0; i < sizeof(engines) / sizeof(engines[0]); ++i) {
+    Rig r(false, false);
+    WriteFrozenHeader(1234);
+    settings.mutable_state()->frozen = true;
+    CHECK(settings.SaveState());
+    r.Reboot(false);
+    CHECK(ui.freeze_button_state());
+    TestFlash().supply_low = true;
+    test_down[SWITCH_FREEZE] = true;
+    r.Tick(10, true);
+    test_down[SWITCH_FREEZE] = false;
+    r.Tick(10, true);
+    CHECK(!ui.freeze_button_state() && background_buffer_backup.thaw_pending_);
+    if (engines[i] == PROCESSOR_GRANULAR) {
+      // Granular's own synth mode, after 10 s without input.
+      r.left = r.right = false;
+      r.StartAutomatic();
+      CHECK(synth_mode);
+    } else {
+      settings.SetFeatureValue(FEATURE_PROCESSOR, engines[i]);
+      r.Settle();
+      CHECK(active_processor_mode == engines[i] && !synth_mode);
+    }
+    CHECK(background_buffer_backup.thaw_pending_);
+    TestFlash().supply_low = false;
+    if (!synth_mode) {
+      // The engine change keeps the retry's 10 s wait.
+      r.Advance(1000);
+      CHECK(background_buffer_backup.thaw_pending_);
+    }
+    // Not while FREEZE is held.
+    ui.freeze_button_state_ = true;
+    r.Tick(1, false);
+    r.Advance(20000);
+    CHECK(ui.freeze_led_state() && background_buffer_backup.thaw_pending_);
+    CHECK(background_buffer_backup.thaw_retries_ == 0);
+    ui.freeze_button_state_ = false;
+    r.Tick(1, false);
+    r.Advance(1);
+    CHECK(!background_buffer_backup.thaw_pending_);
+    CHECK(active_processor_mode == engines[i]);
+    r.Reboot(false);
+    CHECK(!ui.freeze_button_state() && !settings.state().frozen);
+  }
 }
 
 void TestSpectralEngine() {
@@ -6159,6 +6217,7 @@ int main() {
   TestRecentNotesChain();
   TestSelfPlayFrozenBackup();
   TestThawPendingAcrossEngines();
+  TestLowSupplyThawInOtherEngines();
   TestLegacyPackedStereoBackup();
   TestPlaitsSynthSelection();
   TestRingsSynthOwnership();

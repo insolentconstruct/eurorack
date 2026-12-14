@@ -1024,6 +1024,20 @@ void TestRefusedStateSlot() {
   TestFlashFailures() = kFlashAttempts;
   CHECK(cut.SaveState());
   CHECK(TestFlashErases() == before + 1);
+
+  // A dip at an append's own check is a low supply: no erase, no refused
+  // slot, and the next save appends there.
+  Setup(calibration, 0);
+  Settings dipped;
+  CHECK(dipped.Init(false));
+  const uint32_t clean = TestFlashErases();
+  TestFlash().pvd_reads = 0;
+  TestFlash().supply_dips = 2;  // ProgramWord's, after SaveState's own.
+  CHECK(!dipped.SaveState() && dipped.supply_refused());
+  TestFlash().supply_dips = 0;
+  CHECK(TestFlashErases() == clean);
+  CHECK(dipped.SaveState());
+  CHECK(dipped.chunk_storage_.next_state_chunk_index_ == 3);
 }
 
 // The tear leaves the supply on: later operations go ahead.
@@ -1083,6 +1097,24 @@ void TestRefusedFirstSlot() {
   TestFlashBudget() = -1;
   CHECK(!TestFlashDamaged(StateChunk(1), StateChunk(1) + 32));
   CHECK(torn.chunk_storage_.next_state_chunk_index_ == 2);
+  // A dip at the boot write isn't a refusing slot: later saves still write.
+  for (int read = 1; read <= 8; ++read) {
+    Setup(calibration, 3);
+    TestFlash().refused_word = StateChunk(1);
+    {
+      Settings refused;
+      CHECK(refused.Init(false));
+      CHECK(!refused.SavePersistentData());
+    }
+    TestFlash().refused_word = 0;
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 1u << (read - 1);
+    Settings dipped;
+    CHECK(dipped.Init(false) && SameState(dipped, saved));
+    TestFlash().supply_dips = 0;
+    dipped.mutable_state()->gain = 33;
+    CHECK(dipped.SaveState());
+  }
 }
 
 void TestMirrorWrites() {
@@ -2297,6 +2329,25 @@ void TestStuckFirstState() {
     CHECK(again.Init(false) && again.state().gain == 60);
     CHECK(StockLoads(Calibration(0.05f), again.state()));
   }
+  // A rewrite a dip refused doesn't count: a stuck word after it still
+  // gets its own second rewrite.
+  int dipped = 0;
+  for (int read = 1; read <= 8; ++read) {
+    Setup(Calibration(0.05f), 3);
+    Settings s;
+    CHECK(s.Init(false));
+    s.chunk_storage_.next_state_chunk_index_ = 0xffff;
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 1u << (read - 1);
+    dipped += !s.SaveState();
+    TestFlash().supply_dips = 0;
+    TestFlash().refused_word = StateChunk(1);
+    s.mutable_state()->gain = 50;
+    s.SaveState();
+    TestFlash().refused_word = 0;
+    CHECK(!s.chunk_storage_.sector_failed_);
+  }
+  CHECK(dipped > 0);
 }
 
 int main() {

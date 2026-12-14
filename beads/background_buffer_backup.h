@@ -52,6 +52,8 @@ class BackgroundBufferBackup {
   void WriteBlock();
   bool SaveState(bool freeze_state);
   void SaveThaw();
+  // Where Process doesn't run: synth mode and Spectral, without FREEZE.
+  void RetryThaw();
   // After a settings repair: erases the sectors holding an unreadable word.
   void EraseDamagedSectors();
   
@@ -97,8 +99,11 @@ class BackgroundBufferBackup {
   bool save_started_;
   bool previous_freeze_state_;
   volatile bool retry_pending_;
-  // A thaw save refused for a low supply, retried once it recovers.
+  // A thaw save refused for a low supply, retried once it recovers, up to
+  // kMaxBackupRetries times, as backups are.
   bool thaw_pending_;
+  int thaw_retries_;
+  uint32_t thaw_time_;
   bool commit_pending_;
   bool suspended_;
   

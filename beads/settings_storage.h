@@ -200,6 +200,7 @@ class ChunkStorage {
     compaction_failed_ = false;
     failed_slot_ = 0;
     rewrite_failed_ = sector_failed_ = mirror_failed_ = false;
+    low_readings_ = save_readings_ = 0;
     refused_state_chunk_index_ = REWRITE_NEEDED;
 
     StorageStatus status = Load(
@@ -223,12 +224,13 @@ class ChunkStorage {
       HAL_FLASH_Unlock();
       const bool blank = Flash::IsBlank(chunk_address(1),
           FLASH_STORAGE_LAST - chunk_address(1));
+      const uint32_t readings = low_readings_;
       if (status == STORAGE_RESTORED && blank && \
           WriteChunk(chunk_address(1), state_data)) {
         next_state_chunk_index_ = 2;
         status = STORAGE_OK;
       } else if (status == STORAGE_RESTORED && blank && !locked() && \
-          !Flash::SupplyLow() && \
+          SupplyHeld(readings) && \
           Flash::IsBlank(chunk_address(1), ChunkSize<StateData>())) {
         // Slot 1 refuses, still blank: the trailer holds the State (#488).
         refused_state_chunk_index_ = 1;
@@ -276,10 +278,11 @@ class ChunkStorage {
   }
 
   bool SaveState(bool* skipped_for_low_supply = NULL) {
+    save_readings_ = low_readings_;
     if (locked() || refused_state_chunk_index_ == 1) {
       return false;  // Slot 1 refused after a rewrite: in RAM until power-up.
     }
-    if (Flash::SupplyLow()) {
+    if (SupplyLow()) {
       if (skipped_for_low_supply) {
         *skipped_for_low_supply = true;
       }
@@ -296,6 +299,7 @@ class ChunkStorage {
       return RewriteSector();
     } else {
       HAL_FLASH_Unlock();
+      const uint32_t readings = low_readings_;
       const bool saved = WriteChunk(address, state_data_);
       HAL_FLASH_Lock();
       if (saved) {
@@ -308,7 +312,7 @@ class ChunkStorage {
       // One rewrite can recover a torn record. A slot that still refuses
       // writes after that keeps later saves in RAM while it is unusable.
       if (next_state_chunk_index_ == refused_state_chunk_index_ ||
-          Flash::SupplyLow()) {
+          !SupplyHeld(readings)) {
         return false;
       }
       const uint16_t refused = next_state_chunk_index_;
@@ -351,6 +355,7 @@ class ChunkStorage {
     if (next_record_index_ + RESERVED_SLOTS < copy_end_ &&
         Flash::IsBlank(address + size, size) &&
         MirrorMatches()) {
+      const uint32_t readings = low_readings_;
       saved = WriteChunk(address, record_data_);
       if (saved) {
         record_slot_ = next_record_index_++;
@@ -361,14 +366,14 @@ class ChunkStorage {
           next_record_index_ = REWRITE_NEEDED;
         }
       } else {
-        // A slot that fails again after compaction without a valid record
-        // defers further compaction until power-up.
+        // A slot that fails again after compaction, without a valid record
+        // or a dip, defers further compaction until power-up.
         RecordData record;
+        const bool held = SupplyHeld(readings);
         compaction_failed_ = compaction_failed_ || \
             (failed_slot_ == next_record_index_ && \
-                ReadChunk(address, &record) != CHUNK_VALID && \
-                !Flash::SupplyLow());
-        failed_slot_ = next_record_index_;
+                ReadChunk(address, &record) != CHUNK_VALID && held);
+        failed_slot_ = held ? next_record_index_ : failed_slot_;
         next_record_index_ = REWRITE_NEEDED;
       }
     } else if (StagedWins(&staged) && \
@@ -455,6 +460,11 @@ class ChunkStorage {
     StagedRecord staged;
     StateCopy copy;
     return StagedWins(&staged) || (PendingCopy(&copy) && CopyStaged());
+  }
+
+  // The last State save was refused, in part, for a low supply.
+  inline bool supply_refused() const {
+    return low_readings_ != save_readings_;
   }
 
   // Whether Init found a record, of any version.
@@ -794,10 +804,12 @@ class ChunkStorage {
       next_record_index_ = REWRITE_NEEDED;
       return false;
     }
+    const uint32_t readings = low_readings_;
     const bool compacted = WriteMirror(data) && !record_pending();
     if (!compacted) {
       next_record_index_ = REWRITE_NEEDED;
-      compaction_failed_ = !Flash::SupplyLow();  // A low supply only defers it.
+      // A low supply only defers it.
+      compaction_failed_ = SupplyHeld(readings);
     }
     return compacted;
   }
@@ -874,14 +886,16 @@ class ChunkStorage {
         : MirrorGeneration();
     trailer.marker = SECTOR_MARKER;
     next_state_chunk_index_ = REWRITE_NEEDED;
+    const uint32_t readings = low_readings_;
     const bool written = WriteCalibration(
         sector_index, FLASH_STORAGE_BASE, data, trailer);
     if (!written || !WriteChunk(chunk_address(1), &state)) {
       // A word refused by the last rewrite too never programs: no more
       // rewrites until power-up. The State stays carried or copied.
-      sector_failed_ = rewrite_failed_ && !Flash::SupplyLow();
-      rewrite_failed_ = true;
-      if (written && !Flash::SupplyLow()) {
+      const bool held = SupplyHeld(readings);
+      sector_failed_ = rewrite_failed_ && held;
+      rewrite_failed_ = rewrite_failed_ || held;
+      if (written && held) {
         refused_state_chunk_index_ = 1;  // The trailer holds it (#488).
       }
       return false;
@@ -929,10 +943,11 @@ class ChunkStorage {
       return true;
     }
     if (!announce && RecordsInMirror() && !compaction_failed_) {
+      const uint32_t readings = low_readings_;
       if (RewriteMirror()) {
         return true;
       }
-      compaction_failed_ = !Flash::SupplyLow();
+      compaction_failed_ = SupplyHeld(readings);
     }
     return Stage(record, NextGeneration());
   }
@@ -1055,9 +1070,10 @@ class ChunkStorage {
         : (StagedWins(&staged_record) ? staged_record.generation
             : NextGeneration());
     trailer.marker = MIRROR_MARKER;
+    const uint32_t readings = low_readings_;
     if (!WriteCalibration(
             mirror_sector_index, MIRROR_BASE, data, trailer)) {
-      mirror_failed_ = !Flash::SupplyLow();
+      mirror_failed_ = SupplyHeld(readings);
       return false;
     }
     // Calibration first: the record may stay in RAM, or staged if it was.
@@ -1128,6 +1144,18 @@ class ChunkStorage {
   bool WriteChunk(uint32_t flash_address, const T* data);
 
   bool ProgramWord(uint32_t address, const uint8_t* buffer);
+
+  // Counts low readings: a save or write that met one was refused for it.
+  bool SupplyLow() {
+    const bool low = Flash::SupplyLow();
+    low_readings_ += low;
+    return low;
+  }
+
+  // No low reading since readings, nor now: a failure is the flash's own.
+  bool SupplyHeld(uint32_t readings) {
+    return low_readings_ == readings && !SupplyLow();
+  }
 
   void ClearErrors() const {
     __HAL_FLASH_CLEAR_FLAG(sector_index < 8
@@ -1207,6 +1235,9 @@ class ChunkStorage {
   bool sector_failed_;
   // The mirror sector's calibration failed since power-up.
   bool mirror_failed_;
+  // Low supply readings since power-up, and at the last State save's start.
+  uint32_t low_readings_;
+  uint32_t save_readings_;
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.
   bool locked_;
@@ -1331,7 +1362,7 @@ bool ChunkStorage<sector_index, mirror_sector_index,
     return false;
   }
   for (int attempt = 0; attempt < kFlashAttempts; ++attempt) {
-    if (Flash::SupplyLow()) {
+    if (SupplyLow()) {
       return false;
     }
     ClearErrors();
@@ -1453,7 +1484,7 @@ bool ChunkStorage<sector_index, mirror_sector_index,
     if (!Flash::IsBlank(address, BLOCK_SIZE)) {
       return false;
     }
-    if (Flash::SupplyLow()) {
+    if (SupplyLow()) {
       return false;
     }
     ClearErrors();

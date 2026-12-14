@@ -1288,6 +1288,38 @@ void TestRefusedSecondSlot() {
   }
 }
 
+// A brief dip at an append, even to a slot that failed before, doesn't
+// defer compaction until power-up (#510).
+void TestDippedRecordSlot() {
+  test_checker.Start("TestDippedRecordSlot");
+  for (int read = 1; read <= 8; ++read) {
+    Setup(kCalibration, 5);
+    Settings s;
+    CHECK(s.Init(false));
+    s.chunk_storage_.failed_slot_ = s.chunk_storage_.next_record_index_;
+    s.set_pitch_scale(PITCH_SCALE_MINOR);
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 1u << (read - 1);
+    s.SaveOptions();
+    TestFlash().supply_dips = 0;
+    CHECK(!s.chunk_storage_.compaction_failed_);
+    s.set_pitch_scale(PITCH_SCALE_MAJOR);
+    CHECK(s.SaveOptions());
+    Settings loaded;
+    CHECK(loaded.Init(false) && loaded.pitch_scale() == PITCH_SCALE_MAJOR);
+    // Nor does a dip mark a slot that never failed.
+    Setup(kCalibration, 5);
+    Settings fresh;
+    CHECK(fresh.Init(false));
+    fresh.set_pitch_scale(PITCH_SCALE_MINOR);
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 1u << (read - 1);
+    fresh.SaveOptions();
+    TestFlash().supply_dips = 0;
+    CHECK(fresh.chunk_storage_.failed_slot_ == 0);
+  }
+}
+
 // A stuck mirror calibration word defers compaction through subsequent
 // settings rollovers.
 void TestStuckMirrorCalibration() {
@@ -1483,6 +1515,7 @@ int main() {
   TestStuckSlotRollover();
   TestStuckCopySlot();
   TestRefusedSecondSlot();
+  TestDippedRecordSlot();
   TestStuckMirrorCalibration();
   TestStagedRecordRefusedSlot();
   TestStagedRecordEdges();
