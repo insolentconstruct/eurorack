@@ -3131,7 +3131,7 @@ cases = [
     '  const bool masked = false && \\'),
   ('TestCutAssignment', 'power_cut', 'beads/settings.cc',
     '    } else if (status == STORAGE_RESTORED ? chunk_storage_.SaveState()',
-    '    } else if (false && chunk_storage_.SaveState()'),
+    '    } else if (status == STORAGE_RESTORED ? false'),
   ('TestRefusedSeedReset', 'power_cut', 'beads/settings.cc',
     '      stored_state_.assignable_cv_destination = destination;',
     '      (void)destination;'),
