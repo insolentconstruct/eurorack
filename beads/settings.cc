@@ -279,7 +279,9 @@ bool Settings::Init(bool recovery_mode,
     }
   }
   NoteState(false);
-  state_unsaved_ = resetting && !StateKept();  // The reset waits in RAM.
+  // The reset waits in RAM, also behind a destination whose drop failed.
+  state_unsaved_ = resetting && \
+      (!StateKept() || (masked && stored_state_.assignable_cv_destination));
   // Sanitize settings read from flash.
   state_ = masked ? defaults : stored_state_;
   LoadOptions();

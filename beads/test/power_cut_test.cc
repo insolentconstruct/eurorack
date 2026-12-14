@@ -901,6 +901,9 @@ void TestRefusedSeedReset() {
   TestFlash().supply_low = false;
   CHECK(!held.state().assignable_cv_destination);
   CHECK(held.unsaved());
+  // An options save alone leaves the reset, and its cue, pending.
+  held.SaveOptions();
+  CHECK(held.unsaved());
   Settings routed;
   CHECK(routed.Init(false) && routed.state().assignable_cv_destination == 2);
   // The first drop refused by a dip, the second saved with the reset.
