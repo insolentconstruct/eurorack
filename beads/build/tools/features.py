@@ -72,7 +72,7 @@ def label(feature):
 
 
 def header_constant(header, name):
-  value = re.search(r'\b%s = (0x[0-9a-f]+|\d+);' % name, header).group(1)
+  value = re.search(r'\b%s = (0x[0-9a-f]+|\d+)\b' % name, header).group(1)
   return int(value, 0)
 
 
@@ -128,9 +128,10 @@ def check_frozen(features, frozen):
         row['id'], row['for'])
 
 
-def check_record(manifest, frozen):
+def check_record(manifest, frozen, carried):
   # Each record version's layout is frozen; within one, only enumerated
-  # features may be added, in bytes no earlier layout used.
+  # features may be added, in bytes no earlier layout used. A compaction
+  # keeps only the bytes the settings calibration carries.
   version = manifest['record_version']
   saved = dict((f['id'], f['saved']) for f in manifest['features']
       if 'saved' in f)
@@ -154,6 +155,11 @@ def check_record(manifest, frozen):
           'Record layout %d: a full byte needs a new version' % version)
       assert offset > max(layout.values()), (
           'Record layout %d: append after the frozen bytes' % version)
+  assert carried <= RECORD_SIZE, carried
+  for offset in offsets:
+    assert offset < carried, (
+        'Record byte %d: the calibration carries bytes below %d' % (
+            offset, carried))
 
 
 def check_docs(features, doc):
@@ -421,7 +427,9 @@ def outputs(root):
   reserved = dict((row['id'], row['for']) for row in frozen['reserved'])
   check_manifest(features, reserved)
   check_frozen(features, frozen)
-  check_record(manifest, frozen)
+  storage = (root / 'beads/settings_storage.h').read_text()
+  check_record(manifest, frozen,
+      header_constant(storage, 'CARRIED_RECORD_SIZE'))
   check_docs(features, (root / FEATURES_DOC).read_text())
   header = (root / 'beads/profile.h').read_text()
   magic = header_constant(header, 'kProfileMagic')

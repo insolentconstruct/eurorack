@@ -122,7 +122,9 @@ saved the record.
 Options are not promised across betas: Beta 2 and 3 options start from the
 profile's defaults, and their packed bytes 10–23 are ignored and cleared at the
 next state save. A new layout changes the version. `resources/features-frozen.json`
-freezes each version's offsets.
+freezes each version's offsets. The settings sector's calibration carries bytes
+0–29 through a sector rewrite and brings the rest back as 0xFF, so
+`build/tools/features.py` refuses an option past byte 29 until that copy grows.
 
 | Feature ID | Feature | Saved in |
 |---|---|---|

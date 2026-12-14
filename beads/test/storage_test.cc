@@ -1997,6 +1997,37 @@ void TestProfileDormantAmounts() {
   }
 }
 
+// A settings rewrite carries the record's first bytes in its calibration;
+// the rest come back erased, under a checksum that still passes.
+void TestCarriedRecord() {
+  test_checker.Start("TestCarriedRecord");
+  Wipe();
+  Settings s;
+  s.Init(false);
+  s.SaveState();
+  const size_t carried = s.chunk_storage_.CARRIED_RECORD_SIZE;
+  uint8_t* bytes = reinterpret_cast<uint8_t*>(&s.record_);
+  for (size_t i = 8; i < sizeof(OptionsRecord); ++i) {
+    bytes[i] = uint8_t(i);
+  }
+  CHECK(s.chunk_storage_.SaveRecord());
+  OptionsRecord record;
+  CHECK(s.chunk_storage_.ReadNewestRecord(&record));
+  CHECK(!memcmp(&record, bytes, sizeof(record)));
+  CHECK(s.chunk_storage_.SavePersistentData());
+  // Only the calibration has the record now.
+  Blank(RecordChunk(1), kSectorSize - kCalibrationChunk);
+  Settings loaded;
+  loaded.chunk_storage_.Init(&loaded.persistent_data_, &loaded.stored_state_,
+      &record, false);
+  CHECK(loaded.chunk_storage_.record_found());
+  const uint8_t* read = reinterpret_cast<const uint8_t*>(&record);
+  CHECK(!memcmp(read, bytes, carried));
+  for (size_t i = carried; i < sizeof(record); ++i) {
+    CHECK(read[i] == 0xff);
+  }
+}
+
 void TestProfileDiffusionOff() {
   test_checker.Start("TestProfileDiffusionOff");
   Wipe();
@@ -2308,6 +2339,7 @@ int main() {
   TestPitchScale15();
   TestStockSettingsCarryOver();
   TestProfileDormantAmounts();
+  TestCarriedRecord();
   TestProfileNewAssignment();
   TestProfileDiffusionOff();
   TestStartQualityOptionsSave();
