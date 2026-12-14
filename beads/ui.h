@@ -243,6 +243,7 @@ class Ui {
   void FlashOptionsPage(int page);
   void RefuseOptionsSave();
   void SaveOptions();
+  void SaveAssignment();
 
   void OnSwitchPressed(const stmlib::Event& e);
   void OnSwitchReleased(const stmlib::Event& e);
@@ -308,6 +309,7 @@ class Ui {
   volatile bool options_save_refused_;
   volatile uint32_t options_save_time_;
   bool retry_options_save_;
+  bool assignment_unsaved_;  // A refused ASSIGN save waits for its retry.
   uint32_t refused_save_generation_;
   int options_save_page_;
   // Entry-only request: main discards events queued before options entry.

@@ -102,14 +102,26 @@ void Ui::RefuseOptionsSave() {
 
 void Ui::SaveOptions() {
   // A pending ASSIGN change settles with its State, which saves the options.
-  const bool saved = settings_->assignment_pending()
+  const bool assignment = assignment_unsaved_ || \
+      settings_->assignment_pending();
+  const bool saved = assignment
       ? settings_->SaveState() && !settings_->options_refused()
       : settings_->SaveOptions();
+  assignment_unsaved_ = assignment && !saved;
   if (saved) {
     options_save_refused_ = false;
     FlashOptionsPage(options_save_page_);
   } else {
     RefuseOptionsSave();
+  }
+}
+
+// A refused ASSIGN change blinks [A] and retries, as a refused page does.
+void Ui::SaveAssignment() {
+  assignment_unsaved_ = !settings_->SaveState() || settings_->options_refused();
+  if (assignment_unsaved_) {
+    RefuseOptionsSave();
+    retry_options_save_ = true;
   }
 }
 
@@ -144,6 +156,7 @@ void Ui::Init(
   options_save_time_ = 0;
   refused_save_generation_ = 0;
   retry_options_save_ = false;
+  assignment_unsaved_ = false;
   options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
@@ -920,7 +933,7 @@ void Ui::OnSwitchReleased(const Event& e) {
           break;
         }
         if (pot_touched || gestures_.StepAssignment()) {
-          settings_->SaveState();
+          SaveAssignment();
         }
       }
       break;
@@ -986,10 +999,11 @@ void Ui::DoEvents() {
   }
   
   // A State save writes State even when its options record is refused.
-  if (settings_->options_refused() && !options_save_refused_) {
+  if ((settings_->options_refused() || assignment_unsaved_) &&
+      !options_save_refused_) {
     RefuseOptionsSave();
     // Retried once the supply is back, as a refused page is.
-    retry_options_save_ = retry_options_save_ ||
+    retry_options_save_ = retry_options_save_ || assignment_unsaved_ ||
         settings_->assignment_pending();
   }
   if (options_save_refused_ &&

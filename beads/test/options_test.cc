@@ -632,6 +632,53 @@ void TestAssignmentRetry() {
   }
 }
 
+// Refused steps no saved destination masks, the State-only one included,
+// through a gesture's options save or another State save while still low.
+void TestUnmaskedAssignmentRetry() {
+  test_checker.Start("TestUnmaskedAssignmentRetry");
+  for (int i = 0; i < 9; ++i) {
+    const int start = i % 3;
+    const int other = i / 3;
+    Rig r(false);
+    r.settings.set_stereo_width(128);
+    r.settings.set_diffusion(0.4f);
+    r.settings.set_width_assigned(start == 0);
+    r.settings.set_diffusion_assigned(start == 1);
+    r.settings.mutable_state()->assignable_cv_destination = 0;
+    CHECK(r.settings.SaveState());
+    r.Tick(20, true);
+    TestFlash().supply_low = true;
+    r.Tap();
+    const uint8_t target = r.settings.cv_target_;
+    const uint8_t destination = r.settings.state().assignable_cv_destination;
+    CHECK(target == (start == 0 ? 2 : 0));
+    CHECK(destination == (start == 2 ? 1 : 0));
+    CHECK(r.ui.options_save_refused_);
+    if (other == 1) {
+      r.ui.gestures_.SaveOptions();
+    } else if (other == 2) {
+      r.settings.SaveState();
+    }
+    r.Tick(1100, true);
+    CHECK(r.ui.options_save_refused_);  // Still low: no attempt.
+    TestFlash().supply_low = false;
+    r.Tick(1100, true);
+    CHECK(!r.ui.options_save_refused_);
+    Settings after;
+    CHECK(after.Init(false) && after.cv_target_ == target);
+    CHECK(after.state().assignable_cv_destination == destination);
+  }
+  // A refused retry leaves the change for the next options save.
+  Rig r(false);
+  TestFlash().supply_low = true;
+  r.Tap();
+  r.ui.SaveOptions();
+  TestFlash().supply_low = false;
+  r.ui.SaveOptions();
+  Settings after;
+  CHECK(after.Init(false) && after.state().assignable_cv_destination == 1);
+}
+
 void TestStockAssignAmounts() {
   test_checker.Start("TestStockAssignAmounts");
   for (int i = 0; i < 3; ++i) {
@@ -6059,6 +6106,7 @@ int main() {
   TestStockAssignRouting();
   TestStockAssignAmounts();
   TestAssignmentRetry();
+  TestUnmaskedAssignmentRetry();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();
