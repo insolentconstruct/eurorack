@@ -599,6 +599,39 @@ void TestStockAssignRouting() {
   }
 }
 
+// REVERB to the width target with only the record landing before the supply
+// drops: [A] blinks, and once the supply is back the retry settles it.
+void TestAssignmentRetry() {
+  test_checker.Start("TestAssignmentRetry");
+  for (int budget = 0; budget <= int(kRecordWords); budget += kRecordWords) {
+    Rig r(false);
+    r.settings.set_stereo_width(128);
+    r.settings.mutable_state()->assignable_cv_destination = 2;
+    CHECK(r.settings.SaveState());
+    r.Tick(20, true);
+    if (budget) {
+      TestFlash().supply_budget = budget;
+    } else {
+      TestFlash().supply_low = true;
+    }
+    r.Tap();
+    TestFlash().supply_budget = 0;
+    CHECK(r.settings.width_assigned());
+    CHECK(r.ui.options_save_refused_);
+    Settings before;
+    CHECK(before.Init(false) && !before.cv_target_);
+    CHECK(before.state().assignable_cv_destination == 2);
+    r.Tick(1100, true);
+    CHECK(r.ui.options_save_refused_);  // Still low: no attempt.
+    TestFlash().supply_low = false;
+    r.Tick(1100, true);
+    CHECK(!r.ui.options_save_refused_);
+    Settings after;
+    CHECK(after.Init(false) && after.width_assigned());
+    CHECK(!after.state().assignable_cv_destination);
+  }
+}
+
 void TestStockAssignAmounts() {
   test_checker.Start("TestStockAssignAmounts");
   for (int i = 0; i < 3; ++i) {
@@ -6025,6 +6058,7 @@ int main() {
   TestRecoveryPreservesCalibration();
   TestStockAssignRouting();
   TestStockAssignAmounts();
+  TestAssignmentRetry();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();

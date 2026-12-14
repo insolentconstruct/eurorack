@@ -132,6 +132,8 @@ class Settings {
   }
   // The last options save, a State save's included, was refused.
   inline bool options_refused() const { return options_refused_; }
+  // An ASSIGN change a reboot would lose until its State is saved.
+  inline bool assignment_pending() const { return TargetMismatch(); }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);
@@ -333,6 +335,7 @@ class Settings {
   bool BootLoads(OptionsRecord record);
   void NoteState(bool saved);
   bool DropTarget();
+  bool ResetState();
   void NoteRecord();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;

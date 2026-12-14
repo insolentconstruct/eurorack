@@ -258,7 +258,7 @@ bool Settings::Init(bool recovery_mode,
     }
   } else {
     if (resetting && !masked && status == STORAGE_OK) {
-      if (chunk_storage_.Recover(&persistent_data_, &stored_state_)) {
+      if (ResetState()) {
         start_quality_unsaved = false;
       }
     }
@@ -271,7 +271,7 @@ bool Settings::Init(bool recovery_mode,
     if (!DropTarget()) {
       stored_state_.assignable_cv_destination = destination;
     } else if (status == STORAGE_RESTORED ? chunk_storage_.SaveState()
-        : chunk_storage_.Recover(&persistent_data_, &stored_state_)) {
+        : ResetState()) {
       // A restored sector has room to append; else the reset rewrites it.
       start_quality_unsaved = false;
     }
@@ -458,6 +458,13 @@ void Settings::NoteState(bool saved) {
   } else if (chunk_storage_.ReadState(&loaded)) {
     saved_destination_ = loaded.assignable_cv_destination;
   }
+}
+
+// SEED's State: appended to a settings sector this boot already rewrote,
+// as a drop's compaction does, else written by a rewrite of its own.
+bool Settings::ResetState() {
+  return chunk_storage_.TakeSectorRewritten() ? chunk_storage_.SaveState()
+      : chunk_storage_.Recover(&persistent_data_, &stored_state_);
 }
 
 // The saved options without their CV target.

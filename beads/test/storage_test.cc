@@ -798,6 +798,15 @@ void TestWriteLock() {
   Take(&snapshot);
   Settings s;
   CHECK(s.Init(false) && s.write_locked());
+  // The direct ways in first: a lock that lets one through fails here,
+  // before thousands of saves that each scan what it erased.
+  uint8_t word[32];
+  memset(word, 0, sizeof(word));
+  if (!CHECK(!s.chunk_storage_.EraseSector(15, kSector)) ||
+      !CHECK(!s.chunk_storage_.EraseSector(14, kMirror)) ||
+      !CHECK(!s.chunk_storage_.ProgramWord(StateChunk(20), word))) {
+    return;
+  }
   // Saves, option changes and calibration apply in RAM only.
   for (int i = 0; i < kStateChunks + 5; ++i) {
     s.mutable_state()->media = i & 3;
@@ -818,8 +827,6 @@ void TestWriteLock() {
   s.chunk_storage_.Recover(&s.persistent_data_, &s.state_);
   CHECK(!s.chunk_storage_.EraseSector(15, kSector));
   CHECK(!s.chunk_storage_.EraseSector(14, kMirror));
-  uint8_t word[32];
-  memset(word, 0, sizeof(word));
   CHECK(!s.chunk_storage_.ProgramWord(StateChunk(20), word));
   CHECK(s.write_locked());
   CHECK(Unchanged(snapshot));

@@ -162,10 +162,13 @@ when a frozen recording is to be restored), which saves the State first so
 the quality is kept before the record names the new profile. Clearing an
 active width or diffusion CV target keeps the saved options as they were until
 the State giving ASSIGN its new destination is saved, so a cut or a refused write leaves the old or the new
-assignment, and [A] blinks while a reboot would route ASSIGN otherwise. A saved
+assignment, and [A] blinks while a reboot would route ASSIGN otherwise; one
+retry saves it once the supply is back, as for a refused options page. A saved
 destination masking a saved target stays saved until the record drops that
 target, also through a move to FEEDBACK or a SEED reset at power-up; a reset
-whose drop is refused keeps its defaults in RAM for the next save (#511). Either sector is erased only while the other holds a usable
+whose drop is refused keeps its defaults in RAM for the next save, and one
+whose drop compacts the journal appends its State to the sector that
+compaction rewrote (#511). Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 

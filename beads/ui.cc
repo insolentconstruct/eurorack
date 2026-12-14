@@ -101,7 +101,11 @@ void Ui::RefuseOptionsSave() {
 }
 
 void Ui::SaveOptions() {
-  if (settings_->SaveOptions()) {
+  // A pending ASSIGN change settles with its State, which saves the options.
+  const bool saved = settings_->assignment_pending()
+      ? settings_->SaveState() && !settings_->options_refused()
+      : settings_->SaveOptions();
+  if (saved) {
     options_save_refused_ = false;
     FlashOptionsPage(options_save_page_);
   } else {
@@ -984,6 +988,9 @@ void Ui::DoEvents() {
   // A State save writes State even when its options record is refused.
   if (settings_->options_refused() && !options_save_refused_) {
     RefuseOptionsSave();
+    // Retried once the supply is back, as a refused page is.
+    retry_options_save_ = retry_options_save_ ||
+        settings_->assignment_pending();
   }
   if (options_save_refused_ &&
       settings_->options_save_generation() != refused_save_generation_) {

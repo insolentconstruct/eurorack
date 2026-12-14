@@ -929,6 +929,33 @@ void TestSkippedFeedback() {
   }
 }
 
+// SEED at power-up with the options journal full, over a target stock
+// masked or not: each sector is erased once, and the reset loads whole.
+void TestSeedResetErases() {
+  test_checker.Start("TestSeedResetErases");
+  for (int masked = 0; masked < 2; ++masked) {
+    if (masked) {
+      PrepareMaskedTarget();
+    } else {
+      assign_from = 1;
+      PrepareAssignment(false);
+    }
+    Settings s;
+    CHECK(s.Init(false));
+    FillJournal(&s);
+    const uint32_t erases = TestFlashErases();
+    Settings r;
+    r.Init(true);
+    const uint32_t count = TestFlashErases() - erases;
+    if (!CHECK(count <= 2)) {
+      printf("  masked %d: %u erases\n", masked, unsigned(count));
+    }
+    Settings b;
+    CHECK(b.Init(false) && !b.cv_target_);
+    CHECK(!b.state().assignable_cv_destination);
+  }
+}
+
 // The first save after a new profile's start quality sets a target: every
 // cut leaves REVERB or the width target.
 void TestCutStartQualityAssignment() {
@@ -1210,6 +1237,7 @@ int main() {
   TestCutAssignment();
   TestCutStartQualityAssignment();
   TestRefusedSeedReset();
+  TestSeedResetErases();
   TestSkippedFeedback();
   TestStockSameCalibration();
   TestLoadsReadsAfresh();

@@ -172,7 +172,8 @@ class ChunkStorage {
       const PersistentData& data,
       const PersistentData& reference);
 
-  ChunkStorage() : prepared_state_(NULL), check_(NULL), reference_(NULL) { }
+  ChunkStorage() : sector_rewritten_(false), prepared_state_(NULL),
+      check_(NULL), reference_(NULL) { }
   ~ChunkStorage() { }
 
   // Without a check, any calibration that passes its checks is usable.
@@ -434,6 +435,13 @@ class ChunkStorage {
   // The newest durable State, as a boot under a usable calibration loads it.
   bool ReadState(StateData* state) {
     return NewestState(state);
+  }
+
+  // The settings sector was rewritten since the last call.
+  bool TakeSectorRewritten() {
+    const bool rewritten = sector_rewritten_;
+    sector_rewritten_ = false;
+    return rewritten;
   }
 
   // The newest State is a copy: its settings sector rewrite was cut short.
