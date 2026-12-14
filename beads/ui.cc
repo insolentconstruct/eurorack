@@ -1008,11 +1008,17 @@ void Ui::DoEvents() {
     retry_options_save_ = retry_options_save_ || assignment_unsaved_ ||
         settings_->assignment_pending();
   }
+  // Not while an [A]+knob edit is held: its release saves it.
+  bool editing = false;
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    editing = editing || assignable_cv_pot_[i].editing_hidden_parameter();
+  }
   if (options_save_refused_ &&
       settings_->options_save_generation() != refused_save_generation_) {
     options_save_refused_ = false;
     retry_options_save_ = false;
   } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
+      !editing &&
       system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
       !settings_->write_locked() && !Flash::SupplyLow()) {
     // Bound unattended attempts if the storage itself fails.

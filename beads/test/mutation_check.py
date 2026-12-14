@@ -3174,6 +3174,13 @@ cases = [
     '      start_quality_unsaved = false;\n      reset_saved = true;',
     '      start_quality_unsaved = false;'),
   ('TestChordEditRetry', 'options', 'beads/gesture_controller.cc',
+    '    ui_->retry_options_save_ = true;  // Retried as on the release.', ''),
+  ('TestChordEditRetry', 'options', 'beads/gesture_controller.cc',
+    '  if (pot_touched && state_saved_ && !settings_->SaveOptions()) {',
+    '  if (pot_touched && state_saved_ && (settings_->SaveOptions(), false)) {'),
+  ('TestChordEditRetry', 'options', 'beads/ui.cc',
+    '      !editing &&', '      true &&'),
+  ('TestChordEditRetry', 'options', 'beads/gesture_controller.cc',
     '    ui_->SaveAssignment();  // Cued and retried as on the release.',
     '    settings_->SaveState();'),
   ('TestWidthOffRetry', 'options', 'beads/ui.cc',
@@ -3438,7 +3445,7 @@ cases = [
     '  if (!playable_synths_) {\n    return value;\n  }\n', ''),
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
-    '  } else if (pot_touched) {\n'
+    '  } else if (pot_touched && !state_saved_) {\n'
     '    ui_->SaveAssignment();  // Cued and retried as on the release.\n'
     '  }\n',
     '  }\n'),
@@ -3842,11 +3849,12 @@ cases = [
   ('TestButtonsHeldAtPowerUp', 'options', 'beads/ui.cc',
     '      switches_.StartPressed(s);\n', ''),
   ('TestChordSavesStateOnce', 'options', 'beads/gesture_controller.cc',
-    '  } else if (pot_touched) {', '  }\n  if (pot_touched) {'),
+    '  } else if (pot_touched && !state_saved_) {', '  }\n  if (pot_touched) {'),
   ('TestChordPartialSave', 'options', 'beads/gesture_controller.cc',
-    '  if (pot_touched && state_saved_) {\n'
-    '    settings_->SaveOptions();\n'
-    '  } else if (pot_touched) {',
+    '  if (pot_touched && state_saved_ && !settings_->SaveOptions()) {\n'
+    '    ui_->RefuseOptionsSave();\n'
+    '    ui_->retry_options_save_ = true;  // Retried as on the release.\n'
+    '  } else if (pot_touched && !state_saved_) {',
     '  if (pot_touched && !state_saved_) {'),
   # The knobs unlocked after the action's save, as before.
   ('TestChordKnobEditDuringSave', 'options', 'beads/gesture_controller.cc',

@@ -5301,6 +5301,49 @@ void TestChordEditRetry() {
   Settings after;
   CHECK(after.Init(false) && after.state().gain == edited.gain);
   CHECK(edited.gain != 0);
+  // No retry while a newer [A]+knob edit is held; its release saves it.
+  Rig held(false);
+  TestFlash().supply_low = true;
+  held.Tap();
+  held.Down(SWITCH_MEDIA);
+  held.feedback = 0.8f;
+  held.Tick(20, true);
+  TestFlash().supply_low = false;
+  const uint32_t writes = test_writes;
+  held.Tick(1100, true);
+  CHECK(test_writes == writes && held.ui.options_save_refused_);
+  held.Up(SWITCH_MEDIA);
+  held.Tick(20, true);
+  CHECK(!held.ui.options_save_refused_);
+  Settings released;
+  CHECK(released.Init(false) && released.state().gain == held.settings.state().gain);
+  CHECK(released.state().assignable_cv_destination == 1);
+  // The monophonic chord saves State; the width it carries, refused in the
+  // record, is retried.
+  Rig mono(false);
+  mono.settings.set_stereo_width(128);
+  CHECK(mono.settings.SaveState());
+  mono.Down(SWITCH_MEDIA);
+  mono.pot = 0.3f;
+  mono.Tick(20, true);
+  const uint8_t width = mono.settings.stereo_width();
+  CHECK(width != 128);
+  mono.settings.chunk_storage_.compaction_failed_ = true;
+  TestFlash().refused_word = 0x081c0000 + kCalibrationChunk + \
+      ((8 + sizeof(OptionsRecord) + 31) & ~31u) * \
+      (mono.settings.chunk_storage_.next_record_index_ - 1);
+  mono.Down(SWITCH_SEED);
+  mono.Up(SWITCH_SEED);
+  mono.Up(SWITCH_MEDIA);
+  mono.Tick(20, true);
+  CHECK(mono.settings.state().monophonic_mode);
+  CHECK(mono.ui.options_save_refused_);
+  TestFlash().refused_word = 0;
+  mono.settings.chunk_storage_.compaction_failed_ = false;
+  mono.Tick(1100, true);
+  CHECK(!mono.ui.options_save_refused_);
+  Settings widened;
+  CHECK(widened.Init(false) && widened.stereo_width() == width);
 }
 
 // [A]+SEED's monophonic toggle saves an [A]+knob edit in the same State
