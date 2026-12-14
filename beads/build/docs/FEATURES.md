@@ -156,10 +156,10 @@ Other features are not saved: they always take the profile's value. A build with
 
 Options-only changes (an options page, an [A] gesture, the Plaits bank) append
 a record; a change to both writes the record first. Two cases write the
-settings sector first: a compaction of sector 14 that rewrites it (below), and the first
-options save after a new profile's Start in quality has changed the saved
-quality, which saves the State first so the quality is kept before the
-record names the new profile. Either sector is erased only while the other holds a usable
+settings sector first: a compaction of sector 14 that rewrites it (below), and any
+options save while a new profile's Start in quality is not yet saved, which
+saves the State first so the quality is kept before the record names the
+new profile. Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 
