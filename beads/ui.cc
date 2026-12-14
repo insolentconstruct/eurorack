@@ -662,8 +662,8 @@ void Ui::UpdateLeds() {
         gestures_.cue().color, PulseLit(pulses, cue_elapsed) ? 1.0f : 0.0f);
   }
 
-  // No synth plays after the fallbacks (a damaged install): the assignment
-  // LEDs blink fast, as the recovery firmware shows a failure.
+  // No synth is available after the fallbacks: the assignment LEDs blink
+  // fast, as the recovery firmware shows a failure.
   if (synth_fault_ && synth_mode_ && mode_ == MODE_NORMAL) {
     const bool fast_blink = (system_clock.milliseconds() % 250) < 125;
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
