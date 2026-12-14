@@ -3146,7 +3146,7 @@ cases = [
     '  saved_target_ = !recovery_mode ? stored_record_.cv_target'),
   ('TestCutStartQualityAssignment', 'power_cut', 'beads/settings.cc',
     '  if (start_quality_pending_ && !unmasks) {',
-    '  if (start_quality_pending_) {'),
+    '  if (start_quality_pending_ && !(unmasks && false)) {'),
   ('TestSkippedFeedback', 'power_cut', 'beads/settings.cc',
     '      (cv_target_ || stored_record_.cv_target);',
     '      cv_target_;'),
