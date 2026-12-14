@@ -401,7 +401,8 @@ in fifths. In the feedback is After the grains whose resonance is also
 recorded: FEEDBACK sends half its loop through the resonator, so each
 pass rings the modes again, while the level stays near After the
 grains'. Where After the grains dies away, so does it. With Bloom at
-48 kHz, it rings the reverb send instead and the recording bypasses it.
+48 kHz, it rings the signal going into Bloom instead and the recording
+bypasses it.
 In Chord, each new grain strikes one of three voices at the grain's pitch.
 DRY/WET picks its Material in eighths: Wood, String, Glass, Bell, Marimba,
 Drum, Bowl or Gong (a Drum strike starts sharp and bends down, a Gong
