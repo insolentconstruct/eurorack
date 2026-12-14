@@ -999,6 +999,7 @@ void Ui::DoEvents() {
     }
   }
   
+  // Saves happen at the gesture; [A] shows when a reboot would load something else.
   ShowSaveCue();
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;
