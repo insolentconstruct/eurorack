@@ -4192,11 +4192,12 @@ cases = [
     '    CheckRecord();\n  }\n  state_unsaved_ = !saved;'),
   ('TestChordReleaseDuringSave', 'options', 'beads/ui.cc',
     '    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;\n'
-    '    if (EndAmountEdit()) {\n'
-    '      settings_->SaveState();  // The knob edit this chord ends.\n'
+    '    // The knob edit this chord ends; refused, [A] shows it instead.\n'
+    '    if (EndAmountEdit() && !settings_->SaveState() && settings_->unsaved()) {\n'
+    '      return;\n'
     '    }\n',
-    '    if (EndAmountEdit()) {\n'
-    '      settings_->SaveState();  // The knob edit this chord ends.\n'
+    '    if (EndAmountEdit() && !settings_->SaveState() && settings_->unsaved()) {\n'
+    '      return;\n'
     '    }\n'
     '    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;\n'),
   ('TestChordReleaseDuringSave', 'options', 'beads/ui.cc',
@@ -4257,10 +4258,13 @@ cases = [
     '    EndAmountEdit();\n    settings_->SaveState();\n    if (mode_',
     '    settings_->SaveState();\n    EndAmountEdit();\n    if (mode_'),
   ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
-    '    if (EndAmountEdit()) {\n'
-    '      settings_->SaveState();  // The knob edit this chord ends.\n'
-    '    }\n',
-    '    EndAmountEdit();\n'),
+    '    if (EndAmountEdit() && !settings_->SaveState() && settings_->unsaved()) {\n'
+    '      return;\n',
+    '    if (EndAmountEdit() && false) {\n'
+    '      return;\n'),
+  ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
+    '    if (EndAmountEdit() && !settings_->SaveState() && settings_->unsaved()) {',
+    '    if (EndAmountEdit() && false && !settings_->SaveState()) {'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/ui.cc',
     '  options_save_refused_ = unsaved;',
     '  options_save_refused_ = unsaved && options_save_refused_;'),

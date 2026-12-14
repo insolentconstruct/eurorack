@@ -724,7 +724,8 @@ void TestAssignChordCue() {
   }
 }
 
-// The calibration chord ends an [A]+knob edit: it saves, or [A] blinks.
+// The calibration chord ends an [A]+knob edit: it saves and calibrates, or
+// [A] blinks in normal mode, whose LED calibration would take.
 void TestCalibrationChordSave() {
   test_checker.Start("TestCalibrationChordSave");
   for (int low = 0; low < 2; ++low) {
@@ -736,12 +737,15 @@ void TestCalibrationChordSave() {
     const uint8_t gain = r.settings.state().gain;
     CHECK(gain != 0);
     r.Down(SWITCH_ASSIGN);
-    CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
+    CHECK(r.ui.mode_ == (low ? Ui::MODE_NORMAL : Ui::MODE_CALIBRATION_1));
     TestFlash().supply_low = false;
     r.Tick(1, true);
     CHECK(r.ui.options_save_refused_ == bool(low));
     Settings after;
     CHECK(after.Init(false) && after.state().gain == (low ? 0 : gain));
+    r.Up(SWITCH_ASSIGN);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.ui.mode_ == (low ? Ui::MODE_NORMAL : Ui::MODE_CALIBRATION_1));
   }
 }
 
