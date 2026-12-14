@@ -14,6 +14,14 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   synth mode, Spectral, Oliverb and Abyss too. A brief dip during a
   settings write no longer stops later settings writes until power-up
   (#510).
+- A restored frozen recording in Clean tape or Vintage digital keeps its
+  last frame, and every restored recording gets back the copy of its first
+  frames past the end, so reads across the end of the buffer no longer
+  glitch until FREEZE is released (#514).
+- Frozen delay slices longer than about a second no longer invert their
+  envelope near full SHAPE (#515).
+- A knob converter that never calibrates no longer stops the start-up:
+  after three attempts its knobs read as centred (#516).
 
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 

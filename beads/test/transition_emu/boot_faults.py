@@ -46,7 +46,12 @@ from transition_emu import unicorn, A
 
 FLASH_SR = {1: 0x52002010, 2: 0x52002110}
 DBECCERR = 1 << 26
-ADC1 = 0x40022000
+ADC1, ADC2, ADC3 = 0x40022000, 0x40022100, 0x58026000
+# Converters that never calibrate, and the pots each one reads (ADC2 the
+# direct ones, ADC3 the multiplexed ones).
+FAILING_ADC = {'adc1_calibration': ADC1, 'adc2_calibration': ADC2,
+               'adc3_calibration': ADC3}
+ADC_POTS = {ADC2: range(7, 12), ADC3: range(0, 7)}
 USART1_ISR = 0x40011000 + 0x1c
 TIM1, TIM3, TIM4 = 0x40010000, 0x40000400, 0x40000800
 SETTINGS, MIRROR = 0x081e0000, 0x081c0000
@@ -57,6 +62,7 @@ SCB_CCR = 0xE000ED14
 BFHFNMIGN = 1 << 8
 CASES = ('normal', 'normal_seed', 'cali_erased', 'cali_garbage',
          'settings_ecc', 'settings_ecc_seed', 'adc1_calibration',
+         'adc2_calibration', 'adc3_calibration',
          'app_block', 'app_settings', 'fault_cue')
 
 
@@ -129,6 +135,7 @@ class Boot(object):
     self.case = case
     self.fault = None
     self.adc_attempts = 0
+    self.adc = FAILING_ADC.get(case)
     self.ecc_masked = 0
     uc = self.m.uc
     # The factory test's debug port: transmitter and receiver acknowledge.
@@ -149,13 +156,13 @@ class Boot(object):
       self.ecc = (SETTINGS, SETTINGS + 64)
       uc.hook_add(unicorn.UC_HOOK_MEM_READ, self.on_ecc, begin=self.ecc[0],
                   end=self.ecc[1] - 1)
-    if case == 'adc1_calibration':
+    if self.adc:
       start = image.address('HAL_ADCEx_Calibration_Start')
       uc.hook_add(unicorn.UC_HOOK_CODE, self.on_calibration, begin=start,
                   end=start)
       # After the shared ADC model: ADCAL stays set once calibration failed.
-      uc.hook_add(unicorn.UC_HOOK_MEM_READ, self.on_adc1, begin=ADC1,
-                  end=ADC1 + 11)
+      uc.hook_add(unicorn.UC_HOOK_MEM_READ, self.on_adc, begin=self.adc,
+                  end=self.adc + 11)
     if case.startswith('app_'):
       # app_block: a 64 KB write block left erased (the updater stopped, or
       # its erase was skipped). app_settings: only Settings::Init erased.
@@ -197,20 +204,20 @@ class Boot(object):
                     uc.reg_read(A.UC_ARM_REG_PC))
       uc.emu_stop()
 
-  def on_adc1(self, uc, access, address, size, value, user):
+  def on_adc(self, uc, access, address, size, value, user):
     if self.adc_attempts:
-      cr, = self.m.read(ADC1 + 8, '<I')
-      self.m.write(ADC1 + 8, '<I', cr | 0x80000000)
+      cr, = self.m.read(self.adc + 8, '<I')
+      self.m.write(self.adc + 8, '<I', cr | 0x80000000)
 
   def on_calibration(self, uc, address, size, user):
     handle = uc.reg_read(A.UC_ARM_REG_R0)
     instance, = self.m.read(handle, '<I')
-    if instance != ADC1:
+    if instance != self.adc:
       return
-    # ADC1 never calibrates: the HAL times out with ADCAL still set.
+    # It never calibrates: the HAL times out with ADCAL still set.
     self.adc_attempts += 1
-    cr, = self.m.read(ADC1 + 8, '<I')
-    self.m.write(ADC1 + 8, '<I', cr | 0x80000000)
+    cr, = self.m.read(self.adc + 8, '<I')
+    self.m.write(self.adc + 8, '<I', cr | 0x80000000)
     uc.reg_write(A.UC_ARM_REG_R0, 1)
     uc.reg_write(A.UC_ARM_REG_PC, uc.reg_read(A.UC_ARM_REG_LR) | 1)
     if self.adc_attempts > 100:
@@ -234,7 +241,14 @@ class Boot(object):
         result['detail'] = str(e)
     if self.ecc_masked:
       result['ecc_masked'] = self.ecc_masked
-    if self.adc_attempts:
+    if self.adc_attempts and self.adc in ADC_POTS:
+      result['adc_attempts'] = self.adc_attempts
+      values = self.image.address('_ZN5beads7PotsAdc7values_E')
+      pots = m.read(values, '<12H')
+      result['pot_values'] = [pots[i] for i in ADC_POTS[self.adc]]
+      if self.adc_attempts > 100:
+        result['outcome'] = 'hang'
+    elif self.adc_attempts:
       result['adc1_attempts'] = self.adc_attempts
       values = self.image.address('_ZN5beads5CvAdc7values_E')
       if result.get('outcome') == 'running':
@@ -378,14 +392,18 @@ def bootloader(path):
 
 
 def candidate_ok(results):
-  """What a fixed firmware must show: a bounded ADC1 calibration that
-  starts the module, and the cue at every stage and on app-handled faults."""
+  """What a fixed firmware must show: bounded ADC calibrations that start
+  the module, and the cue at every stage and on app-handled faults."""
   ok = sorted(r['case'] for r in results) == sorted(CASES)
   for r in results:
     if r['case'] == 'adc1_calibration':
       ok = ok and r['outcome'] == 'runs' and r.get('adc1_attempts') == 3 and \
           r.get('cv_values') == [32768] * 6 and r.get('adcal_set') and \
           r.get('adc1_starts') == 0
+    elif r['case'] in ('adc2_calibration', 'adc3_calibration'):
+      # The converter's pots hold mid-scale.
+      ok = ok and r['outcome'] == 'runs' and r.get('adc_attempts') == 3 and \
+          set(r.get('pot_values', [])) == {32768}
     elif r['case'] == 'fault_cue':
       ok = ok and r['outcome'] == 'cue'
     elif r['case'] in ('app_block', 'app_settings'):

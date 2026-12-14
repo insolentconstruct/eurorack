@@ -246,7 +246,8 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 | 12–15 | `crc` | stmlib `crc32` (CRC-32/ISO-HDLC) of the audio, continued over this header with `crc` = 0 |
 | 16–19 | `crc_tag` | `CRC1` (0x31435243): `crc` is valid. Stock backups hold leftover stack bytes in 10–31 and write the header before the audio, so a backup without this tag is not restored (#484) |
 | 20–23 | `trimmed_frames` | Frames removed from the full buffer; 0 = full length, CRC-covered; stock ignores it |
-| 24–31 | `reserved` | Zero |
+| 24–29 | `reserved` | Zero |
+| 30–31 | `overhang` | Bytes 768,000–768,001 of the buffer: the end of the last 12-bit item, past the saved audio; CRC-covered; stock ignores them. Loading restores them, then rebuilds the four-frame copy past the end that interpolation reads (#514) |
 
 Autosave, when enabled, runs only outside synth, Spectral, Oliverb and Abyss; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
 

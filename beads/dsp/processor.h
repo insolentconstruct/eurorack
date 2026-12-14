@@ -250,6 +250,24 @@ class Processor {
     return processor_vintage_digital_.delay_buffer_raw_bytes(mono_, offset);
   }
   
+  inline void RebuildDelayTail() {
+    switch (media_) {
+      case MEDIA_DIRTY_TAPE:
+        processor_dirty_tape_.RebuildDelayTail(mono_);
+        break;
+      case MEDIA_CLEAN_TAPE:
+        processor_clean_tape_.RebuildDelayTail(mono_);
+        break;
+      case MEDIA_VINTAGE_DIGITAL:
+        processor_vintage_digital_.RebuildDelayTail(mono_);
+        break;
+      case MEDIA_DIGITAL:
+      default:
+        processor_digital_.RebuildDelayTail(mono_);
+        break;
+    }
+  }
+
   inline int* mutable_delay_write_ptr() {
     switch (media_) {
       case MEDIA_DIRTY_TAPE:

@@ -120,6 +120,11 @@ bool BackgroundBufferBackup::Load() {
       }
 
       if (readable) {
+        copy(
+            &header.overhang[0],
+            &header.overhang[sizeof(header.overhang)],
+            processor_->delay_buffer_raw_bytes(kDelayBufferSizeBits / 8));
+        processor_->RebuildDelayTail();
         *processor_->mutable_delay_write_ptr() = header.write_ptr;
         saved_trimmed_frames_ = header.trimmed_frames;
         *processor_->mutable_delay_duration() =
@@ -289,6 +294,10 @@ void BackgroundBufferBackup::WriteBlock() {
       header.trimmed_frames = (kMaxDelay[header.media] << header.mono) -
           *processor_->mutable_delay_duration();
       fill(&header.reserved[0], &header.reserved[sizeof(header.reserved)], 0);
+      const uint8_t* overhang = processor_->delay_buffer_raw_bytes(
+          kDelayBufferSizeBits / 8);
+      copy(&overhang[0], &overhang[sizeof(header.overhang)],
+          &header.overhang[0]);
       header.crc = crc32(crc_, &header, sizeof(header));
       if (Flash::SupplyLow()) {
         ScheduleRetry();
