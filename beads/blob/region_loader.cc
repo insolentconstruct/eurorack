@@ -77,9 +77,7 @@ uint8_t RegionLoader::Load(
   __ISB();
   SCB_EnableDCache();
   const bool plaits = PlaitsVoice::Playable(
-      profile.plaits_bank(0),
-      profile.num_plaits_banks() * kProfileBankSize,
-      *region);
+      profile.plaits_banks(), profile.num_plaits_banks(), *region);
   const bool rings = RingsSynth::Fits(region->synth_blob(), synth_ram_size);
   return SynthMask(region->waves() != NULL, plaits, rings);
 }

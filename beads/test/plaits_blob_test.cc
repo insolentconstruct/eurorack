@@ -1577,16 +1577,21 @@ void TestPlayable() {
   BuildRegion();
   Read(directory, kNumSections);
   // This region serves 2-4 (one blob) and 43; nothing is compiled in.
-  const uint8_t served[4] = { 2, 3, 4, 43 };
-  const uint8_t stock[24] = {
-    8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-    0, 1, 2, 3, 4, 5, 6, 7
+  // One bank, and a spare row past it.
+  const uint8_t served[2][kPlaitsBankSize] = {
+    { 2, 3, 4, 43, 2, 3, 4, 43 },
+    { 2, 3, 4, 43, 2, 3, 4, 43 }
   };
-  CHECK(PlaitsVoice::Playable(served, 4, plaits_region));
+  const uint8_t stock[3][kPlaitsBankSize] = {
+    { 8, 9, 10, 11, 12, 13, 14, 15 },
+    { 16, 17, 18, 19, 20, 21, 22, 23 },
+    { 0, 1, 2, 3, 4, 5, 6, 7 }
+  };
+  CHECK(PlaitsVoice::Playable(served, 1, plaits_region));
   for (int i = 0; i < 24; ++i) {
     CHECK(PlaitsVoice::Available(i, plaits_region) == (i >= 2 && i <= 4));
   }
-  CHECK(!PlaitsVoice::Playable(stock, 24, plaits_region));
+  CHECK(!PlaitsVoice::Playable(stock, 3, plaits_region));
   CHECK(!PlaitsVoice::Available(44, plaits_region));
   CHECK(!PlaitsVoice::Available(24, plaits_region));
   // Without a valid PLTS no model is available.
@@ -1594,22 +1599,25 @@ void TestPlayable() {
   flash[kPlaitsOffset + 40] ^= 1;
   Read(directory, kNumSections);
   CHECK(Status(PLAITS_SECTION_PLAITS) == PLAITS_BLOB_ERROR_CRC);
-  CHECK(!PlaitsVoice::Playable(served, 4, plaits_region));
+  CHECK(!PlaitsVoice::Playable(served, 1, plaits_region));
   CHECK(!PlaitsVoice::Available(2, plaits_region));
   // Fifteen banks: one missing model anywhere locks Plaits out.
   BuildRegion();
   Read(directory, kNumSections);
-  uint8_t many[15 * 8];
-  for (int i = 0; i < 15 * 8; ++i) {
-    many[i] = served[i % 4];
+  uint8_t many[16][kPlaitsBankSize];
+  for (int i = 0; i < 16; ++i) {
+    memcpy(many[i], served[0], kPlaitsBankSize);
   }
-  CHECK(PlaitsVoice::Playable(many, sizeof(many), plaits_region));
-  many[15 * 8 - 1] = 44;
-  CHECK(!PlaitsVoice::Playable(many, sizeof(many), plaits_region));
-  many[15 * 8 - 1] = 0;
-  CHECK(!PlaitsVoice::Playable(many, sizeof(many), plaits_region));
-  many[15 * 8 - 1] = 43;
-  CHECK(PlaitsVoice::Playable(many, sizeof(many), plaits_region));
+  CHECK(PlaitsVoice::Playable(many, 15, plaits_region));
+  many[14][7] = 44;
+  CHECK(!PlaitsVoice::Playable(many, 15, plaits_region));
+  many[14][7] = 0;
+  CHECK(!PlaitsVoice::Playable(many, 15, plaits_region));
+  many[14][7] = 43;
+  CHECK(PlaitsVoice::Playable(many, 15, plaits_region));
+  // Only the banks counted are checked.
+  many[14][7] = 0;
+  CHECK(PlaitsVoice::Playable(many, 14, plaits_region));
 }
 
 void TestLocks() {
@@ -1623,7 +1631,11 @@ void TestLocks() {
 // Each section fails independently before selecting a synth.
 void TestFaultMatrix() {
   test_checker.Start("TestFaultMatrix");
-  const uint8_t served[4] = { 2, 3, 4, 43 };
+  // One bank, and a spare row past it.
+  const uint8_t served[2][kPlaitsBankSize] = {
+    { 2, 3, 4, 43, 2, 3, 4, 43 },
+    { 2, 3, 4, 43, 2, 3, 4, 43 }
+  };
   static uint8_t saved[kFlashSize];
   for (int p = 0; p < 5; ++p) {
     for (int w = 0; w < 5; ++w) {
@@ -1653,7 +1665,7 @@ void TestFaultMatrix() {
         CHECK(plaits_region.ok(PLAITS_SECTION_WAVE) == (w == 0));
         CHECK(plaits_region.ok(PLAITS_SECTION_TERRAIN) == (t == 0));
         CHECK(plaits_region.ok(PLAITS_SECTION_RINGS));
-        const bool playable = PlaitsVoice::Playable(served, 4, plaits_region);
+        const bool playable = PlaitsVoice::Playable(served, 1, plaits_region);
         CHECK(playable == (p == 0));
         CHECK((plaits_region.waves() != NULL) == (w == 0));
         CHECK((plaits_region.terrains() != NULL) == (t == 0));

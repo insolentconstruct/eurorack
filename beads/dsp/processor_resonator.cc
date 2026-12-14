@@ -152,15 +152,21 @@ void Processor::ProcessResonatorLoop(
 }
 
 void Processor::set_resonator(int placement) {
-  const uint16_t flag = placement == RESONATOR_AFTER_GRAINS
-      ? OPTION_FLAG_RESONATOR_GRAINS
-      : (placement == RESONATOR_BEFORE_BUFFER
-          ? OPTION_FLAG_RESONATOR_INPUT
-          : (placement == RESONATOR_FEEDBACK
-              ? kResonatorFlags
-              : (placement == RESONATOR_CHORD
-                  ? OPTION_FLAG_RESONATOR_GRAINS | OPTION_FLAG_RESONATOR_CHORD
-                  : 0)));
+  uint16_t flag = 0;
+  switch (placement) {
+    case RESONATOR_AFTER_GRAINS:
+      flag = OPTION_FLAG_RESONATOR_GRAINS;
+      break;
+    case RESONATOR_BEFORE_BUFFER:
+      flag = OPTION_FLAG_RESONATOR_INPUT;
+      break;
+    case RESONATOR_FEEDBACK:
+      flag = kResonatorFlags;
+      break;
+    case RESONATOR_CHORD:
+      flag = OPTION_FLAG_RESONATOR_GRAINS | OPTION_FLAG_RESONATOR_CHORD;
+      break;
+  }
 #ifndef TEST
   const uint32_t primask = __get_PRIMASK();
   __disable_irq();

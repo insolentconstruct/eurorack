@@ -55,8 +55,6 @@ const size_t kPlaitsSynthRamSize = kNumPlaitsVoices * kPlaitsVoiceRamSize +
     kPlaitsSpeechRamSize + kPlaitsFmBanksRamSize;
 #endif  // PLAITS_BLOBS
 
-// FEEDBACK selects one of the eight models of the current bank.
-const int kPlaitsBankSize = 8;
 // Banks in Plaits' order: green, red, yellow.
 const int kNumPlaitsBanks = 3;
 
