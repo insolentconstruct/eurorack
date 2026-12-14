@@ -642,7 +642,7 @@ void TestRefusedAssignmentCue() {
 }
 
 // Refused steps no saved destination masks, the State-only one included;
-// an options-only save in between leaves the State change cued.
+// a gesture's options save writes the pending State too.
 void TestUnmaskedAssignmentCue() {
   test_checker.Start("TestUnmaskedAssignmentCue");
   for (int i = 0; i < 9; ++i) {
@@ -666,9 +666,9 @@ void TestUnmaskedAssignmentCue() {
     CHECK(r.ui.options_save_refused_);
     TestFlash().supply_low = false;
     if (other == 1) {
-      r.ui.gestures_.SaveOptions();
+      r.ui.gestures_.SaveOptions();  // Writes the pending State too.
       r.Tick(1, true);
-      CHECK(r.ui.options_save_refused_ == (start == 2));
+      CHECK(!r.ui.options_save_refused_);
     } else if (other == 2) {
       CHECK(r.settings.SaveState());
       r.Tick(1, true);
@@ -746,6 +746,23 @@ void TestCalibrationChordSave() {
     r.Up(SWITCH_ASSIGN);
     r.Up(SWITCH_MEDIA);
     CHECK(r.ui.mode_ == (low ? Ui::MODE_NORMAL : Ui::MODE_CALIBRATION_1));
+  }
+  // An earlier refused ASSIGN step, no knob moved: the chord saves it first,
+  // or stays out of calibration while it is refused.
+  for (int low = 0; low < 2; ++low) {
+    Rig r(false);
+    TestFlash().supply_low = true;
+    r.Tap();
+    r.Tick(20, true);
+    CHECK(r.ui.options_save_refused_);
+    TestFlash().supply_low = low;
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_ASSIGN);
+    TestFlash().supply_low = false;
+    CHECK(r.ui.mode_ == (low ? Ui::MODE_NORMAL : Ui::MODE_CALIBRATION_1));
+    CHECK(r.settings.unsaved() == bool(low));
+    r.Up(SWITCH_ASSIGN);
+    r.Up(SWITCH_MEDIA);
   }
 }
 
@@ -6295,7 +6312,15 @@ void TestRefusedGestureSaves() {
   CHECK(!kept.settings.SaveState());
   CHECK(!kept.settings.SaveOptions());
   TestFlash().supply_low = false;
-  CHECK(!kept.settings.options_refused());
+  CHECK(!kept.settings.options_refused() && !kept.settings.unsaved());
+  // A State edit refused there is cued, its options kept.
+  Rig gained(false);
+  gained.settings.start_quality_pending_ = true;
+  gained.settings.mutable_state()->gain = 77;
+  TestFlash().supply_low = true;
+  CHECK(!gained.settings.SaveState());
+  TestFlash().supply_low = false;
+  CHECK(!gained.settings.options_refused() && gained.settings.unsaved());
   // A page refused, then a gesture refused before any save: the next save
   // writes both once the supply is back.
   Rig both(false);

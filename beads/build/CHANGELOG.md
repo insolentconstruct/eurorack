@@ -37,8 +37,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   refused save, [A] blinks slowly red while a reboot would load other
   settings than the module is using, until the next save writes them.
 - Releasing the buttons while an [M] chord saves no longer steps ASSIGN or
-  the calibration. A refused save of the knob edit the calibration chord
-  ends keeps the module out of calibration, with [A] blinking.
+  the calibration. While a save is refused, the calibration chord keeps the
+  module out of calibration, with [A] blinking.
 
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 

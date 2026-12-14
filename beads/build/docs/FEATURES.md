@@ -166,8 +166,8 @@ assignment. Saves happen at the gesture, as in stock; nothing retries by
 itself. Whenever a reboot would load other settings than the module is using
 (a refused ASSIGN step, [M]+knob or [A]+knob amount, options page, [A]
 gesture or SEED reset at power-up), [A] blinks slowly red until the next
-save writes them. If the calibration chord's save of the knob edit it ends
-is refused, the module stays out of calibration so [A] can show it. A saved
+save writes them. Calibration takes the [A] LED, so the calibration chord
+first saves them and stays out of calibration while that is refused. A saved
 destination masking a saved target stays saved until the record drops that
 target, also through a move to FEEDBACK or a SEED reset at power-up; a reset
 whose drop compacts the journal appends its State to the sector that
