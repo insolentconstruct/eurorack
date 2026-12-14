@@ -86,6 +86,7 @@ class PotsAdc {
   
   bool InitializeADC2();
   bool InitializeADC3();
+  bool Calibrate(ADC_HandleTypeDef* adc);
   bool InitializeGPIO();
   bool InitializeTimer();
   
