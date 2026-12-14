@@ -5340,10 +5340,42 @@ void TestChordEditRetry() {
   CHECK(mono.ui.options_save_refused_);
   TestFlash().refused_word = 0;
   mono.settings.chunk_storage_.compaction_failed_ = false;
+  // A dip during the retry leaves it armed; it saves the options alone.
+  CHECK(mono.ui.assignment_unsaved_ && !mono.ui.state_unsaved_);
+  mono.Tick(900, true);
+  CHECK(mono.ui.options_save_refused_);
+  TestFlash().pvd_reads = 0;
+  TestFlash().supply_dips = 2;
+  mono.Tick(200, true);
+  TestFlash().supply_dips = 0;
+  CHECK(TestFlash().pvd_reads >= 2);  // The retry met the dip.
+  CHECK(mono.ui.options_save_refused_);
   mono.Tick(1100, true);
   CHECK(!mono.ui.options_save_refused_);
   Settings widened;
   CHECK(widened.Init(false) && widened.stereo_width() == width);
+  // An [A]+knob width whose State lands, its record refused: the retry
+  // writes the record alone.
+  Rig knob(false);
+  knob.settings.set_stereo_width(128);
+  CHECK(knob.settings.SaveState());
+  knob.Down(SWITCH_MEDIA);
+  knob.pot = 0.3f;
+  knob.Tick(20, true);
+  knob.settings.chunk_storage_.compaction_failed_ = true;
+  TestFlash().refused_word = 0x081c0000 + kCalibrationChunk + \
+      ((8 + sizeof(OptionsRecord) + 31) & ~31u) * \
+      (knob.settings.chunk_storage_.next_record_index_ - 1);
+  knob.Up(SWITCH_MEDIA);
+  knob.Tick(20, true);
+  CHECK(knob.ui.options_save_refused_);
+  TestFlash().refused_word = 0;
+  knob.settings.chunk_storage_.compaction_failed_ = false;
+  CHECK(knob.ui.assignment_unsaved_ && !knob.ui.state_unsaved_);
+  knob.Tick(1100, true);
+  CHECK(!knob.ui.options_save_refused_);
+  Settings knobbed;
+  CHECK(knobbed.Init(false) && knobbed.stereo_width() == width);
 }
 
 // [A]+SEED's monophonic toggle saves an [A]+knob edit in the same State

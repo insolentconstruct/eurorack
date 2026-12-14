@@ -102,13 +102,13 @@ void Ui::RefuseOptionsSave() {
 
 void Ui::SaveOptions() {
   // A pending ASSIGN change settles with its State, which saves the options.
-  const bool assignment = assignment_unsaved_ || \
+  const bool state = (assignment_unsaved_ && state_unsaved_) || \
       settings_->assignment_pending();
-  const bool saved = assignment
+  const bool saved = state
       ? settings_->SaveState() && !settings_->options_refused()
       : settings_->SaveOptions();
-  assignment_unsaved_ = assignment && !saved;
   if (saved) {
+    assignment_unsaved_ = false;
     options_save_refused_ = false;
     FlashOptionsPage(options_save_page_);
   } else {
@@ -118,7 +118,13 @@ void Ui::SaveOptions() {
 
 // A refused ASSIGN change blinks [A] and retries, as a refused page does.
 void Ui::SaveAssignment() {
-  assignment_unsaved_ = !settings_->SaveState() || settings_->options_refused();
+  const bool saved = settings_->SaveState();
+  RetryAssignment(!saved, settings_->options_refused());
+}
+
+void Ui::RetryAssignment(bool state_refused, bool options_refused) {
+  state_unsaved_ = state_refused;
+  assignment_unsaved_ = state_refused || options_refused;
   if (assignment_unsaved_) {
     RefuseOptionsSave();
     retry_options_save_ = true;
@@ -157,7 +163,7 @@ void Ui::Init(
   refused_save_generation_ = 0;
   retry_options_save_ = false;
   // A SEED reset refused at power-up is cued and retried as one.
-  assignment_unsaved_ = settings_->assignment_pending();
+  assignment_unsaved_ = state_unsaved_ = settings_->assignment_pending();
   options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
@@ -1025,9 +1031,8 @@ void Ui::DoEvents() {
     retry_options_save_ = false;
     const uint32_t readings = settings_->low_readings();
     SaveOptions();
-    // A dip during an ASSIGN retry leaves it for the supply's return.
-    retry_options_save_ = assignment_unsaved_ && \
-        settings_->low_readings() != readings;
+    // A dip during the retry leaves it for the supply's return.
+    retry_options_save_ = settings_->low_readings() != readings;
   }
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;

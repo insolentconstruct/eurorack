@@ -244,6 +244,7 @@ class Ui {
   void RefuseOptionsSave();
   void SaveOptions();
   void SaveAssignment();
+  void RetryAssignment(bool state_refused, bool options_refused);
 
   void OnSwitchPressed(const stmlib::Event& e);
   void OnSwitchReleased(const stmlib::Event& e);
@@ -310,6 +311,7 @@ class Ui {
   volatile uint32_t options_save_time_;
   bool retry_options_save_;
   bool assignment_unsaved_;  // A refused ASSIGN save waits for its retry.
+  bool state_unsaved_;  // That retry saves State, not the options alone.
   uint32_t refused_save_generation_;
   int options_save_page_;
   // Entry-only request: main discards events queued before options entry.
