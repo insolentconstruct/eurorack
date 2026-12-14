@@ -5528,6 +5528,33 @@ void TestChordSavesStateOnce() {
     CHECK(loaded.state().gain == 205);
     CHECK(loaded.state().monophonic_mode == !other);
   }
+  // A refused State pending, then [A]+FREEZE stepping Rings polyphony after
+  // an [A]+knob edit: the step's save writes it all, State once.
+  Rig rings(false);
+  TestFlash().supply_low = true;
+  rings.Tap();
+  rings.Tick(20, true);
+  TestFlash().supply_low = false;
+  CHECK(rings.settings.unsaved());
+  rings.ui.set_playable_synths(SynthMask(true, true, true));
+  PlaySynth(&rings, true, false);
+  rings.settings.set_synth(SYNTH_RINGS);
+  rings.ui.set_playing_synth(SYNTH_RINGS);
+  rings.Tick(1, true);
+  const int slot = rings.settings.chunk_storage_.next_state_chunk_index_;
+  rings.Down(SWITCH_MEDIA);
+  rings.feedback = 0.8f;
+  rings.Tick(20, true);
+  rings.Down(SWITCH_FREEZE);
+  rings.Up(SWITCH_FREEZE);
+  rings.Up(SWITCH_MEDIA);
+  CHECK(rings.settings.chunk_storage_.next_state_chunk_index_ == slot + 1);
+  CHECK(!rings.settings.unsaved());
+  Settings stepped;
+  CHECK(stepped.Init(false) && stepped.state().gain == 205);
+  CHECK(stepped.state().assignable_cv_destination ==
+      rings.settings.state().assignable_cv_destination);
+  CHECK(stepped.state().assignable_cv_destination != 0);
 }
 
 void SupplyRecovers() {
