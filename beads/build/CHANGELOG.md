@@ -20,6 +20,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   glitch until FREEZE is released (#514).
 - Frozen delay slices longer than about a second no longer invert their
   envelope near full SHAPE (#515).
+- Long delay slices also end at zero gain near full SHAPE, so the restart
+  no longer clicks: the slice envelope follows the sample count. Other
+  slices change by at most 1.2e-4 (about -78 dBFS) (#520).
 - A knob converter that never calibrates no longer stops the start-up:
   after three attempts its knobs read as centred (#516).
 - The monophonic and overwrite reserve cues dim the quality LED as stock again;
