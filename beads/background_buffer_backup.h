@@ -61,7 +61,8 @@ class BackgroundBufferBackup {
   inline bool saving() const { return busy() || retry_pending_; }
   
   // One flash word; the stock firmware reads tag to mono only. padding and
-  // reserved are zero; trimmed_frames is ignored by stock firmware.
+  // reserved are zero; trimmed_frames and overhang are ignored by stock
+  // firmware.
   struct BufferBackupHeader {
     uint32_t tag;
     int32_t write_ptr;
@@ -71,7 +72,8 @@ class BackgroundBufferBackup {
     uint32_t crc;  // Audio, then this header with crc = 0.
     uint32_t crc_tag;
     uint32_t trimmed_frames;
-    uint8_t reserved[8];
+    uint8_t reserved[6];
+    uint8_t overhang[2];  // The last 12-bit item's bytes past the audio.
   };
 
  private:

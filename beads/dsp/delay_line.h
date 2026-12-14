@@ -337,6 +337,13 @@ class DelayLine {
     tail_write_ptr_ = 0;
     duration_ = 0;
   }
+
+  // A restored buffer gets its copy of the first items past the end.
+  inline void RebuildTail() {
+    for (int i = 0; i < interpolation_tail / ItemType::bundle_size; ++i) {
+      *mutable_item(max_delay / ItemType::bundle_size + i) = item(i);
+    }
+  }
   
   inline void Write(FloatFrame in, bool frozen) {
     if (frozen) {
