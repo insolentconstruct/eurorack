@@ -1502,28 +1502,12 @@ cases = [
     'const int end = num_frames_ + 2 * kLPCSpeechSynthFramesPerLoad;'),
   ('TestAuxSkipped', 'plaits_synth',
     'plaits/dsp/engine/virtual_analog_engine.cc',
-    '#ifndef PLAITS_NO_AUX\n  // Render monster sync to AUX.',
-    '#if 1\n  // Render monster sync to AUX.'),
+    '#ifndef PLAITS_NO_AUX\n  const float sync_amount',
+    '#undef PLAITS_NO_AUX\n#ifndef PLAITS_NO_AUX\n  const float sync_amount'),
   ('TestAuxSkipped', 'plaits_synth',
     'plaits/dsp/engine2/phase_distortion_engine.cc',
-    '#ifndef PLAITS_NO_AUX\n  float* free_running = &temp_buffer_[2 * size];\n'
-    '  modulator_.Render<false, true>(\n'
-    '      f0, modulator_f, pw, 0.0f, amount, free_running, 2 * size);\n'
-    '#endif  // PLAITS_NO_AUX\n  \n'
-    '  for (size_t i = 0; i < size; ++i) {\n'
-    '    // Naive 0.5x downsampling.\n'
-    '    out[i] = 0.5f * Sine(*synced++ + 0.25f);\n'
-    '    out[i] += 0.5f * Sine(*synced++ + 0.25f);\n'
-    '    \n#ifndef PLAITS_NO_AUX\n',
-    '  float* free_running = &temp_buffer_[2 * size];\n'
-    '  modulator_.Render<false, true>(\n'
-    '      f0, modulator_f, pw, 0.0f, amount, free_running, 2 * size);\n'
-    '  \n'
-    '  for (size_t i = 0; i < size; ++i) {\n'
-    '    // Naive 0.5x downsampling.\n'
-    '    out[i] = 0.5f * Sine(*synced++ + 0.25f);\n'
-    '    out[i] += 0.5f * Sine(*synced++ + 0.25f);\n'
-    '    \n#if 1\n'),
+    '#ifndef PLAITS_NO_AUX\n  float* free_running',
+    '#undef PLAITS_NO_AUX\n#ifndef PLAITS_NO_AUX\n  float* free_running'),
   ('TestAuxSkipped', 'plaits_synth', 'plaits/dsp/engine/grain_engine.cc',
     '#ifndef PLAITS_NO_AUX\n  const float cutoff',
     '#if 1\n  const float cutoff'),

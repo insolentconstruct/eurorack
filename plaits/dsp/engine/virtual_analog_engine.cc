@@ -170,9 +170,18 @@ void VirtualAnalogEngine::Render(
   // OUT = 1 + 2.
   // AUX = dual variable waveshape controlled by MORPH, self sync by TIMBRE.
   
+#ifndef PLAITS_NO_AUX
+  const float sync_amount = parameters.timbre * parameters.timbre;
+#endif  // PLAITS_NO_AUX
   const float auxiliary_detune = ComputeDetuning(parameters.harmonics);
   const float primary_f = NoteToFrequency(parameters.note);
   const float auxiliary_f = NoteToFrequency(parameters.note + auxiliary_detune);
+#ifndef PLAITS_NO_AUX
+  const float primary_sync_f = NoteToFrequency(
+      parameters.note + sync_amount * 48.0f);
+  const float auxiliary_sync_f = NoteToFrequency(
+      parameters.note + auxiliary_detune + sync_amount * 48.0f);
+#endif  // PLAITS_NO_AUX
 
   float shape = parameters.morph * 1.5f;
   CONSTRAIN(shape, 0.0f, 1.0f);
@@ -182,11 +191,6 @@ void VirtualAnalogEngine::Render(
   
 #ifndef PLAITS_NO_AUX
   // Render monster sync to AUX.
-  const float sync_amount = parameters.timbre * parameters.timbre;
-  const float primary_sync_f = NoteToFrequency(
-      parameters.note + sync_amount * 48.0f);
-  const float auxiliary_sync_f = NoteToFrequency(
-      parameters.note + auxiliary_detune + sync_amount * 48.0f);
   primary_.Render(primary_f, primary_sync_f, pw, shape, out, size);
   auxiliary_.Render(auxiliary_f, auxiliary_sync_f, pw, shape, aux, size);
   for (size_t i = 0; i < size; ++i) {

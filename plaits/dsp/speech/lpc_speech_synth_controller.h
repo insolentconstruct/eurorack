@@ -71,22 +71,33 @@ class BitStream {
 
  private:
   inline uint8_t Reverse(uint8_t b) const {
+#ifdef PLAITS_IN_BEADS
     return reverse_lut_[b];
+#else
+    b = (b >> 4) | (b << 4);
+  	b = ((b & 0xcc) >> 2) | ((b & 0x33) << 2);
+  	b = ((b & 0xaa) >> 1) | ((b & 0x55) << 1);
+    return b;
+#endif  // PLAITS_IN_BEADS
   }
 
   const uint8_t* p_;
   int available_;
   uint16_t bits_;
 
+#ifdef PLAITS_IN_BEADS
   static const uint8_t reverse_lut_[256];
+#endif  // PLAITS_IN_BEADS
 
   DISALLOW_COPY_AND_ASSIGN(BitStream);
 };
 
 const int kLPCSpeechSynthMaxWords = 32;
 const int kLPCSpeechSynthMaxFrames = 1024;
+#ifdef PLAITS_IN_BEADS
 // A whole bank takes more than a block to decode: decode it over several.
 const int kLPCSpeechSynthFramesPerLoad = 32;
+#endif  // PLAITS_IN_BEADS
 const int kLPCSpeechSynthNumVowels = 5;
 const int kLPCSpeechSynthNumConsonants = 10;
 const int kLPCSpeechSynthNumPhonemes = \
@@ -111,6 +122,7 @@ class LPCSpeechSynthWordBank {
   bool Load(int index);
   void Reset();
 
+#ifdef PLAITS_IN_BEADS
   // Decodes a whole bank into memory sized to it, from the allocator.
   void Decode(int bank, stmlib::BufferAllocator* allocator);
 
@@ -129,6 +141,7 @@ class LPCSpeechSynthWordBank {
   
   inline bool loading() const { return loading_bank_ != loaded_bank_; }
   inline int loading_bank() const { return loading_bank_; }
+#endif  // PLAITS_IN_BEADS
   inline int num_frames() const { return num_frames_; }
   inline const LPCSpeechSynth::Frame* frames() const { return frames_; }
   
@@ -146,20 +159,28 @@ class LPCSpeechSynthWordBank {
   }
   
  private:
+#ifdef PLAITS_IN_BEADS
   void StartWord();
   bool LoadNextFrame();
+#else
+  size_t LoadNextWord(const uint8_t* data);
+#endif  // PLAITS_IN_BEADS
   
   const LPCSpeechSynthWordBankData* word_banks_;
   
   int num_banks_;
   int loaded_bank_;
+#ifdef PLAITS_IN_BEADS
   int loading_bank_;
+#endif  // PLAITS_IN_BEADS
   int num_frames_;
   int num_words_;
 
+#ifdef PLAITS_IN_BEADS
   BitStream bitstream_;
   const uint8_t* end_;
   LPCSpeechSynth::Frame frame_;
+#endif  // PLAITS_IN_BEADS
 
   int* word_boundaries_;
   LPCSpeechSynth::Frame* frames_;
@@ -177,11 +198,13 @@ class LPCSpeechSynthWordBank {
   static const int8_t k8_lut_[8];
   static const int8_t k9_lut_[8];
 
+#ifdef PLAITS_IN_BEADS
 #ifdef PLAITS_BLOB
   const LPCSpeechSynthWordBank* decoded_banks_;
 #else
   static const LPCSpeechSynthWordBank* decoded_banks_;
 #endif  // PLAITS_BLOB
+#endif  // PLAITS_IN_BEADS
 };
 
 class LPCSpeechSynthController {
@@ -215,8 +238,10 @@ class LPCSpeechSynthController {
   int playback_frame_;
   int last_playback_frame_;
   size_t remaining_frame_samples_;
+#ifdef PLAITS_IN_BEADS
   bool pending_trigger_;
   int playback_bank_;
+#endif  // PLAITS_IN_BEADS
 
   LPCSpeechSynthWordBank* word_bank_;
   

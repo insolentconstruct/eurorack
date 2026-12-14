@@ -100,14 +100,18 @@ class SixOpEngine : public Engine {
       
   void LoadBank(int bank);
 
+#ifdef PLAITS_IN_BEADS
   // Plays a bank unpacked elsewhere, which several engines can share.
   void LoadUnpackedBank(const fm::Patch* patches);
+#endif  // PLAITS_IN_BEADS
   
  private:
   stmlib::HysteresisQuantizer2 patch_index_quantizer_;
   fm::Algorithms<6> algorithms_;
   fm::Patch* patches_;
+#ifdef PLAITS_IN_BEADS
   const fm::Patch* bank_;
+#endif  // PLAITS_IN_BEADS
   FMVoice voice_[kNumSixOpVoices];
   float* temp_buffer_;
   float* acc_buffer_;
