@@ -253,6 +253,9 @@ class FlashLock {
  public:
   FlashLock() { }
   ~FlashLock() { HAL_FLASH_Lock(); }
+
+ private:
+  DISALLOW_COPY_AND_ASSIGN(FlashLock);
 };
 
 void BackgroundBufferBackup::WriteBlock() {

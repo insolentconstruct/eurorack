@@ -48,6 +48,8 @@
 namespace beads {
 
 const int kNumPlaitsModels = 24;
+// FEEDBACK selects one of the eight models of the current bank.
+const int kPlaitsBankSize = 8;
 
 // A voice's engines and the RAM they take turns in. The engines stay out of
 // this header: Plaits' and Beads' resources.h define clashing macros.
@@ -129,12 +131,13 @@ class PlaitsVoice {
 
   // Plaits may play when every model of every bank is available.
   static inline bool Playable(
-      const uint8_t* models,
-      size_t count,
+      const uint8_t (*banks)[kPlaitsBankSize],
+      size_t num_banks,
       const PlaitsRegion& region) {
     bool playable = true;
-    for (size_t i = 0; i < count; ++i) {
-      playable = playable && Available(models[i], region);
+    for (size_t i = 0; i < num_banks * kPlaitsBankSize; ++i) {
+      playable = playable &&
+          Available(banks[i / kPlaitsBankSize][i % kPlaitsBankSize], region);
     }
     return playable;
   }

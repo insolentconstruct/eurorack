@@ -102,8 +102,6 @@ uint16_t reverb_buffer[32768] __attribute__ ((section (".ramd3")));
 // Exclude its last byte: 12-bit media never clear it.
 STATIC_ASSERT(kPlaitsSynthRamSize < 256 * 1024, plaits_voices_in_bank_0);
 const size_t kBank0Size = 256 * 1024 - 1;
-// Feature 42's values.
-const int kRingsPolyphonies[3] = { 1, 2, 4 };
 
 BackgroundBufferBackup background_buffer_backup;
 Calibrator calibrator;
@@ -1178,8 +1176,7 @@ void MonitorStateChange() {
   ui.set_no_input(normalization_detector.no_input());
   ui.set_synth_mode(synth_mode);
   plaits_synth.set_bank(settings.FeatureValue(FEATURE_PLAITS_BANK));
-  rings_synth.set_polyphony(
-      kRingsPolyphonies[settings.FeatureValue(FEATURE_RINGS_POLYPHONY)]);
+  rings_synth.set_polyphony(settings.rings_polyphony());
   const SynthEngine wanted = EffectiveSynth(ui.synth(), playable_synths);
   ui.set_synth_fault(wanted == SYNTH_SILENT);
   // FREEZE pressed or gated since the last block holds a handoff before it
