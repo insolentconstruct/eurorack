@@ -34,8 +34,9 @@ Stereo width
 Hold [A] and turn DRY/WET to set grain width; release to save. At the
 bottom of the knob it is Stock; turn upwards to enable width, reaching
 full random spread clockwise. Minimum width preserves stereo position
-and centres mono. Each grain, including synth, retains its pan, even at
-maximum DENSITY. [A] meters green through yellow to red; tapping [A]
+and centres mono. Each grain retains its pan, even at maximum DENSITY.
+The Plaits drone and Rings' stereo spread follow width changes while
+they sound. [A] meters green through yellow to red; tapping [A]
 alone changes quality. Once width is enabled, tap [M] past the three
 stock destinations to WIDTH, with all mix LEDs pulsing; CV input 7 then
 adds width. Custom assignments work. Stock retains routing and pan
@@ -45,11 +46,12 @@ Grain diffusion
 ---------------
 
 Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise
-removes diffusion. Until set, Stock has none and Clouds-style uses its
-own amount. Setting a nonzero amount adds DIFFUSION after REVERB and
-WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input
-7 then drives diffusion. The amount is saved. Diffusion affects grains
-only.
+removes the grains' diffusion. Until set, Stock has none and
+Clouds-style uses its own amount. Setting a nonzero amount adds
+DIFFUSION after REVERB and WIDTH in the [M] cycle: tap [M] until REVERB
+pulses alone, and CV input 7 then drives diffusion. The amount is saved.
+Diffusion affects the grains and Oliverb. Oliverb keeps some diffusion
+fully counter-clockwise, and uses a middle amount until one is set.
 
 Monophonic grains
 -----------------
@@ -92,9 +94,10 @@ switch at once (below). The unresponsive-module report (#112) is unresolved; thi
 Frozen-buffer autosave
 ----------------------
 
-Autosave starts after ten seconds of FREEZE. Writing the buffer and
-saving the frozen flag each get up to three retries after 10, 20 and 40
-seconds while FREEZE stays on.
+When enabled, autosave runs outside the synth, Spectral, Oliverb and
+Abyss. The first backup starts after ten seconds of FREEZE. Writing the
+buffer and saving the frozen flag each get up to three retries after 10,
+20 and 40 seconds while FREEZE stays on.
 
 Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next
 freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE
@@ -229,12 +232,12 @@ a notch near 3 o'clock where repeats neither fade nor grow, for sound on
 sound, and keeps the bass in the loop; both ends of the knob stay stock.
 Delay time: Crossfade keeps the delay time while DENSITY turns, then
 fades to the new one instead of bending the pitch; very short delays
-still glide, for flanging. Granular and both synths are unchanged.
+still glide, for flanging. Granular and the synths are unchanged.
 
 A resonator choice keeps stock behaviour by default. Its placement,
 Material and Ring time are on options page 5. Hygrostat can also set
 exact structure, brightness, damping, pickup position and amount, which
-replace the page's values for that control. Spectral and both synths are
+replace the page's values for that control. Spectral and the synths are
 unchanged.
 
 Plaits synth banks: FEEDBACK selects one of the eight models of the
@@ -397,7 +400,9 @@ Resonator, on page 5 with FEEDBACK, places Rings' modal resonator: Off
 in fifths. In the feedback is After the grains whose resonance is also
 recorded: FEEDBACK sends half its loop through the resonator, so each
 pass rings the modes again, while the level stays near After the
-grains'. Where After the grains dies away, so does it.
+grains'. Where After the grains dies away, so does it. With Bloom at
+48 kHz, it rings the signal going into Bloom instead and the recording
+bypasses it.
 In Chord, each new grain strikes one of three voices at the grain's pitch.
 DRY/WET picks its Material in eighths: Wood, String, Glass, Bell, Marimba,
 Drum, Bowl or Gong (a Drum strike starts sharp and bends down, a Gong
