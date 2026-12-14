@@ -841,8 +841,9 @@ At FEEDBACK 0 it is After the grains exactly; at 0.3 and 0.5 its output
 stays within 2 dB of After
 the grains' on the same renders. Frozen, nothing is recorded and it is
 After the grains. The recording's own input limiter is still the ceiling.
-With Bloom at 48 kHz the resonator instead rings the signal going into
-Bloom, and the recording bypasses it (see Bloom, above).
+With Bloom at 48 kHz this loop, and its match with After the grains, is
+skipped: the resonator rings the signal going into Bloom whatever FEEDBACK
+and FREEZE, and the recording bypasses it (see Bloom, above).
 
 Chord (value 4) gives each grain start a strike at the grain's pitch, including
 pitch quantization and Recent notes. Three voices share the 24 modes, with
