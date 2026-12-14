@@ -52,11 +52,14 @@ class Processor {
   bool mono() const { return mono_; }
   int* mutable_delay_write_ptr() { return &write_ptr_; }
   uint8_t* delay_buffer_raw_bytes(size_t offset) { return &data_[offset]; }
-  uint8_t data_[kDelayBufferSizeBits / 8];
+  void RebuildDelayTail() { ++tails_rebuilt_; }
+  // Three banks, as the delay buffer: 12-bit items run past the audio.
+  uint8_t data_[3 * 262144];
   Media media_;
   bool mono_;
   int write_ptr_;
   int configured_;
+  int tails_rebuilt_;
 };
 
 }  // namespace beads

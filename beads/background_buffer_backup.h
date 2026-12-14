@@ -66,7 +66,8 @@ class BackgroundBufferBackup {
     uint8_t padding[2];
     uint32_t crc;  // Audio, then this header with crc = 0.
     uint32_t crc_tag;
-    uint8_t reserved[12];
+    uint8_t reserved[10];
+    uint8_t overhang[2];  // The last 12-bit item's bytes past the audio.
   };
 
  private:

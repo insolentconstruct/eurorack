@@ -48,6 +48,7 @@ Changes from master, one line per change:
 - Clear stale saved FREEZE before erasure: a backup skipped at startup cannot be restored after an interrupted replacement ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
 - Unlock flash before each backup block: saving a setting during a backup no longer breaks the recording save ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
 - Validate backup ranges and CRC: malformed tagged recordings are rejected; stock recordings still load ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
+- Save the last two bytes of a 12-bit recording (clean tape, vintage digital), which end past the 768,000 saved, in the backup header, and rebuild the four-frame copy past the buffer's end after a restore: reads across the end of a restored recording no longer glitch ([#514](https://github.com/insolentconstruct/eurorack/issues/514)).
 - Bound the SEED clock divider's counters: hours without an edge no longer overflow them; shorter gaps are unchanged ([#451](https://github.com/insolentconstruct/eurorack/issues/451)).
 - Save the last two bytes of a 12-bit recording (clean tape, vintage digital), which end past the 768,000 saved, in the backup header, and rebuild the four-frame copy past the buffer's end after a restore: reads across the end of a restored recording no longer glitch ([#514](https://github.com/insolentconstruct/eurorack/issues/514)).
 - End audio-rate SEED clock tracking 83 ms (four periods at 48 Hz) after the clock stops, or when SEED is unlatched or delay mode runs: grains no longer fire on indefinitely ([#469](https://github.com/insolentconstruct/eurorack/issues/469)).
@@ -263,7 +264,8 @@ binaries. `app.elf` also records build paths: it matches only when built from
 ## Storage and licences
 
 Settings use the unchanged stock 24-byte state. Backup bytes 0–9 and the audio
-offset remain stock-compatible; a CRC occupies formerly unused header bytes.
+offset remain stock-compatible; a CRC and the last two bytes of a 12-bit
+recording occupy formerly unused header bytes.
 Untagged stock backups receive range checks only. A damaged CRC tag is treated
 as an untagged stock backup, so this format cannot detect every corruption.
 

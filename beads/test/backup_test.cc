@@ -69,6 +69,7 @@ static_assert(offsetof(Header, mono) == 9, "mono");
 static_assert(offsetof(Header, crc) == 12, "crc");
 static_assert(offsetof(Header, crc_tag) == 16, "crc tag");
 static_assert(offsetof(Header, reserved) == 20, "reserved");
+static_assert(offsetof(Header, overhang) == 30, "overhang");
 
 const size_t kAudio = kDelayBufferSizeBits / 8;
 uint8_t* const kFlash = reinterpret_cast<uint8_t*>(0x08100000);
@@ -89,8 +90,9 @@ uint32_t Crc(uint32_t crc, const void* data, size_t size) {
   return ~crc;
 }
 
+// The audio and the two bytes past it, which end a 12-bit buffer.
 void Fill(uint8_t seed) {
-  for (size_t i = 0; i < kAudio; ++i) {
+  for (size_t i = 0; i < kAudio + 2; ++i) {
     processor.data_[i] = uint8_t(i * 7 + seed + (i >> 9));
   }
 }
@@ -113,8 +115,9 @@ struct Rig {
     test_fail_at = 0;
     settings.Init(false);
     processor.configured_ = 0;
+    processor.tails_rebuilt_ = 0;
     processor.write_ptr_ = 0;
-    memset(processor.data_, 0, kAudio);
+    memset(processor.data_, 0, sizeof(processor.data_));
     system_clock.Init();
     backup.Init(&processor, &settings);
     return backup.Load();
@@ -177,6 +180,11 @@ void TestFormat() {
       for (size_t i = 0; i < sizeof(kHeader->reserved); ++i) {
         CHECK(kHeader->reserved[i] == 0);
       }
+      const uint8_t seed = uint8_t(media * 2 + mono);
+      for (size_t i = 0; i < 2; ++i) {
+        const size_t j = kAudio + i;
+        CHECK(kHeader->overhang[i] == uint8_t(j * 7 + seed + (j >> 9)));
+      }
       Header h = *kHeader;
       h.crc = 0;
       CHECK(kHeader->crc == Crc(Crc(0, kFlash + 32, kAudio), &h, sizeof(h)));
@@ -185,6 +193,9 @@ void TestFormat() {
       CHECK(processor.media_ == media && processor.mono_ == mono);
       CHECK(processor.write_ptr_ == last);
       CHECK(Restored(uint8_t(media * 2 + mono)));
+      CHECK(processor.data_[kAudio] == kHeader->overhang[0]);
+      CHECK(processor.data_[kAudio + 1] == kHeader->overhang[1]);
+      CHECK(processor.tails_rebuilt_ == 1);
     }
   }
 }
@@ -215,6 +226,9 @@ void TestStock() {
   CHECK(processor.media_ == 2 && !processor.mono_ &&
       processor.write_ptr_ == 12345);
   CHECK(Restored(9));
+  // Stock's bytes 30-31 are stack leftovers: not audio.
+  CHECK(processor.data_[kAudio] == 0 && processor.data_[kAudio + 1] == 0);
+  CHECK(processor.tails_rebuilt_ == 1);
   const int bad[][3] = {
     { 4, 0, 0 }, { 255, 0, 0 }, { 0, 2, 0 }, { 3, 0, -1 },
     { 3, 0, 192000 }, { 3, 1, 384000 }, { 0, 1, 768000 }, { 1, 0, 256000 },

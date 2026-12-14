@@ -817,6 +817,18 @@ cases = [
   ('TestLongSliceEnvelope', 'delay', 'beads/dsp/delay_controller.h',
     '    phase_ = std::min(phase_ + phase_increment_, 1.0f);',
     '    phase_ += phase_increment_;'),
+  ('TestFormat', 'backup', 'beads/background_buffer_backup.cc',
+    '        processor_->RebuildDelayTail();\n',
+    ''),
+  ('TestFormat', 'backup', 'beads/background_buffer_backup.cc',
+    '      copy(&overhang[0], &overhang[sizeof(header.overhang)],',
+    '      copy(&overhang[0], &overhang[0],'),
+  ('TestStock', 'backup', 'beads/background_buffer_backup.cc',
+    '        if (header.crc_tag == kCrcTag) {',
+    '        if (true) {'),
+  ('TestRestoredBufferEnd', 'firmware', 'beads/dsp/delay_line.h',
+    '      *mutable_item(max_delay / ItemType::bundle_size + i) = item(i);',
+    '      *mutable_item(max_delay / ItemType::bundle_size + i) = item(i + 1);'),
 
 
 ]

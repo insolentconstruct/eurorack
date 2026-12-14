@@ -807,6 +807,67 @@ void TestStorageRepair() {
   }
 }
 
+// Hermite reads crossing the end of the buffer, with its last item.
+template<typename Line>
+void ReadBufferEnd(const Line& line, FloatFrame* frames, int count) {
+  const int n = Line::MAX_DELAY;
+  const int write_ptr = line.write_ptr_;
+  for (int k = 0; k < count; ++k) {
+    const int delay = ((1 - (k + 1) - write_ptr) % n + n) % n;
+    frames[k] = line.template Read<INTERPOLATION_HERMITE>(delay, 0.25f);
+  }
+}
+
+template<typename Line>
+void CheckRestoredBufferEnd(Line* line, bool mono) {
+  typedef BackgroundBufferBackup::BufferBackupHeader Header;
+  Header* header = reinterpret_cast<Header*>(0x08100000);
+  Rig r(false);
+  // A stock backup (no CRC) puts the processor in Vintage digital.
+  memset(header, 0, sizeof(*header));
+  header->tag = 0x5a5a5246;
+  header->media = Processor::MEDIA_VINTAGE_DIGITAL;
+  header->mono = mono;
+  settings.mutable_state()->frozen = true;
+  CHECK(settings.SaveState());
+  r.Reboot();
+  CHECK(ui.freeze_button_state() && processor.mono() == mono);
+  background_buffer_backup.Process(false);
+  for (int i = 0; i < Line::MAX_DELAY + 7; ++i) {
+    FloatFrame frame;
+    frame.l = float(i * 37 % 4001 - 2000) / 4096.0f;
+    frame.r = float(i * 53 % 3989 - 1994) / 4096.0f;
+    line->Write(frame);
+  }
+  const int kReads = 8;
+  FloatFrame expected[kReads];
+  ReadBufferEnd(*line, expected, kReads);
+  for (int i = 0; i < 10000; ++i) {
+    system_clock.Tick();
+  }
+  background_buffer_backup.Process(true);
+  for (int i = 0; background_buffer_backup.busy() && i < 30000; ++i) {
+    background_buffer_backup.Process(true);
+  }
+  CHECK(!background_buffer_backup.busy() && settings.state().frozen);
+  r.Reboot();
+  CHECK(ui.freeze_button_state());
+  FloatFrame restored[kReads];
+  ReadBufferEnd(*line, restored, kReads);
+  for (int k = 0; k < kReads; ++k) {
+    CHECK(restored[k].l == expected[k].l && restored[k].r == expected[k].r);
+  }
+}
+
+// A restored 12-bit buffer keeps its last item and the copy past its end.
+void TestRestoredBufferEnd() {
+  test_checker.Start("TestRestoredBufferEnd");
+  CheckRestoredBufferEnd(
+      &processor.processor_vintage_digital_.stereo_delay_line_, false);
+  CheckRestoredBufferEnd(
+      &processor.processor_vintage_digital_.mono_delay_line_, true);
+}
+
 // A frozen buffer whose audio can't be read: the module starts unfrozen,
 // with the processor set from the settings, as without a buffer.
 void TestFailedBufferLoad() {
@@ -1691,6 +1752,7 @@ int main() {
   TestWarningChordDebounceBoundary();
   TestStorageRepair();
   TestFailedBufferLoad();
+  TestRestoredBufferEnd();
   TestCallbackCvRouting();
   TestPitchChain();
   TestCodecKeepsClocks();
