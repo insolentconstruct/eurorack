@@ -64,6 +64,13 @@ bool SameAssignment(const Settings& s, const Saved& saved) {
               sizeof(state.assignable_cv_amount)));
 }
 
+// [A]'s cue: a reboot loses the options, or routes ASSIGN otherwise because
+// the saved record's target differs from the module's.
+bool CueDue(const Settings& s, const Settings& booted) {
+  return !SameOptions(booted, Of(s)) || (!SameAssignment(booted, Of(s)) &&
+      booted.stored_record_.cv_target != s.cv_target_);
+}
+
 struct Scenario {
   const char* name;
   void (*prepare)();
@@ -84,8 +91,7 @@ void CheckAfterCut(const Settings& cut_module,
     const char* name, int cut, int tear) {
   Settings b;
   const bool booted = b.Init(false);
-  if (!CHECK(cut_module.options_refused() ==
-      !SameOptions(b, Of(cut_module)))) {
+  if (!CHECK(cut_module.options_refused() == CueDue(cut_module, b))) {
     printf("  %s: cut %d tear %d: refused %d, options kept %d\n", name, cut,
         tear, cut_module.options_refused(),
         SameOptions(b, Of(cut_module)));
@@ -701,7 +707,7 @@ void RunRefusals(const Scenario& scenario) {
       CHECK(b.Init(false));
       if (!CHECK(SameAssignment(b, old_values) ||
               SameAssignment(b, new_values)) ||
-          !CHECK(t.options_refused() == !SameOptions(b, Of(t)))) {
+          !CHECK(t.options_refused() == CueDue(t, b))) {
         printf("  %s: refused %d retry %d: target %d destination %d, "
             "refused %d\n", scenario.name, refused, retry, b.cv_target_,
             b.state().assignable_cv_destination, t.options_refused());
@@ -869,10 +875,12 @@ void TestSkippedFeedback() {
   ActFeedback(&f);
   TestFlash().supply_low = false;
   CHECK(f.SavePersistentData());
+  CHECK(f.options_refused());
   Settings b;
   CHECK(b.Init(false) && !b.cv_target_);
   CHECK(b.state().assignable_cv_destination == 2);
   f.SaveState();
+  CHECK(!f.options_refused());
   Settings c;
   CHECK(c.Init(false) && !c.cv_target_);
   CHECK(!c.state().assignable_cv_destination);
@@ -964,7 +972,7 @@ void TestCutStartQualityAssignment() {
         printf("  cut %d tear %d: target %d destination %d\n", cut, tear,
             b.cv_target_, b.state().assignable_cv_destination);
       }
-      CHECK(s.options_refused() == !SameOptions(b, Of(s)));
+      CHECK(s.options_refused() == CueDue(s, b));
     }
   }
   CHECK(count > 0);

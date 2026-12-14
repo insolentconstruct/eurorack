@@ -149,6 +149,7 @@ bool Settings::Init(bool recovery_mode,
   saved_destination_ = 0;
   saved_target_ = 0;
   target_held_ = false;
+  destination_held_ = false;
   for (int i = 1; i < FEATURE_LAST; ++i) {
     const ProfileEntry& e = profile_.entry(ProfileFeature(i));
     SetFeatureValue(ProfileFeature(i), e.state == PROFILE_OFF ? 0 : e.value);
@@ -432,7 +433,8 @@ void Settings::NormalizeOptions() {
 // A target the saved destination masks, or one cleared but still saved:
 // boot routes ASSIGN otherwise than RAM does.
 bool Settings::TargetMismatch() const {
-  return (cv_target_ && saved_destination_) || target_held_;
+  return (cv_target_ && saved_destination_) || target_held_ || \
+      destination_held_;
 }
 
 // Boot loads these options, a target the saved destination masks aside.
@@ -515,6 +517,7 @@ bool Settings::SaveState() {
     NoteState(saved);
     CheckRecord();
   }
+  options_refused_ = options_refused_ || destination_held_;
   if (held) {
     SaveOptions();
   }
@@ -700,9 +703,10 @@ void Settings::PackState() {
     stored_state_.monophonic_mode = mono;
   }
   // The saved destination keeps masking a saved target RAM no longer has.
-  if (!state_.assignable_cv_destination && saved_destination_ &&
-      !chunk_storage_.Loads(record_) &&
-      (!record_durable_ || stored_record_.cv_target != record_.cv_target)) {
+  destination_held_ = !state_.assignable_cv_destination && \
+      saved_destination_ && !chunk_storage_.Loads(record_) && \
+      (!record_durable_ || stored_record_.cv_target != record_.cv_target);
+  if (destination_held_) {
     stored_state_.assignable_cv_destination = saved_destination_;
   }
 }

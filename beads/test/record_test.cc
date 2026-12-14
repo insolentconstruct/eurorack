@@ -1058,7 +1058,13 @@ void TestRefusedFeedbackRecord() {
           t.chunk_storage_.next_record_index_);
       t.mutable_state()->assignable_cv_destination = destination;
       t.SaveState();
+      // [A] blinks while a reboot keeps REVERB over FEEDBACK.
+      CHECK(t.options_refused() == !destination);
+      // Also after a retry of the options alone.
+      CHECK(t.SaveOptions() == bool(destination));
+      CHECK(t.options_refused() == !destination);
       t.SavePersistentData();
+      CHECK(t.options_refused() == !destination);
       TestFlash().refused_word = 0;
       Settings b;
       CHECK(b.Init(false) && !b.cv_target_);

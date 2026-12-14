@@ -366,6 +366,7 @@ class Settings {
   uint8_t saved_destination_;  // The ASSIGN destination boot loads.
   uint8_t saved_target_;  // The CV target boot routes ASSIGN by.
   bool target_held_;  // The record keeps a target RAM has cleared.
+  bool destination_held_;  // The State keeps a destination RAM has cleared.
   volatile uint8_t amount_overrides_;
   // Bank 2: the settings in sector 7, the calibration mirror and the
   // options in sector 6.
