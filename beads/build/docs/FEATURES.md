@@ -583,11 +583,10 @@ nothing to start the synth (#292). The firmware treats such a profile as
 invalid: standard controls, no saving.
 
 Speech decodes its five word banks once, when the synth starts (#225):
-decoding one bank took up to 1.7 audio blocks. In the release build a voice
-that changes bank copies the decoded bank within one block. Builds with
-`PLAITS_BLOBS=0` copy it over several blocks, 32 frames per block; while it
-loads, that voice holds its current sound and a new word waits, 1.75 to 7 ms
-depending on the bank (each voice keeps one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
+decoding one bank took up to 1.7 audio blocks. A voice that changes bank
+then copies the decoded bank over several blocks, 32 frames per block; while
+it loads, that voice holds its current sound and a new word waits, 1.75 to
+7 ms depending on the bank (each voice keeps one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
 
 In Hygrostat, choose eight models per custom bank from the
 [model catalogue](../profile-features.json) and set the starting bank.
