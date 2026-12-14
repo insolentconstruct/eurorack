@@ -907,7 +907,8 @@ its knob value instead, so the paths without the resonator are unchanged.
 Its own limiter stages it before the mix: a full-scale sine
 tuned to the fundamental or the second mode, C3 to C7, peaks at -6.0 to
 -5.0 dBFS, and full-scale noise at -12.9 to -3.9 dBFS, at every rate.
-Spectral and every synth exit restart it from silence (#474).
+Spectral restarts it from silence, and so does the granular processor
+when it takes the delay banks back from a synth (#474).
 Granular and delay; spectral and both synths are unchanged. All 32
 grains still play: on the development
 board, 32 grains plus the resonator measured 77.1% at Bright digital, an
