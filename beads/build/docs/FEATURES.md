@@ -286,7 +286,7 @@ Measured on the Beta 2 code before Hygrostat profiles and the synth grain pairs 
 | App flash before FRZZ (896 KiB) | 626,248: vectors 664 + text/rodata 624,388 + exidx 8 + data load 1,188 | 291,256; app ends 0x080B8E48. The build fails if the image reaches bank 2 |
 | DTCM (128 KiB) | `.data` 1,188 + `.bss` 84,764; minimum heap/stack reservation 1,536 | 43,584 after reservation; the stack grows from 0x20020000 and must also fit; no Drizzlet high-water measurement |
 | ITCM (64 KiB) | 0 | 65,536 for explicitly placed code; adds flash load bytes |
-| D1 / D2 / D3 RAM | 524,288 delay / 262,144 delay / 65,536 reverb | 0 / 0 / 0 linker space; not interchangeable with DMA or TCM. Plaits now borrows the first 190 KiB of delay bank 0 in synth mode |
+| D1 / D2 / D3 RAM | 524,288 delay / 262,144 delay / 65,536 reverb | 0 / 0 / 0 linker space; not interchangeable with DMA or TCM. Plaits now borrows the first 190 KiB of delay bank 0 in synth mode (release build) |
 | D2 DMA RAM (32 KiB) | 1,216 | 31,552 static space; preserve uncached DMA placement |
 
 Audio callback period is 250 µs (4,000 blocks/s): nominal budget 120,000 cycles at 480 MHz, before interrupt overhead. The makefile's 400 MHz `F_CPU` is not what the clock setup programs. On the Beta 2 image, one module peaked at 83.7% (wavetable synth, Clouds-style reverb, SIZE 97%) with no underruns; see TESTING.md.
@@ -321,7 +321,7 @@ Agreed 2026-10-14; see the [roadmap](https://github.com/insolentconstruct/eurora
 
 - **Saved fields keep their meaning permanently.** Layout and defaults in
   [Saved data](#saved-data); the options record carries a layout version.
-- **One firmware.** Plaits (#50) and spectral mode (#3) fit in the main firmware as options, so no separate variants are planned. Plaits plays in place of the wavetable synth and borrows the first 190 KiB of delay bank 0 while synth mode runs; every exit from synth mode clears the banks.
+- **One firmware.** Plaits (#50) and spectral mode (#3) fit in the main firmware as options, so no separate variants are planned. Plaits plays in place of the wavetable synth and borrows the first 190 KiB of delay bank 0 (release build) while synth mode runs; every exit from synth mode clears the banks.
 - **The options page stays small.** An option has to earn its place: it fixes something users hear as a defect, or several users ask for it, and patching can't already do it. Factory cap: five pages with three settings each, including the limiter, wavetable synth and resonator; monophonic grains use [A]+SEED outside the page. Other requests stay open as issues.
 - **Buffer trim:** grains stay within the trimmed window at their start; release can run about 10 ms past it (the envelope minimum release).
 - **Gestures:** [A]+SEED is taken by monophonic grains; [A]+FREEZE = buffer trim, or the Plaits bank step in Plaits synth play; [A]+REVERB = grain diffusion amount (#2); the FREEZE long hold is unassigned; flash sector 14 holds the calibration mirror.
@@ -582,12 +582,12 @@ start on Manual or Adjustable with no gesture, which would leave Manual
 nothing to start the synth (#292). The firmware treats such a profile as
 invalid: standard controls, no saving.
 
-Speech decodes its five word banks once, when the synth loads its library;
-a voice that changes bank copies the decoded bank within one audio block.
-Builds with `PLAITS_BLOBS=0` instead decode a new bank over several audio
-blocks, 32 frames per block (#225): one bank took up to 1.7 blocks at once.
-While it loads, that voice holds its current sound and a new word waits,
-1.75 to 7 ms depending on the bank (each voice keeps one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
+Speech decodes its five word banks once, when the synth starts (#225):
+decoding one bank took up to 1.7 audio blocks. In the release build a voice
+that changes bank copies the decoded bank within one block. Builds with
+`PLAITS_BLOBS=0` copy it over several blocks, 32 frames per block; while it
+loads, that voice holds its current sound and a new word waits, 1.75 to 7 ms
+depending on the bank (each voice keeps one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
 
 In Hygrostat, choose eight models per custom bank from the
 [model catalogue](../profile-features.json) and set the starting bank.
