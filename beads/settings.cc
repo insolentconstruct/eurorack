@@ -149,7 +149,7 @@ bool Settings::Init(bool recovery_mode,
   saved_destination_ = 0;
   saved_target_ = 0;
   target_held_ = false;
-  destination_held_ = reset_pending_ = false;
+  destination_held_ = reset_pending_ = record_written_ = false;
   for (int i = 1; i < FEATURE_LAST; ++i) {
     const ProfileEntry& e = profile_.entry(ProfileFeature(i));
     SetFeatureValue(ProfileFeature(i), e.state == PROFILE_OFF ? 0 : e.value);
@@ -187,6 +187,7 @@ bool Settings::Init(bool recovery_mode,
   }
   stored_record_ = record_;
   record_durable_ = record_valid;
+  record_written_ = chunk_storage_.record_found();
   if (!chunk_storage_.record_found()) {
     stored_record_.version = 0;  // The first save writes one.
   }
@@ -489,7 +490,7 @@ bool Settings::DropTarget() {
 // The record in RAM is saved; one packed from RAM routes by its target.
 void Settings::NoteRecord() {
   stored_record_ = record_;
-  record_durable_ = true;
+  record_durable_ = record_written_ = true;
   if (!target_held_ && record_.cv_target == cv_target_) {
     saved_target_ = cv_target_;
   }
@@ -718,7 +719,8 @@ void Settings::PackState() {
   // The saved destination keeps masking a saved target RAM no longer has.
   destination_held_ = !state_.assignable_cv_destination && \
       saved_destination_ && !chunk_storage_.Loads(record_) && \
-      (!record_durable_ || stored_record_.cv_target != record_.cv_target);
+      (record_durable_ ? stored_record_.cv_target != record_.cv_target
+          : record_written_);
   if (destination_held_) {
     stored_state_.assignable_cv_destination = saved_destination_;
   }

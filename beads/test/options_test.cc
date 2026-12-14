@@ -771,6 +771,32 @@ void TestCalibrationChordSave() {
   }
 }
 
+void StockCalibrationChunk(uint8_t* chunk);
+
+// A stock module with no record: REVERB to FEEDBACK lands with its State
+// though the first record is refused, no target being in flash to unmask.
+void TestStockFeedbackRecordRefused() {
+  test_checker.Start("TestStockFeedbackRecordRefused");
+  Rig stock(false);
+  memset(reinterpret_cast<void*>(0x081c0000), 255, 0x20000);
+  StockCalibrationChunk(reinterpret_cast<uint8_t*>(0x081e0000));
+  stock.settings.Init(false);
+  CHECK(!stock.settings.chunk_storage_.record_found());
+  stock.settings.chunk_storage_.compaction_failed_ = true;
+  TestFlash().refused_word = 0x081c0000 + \
+      ((8 + sizeof(PersistentData) + 31) & ~31u) + \
+      ((8 + sizeof(OptionsRecord) + 31) & ~31u) * \
+      (stock.settings.chunk_storage_.next_record_index_ - 1);
+  stock.settings.mutable_state()->assignable_cv_destination = 2;
+  stock.settings.set_pitch_scale(PITCH_SCALE_PELOG);
+  stock.settings.SaveState();
+  stock.settings.mutable_state()->assignable_cv_destination = 0;
+  CHECK(stock.settings.SaveState());
+  TestFlash().refused_word = 0;
+  Settings after;
+  CHECK(after.Init(false) && !after.state().assignable_cv_destination);
+}
+
 // A SEED reset refused at power-up blinks [A] and is retried.
 void TestRefusedResetRetry() {
   test_checker.Start("TestRefusedResetRetry");
@@ -5542,6 +5568,65 @@ void TestChordKnobEditDuringSave() {
   }
 }
 
+// The same for the [M]+SEED, [M]+FREEZE and calibration chords.
+void TestAssignChordEditDuringSave() {
+  test_checker.Start("TestAssignChordEditDuringSave");
+  for (int chord = 0; chord < 3; ++chord) {
+    const Switch held = chord == 2 ? SWITCH_MEDIA : SWITCH_ASSIGN;
+    const Switch other = chord == 0 ? SWITCH_SEED
+        : (chord == 1 ? SWITCH_FREEZE : SWITCH_ASSIGN);
+    int raised = 0;
+    for (edit_boundary = 1; ; ++edit_boundary) {
+      Rig r(false);
+      r.Down(held);
+      r.feedback = 0.8f;
+      r.Tick(100, true);
+      test_down[other] = true;
+      r.Tick(8, false);  // The chord waits in the queue.
+      ticked_rig = &r;
+      boundaries = 0;
+      boundary_interrupt = &KnobTick;
+      r.ui.DoEvents();
+      boundary_interrupt = NULL;
+      r.Up(other);
+      r.Up(held);
+      Settings loaded;
+      CHECK(loaded.Init(false));
+      CHECK(!memcmp(loaded.state().assignable_cv_amount,
+          r.settings.state().assignable_cv_amount,
+          sizeof(r.settings.state().assignable_cv_amount)));
+      CHECK(loaded.state().gain == r.settings.state().gain);
+      if (boundaries < edit_boundary) {
+        break;
+      }
+      ++raised;
+    }
+    CHECK(raised > 4);
+  }
+}
+
+// Retries a low supply keeps refusing stop after three, the cue kept.
+void TestRetryDipsBounded() {
+  test_checker.Start("TestRetryDipsBounded");
+  Rig r(false);
+  TestFlash().supply_low = true;
+  r.Tap();
+  r.Tick(20, true);
+  TestFlash().supply_low = false;
+  TestFlash().pvd_reads = 0;
+  TestFlash().supply_dips = 0xaaaaaaaau;  // Every other reading low.
+  r.Tick(5000, true);
+  TestFlash().supply_dips = 0;
+  CHECK(TestFlash().pvd_reads < 32);
+  r.Tick(2000, true);
+  CHECK(r.ui.options_save_refused_);
+  Settings after;
+  CHECK(after.Init(false) && !after.state().assignable_cv_destination);
+  r.Tap();  // A new edit saves both.
+  Settings tapped;
+  CHECK(tapped.Init(false) && tapped.state().assignable_cv_destination == 2);
+}
+
 // The Spectral refusal cue leaves the calibration rejection blink whole
 // (#444).
 void TestRefusalCueYieldsToPanic() {
@@ -6353,6 +6438,9 @@ int main() {
   TestChordEditRetry();
   TestAssignChordRetry();
   TestCalibrationChordSave();
+  TestStockFeedbackRecordRefused();
+  TestRetryDipsBounded();
+  TestAssignChordEditDuringSave();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();

@@ -367,6 +367,7 @@ class Settings {
   uint32_t options_save_generation_;
   bool options_refused_;
   bool record_durable_;  // The stored record is what boot loads.
+  bool record_written_;  // Flash holds a record boot may load.
   Profile profile_;
   bool profile_locked_;
   bool start_quality_pending_;

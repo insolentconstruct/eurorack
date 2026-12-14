@@ -244,7 +244,8 @@ class Ui {
   void RefuseOptionsSave();
   void SaveOptions();
   void SaveAssignment();
-  void SaveChordState();
+  bool EndAmountEdit();
+  void SaveChordState(bool edited);
   bool editing_amount() const;
   void RetryAssignment(bool state_refused, bool options_refused);
 
@@ -314,6 +315,7 @@ class Ui {
   bool retry_options_save_;
   bool assignment_unsaved_;  // A refused ASSIGN save waits for its retry.
   bool state_unsaved_;  // That retry saves State, not the options alone.
+  int retry_dips_;  // Retries met by a low supply since the last edit.
   uint32_t refused_save_generation_;
   int options_save_page_;
   // Entry-only request: main discards events queued before options entry.

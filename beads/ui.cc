@@ -54,6 +54,7 @@ const float kWidthMeterSpan = 0.749f;
 const uint32_t kStorageStatusTime = 3000;
 const uint32_t kGestureCueTime = 500;
 const uint32_t kOptionsRetryTime = 1000;
+const int kMaxRetryDips = 3;  // As the frozen-buffer backup's retries.
 const uint16_t kMediaChord = SWITCH_LAST;
 const uint32_t kSwitchDebounceTime = 7;
 // Stale cues stay this old, so the 49.7-day clock wrap can't replay them.
@@ -128,6 +129,7 @@ void Ui::RetryAssignment(bool state_refused, bool options_refused) {
   if (assignment_unsaved_) {
     RefuseOptionsSave();
     retry_options_save_ = true;
+    retry_dips_ = 0;
   }
 }
 
@@ -139,9 +141,21 @@ bool Ui::editing_amount() const {
   return editing;
 }
 
-// A knob amount the chord ends saves as on the button's release.
-void Ui::SaveChordState() {
-  if (editing_amount()) {
+// Ends the knob edits with no SysTick edit in between: true if one was made.
+bool Ui::EndAmountEdit() {
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  const bool edited = editing_amount();
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    assignable_cv_pot_[i].Unlock();
+  }
+  __set_PRIMASK(primask);
+  return edited;
+}
+
+// A knob amount the chord ended saves as on the button's release.
+void Ui::SaveChordState(bool edited) {
+  if (edited) {
     SaveAssignment();
   } else {
     settings_->SaveState();
@@ -181,6 +195,7 @@ void Ui::Init(
   retry_options_save_ = false;
   // A SEED reset refused at power-up is cued and retried as one.
   assignment_unsaved_ = state_unsaved_ = settings_->assignment_pending();
+  retry_dips_ = 0;
   options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
@@ -794,10 +809,7 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_SEED) {
     State* state = settings_->mutable_state();
     state->gate_output_mode = !state->gate_output_mode;
-    SaveChordState();
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      assignable_cv_pot_[i].Unlock();
-    }
+    SaveChordState(EndAmountEdit());
     ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;
     return;
   }
@@ -809,10 +821,7 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_FREEZE) {
     State* state = settings_->mutable_state();
     state->disable_autosave = !state->disable_autosave;
-    SaveChordState();
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      assignable_cv_pot_[i].Unlock();
-    }
+    SaveChordState(EndAmountEdit());
     if (mode_ == MODE_CALIBRATION_1) {
       calibrator_->ResumeNormalization();
     }
@@ -827,14 +836,11 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
-    if (editing_amount()) {
+    if (EndAmountEdit()) {
       SaveAssignment();  // The knob edit this chord ends.
     }
     mode_ = MODE_CALIBRATION_1;
     calibrator_->Start();
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      assignable_cv_pot_[i].Unlock();
-    }
     ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;
     return;
   }
@@ -1002,6 +1008,7 @@ void Ui::DoEvents() {
       options_save_page_ = options_.page();
       SaveOptions();
       retry_options_save_ = options_save_refused_;
+      retry_dips_ = 0;
     }
     options_.ClearCommit();
   }
@@ -1033,6 +1040,7 @@ void Ui::DoEvents() {
     // Retried once the supply is back, as a refused page is.
     retry_options_save_ = retry_options_save_ || assignment_unsaved_ ||
         settings_->assignment_pending();
+    retry_dips_ = 0;
   }
   if (options_save_refused_ &&
       settings_->options_save_generation() != refused_save_generation_) {
@@ -1046,8 +1054,9 @@ void Ui::DoEvents() {
     retry_options_save_ = false;
     const uint32_t readings = settings_->low_readings();
     SaveOptions();
-    // A dip during the retry leaves it for the supply's return.
-    retry_options_save_ = settings_->low_readings() != readings;
+    // A dip during the retry leaves it for the supply's return, a few times.
+    retry_options_save_ = settings_->low_readings() != readings && \
+        ++retry_dips_ < kMaxRetryDips;
   }
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;
