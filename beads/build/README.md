@@ -76,7 +76,7 @@ Hold [A] and turn DRY/WET to set grain width; release to save. At the bottom of 
 
 ## Grain diffusion
 
-Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise removes diffusion. Until set, Stock has none and Clouds-style uses its own amount. Setting a nonzero amount adds DIFFUSION after REVERB and WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input 7 then drives diffusion. The amount is saved. Diffusion affects the grains and Oliverb. Oliverb keeps some diffusion fully counter-clockwise, and uses a middle amount until one is set.
+Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise removes the grains' diffusion. Until set, Stock has none and Clouds-style uses its own amount. Setting a nonzero amount adds DIFFUSION after REVERB and WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input 7 then drives diffusion. The amount is saved. Diffusion affects the grains and Oliverb. Oliverb keeps some diffusion fully counter-clockwise, and uses a middle amount until one is set.
 
 ## Monophonic grains
 
@@ -94,7 +94,7 @@ SEED starts latched by default. Latching it in stock delay can pop (#183); the f
 
 ## Frozen-buffer autosave
 
-Autosave runs outside the synth, Spectral, Oliverb and Abyss, once FREEZE has been on for ten seconds. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
+Autosave runs outside the synth, Spectral, Oliverb and Abyss. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
 
 Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE has been off for a minute, or after a power cycle.
 
