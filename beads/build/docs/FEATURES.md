@@ -155,10 +155,11 @@ freezes each version's offsets. The settings sector's calibration carries bytes
 Other features are not saved: they always take the profile's value. A build without Rings reads Synth value 2 as not set. Bytes 24–28 sit in the record's second flash word, so a record now takes both words: a power cut between them leaves the previous record in use.
 
 Options-only changes (an options page, an [A] gesture, the Plaits bank) append
-a record and, unless sector 14 compacts (below), leave the settings sector alone; a change to both writes the
-record first. The one exception is the first options save after a new
-profile's Start in quality has changed the saved quality: it saves the State
-first, so the quality is kept before the record names the new profile. Either sector is erased only while the other holds a usable
+a record; a change to both writes the record first. Two cases write the
+settings sector first: a compaction of sector 14 (below), and the first
+options save after a new profile's Start in quality has changed the saved
+quality, which saves the State first so the quality is kept before the
+record names the new profile. Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 
@@ -247,7 +248,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 | 20–23 | `trimmed_frames` | Frames removed from the full buffer; 0 = full length, CRC-covered; stock ignores it |
 | 24–31 | `reserved` | Zero |
 
-Autosave runs only outside synth, Spectral, Oliverb and Abyss, and starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
+Autosave, when enabled, runs only outside synth, Spectral, Oliverb and Abyss; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
 
 Saving erases the header's sector first and writes the header last, after the audio. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
