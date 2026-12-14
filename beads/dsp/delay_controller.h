@@ -110,8 +110,8 @@ class PlayHead {
     tap->delay = int32_t(start_ + remaining_) << 10;
     tap->gain = gain_ * envelope;
     --remaining_;
-    // Summed float steps can overshoot the end of a long slice.
-    phase_ = std::min(phase_ + phase_increment_, 1.0f);
+    // From the count, as a float sum drifts over a long slice.
+    phase_ = 1.0f - float(remaining_) * phase_increment_;
   }
 
  private:

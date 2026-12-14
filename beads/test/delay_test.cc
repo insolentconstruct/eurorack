@@ -433,6 +433,22 @@ void TestLongSliceEnvelope() {
   }
 }
 
+// A long slice ends at zero gain at the panel's full SHAPE (#520).
+void TestLongSliceEndsAtZero() {
+  test_checker.Start("TestLongSliceEndsAtZero");
+  for (int i = 0; i <= 144; ++i) {
+    const int duration = i < 144 ? 48000 + 997 * i : 191900;
+    PlayHead head;
+    head.Init();
+    head.Start(0, duration, 1.0f);
+    DelayTap tap;
+    while (!head.done()) {
+      head.Render(&tap, 0.995f, false);
+    }
+    CHECK(tap.gain < 0.005f);
+  }
+}
+
 // The stock per-tap envelope, which divided its slopes for every tap.
 float StockTapEnvelope(float phase, float shape) {
   const float pw[6] = {
@@ -579,6 +595,7 @@ int main() {
   TestTimeMultipliersAndCrossfade();
   TestDelayShapeEnvelope();
   TestLongSliceEnvelope();
+  TestLongSliceEndsAtZero();
   TestTapShapeMatchesStock();
   TestDelayRandomModulation();
   TestHermiteRawMatchesScaled();

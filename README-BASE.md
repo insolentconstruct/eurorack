@@ -41,7 +41,7 @@ crackle patch a test build peaked at 81.7 to 82.7% instead of 78.1 to 78.8%.
 Changes from master, one line per change:
 
 - Bound frozen delay slices to the recording: negative FM cannot read outside the buffer ([#33](https://github.com/insolentconstruct/eurorack/issues/33)).
-- Clamp a frozen slice's envelope phase at its end: on slices longer than about a second, the summed phase no longer overshoots and inverts the envelope near full SHAPE; other slices are bit-identical ([#515](https://github.com/insolentconstruct/eurorack/issues/515)).
+- Compute a frozen slice's envelope phase from its sample count: on slices longer than about a second, the summed phase no longer overshoots and inverts the envelope, or lags and ends above zero gain, near full SHAPE ([#515](https://github.com/insolentconstruct/eurorack/issues/515), [#520](https://github.com/insolentconstruct/eurorack/issues/520)).
 - Keep frozen slices at least one sample long: very fast SEED clocks cannot cause a zero-length slice (division by zero / undefined slice); audible output is not guaranteed ([#33](https://github.com/insolentconstruct/eurorack/issues/33)).
 - Saturate the delay clock's idle counter: the first clock after a long idle keeps the correct tempo ([#57](https://github.com/insolentconstruct/eurorack/issues/57)).
 - Abort backup writes after flash failure: a failed save cannot become a valid frozen recording ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
