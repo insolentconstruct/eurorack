@@ -750,6 +750,27 @@ void TestAssignChordRetry() {
   }
 }
 
+// The calibration chord ends an [A]+knob edit: it saves, or is cued and
+// retried.
+void TestCalibrationChordSave() {
+  test_checker.Start("TestCalibrationChordSave");
+  for (int low = 0; low < 2; ++low) {
+    Rig r(false);
+    TestFlash().supply_low = low;
+    r.Down(SWITCH_MEDIA);
+    r.feedback = 0.8f;
+    r.Tick(20, true);
+    const uint8_t gain = r.settings.state().gain;
+    CHECK(gain != 0);
+    r.Down(SWITCH_ASSIGN);
+    CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
+    CHECK(r.ui.options_save_refused_ == bool(low));
+    TestFlash().supply_low = false;
+    Settings after;
+    CHECK(after.Init(false) && after.state().gain == (low ? 0 : gain));
+  }
+}
+
 // A SEED reset refused at power-up blinks [A] and is retried.
 void TestRefusedResetRetry() {
   test_checker.Start("TestRefusedResetRetry");
@@ -6331,6 +6352,7 @@ int main() {
   TestRefusedResetRetry();
   TestChordEditRetry();
   TestAssignChordRetry();
+  TestCalibrationChordSave();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();

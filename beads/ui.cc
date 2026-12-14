@@ -131,14 +131,17 @@ void Ui::RetryAssignment(bool state_refused, bool options_refused) {
   }
 }
 
-// An [M]+knob amount the chord ends saves as on the [M] release.
-void Ui::SaveChordState() {
-  bool pot_touched = false;
+bool Ui::editing_amount() const {
+  bool editing = false;
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-    pot_touched = pot_touched || \
-        assignable_cv_pot_[i].editing_hidden_parameter();
+    editing = editing || assignable_cv_pot_[i].editing_hidden_parameter();
   }
-  if (pot_touched) {
+  return editing;
+}
+
+// A knob amount the chord ends saves as on the button's release.
+void Ui::SaveChordState() {
+  if (editing_amount()) {
     SaveAssignment();
   } else {
     settings_->SaveState();
@@ -824,6 +827,9 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
+    if (editing_amount()) {
+      SaveAssignment();  // The knob edit this chord ends.
+    }
     mode_ = MODE_CALIBRATION_1;
     calibrator_->Start();
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -1028,17 +1034,12 @@ void Ui::DoEvents() {
     retry_options_save_ = retry_options_save_ || assignment_unsaved_ ||
         settings_->assignment_pending();
   }
-  // Not while an [A]+knob edit is held: its release saves it.
-  bool editing = false;
-  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-    editing = editing || assignable_cv_pot_[i].editing_hidden_parameter();
-  }
   if (options_save_refused_ &&
       settings_->options_save_generation() != refused_save_generation_) {
     options_save_refused_ = false;
     retry_options_save_ = false;
   } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
-      !editing &&
+      !editing_amount() &&
       system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
       !settings_->write_locked() && !Flash::SupplyLow()) {
     // Bound unattended attempts if the storage itself fails.

@@ -245,6 +245,7 @@ class Ui {
   void SaveOptions();
   void SaveAssignment();
   void SaveChordState();
+  bool editing_amount() const;
   void RetryAssignment(bool state_refused, bool options_refused);
 
   void OnSwitchPressed(const stmlib::Event& e);
