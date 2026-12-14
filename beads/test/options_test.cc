@@ -692,6 +692,18 @@ void TestUnmaskedAssignmentRetry() {
   CHECK(!dip.ui.options_save_refused_);
   Settings dipped;
   CHECK(dipped.Init(false) && dipped.state().assignable_cv_destination == 1);
+  // An options-only gesture saved once the supply is back, before the retry.
+  Rig gesture(false);
+  TestFlash().supply_low = true;
+  gesture.Tap();
+  gesture.Tap();  // REVERB.
+  TestFlash().supply_low = false;
+  gesture.ui.gestures_.SaveOptions();
+  gesture.Tick(1100, true);
+  CHECK(!gesture.ui.options_save_refused_);
+  Settings gestured;
+  CHECK(gestured.Init(false) &&
+      gestured.state().assignable_cv_destination == 2);
   // Width to diffusion, the dip met only by the record's own check.
   Rig record(false);
   record.settings.set_stereo_width(128);
