@@ -76,7 +76,7 @@ Hold [A] and turn DRY/WET to set grain width; release to save. At the bottom of 
 
 ## Grain diffusion
 
-Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise removes diffusion. Until set, Stock has none and Clouds-style uses its own amount. Setting a nonzero amount adds DIFFUSION after REVERB and WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input 7 then drives diffusion. The amount is saved. Diffusion affects the grains and Oliverb, which keeps some diffusion even fully counter-clockwise.
+Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise removes diffusion. Until set, Stock has none and Clouds-style uses its own amount. Setting a nonzero amount adds DIFFUSION after REVERB and WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input 7 then drives diffusion. The amount is saved. Diffusion affects the grains and Oliverb. Oliverb keeps some diffusion fully counter-clockwise, and uses a middle amount until one is set.
 
 ## Monophonic grains
 
