@@ -2197,20 +2197,25 @@ void TestStartQualityRefusal() {
   test_checker.Start("TestStartQualityRefusal");
   uint8_t profile[kProfileSize];
   ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
-  for (int edit = 0; edit < 2; ++edit) {
+  // No edit, an edit, or none over a saved width target.
+  for (int edit = 0; edit < 3; ++edit) {
     Wipe();
     Settings s;
     s.Init(false);
     s.mutable_state()->media = 2;
+    if (edit == 2) {
+      s.set_stereo_width(150);
+      s.set_width_assigned(true);
+    }
     CHECK(s.SaveState());
     CHECK(s.Init(false, profile) && s.start_quality_pending_);
-    if (edit) {
+    if (edit == 1) {
       s.set_pitch_scale(PITCH_SCALE_MINOR);
     }
     TestFlash().supply_low = true;
     CHECK(!s.SaveState());
     TestFlash().supply_low = false;
-    CHECK(s.options_refused() == bool(edit));
+    CHECK(s.options_refused() == (edit == 1));
   }
   // A SEED reset under a low supply keeps the old record, equal but for the
   // start quality's pending identity: the options are not refused.
