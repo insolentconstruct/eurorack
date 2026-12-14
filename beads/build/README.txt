@@ -232,12 +232,12 @@ a notch near 3 o'clock where repeats neither fade nor grow, for sound on
 sound, and keeps the bass in the loop; both ends of the knob stay stock.
 Delay time: Crossfade keeps the delay time while DENSITY turns, then
 fades to the new one instead of bending the pitch; very short delays
-still glide, for flanging. Granular and both synths are unchanged.
+still glide, for flanging. Granular and the synths are unchanged.
 
 A resonator choice keeps stock behaviour by default. Its placement,
 Material and Ring time are on options page 5. Hygrostat can also set
 exact structure, brightness, damping, pickup position and amount, which
-replace the page's values for that control. Spectral and both synths are
+replace the page's values for that control. Spectral and the synths are
 unchanged.
 
 Plaits synth banks: FEEDBACK selects one of the eight models of the
