@@ -719,10 +719,12 @@ void Ui::UpdateLeds() {
       leds_.set(LED_VU_METER, gain_control_->vu_meter());
     }
   }
-  // Also between calibration's colours, whose steps can change ASSIGN.
-  const bool calibrating = mode_ >= MODE_CALIBRATION_1 && \
-      mode_ <= MODE_CALIBRATION_4;
-  if (options_save_refused_ && (mode_ == MODE_NORMAL || calibrating)) {
+  // Also over calibration's colours and the autosave display, whose
+  // gestures can change ASSIGN.
+  const bool shown = mode_ == MODE_NORMAL || \
+      mode_ == MODE_DISPLAY_AUTOSAVE || \
+      (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4);
+  if (options_save_refused_ && shown) {
     const uint32_t elapsed = system_clock.milliseconds() - options_save_time_;
     if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
       const Leds::Color red = { 255, 0, 0 };

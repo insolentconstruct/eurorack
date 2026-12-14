@@ -4283,8 +4283,11 @@ cases = [
     '      return false;\n    }\n'
     '    start_quality_pending_ = false;\n    SaveOptions();'),
   ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
-    '  if (options_save_refused_ && (mode_ == MODE_NORMAL || calibrating)) {',
-    '  if (options_save_refused_ && (mode_ == MODE_NORMAL || (false && calibrating))) {'),
+    '      (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4);',
+    '      false;'),
+  ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
+    '      mode_ == MODE_DISPLAY_AUTOSAVE || \\\n',
+    ''),
   ('TestOlderStateBytesQuiet', 'storage', 'beads/settings.cc',
     '      !memcmp(&saved_state_, &stored_state_, offsetof(State, padding));',
     '      !memcmp(&saved_state_, &stored_state_, sizeof(State));'),

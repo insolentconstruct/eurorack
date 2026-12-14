@@ -768,6 +768,29 @@ void TestCalibrationChordSave() {
     }
     CHECK(red > 0);
   }
+  // An amount the [M]+FREEZE chord saves, refused: [A] blinks red over its
+  // autosave display too.
+  {
+    Rig r(false);
+    TestFlash().supply_low = true;
+    r.Down(SWITCH_ASSIGN);
+    r.feedback = 0.25f;
+    r.Tick(100, true);
+    r.Down(SWITCH_FREEZE);
+    TestFlash().supply_low = false;
+    CHECK(r.ui.mode_ == Ui::MODE_DISPLAY_AUTOSAVE && r.settings.unsaved());
+    int red = 0;
+    for (int i = 0; i < 900; ++i) {
+      r.Tick(1, true);
+      red += r.ui.mode_ == Ui::MODE_DISPLAY_AUTOSAVE && \
+          r.ui.leds_.intensity_[LED_MEDIA_R] && \
+          !r.ui.leds_.intensity_[LED_MEDIA_G] && \
+          !r.ui.leds_.intensity_[LED_MEDIA_B];
+    }
+    CHECK(red > 0);
+    r.Up(SWITCH_FREEZE);
+    r.Up(SWITCH_ASSIGN);
+  }
   // An earlier refused ASSIGN step, no knob moved: the chord saves it first,
   // or stays out of calibration while it is refused.
   for (int low = 0; low < 2; ++low) {
