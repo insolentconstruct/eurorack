@@ -156,7 +156,7 @@ Other features are not saved: they always take the profile's value. A build with
 
 Options-only changes (an options page, an [A] gesture, the Plaits bank) append
 a record; a change to both writes the record first. Two cases write the
-settings sector first: a compaction of sector 14 (below), and the first
+settings sector first: a compaction of sector 14 that rewrites it (below), and the first
 options save after a new profile's Start in quality has changed the saved
 quality, which saves the State first so the quality is kept before the
 record names the new profile. Either sector is erased only while the other holds a usable
@@ -582,12 +582,12 @@ start on Manual or Adjustable with no gesture, which would leave Manual
 nothing to start the synth (#292). The firmware treats such a profile as
 invalid: standard controls, no saving.
 
-Speech decodes its five word banks once, when the synth loads its library.
-A voice that changes bank copies the decoded bank over several audio blocks,
-32 frames per block, instead of all at once (#225): one bank took up to 1.7
-blocks. While it loads, the voice holds its current sound and a new word waits, 1.75 to
-7 ms depending on the bank, each time a voice changes bank (each voice keeps
-one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
+Speech decodes its five word banks once, when the synth loads its library;
+a voice that changes bank copies the decoded bank within one audio block.
+Builds with `PLAITS_BLOBS=0` instead decode a new bank over several audio
+blocks, 32 frames per block (#225): one bank took up to 1.7 blocks at once.
+While it loads, that voice holds its current sound and a new word waits,
+1.75 to 7 ms depending on the bank (each voice keeps one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
 
 In Hygrostat, choose eight models per custom bank from the
 [model catalogue](../profile-features.json) and set the starting bank.
