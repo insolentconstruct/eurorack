@@ -33,6 +33,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   (#511).
 - An ASSIGN destination chosen under stock or tuneup is kept on return to
   Drizzlet instead of an older width or diffusion target (#512).
+- Saves happen at the gesture, as in stock, with no automatic retry: after a
+  refused save, [A] blinks slowly red while a reboot would load other
+  settings than the module is using, until the next save writes them.
 
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 

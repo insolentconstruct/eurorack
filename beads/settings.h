@@ -127,15 +127,13 @@ class Settings {
 
   // True when the current options are durable.
   bool SaveOptions();
-  inline uint32_t options_save_generation() const {
-    return options_save_generation_;
-  }
   // The last options save, a State save's included, was refused.
   inline bool options_refused() const { return options_refused_; }
-  // An ASSIGN change or SEED reset a reboot would lose until its State is
-  // saved.
-  inline bool assignment_pending() const {
-    return TargetMismatch() || reset_pending_;
+  // A reboot would load other settings than RAM holds.
+  inline bool unsaved() const { return options_refused_ || state_unsaved_; }
+  // Only a State save can make the reboot load what RAM holds.
+  inline bool state_unsaved() const {
+    return state_unsaved_ || TargetMismatch();
   }
 
   inline OutputLimiterMode output_limiter_mode() const {
@@ -310,9 +308,6 @@ class Settings {
   inline bool write_locked() const { return chunk_storage_.locked(); }
 
   // The last State save was refused, in part, for a low supply.
-  inline uint32_t low_readings() const {
-    return chunk_storage_.low_readings();
-  }
   inline bool supply_refused() const {
     return chunk_storage_.supply_refused();
   }
@@ -342,6 +337,7 @@ class Settings {
   void NoteState(bool saved);
   bool DropTarget();
   bool ResetState();
+  bool StateKept() const;
   void NoteRecord();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;
@@ -364,7 +360,6 @@ class Settings {
   State stored_state_;
   OptionsRecord record_;
   OptionsRecord stored_record_;
-  uint32_t options_save_generation_;
   bool options_refused_;
   bool record_durable_;  // The stored record is what boot loads.
   bool record_written_;  // Flash holds a record boot may load.
@@ -374,10 +369,12 @@ class Settings {
   bool led_features_;
   uint8_t dormant_destination_;
   uint8_t saved_destination_;  // The ASSIGN destination boot loads.
+  State saved_state_;  // The State boot loads, if found.
+  bool state_found_;
   uint8_t saved_target_;  // The CV target boot routes ASSIGN by.
   bool target_held_;  // The record keeps a target RAM has cleared.
   bool destination_held_;  // The State keeps a destination RAM has cleared.
-  bool reset_pending_;  // SEED's defaults are in RAM only.
+  bool state_unsaved_;  // Boot loads another State than the last one packed.
   volatile uint8_t amount_overrides_;
   // Bank 2: the settings in sector 7, the calibration mirror and the
   // options in sector 6.

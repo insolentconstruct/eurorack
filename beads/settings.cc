@@ -105,7 +105,6 @@ bool Settings::Init(bool recovery_mode) {
 
 bool Settings::Init(bool recovery_mode,
     const volatile uint8_t* profile_block) {
-  options_save_generation_ = 0;
   options_refused_ = false;
   profile_locked_ = !profile_.Init(profile_block);
   ConfigurePitchScales(&profile_.scale(0), profile_.scale_count(),
@@ -149,7 +148,8 @@ bool Settings::Init(bool recovery_mode,
   saved_destination_ = 0;
   saved_target_ = 0;
   target_held_ = false;
-  destination_held_ = reset_pending_ = record_written_ = false;
+  destination_held_ = state_unsaved_ = record_written_ = false;
+  state_found_ = false;
   for (int i = 1; i < FEATURE_LAST; ++i) {
     const ProfileEntry& e = profile_.entry(ProfileFeature(i));
     SetFeatureValue(ProfileFeature(i), e.state == PROFILE_OFF ? 0 : e.value);
@@ -281,7 +281,7 @@ bool Settings::Init(bool recovery_mode,
       reset_saved = true;
     }
   }
-  reset_pending_ = resetting && !reset_saved;
+  state_unsaved_ = resetting && !reset_saved;
   NoteState(false);
   // Sanitize settings read from flash.
   state_ = masked ? defaults : stored_state_;
@@ -367,6 +367,7 @@ bool Settings::SavePersistentData() {
   const bool held = target_held_;
   const bool saved = chunk_storage_.SavePersistentData();
   NoteState(false);
+  state_unsaved_ = !StateKept();
   CheckRecord();
   if (held) {
     SaveOptions();  // The options the held record stood in for.
@@ -385,9 +386,6 @@ void Settings::CheckRecord() {
     NoteRecord();
     if (!start_quality_pending_) {
       options_refused_ = TargetMismatch();
-      if (!options_refused_) {
-        ++options_save_generation_;
-      }
     }
   } else if (record_durable_ && !chunk_storage_.Loads(stored_record_)) {
     record_durable_ = false;
@@ -456,13 +454,22 @@ bool Settings::BootLoads(OptionsRecord record) {
       chunk_storage_.Loads(record);
 }
 
-// After a State save: the destination boot loads.
+// Boot loads the State just packed, though its save was refused.
+bool Settings::StateKept() const {
+  return state_found_ && \
+      !memcmp(&saved_state_, &stored_state_, sizeof(State));
+}
+
+// After a State save: the State boot loads.
 void Settings::NoteState(bool saved) {
-  State loaded;
   if (saved) {
-    saved_destination_ = stored_state_.assignable_cv_destination;
-  } else if (chunk_storage_.ReadState(&loaded)) {
-    saved_destination_ = loaded.assignable_cv_destination;
+    saved_state_ = stored_state_;
+    state_found_ = true;
+  } else {
+    state_found_ = chunk_storage_.ReadState(&saved_state_);
+  }
+  if (state_found_) {
+    saved_destination_ = saved_state_.assignable_cv_destination;
   }
 }
 
@@ -511,12 +518,13 @@ bool Settings::SaveState() {
     const bool saved = chunk_storage_.SaveState();
     NoteState(saved);
     CheckRecord();
+    state_unsaved_ = !saved && !StateKept();
     if (!saved) {
       // The options wait for the start quality: lost unless boot loads them.
       options_refused_ = !OptionsKept();
       return false;
     }
-    start_quality_pending_ = reset_pending_ = false;
+    start_quality_pending_ = false;
     SaveOptions();
     return true;
   }
@@ -525,7 +533,7 @@ bool Settings::SaveState() {
   const bool held = target_held_;
   bool skipped_for_low_supply = false;
   const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
-  reset_pending_ = reset_pending_ && !saved;
+  state_unsaved_ = !saved && !StateKept();
   // A State save refused before touching flash cannot change what boot loads.
   if (!skipped_for_low_supply) {
     NoteState(saved);
@@ -569,7 +577,6 @@ bool Settings::SaveOptions() {
   if (options_refused_) {
     return false;
   }
-  ++options_save_generation_;
   return true;
 }
 

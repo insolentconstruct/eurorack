@@ -972,12 +972,10 @@ void TestRefusedTargetRecord() {
       CHECK(!t.SaveOptions());
       CHECK(t.options_refused());
       // A calibration save refused for low supply keeps the cue.
-      const uint32_t generation = t.options_save_generation_;
       TestFlash().supply_low = true;
       t.SavePersistentData();
       TestFlash().supply_low = false;
       CHECK(t.options_refused());
-      CHECK(t.options_save_generation_ == generation);
     }
   }
   CHECK(found);
@@ -1003,8 +1001,7 @@ void TestRefusedTargetRecord() {
   CHECK(c.Init(false) && !c.cv_target_);
   CHECK(c.state().assignable_cv_destination == 3);
   CHECK(c.pitch_scale() == PITCH_SCALE_PELOG);
-  // The same, then a State save whose writes run out: the generation
-  // advances only with the cue off.
+  // The same, then a State save whose writes run out.
   for (int budget = 1; budget < 12; ++budget) {
     Setup(kCalibration, 2);
     Settings v;
@@ -1019,12 +1016,15 @@ void TestRefusedTargetRecord() {
     v.set_pitch_scale(PITCH_SCALE_PELOG);
     v.SaveOptions();
     TestFlash().supply_low = false;
-    const uint32_t generation = v.options_save_generation_;
     TestFlashBudget() = budget;
     v.SaveState();
     TestFlashBudget() = -1;
-    if (!CHECK(!v.options_refused() ||
-            v.options_save_generation_ == generation)) {
+    // [A] blinks exactly while a reboot loads other settings.
+    Settings w;
+    CHECK(w.Init(false));
+    const bool same = w.state().assignable_cv_destination == 3 && \
+        !w.cv_target_ && w.pitch_scale() == PITCH_SCALE_PELOG;
+    if (!CHECK(v.unsaved() == !same)) {
       printf("  budget %d\n", budget);
     }
   }

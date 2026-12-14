@@ -241,13 +241,9 @@ class Ui {
 
   friend class GestureController;
   void FlashOptionsPage(int page);
-  void RefuseOptionsSave();
+  void ShowSaveCue();
   void SaveOptions();
-  void SaveAssignment();
   bool EndAmountEdit();
-  void SaveChordState(bool edited);
-  bool editing_amount() const;
-  void RetryAssignment(bool state_refused, bool options_refused);
 
   void OnSwitchPressed(const stmlib::Event& e);
   void OnSwitchReleased(const stmlib::Event& e);
@@ -312,11 +308,6 @@ class Ui {
   volatile int options_flash_page_;
   volatile bool options_save_refused_;
   volatile uint32_t options_save_time_;
-  bool retry_options_save_;
-  bool assignment_unsaved_;  // A refused ASSIGN save waits for its retry.
-  bool state_unsaved_;  // That retry saves State, not the options alone.
-  int retry_dips_;  // Retries met by a low supply since the last edit.
-  uint32_t refused_save_generation_;
   int options_save_page_;
   // Entry-only request: main discards events queued before options entry.
   volatile bool flush_options_events_;

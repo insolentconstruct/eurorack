@@ -80,9 +80,9 @@ void GestureController::OnChord(uint8_t slot) {
   // The [A] release that saves the knob's edit is consumed here. After the
   // action's State save, only an options amount can still be unsaved.
   if (pot_touched && state_saved_) {
-    ui_->RetryAssignment(false, !settings_->SaveOptions());  // As on release.
+    settings_->SaveOptions();
   } else if (pot_touched) {
-    ui_->SaveAssignment();  // Cued and retried as on the release.
+    settings_->SaveState();
   }
 }
 

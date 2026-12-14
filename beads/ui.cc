@@ -53,8 +53,6 @@ using namespace stmlib;
 const float kWidthMeterSpan = 0.749f;
 const uint32_t kStorageStatusTime = 3000;
 const uint32_t kGestureCueTime = 500;
-const uint32_t kOptionsRetryTime = 1000;
-const int kMaxRetryDips = 3;  // As the frozen-buffer backup's retries.
 const uint16_t kMediaChord = SWITCH_LAST;
 const uint32_t kSwitchDebounceTime = 7;
 // Stale cues stay this old, so the 49.7-day clock wrap can't replay them.
@@ -91,75 +89,39 @@ void Ui::FlashOptionsPage(int page) {
   options_flash_time_ = system_clock.milliseconds();
 }
 
-void Ui::RefuseOptionsSave() {
-  // A save since the last refusal wrote the batch its retry was for.
-  if (settings_->options_save_generation() != refused_save_generation_) {
-    retry_options_save_ = false;
+// [A] blinks while a reboot would load other settings than RAM holds.
+void Ui::ShowSaveCue() {
+  const bool unsaved = settings_->unsaved();
+  if (unsaved && !options_save_refused_) {
+    options_save_time_ = system_clock.milliseconds();
   }
-  refused_save_generation_ = settings_->options_save_generation();
-  options_save_time_ = system_clock.milliseconds();
-  options_save_refused_ = true;
+  options_save_refused_ = unsaved;
 }
 
 void Ui::SaveOptions() {
-  // A pending ASSIGN change settles with its State, which saves the options.
-  const bool state = (assignment_unsaved_ && state_unsaved_) || \
-      settings_->assignment_pending();
-  const bool saved = state
-      ? settings_->SaveState() && !settings_->options_refused()
-      : settings_->SaveOptions();
-  if (saved) {
-    assignment_unsaved_ = false;
-    options_save_refused_ = false;
-    FlashOptionsPage(options_save_page_);
+  // A change only State can settle saves with it, the options included.
+  if (settings_->state_unsaved()) {
+    settings_->SaveState();
   } else {
-    RefuseOptionsSave();
+    settings_->SaveOptions();
   }
-}
-
-// A refused ASSIGN change blinks [A] and retries, as a refused page does.
-void Ui::SaveAssignment() {
-  const bool saved = settings_->SaveState();
-  RetryAssignment(!saved, settings_->options_refused());
-}
-
-void Ui::RetryAssignment(bool state_refused, bool options_refused) {
-  state_unsaved_ = state_refused;
-  assignment_unsaved_ = state_refused || options_refused;
-  if (assignment_unsaved_) {
-    RefuseOptionsSave();
-    retry_options_save_ = true;
-    retry_dips_ = 0;
+  if (!settings_->unsaved()) {
+    FlashOptionsPage(options_save_page_);
   }
-}
-
-bool Ui::editing_amount() const {
-  bool editing = false;
-  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-    editing = editing || assignable_cv_pot_[i].editing_hidden_parameter();
-  }
-  return editing;
+  ShowSaveCue();
 }
 
 // Ends the knob edits with no SysTick edit in between: true if one was made.
 bool Ui::EndAmountEdit() {
+  bool edited = false;
   const uint32_t primask = __get_PRIMASK();
   __disable_irq();
-  const bool edited = editing_amount();
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    edited = edited || assignable_cv_pot_[i].editing_hidden_parameter();
     assignable_cv_pot_[i].Unlock();
   }
   __set_PRIMASK(primask);
   return edited;
-}
-
-// A knob amount the chord ended saves as on the button's release.
-void Ui::SaveChordState(bool edited) {
-  if (edited) {
-    SaveAssignment();
-  } else {
-    settings_->SaveState();
-  }
 }
 
 OutputLimiterMode Ui::output_limiter_mode() const {
@@ -191,11 +153,6 @@ void Ui::Init(
   options_flash_page_ = 0;
   options_save_refused_ = false;
   options_save_time_ = 0;
-  refused_save_generation_ = 0;
-  retry_options_save_ = false;
-  // A SEED reset refused at power-up is cued and retried as one.
-  assignment_unsaved_ = state_unsaved_ = settings_->assignment_pending();
-  retry_dips_ = 0;
   options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
@@ -809,7 +766,8 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_SEED) {
     State* state = settings_->mutable_state();
     state->gate_output_mode = !state->gate_output_mode;
-    SaveChordState(EndAmountEdit());
+    EndAmountEdit();  // A knob edit this chord ends saves with it.
+    settings_->SaveState();
     ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;
     return;
   }
@@ -821,7 +779,8 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_FREEZE) {
     State* state = settings_->mutable_state();
     state->disable_autosave = !state->disable_autosave;
-    SaveChordState(EndAmountEdit());
+    EndAmountEdit();
+    settings_->SaveState();
     if (mode_ == MODE_CALIBRATION_1) {
       calibrator_->ResumeNormalization();
     }
@@ -837,7 +796,7 @@ void Ui::OnSwitchPressed(const Event& e) {
   if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
     if (EndAmountEdit()) {
-      SaveAssignment();  // The knob edit this chord ends.
+      settings_->SaveState();  // The knob edit this chord ends.
     }
     mode_ = MODE_CALIBRATION_1;
     calibrator_->Start();
@@ -942,9 +901,8 @@ void Ui::OnSwitchReleased(const Event& e) {
             }
           }
         } else {
-          // Save the manual gain, width or diffusion settings: turned off,
-          // width or diffusion also clears its ASSIGN target.
-          SaveAssignment();
+          // Save the manual gain, width or diffusion settings.
+          settings_->SaveState();
         }
         for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
           if (media_amount(i)) {
@@ -967,7 +925,7 @@ void Ui::OnSwitchReleased(const Event& e) {
           break;
         }
         if (pot_touched || gestures_.StepAssignment()) {
-          SaveAssignment();
+          settings_->SaveState();
         }
       }
       break;
@@ -1007,8 +965,6 @@ void Ui::DoEvents() {
     if (changed) {
       options_save_page_ = options_.page();
       SaveOptions();
-      retry_options_save_ = options_save_refused_;
-      retry_dips_ = 0;
     }
     options_.ClearCommit();
   }
@@ -1033,31 +989,7 @@ void Ui::DoEvents() {
     }
   }
   
-  // A State save writes State even when its options record is refused.
-  if ((settings_->options_refused() || assignment_unsaved_) &&
-      !options_save_refused_) {
-    RefuseOptionsSave();
-    // Retried once the supply is back, as a refused page is.
-    retry_options_save_ = retry_options_save_ || assignment_unsaved_ ||
-        settings_->assignment_pending();
-    retry_dips_ = 0;
-  }
-  if (options_save_refused_ &&
-      settings_->options_save_generation() != refused_save_generation_) {
-    options_save_refused_ = false;
-    retry_options_save_ = false;
-  } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
-      !editing_amount() &&
-      system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
-      !settings_->write_locked() && !Flash::SupplyLow()) {
-    // Bound unattended attempts if the storage itself fails.
-    retry_options_save_ = false;
-    const uint32_t readings = settings_->low_readings();
-    SaveOptions();
-    // A dip during the retry leaves it for the supply's return, a few times.
-    retry_options_save_ = settings_->low_readings() != readings && \
-        ++retry_dips_ < kMaxRetryDips;
-  }
+  ShowSaveCue();
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;
   }

@@ -836,13 +836,13 @@ void TestRefusedSeedReset() {
   TestFlash().supply_low = false;
   CHECK(s.state().assignable_cv_amount[0] == 255);
   CHECK(!s.cv_target_ && !s.state().assignable_cv_destination);
-  CHECK(s.assignment_pending());  // The UI cues and retries it.
+  CHECK(s.unsaved());  // [A] blinks until it is saved.
   Settings b;
   CHECK(b.Init(false) && !b.cv_target_);
   CHECK(b.state().assignable_cv_destination == 2);
-  CHECK(!b.assignment_pending());
+  CHECK(!b.unsaved());
   s.SaveState();
-  CHECK(!s.assignment_pending());
+  CHECK(!s.unsaved());
   Settings c;
   CHECK(c.Init(false) && !c.cv_target_);
   CHECK(!c.state().assignable_cv_destination);
@@ -863,8 +863,8 @@ void TestRefusedSeedReset() {
     u.Init(true);
     TestFlash().supply_low = false;
     CHECK(!u.state().assignable_cv_destination);
-    CHECK(u.assignment_pending() == low);
-    CHECK(u.SaveState() && !u.assignment_pending());
+    CHECK(u.unsaved() == low);
+    CHECK(u.SaveState() && !u.unsaved());
     Settings v;
     CHECK(v.Init(false) && !v.state().assignable_cv_destination);
   }
@@ -875,7 +875,7 @@ void TestRefusedSeedReset() {
   Settings dip;
   dip.Init(true);
   TestFlash().supply_dips = 0;
-  CHECK(!dip.assignment_pending());
+  CHECK(!dip.unsaved());
   Settings dropped;
   CHECK(dropped.Init(false) && !dropped.cv_target_);
   CHECK(!dropped.state().assignable_cv_destination);
@@ -982,7 +982,7 @@ void TestSeedResetErases() {
     Settings r;
     r.Init(true);
     const uint32_t count = TestFlashErases() - erases;
-    CHECK(!r.assignment_pending());
+    CHECK(!r.unsaved());
     if (!CHECK(count <= 2)) {
       printf("  masked %d: %u erases\n", masked, unsigned(count));
     }
