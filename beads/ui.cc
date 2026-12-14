@@ -156,7 +156,8 @@ void Ui::Init(
   options_save_time_ = 0;
   refused_save_generation_ = 0;
   retry_options_save_ = false;
-  assignment_unsaved_ = false;
+  // A SEED reset refused at power-up is cued and retried as one.
+  assignment_unsaved_ = settings_->assignment_pending();
   options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
@@ -1016,9 +1017,11 @@ void Ui::DoEvents() {
       !settings_->write_locked() && !Flash::SupplyLow()) {
     // Bound unattended attempts if the storage itself fails.
     retry_options_save_ = false;
+    const uint32_t readings = settings_->low_readings();
     SaveOptions();
     // A dip during an ASSIGN retry leaves it for the supply's return.
-    retry_options_save_ = assignment_unsaved_ && settings_->supply_refused();
+    retry_options_save_ = assignment_unsaved_ && \
+        settings_->low_readings() != readings;
   }
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;

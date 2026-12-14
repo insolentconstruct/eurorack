@@ -149,7 +149,7 @@ bool Settings::Init(bool recovery_mode,
   saved_destination_ = 0;
   saved_target_ = 0;
   target_held_ = false;
-  destination_held_ = false;
+  destination_held_ = reset_pending_ = false;
   for (int i = 1; i < FEATURE_LAST; ++i) {
     const ProfileEntry& e = profile_.entry(ProfileFeature(i));
     SetFeatureValue(ProfileFeature(i), e.state == PROFILE_OFF ? 0 : e.value);
@@ -232,8 +232,10 @@ bool Settings::Init(bool recovery_mode,
   if (resetting && !masked) {
     stored_state_ = defaults;
   }
-  if (status == STORAGE_RESTORED && chunk_storage_.RestorePersistentData() &&
-      start_quality && stored_state_.media == 4 - start_quality) {
+  const bool restored = status == STORAGE_RESTORED && \
+      chunk_storage_.RestorePersistentData();
+  bool reset_saved = restored && !masked;
+  if (restored && start_quality && stored_state_.media == 4 - start_quality) {
     start_quality_unsaved = false;
   }
   
@@ -258,7 +260,8 @@ bool Settings::Init(bool recovery_mode,
     }
   } else {
     if (resetting && !masked && status == STORAGE_OK) {
-      if (ResetState()) {
+      reset_saved = ResetState();
+      if (reset_saved) {
         start_quality_unsaved = false;
       }
     }
@@ -274,8 +277,10 @@ bool Settings::Init(bool recovery_mode,
         : ResetState()) {
       // A restored sector has room to append; else the reset rewrites it.
       start_quality_unsaved = false;
+      reset_saved = true;
     }
   }
+  reset_pending_ = resetting && !reset_saved;
   NoteState(false);
   // Sanitize settings read from flash.
   state_ = masked ? defaults : stored_state_;
@@ -510,7 +515,7 @@ bool Settings::SaveState() {
       options_refused_ = !OptionsKept();
       return false;
     }
-    start_quality_pending_ = false;
+    start_quality_pending_ = reset_pending_ = false;
     SaveOptions();
     return true;
   }
@@ -519,6 +524,7 @@ bool Settings::SaveState() {
   const bool held = target_held_;
   bool skipped_for_low_supply = false;
   const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
+  reset_pending_ = reset_pending_ && !saved;
   // A State save refused before touching flash cannot change what boot loads.
   if (!skipped_for_low_supply) {
     NoteState(saved);

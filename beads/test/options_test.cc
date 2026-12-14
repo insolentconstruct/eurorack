@@ -692,6 +692,45 @@ void TestUnmaskedAssignmentRetry() {
   CHECK(!dip.ui.options_save_refused_);
   Settings dipped;
   CHECK(dipped.Init(false) && dipped.state().assignable_cv_destination == 1);
+  // Width to diffusion, the dip met only by the record's own check.
+  Rig record(false);
+  record.settings.set_stereo_width(128);
+  record.settings.set_diffusion(0.4f);
+  record.settings.set_width_assigned(true);
+  CHECK(record.settings.SaveState());
+  TestFlash().supply_low = true;
+  record.Tap();
+  record.Tick(1100, true);
+  TestFlash().supply_low = false;
+  TestFlash().pvd_reads = 0;
+  TestFlash().supply_dips = 2;
+  record.Tick(1, true);
+  TestFlash().supply_dips = 0;
+  CHECK(record.ui.options_save_refused_);
+  record.Tick(1100, true);
+  CHECK(!record.ui.options_save_refused_);
+  Settings recorded;
+  CHECK(recorded.Init(false) && recorded.cv_target_ == 2);
+}
+
+// A SEED reset refused at power-up blinks [A] and is retried.
+void TestRefusedResetRetry() {
+  test_checker.Start("TestRefusedResetRetry");
+  Rig r(false);
+  r.settings.mutable_state()->assignable_cv_destination = 2;
+  CHECK(r.settings.SaveState());
+  TestFlash().supply_low = true;
+  r.settings.Init(true);
+  r.ui.Init(&r.settings, &r.gain, &r.calibration, &r.backup);
+  r.ui.LoadOptions();
+  r.Tick(20, true);
+  CHECK(!r.settings.state().assignable_cv_destination);
+  CHECK(r.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  r.Tick(1100, true);
+  CHECK(!r.ui.options_save_refused_);
+  Settings after;
+  CHECK(after.Init(false) && !after.state().assignable_cv_destination);
 }
 
 // Width turned off over its ASSIGN target: a refused save is retried.
@@ -6150,6 +6189,7 @@ int main() {
   TestAssignmentRetry();
   TestUnmaskedAssignmentRetry();
   TestWidthOffRetry();
+  TestRefusedResetRetry();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();

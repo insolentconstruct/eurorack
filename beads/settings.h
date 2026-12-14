@@ -132,8 +132,11 @@ class Settings {
   }
   // The last options save, a State save's included, was refused.
   inline bool options_refused() const { return options_refused_; }
-  // An ASSIGN change a reboot would lose until its State is saved.
-  inline bool assignment_pending() const { return TargetMismatch(); }
+  // An ASSIGN change or SEED reset a reboot would lose until its State is
+  // saved.
+  inline bool assignment_pending() const {
+    return TargetMismatch() || reset_pending_;
+  }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);
@@ -307,6 +310,9 @@ class Settings {
   inline bool write_locked() const { return chunk_storage_.locked(); }
 
   // The last State save was refused, in part, for a low supply.
+  inline uint32_t low_readings() const {
+    return chunk_storage_.low_readings();
+  }
   inline bool supply_refused() const {
     return chunk_storage_.supply_refused();
   }
@@ -370,6 +376,7 @@ class Settings {
   uint8_t saved_target_;  // The CV target boot routes ASSIGN by.
   bool target_held_;  // The record keeps a target RAM has cleared.
   bool destination_held_;  // The State keeps a destination RAM has cleared.
+  bool reset_pending_;  // SEED's defaults are in RAM only.
   volatile uint8_t amount_overrides_;
   // Bank 2: the settings in sector 7, the calibration mirror and the
   // options in sector 6.

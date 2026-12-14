@@ -169,7 +169,8 @@ the supply is back, as for a refused options page; a dip during that retry
 leaves it for the supply's return. A saved
 destination masking a saved target stays saved until the record drops that
 target, also through a move to FEEDBACK or a SEED reset at power-up; a reset
-whose drop is refused keeps its defaults in RAM for the next save, and one
+whose drop or State is refused keeps its defaults in RAM, blinks [A] and is
+retried the same way, and one
 whose drop compacts the journal appends its State to the sector that
 compaction rewrote (#511). Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;

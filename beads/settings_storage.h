@@ -343,7 +343,7 @@ class ChunkStorage {
   // Appends the record, or compacts the mirror sector when it can't. False
   // leaves it in RAM for the next save.
   bool SaveRecord() {
-    if (locked() || Flash::SupplyLow()) {
+    if (locked() || SupplyLow()) {
       return false;
     }
     HAL_FLASH_Unlock();
@@ -474,6 +474,9 @@ class ChunkStorage {
     StateCopy copy;
     return StagedWins(&staged) || (PendingCopy(&copy) && CopyStaged());
   }
+
+  // Low supply readings met by saves so far.
+  inline uint32_t low_readings() const { return low_readings_; }
 
   // The last State save was refused, in part, for a low supply.
   inline bool supply_refused() const {

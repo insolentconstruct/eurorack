@@ -836,14 +836,49 @@ void TestRefusedSeedReset() {
   TestFlash().supply_low = false;
   CHECK(s.state().assignable_cv_amount[0] == 255);
   CHECK(!s.cv_target_ && !s.state().assignable_cv_destination);
+  CHECK(s.assignment_pending());  // The UI cues and retries it.
   Settings b;
   CHECK(b.Init(false) && !b.cv_target_);
   CHECK(b.state().assignable_cv_destination == 2);
+  CHECK(!b.assignment_pending());
   s.SaveState();
+  CHECK(!s.assignment_pending());
   Settings c;
   CHECK(c.Init(false) && !c.cv_target_);
   CHECK(!c.state().assignable_cv_destination);
   CHECK(c.state().assignable_cv_amount[0] == 255);
+  // A reset with no target to drop, refused too, in use or restored.
+  for (int i = 0; i < 4; ++i) {
+    const bool restored = i & 1;
+    const bool low = i < 2;
+    State st = c.state();
+    st.assignable_cv_destination = 2;
+    c.state_ = st;
+    CHECK(c.SaveState());
+    if (restored) {
+      TestFlashDamage(0x081e0000);  // The calibration comes from the mirror.
+    }
+    TestFlash().supply_low = low;
+    Settings u;
+    u.Init(true);
+    TestFlash().supply_low = false;
+    CHECK(!u.state().assignable_cv_destination);
+    CHECK(u.assignment_pending() == low);
+    CHECK(u.SaveState() && !u.assignment_pending());
+    Settings v;
+    CHECK(v.Init(false) && !v.state().assignable_cv_destination);
+  }
+  // The first drop refused by a dip, the second saved with the reset.
+  PrepareMaskedTarget();
+  TestFlash().pvd_reads = 0;
+  TestFlash().supply_dips = 1;
+  Settings dip;
+  dip.Init(true);
+  TestFlash().supply_dips = 0;
+  CHECK(!dip.assignment_pending());
+  Settings dropped;
+  CHECK(dropped.Init(false) && !dropped.cv_target_);
+  CHECK(!dropped.state().assignable_cv_destination);
   // With a new profile's start quality, whose save writes the State as
   // staged, then its record refused: REVERB, never the width target.
   uint8_t profile[kProfileSize];
@@ -947,6 +982,7 @@ void TestSeedResetErases() {
     Settings r;
     r.Init(true);
     const uint32_t count = TestFlashErases() - erases;
+    CHECK(!r.assignment_pending());
     if (!CHECK(count <= 2)) {
       printf("  masked %d: %u erases\n", masked, unsigned(count));
     }
