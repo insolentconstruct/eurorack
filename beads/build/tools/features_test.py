@@ -205,6 +205,8 @@ faults = [
   ('Record byte 28: the calibration carries bytes below 28',
       'beads/settings_storage.h', 'CARRIED_RECORD_SIZE = 30',
       'CARRIED_RECORD_SIZE = 28'),
+  ('No literal constant CARRIED_RECORD_SIZE', 'beads/settings_storage.h',
+      'CARRIED_RECORD_SIZE = 30', 'CARRIED_RECORD_SIZE = 30\n        - 2'),
   ('Record offsets overlap', features.MANIFEST, '"saved": 9,', '"saved": 8,'),
   ('Saved: PITCH', features.MANIFEST, '"saved": 8,\n', ''),
   ('Freeze record layout 2', features.MANIFEST,

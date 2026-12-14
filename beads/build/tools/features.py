@@ -72,9 +72,10 @@ def label(feature):
 
 
 def header_constant(header, name):
-  value = re.search(r'\b%s = (0x[0-9a-f]+|\d+)(?:[;,]|$)' % name, header,
-      re.M).group(1)
-  return int(value, 0)
+  # A literal, ending its declaration or enumerator.
+  match = re.search(r'\b%s = (0x[0-9a-f]+|\d+)(?:[;,]|\s*\})' % name, header)
+  assert match, 'No literal constant %s' % name
+  return int(match.group(1), 0)
 
 
 def check_manifest(features, reserved):
