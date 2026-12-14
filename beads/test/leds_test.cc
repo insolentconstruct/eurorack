@@ -44,13 +44,13 @@ void TestLevels() {
   const Leds::Color full[] = {
     { 128, 0, 48 }, { 255, 144, 0 }, { 0, 255, 192 }, { 192, 192, 208 }
   };
-  // Q4 at 50% is +1 red and -1 blue versus the direct-drive sweep.
+  // The second column is a stock half-brightness cue at 100%.
   // At 15%, the table inverse is within one PWM step of the sweep.
   const Leds::Color expected[][4] = {
-    { { 89, 0, 43 }, { 70, 0, 40 }, { 51, 0, 37 }, { 29, 0, 34 } },
-    { { 181, 117, 0 }, { 140, 103, 0 }, { 97, 86, 0 }, { 51, 65, 0 } },
-    { { 0, 226, 144 }, { 0, 200, 122 }, { 0, 158, 98 }, { 0, 106, 69 } },
-    { { 131, 151, 156 }, { 103, 131, 130 }, { 72, 107, 104 }, { 39, 78, 72 } }
+    { { 89, 0, 43 }, { 32, 0, 24 }, { 51, 0, 37 }, { 29, 0, 34 } },
+    { { 181, 117, 0 }, { 63, 72, 0 }, { 97, 86, 0 }, { 51, 65, 0 } },
+    { { 0, 226, 144 }, { 0, 127, 96 }, { 0, 158, 98 }, { 0, 106, 69 } },
+    { { 131, 151, 156 }, { 48, 96, 104 }, { 72, 107, 104 }, { 39, 78, 72 } }
   };
   const uint8_t levels[] = { 1, 0, 2, 3 };
   const uint8_t percent[] = { 66, 100, 33, 15 };
@@ -110,8 +110,41 @@ void TestMonotonicity() {
   }
 }
 
+void TestCues() {
+  test_checker.Start("cues");
+  // Cues keep the stock law; brightness then dims the frame by the curves.
+  const LedCurvePoint* curves[] = { led_curve_r, led_curve_g, led_curve_b };
+  const float cues[] = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
+  const uint8_t percent[] = { 100, 66, 33, 15 };
+  Leds leds;
+  for (int value = 0; value < 256; ++value) {
+    const Leds::Color color = {
+      uint8_t(value), uint8_t(255 - value), uint8_t(value)
+    };
+    for (int c = 0; c < 5; ++c) {
+      const float a = cues[c];
+      const uint8_t stock[3] = {
+        uint8_t(float(color.r) * a * a),
+        uint8_t(float(color.g) * a),
+        uint8_t(float(color.b) * a)
+      };
+      for (int level = 0; level < 4; ++level) {
+        leds.set_media(color, a);
+        leds.Scale(level);
+        leds.Write();
+        for (int i = 0; i < 3; ++i) {
+          CHECK(frame[LED_MEDIA_R + i] == (level
+              ? DimLed(curves[i], stock[i], percent[level] / 100.0f)
+              : stock[i]));
+        }
+      }
+    }
+  }
+}
+
 int main() {
   TestLevels();
+  TestCues();
   TestMonotonicity();
   return test_checker.failures() != 0;
 }
