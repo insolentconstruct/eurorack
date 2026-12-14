@@ -40,6 +40,7 @@ Keep overrides limited to the hardware or dependencies a suite touches.
 | `delay_mode_stubs/` | Codec handle declarations |
 | `gain_stubs/` | Codec gain writes |
 | `codec_stubs/` | Ordered fake HAL for the real C++98 codec driver: reset, clocks, DMA, silence and callback attachment |
+| `pots_adc_stubs/` | Fake HAL for the real knob-converter driver: ADC, DMA, timer and GPIO handles |
 
 Backup flash globals are declared `extern` in its HAL header; each executable
 owns its initial state. Shared LED methods live in `stubs/leds.cc`.
@@ -78,6 +79,11 @@ Object/dependency files live under each target's own build directory.
 check reset held for 2048 old-rate frames, new clocks stable before reset
 release, silent TX and detached callback throughout, unchanged boot start,
 null callbacks, SAI initialization failures and the one-frame output delay.
+
+`pots_adc.mk` builds the real knob-converter driver against its own fake HAL.
+A converter whose calibration never succeeds gives up after three attempts,
+its knobs read mid-scale and it starts no conversion; the other converter
+calibrates once and converts.
 
 List host suites without Docker or builds:
 
