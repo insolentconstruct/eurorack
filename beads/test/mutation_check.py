@@ -3807,12 +3807,12 @@ cases = [
   ('TestCutStockRollover', 'power_cut', 'beads/settings_storage.h',
     '        : CalibrationCrc() != copy.crc || \\\n',
     '        : true || \\\n'),
-  # #447: the settings sector carries the record, announcing the mirror's
-  # rewrite, before the mirror's erase; a staged record without that.
   # The carried record's bytes past the trailer read back erased.
   ('TestCarriedRecord', 'storage', 'beads/settings_storage.h',
     '    memset(bytes, 0xff, sizeof(bytes));\n    memcpy(bytes, trailer.record',
     '    memset(bytes, 0x00, sizeof(bytes));\n    memcpy(bytes, trailer.record'),
+  # #447: the settings sector carries the record, announcing the mirror's
+  # rewrite, before the mirror's erase; a staged record without that.
   ('TestCutCompaction', 'power_cut', 'beads/settings_storage.h',
     '    const bool records = valid && RecordsInMirror() && record_slot_;',
     '    const bool records = false;'),

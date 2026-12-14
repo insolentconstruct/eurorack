@@ -2017,6 +2017,7 @@ void TestCarriedRecord() {
   CHECK(s.chunk_storage_.SavePersistentData());
   // Only the calibration has the record now.
   Blank(RecordChunk(1), kSectorSize - kCalibrationChunk);
+  memset(&record, 0x5a, sizeof(record));
   Settings loaded;
   loaded.chunk_storage_.Init(&loaded.persistent_data_, &loaded.stored_state_,
       &record, false);

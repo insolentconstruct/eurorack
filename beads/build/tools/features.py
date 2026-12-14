@@ -72,7 +72,8 @@ def label(feature):
 
 
 def header_constant(header, name):
-  value = re.search(r'\b%s = (0x[0-9a-f]+|\d+)\b' % name, header).group(1)
+  value = re.search(r'\b%s = (0x[0-9a-f]+|\d+)(?:[;,]|$)' % name, header,
+      re.M).group(1)
   return int(value, 0)
 
 
