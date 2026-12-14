@@ -45,7 +45,7 @@ Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers ad
 
 Synth start selects Automatic (Stock), starting after ten seconds with both inputs unpatched, or Manual. With inputs unpatched and FREEZE off, hold [A] about a second and a half and release to start; repeat to stop. Patching an input stops it once FREEZE is off. With an input patched, the same hold restarts automatic gain. The hold acts on release, and not at all if a knob or button was used while [A] was down.
 
-Resonator, on page 5 with FEEDBACK, places Rings' modal resonator: Off (Stock), After the grains, Before the buffer, In the feedback or Chord, in fifths. In the feedback is After the grains whose resonance is also recorded: FEEDBACK sends half its loop through the resonator, so each pass rings the modes again, while the level stays near After the grains'. Where After the grains dies away, so does it. In Chord, each new grain strikes one of three voices at the grain's pitch. DRY/WET picks its Material in eighths: Wood, String, Glass, Bell, Marimba, Drum, Bowl or Gong (a Drum strike starts sharp and bends down, a Gong strike starts flat and bends up; Bowl and Gong beat between left and right); REVERB its Ring time: Short, Medium, Long or Very long, each about four times longer. String and Medium are the defaults; page 5 saves like the other pages. PITCH tunes it and Pitch scale snaps it. Attacks hits strike it, and so does SEED: each press, and each rising gate; latched, each gate. In delay mode SEED stays the clock. Before the buffer, a strike while frozen is not heard. With the resonator on, tapping [M] after REVERB, width and diffusion makes the CV input move its damping, until power-off (not saved).
+Resonator, on page 5 with FEEDBACK, places Rings' modal resonator: Off (Stock), After the grains, Before the buffer, In the feedback or Chord, in fifths. In the feedback is After the grains whose resonance is also recorded: FEEDBACK sends half its loop through the resonator, so each pass rings the modes again, while the level stays near After the grains'. Where After the grains dies away, so does it. With Bloom at 48 kHz, it rings the reverb send instead and the recording bypasses it. In Chord, each new grain strikes one of three voices at the grain's pitch. DRY/WET picks its Material in eighths: Wood, String, Glass, Bell, Marimba, Drum, Bowl or Gong (a Drum strike starts sharp and bends down, a Gong strike starts flat and bends up; Bowl and Gong beat between left and right); REVERB its Ring time: Short, Medium, Long or Very long, each about four times longer. String and Medium are the defaults; page 5 saves like the other pages. PITCH tunes it and Pitch scale snaps it. Attacks hits strike it, and so does SEED: each press, and each rising gate; latched, each gate. In delay mode SEED stays the clock. Before the buffer, a strike while frozen is not heard. With the resonator on, tapping [M] after REVERB, width and diffusion makes the CV input move its damping, until power-off (not saved).
 
 ## Plaits synth
 
@@ -72,11 +72,11 @@ Delay mode: Auto (Stock) enters delay at SIZE fully clockwise. Disabled keeps gr
 
 ## Stereo width
 
-Hold [A] and turn DRY/WET to set grain width; release to save. At the bottom of the knob it is Stock; turn upwards to enable width, reaching full random spread clockwise. Minimum width preserves stereo position and centres mono. Each grain, including synth, retains its pan, even at maximum DENSITY. [A] meters green through yellow to red; tapping [A] alone changes quality. Once width is enabled, tap [M] past the three stock destinations to WIDTH, with all mix LEDs pulsing; CV input 7 then adds width. Custom assignments work. Stock retains routing and pan rounding.
+Hold [A] and turn DRY/WET to set grain width; release to save. At the bottom of the knob it is Stock; turn upwards to enable width, reaching full random spread clockwise. Minimum width preserves stereo position and centres mono. Each grain, including synth, retains its pan, even at maximum DENSITY. The Plaits drone and Rings' stereo spread follow width changes while they sound. [A] meters green through yellow to red; tapping [A] alone changes quality. Once width is enabled, tap [M] past the three stock destinations to WIDTH, with all mix LEDs pulsing; CV input 7 then adds width. Custom assignments work. Stock retains routing and pan rounding.
 
 ## Grain diffusion
 
-Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise removes diffusion. Until set, Stock has none and Clouds-style uses its own amount. Setting a nonzero amount adds DIFFUSION after REVERB and WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input 7 then drives diffusion. The amount is saved. Diffusion affects grains only.
+Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise removes diffusion. Until set, Stock has none and Clouds-style uses its own amount. Setting a nonzero amount adds DIFFUSION after REVERB and WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input 7 then drives diffusion. The amount is saved. Diffusion affects the grains and Oliverb.
 
 ## Monophonic grains
 
@@ -94,7 +94,7 @@ SEED starts latched by default. Latching it in stock delay can pop (#183); the f
 
 ## Frozen-buffer autosave
 
-Autosave starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
+Autosave starts after ten seconds of FREEZE, outside the synth, Spectral, Oliverb and Abyss. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
 
 Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE has been off for a minute, or after a power cycle.
 

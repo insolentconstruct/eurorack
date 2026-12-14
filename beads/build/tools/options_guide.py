@@ -407,8 +407,8 @@ DETAILS = [
     "Limiter Off lets loud peaks clip.",
     "Stereo width is not on the pages: hold [A] and turn DRY/WET, then "
     "release [A] to save. Fully CCW is Stock; turn clockwise to spread the "
-    "grains wider, up to a full random spread fully CW. Only new grains "
-    "are affected. When width is on, short presses of [M] add WIDTH after "
+    "grains wider, up to a full random spread fully CW. New grains take the "
+    "new width; the Plaits drone and Rings follow it while they sound. When width is on, short presses of [M] add WIDTH after "
     "the three mix destinations of the assignable CV input (7); all three "
     "mix LEDs pulse together for WIDTH.",
 ]

@@ -35,7 +35,8 @@ Hold [A] and turn DRY/WET to set grain width; release to save. At the
 bottom of the knob it is Stock; turn upwards to enable width, reaching
 full random spread clockwise. Minimum width preserves stereo position
 and centres mono. Each grain, including synth, retains its pan, even at
-maximum DENSITY. [A] meters green through yellow to red; tapping [A]
+maximum DENSITY. The Plaits drone and Rings' stereo spread follow width
+changes while they sound. [A] meters green through yellow to red; tapping [A]
 alone changes quality. Once width is enabled, tap [M] past the three
 stock destinations to WIDTH, with all mix LEDs pulsing; CV input 7 then
 adds width. Custom assignments work. Stock retains routing and pan
@@ -48,8 +49,8 @@ Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise
 removes diffusion. Until set, Stock has none and Clouds-style uses its
 own amount. Setting a nonzero amount adds DIFFUSION after REVERB and
 WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input
-7 then drives diffusion. The amount is saved. Diffusion affects grains
-only.
+7 then drives diffusion. The amount is saved. Diffusion affects the
+grains and Oliverb.
 
 Monophonic grains
 -----------------
@@ -92,9 +93,10 @@ switch at once (below). The unresponsive-module report (#112) is unresolved; thi
 Frozen-buffer autosave
 ----------------------
 
-Autosave starts after ten seconds of FREEZE. Writing the buffer and
-saving the frozen flag each get up to three retries after 10, 20 and 40
-seconds while FREEZE stays on.
+Autosave starts after ten seconds of FREEZE, outside the synth,
+Spectral, Oliverb and Abyss. Writing the buffer and saving the frozen
+flag each get up to three retries after 10, 20 and 40 seconds while
+FREEZE stays on.
 
 Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next
 freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE
@@ -397,7 +399,8 @@ Resonator, on page 5 with FEEDBACK, places Rings' modal resonator: Off
 in fifths. In the feedback is After the grains whose resonance is also
 recorded: FEEDBACK sends half its loop through the resonator, so each
 pass rings the modes again, while the level stays near After the
-grains'. Where After the grains dies away, so does it.
+grains'. Where After the grains dies away, so does it. With Bloom at
+48 kHz, it rings the reverb send instead and the recording bypasses it.
 In Chord, each new grain strikes one of three voices at the grain's pitch.
 DRY/WET picks its Material in eighths: Wood, String, Glass, Bell, Marimba,
 Drum, Bowl or Gong (a Drum strike starts sharp and bends down, a Gong
