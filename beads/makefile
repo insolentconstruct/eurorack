@@ -70,8 +70,9 @@ PACKAGES      += beads/blob
 endif
 
 # The spectral engine uses CMSIS' FFT, faster than ShyFFT on the H7.
+# Plaits' code takes its Beads changes, which Plaits' own build leaves out.
 # Beads never plays Plaits' AUX output, so its engines skip it.
-PROJECT_CONFIGURATION = -DUSE_ARM_FFT -DPLAITS_NO_AUX
+PROJECT_CONFIGURATION = -DUSE_ARM_FFT -DPLAITS_IN_BEADS -DPLAITS_NO_AUX
 
 # Also tested with latest gcc version (8.3.1). Improvement of code size, no
 # improvement of CPU use, much longer compile time.

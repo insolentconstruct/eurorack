@@ -8,7 +8,8 @@ BUILD_ROOT ?= build/
 BUILD_DIR = $(BUILD_ROOT)$(TARGET)/
 HOST_SANITIZERS ?= 1
 # Favor sanitizer runtime over code size in native tests (not firmware builds).
-HOST_FLAGS += -DTEST -O1 -g -Wall -Werror -Wno-unused-local-typedefs \
+# Plaits' code takes its Beads changes, as in the firmware.
+HOST_FLAGS += -DTEST -DPLAITS_IN_BEADS -O1 -g -Wall -Werror -Wno-unused-local-typedefs \
 	$(addprefix -I,$(STUBS)) -I.
 ifeq ($(HOST_SANITIZERS),1)
 HOST_FLAGS += -fsanitize=address,undefined,integer-divide-by-zero \

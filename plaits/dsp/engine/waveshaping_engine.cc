@@ -129,11 +129,14 @@ void WaveshapingEngine::Render(
     float index = mix * wf_gain_modulation.Next() + 0.5f;
     float fold = InterpolateHermite(
         lut_fold + 1, index, 512.0f);
-    out[i] = fold;
 #ifndef PLAITS_NO_AUX
     float fold_2 = -InterpolateHermite(
         lut_fold_2 + 1, index, 512.0f);
+    
     float sine = Sine(aux[i] * 0.25f + 0.5f);
+#endif  // PLAITS_NO_AUX
+    out[i] = fold;
+#ifndef PLAITS_NO_AUX
     aux[i] = sine + (fold_2 - sine) * overtone_gain_modulation.Next();
 #endif  // PLAITS_NO_AUX
   }

@@ -68,10 +68,12 @@ void PhaseDistortionEngine::Render(
   
   // Upsample by 2x
   float* synced = &temp_buffer_[0];
+#ifndef PLAITS_NO_AUX
+  float* free_running = &temp_buffer_[2 * size];
+#endif  // PLAITS_NO_AUX
   shaper_.Render<true, true>(
       f0, modulator_f, pw, 0.0f, amount, synced, 2 * size);
 #ifndef PLAITS_NO_AUX
-  float* free_running = &temp_buffer_[2 * size];
   modulator_.Render<false, true>(
       f0, modulator_f, pw, 0.0f, amount, free_running, 2 * size);
 #endif  // PLAITS_NO_AUX
