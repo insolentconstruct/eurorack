@@ -22,9 +22,9 @@ indications. Full text version in OPTIONS.md.</desc>
 <text x="22" y="334" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Wait about 1 s after the last change before</text>
 <text x="22" y="355" font-size="15" font-weight="normal" fill="#222" text-anchor="start">closing or powering off. After a failed</text>
 <text x="22" y="376" font-size="15" font-weight="normal" fill="#222" text-anchor="start">save attempt, [A] blinks slowly red and the</text>
-<text x="22" y="397" font-size="15" font-weight="normal" fill="#222" text-anchor="start">edits stay active. The save can retry. The</text>
-<text x="22" y="418" font-size="15" font-weight="normal" fill="#222" text-anchor="start">15% LED brightness setting also uses slow</text>
-<text x="22" y="439" font-size="15" font-weight="normal" fill="#222" text-anchor="start">red.</text>
+<text x="22" y="397" font-size="15" font-weight="normal" fill="#222" text-anchor="start">edits stay active until the next save</text>
+<text x="22" y="418" font-size="15" font-weight="normal" fill="#222" text-anchor="start">writes them. The 15% LED brightness setting</text>
+<text x="22" y="439" font-size="15" font-weight="normal" fill="#222" text-anchor="start">also uses slow red.</text>
 <text x="22" y="460" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Move a knob more than a tenth of its travel</text>
 <text x="22" y="481" font-size="15" font-weight="normal" fill="#222" text-anchor="start">before it responds.</text>
 <text x="22" y="517" font-size="17" font-weight="bold" fill="#222" text-anchor="start">FIND THE CONTROLS</text>

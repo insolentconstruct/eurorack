@@ -111,8 +111,9 @@ STEPS = [
 ]
 SAVE_NOTE = (
     "Wait about 1 s after the last change before closing or powering off. "
-    "After a failed save attempt, [A] blinks slowly red and the edits stay active. "
-    "The save can retry. The 15% LED brightness setting also uses slow red."
+    "After a failed save attempt, [A] blinks slowly red and the edits stay active "
+    "until the next save writes them. The 15% LED brightness setting also uses "
+    "slow red."
 )
 NOTES = [
     SAVE_NOTE,
