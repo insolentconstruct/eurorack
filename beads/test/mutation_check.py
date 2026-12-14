@@ -814,6 +814,9 @@ cases = [
   ('TestGrainStealing', 'granular', 'beads/dsp/granular_player.h',
     'fade_time[0] = grain_interval_ + 1;',
     'fade_time[0] = grain_interval_;'),
+  ('TestLongSliceEnvelope', 'delay', 'beads/dsp/delay_controller.h',
+    '    phase_ = std::min(phase_ + phase_increment_, 1.0f);',
+    '    phase_ += phase_increment_;'),
 
 
 ]

@@ -6,6 +6,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- Frozen delay slices longer than about a second no longer invert their envelope near full SHAPE (#515).
 - **Behaviour change:** grains are stolen as in the 2021 and 2024 firmware: from 5 ms between grains the ones closest to their end are taken, where the vanilla source takes the next one in turn below 25 ms (#237). If you used an earlier beads-tuneup build, dense textures with grains 5 ms to just under 25 ms apart sound slightly different, 0.3 to 1.1 dB louder in desktop renders of dense random patches, as with the firmware shipped on stock modules. This costs CPU in that range: in the historical crackle patch a test build peaked at 81.7 to 82.7% of the block instead of 78.1 to 78.8%.
 - DWT tool: `dwt.py openocd sai` reads the SAI status registers (0x40015818, 0x40015838) instead of the write-only clear-flag registers, which always read 0 (#229).
 - A FREEZE press or gate that arrives as a quality, mono/stereo or synth change finishes fading out now holds the change, instead of letting it clear the recording under FREEZE; audio still starts at power-up with the FREEZE gate high (#432, #467).
