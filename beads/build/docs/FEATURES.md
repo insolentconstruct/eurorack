@@ -230,7 +230,7 @@ Damaged storage (boot guard). Bank 2 is read with faults masked and the ECC erro
 | Flash area | TAKEN | FREE / limit |
 |---|---|---|
 | Bootloader, 0x08000000–0x0801FFFF | Reserved 128 KiB sector; updater starts app at 0x08020000 | Not free app space <!-- beads/bootloader/bootloader.cc:53,266-280 --> |
-| CALI + STAT, 0x081E0000–0x081FFFFF | One 128 KiB sector; CALI payload 120 B (6×8 B calibration + 72 B padding), record 128 B; STAT payload 24 B, record 32 B | Append space is owned by storage, not a new feature area; CALI padding[0–71] holds the power-cut recovery trailer (the options record's first 30 bytes, State, generations), not free <!-- beads/settings.h:40-61,101; beads/drivers/cv_adc.h:45-52; beads/settings.cc:88-99; stmlib/system/sector_storage_h7xx.h:58-59,213-224 --> |
+| CALI + STAT, 0x081E0000–0x081FFFFF | One 128 KiB sector; CALI payload 120 B (6×8 B calibration + 72 B padding), record 128 B; STAT payload 24 B, record 32 B | Append space is owned by storage, not a new feature area; CALI padding[0–71] is reserved for the power-cut recovery trailer (the options record's first 30 bytes, State, generations, as each rewrite fills them), not free <!-- beads/settings.h:40-61,101; beads/drivers/cv_adc.h:45-52; beads/settings.cc:88-99; stmlib/system/sector_storage_h7xx.h:58-59,213-224 --> |
 | FRZZ, 0x08100000–0x081BFFFF | Intended reservation: six 128 KiB sectors; 32 B header word + 768,000 B audio | 18,400 B tail: its last 16 KiB (0x081BC000–0x081BFFFF) holds staged State copies and records, not free; header layout below <!-- beads/background_buffer_backup.cc; beads/background_buffer_backup.h; beads/dsp/processor.h:51; stmlib/system/sector_storage_h7xx.h:51-57 --> |
 | Calibration mirror and options, 0x081C0000–0x081DFFFF | TAKEN by Drizzlet: a CALI record, as in the settings sector, written before each settings-sector erase when missing or different, then the options records in 64 B slots (2,046 per erase). Stock ignores it | Restores the calibration when the settings sector is blank <!-- beads/settings_storage.h --> |
 | Application, 0x08020000–0x080FFFFF | Bank 1 after the bootloader | The build fails if the image reaches bank 2 <!-- beads/build/flash_bound.ld --> |
@@ -911,7 +911,7 @@ tuned to the fundamental or the second mode, C3 to C7, peaks at -6.0 to
 -5.0 dBFS, and full-scale noise at -12.9 to -3.9 dBFS, at every rate.
 Spectral restarts it from silence, and so does the granular processor
 when it takes the delay banks back from a synth (#474).
-Granular and delay; spectral and both synths are unchanged. All 32
+Granular and delay; spectral and the synths are unchanged. All 32
 grains still play: on the development
 board, 32 grains plus the resonator measured 77.1% at Bright digital, an
 estimated 88.9% on a module against the 90% limit then in force.
