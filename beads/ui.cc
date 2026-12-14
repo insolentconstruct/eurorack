@@ -131,6 +131,20 @@ void Ui::RetryAssignment(bool state_refused, bool options_refused) {
   }
 }
 
+// An [M]+knob amount the chord ends saves as on the [M] release.
+void Ui::SaveChordState() {
+  bool pot_touched = false;
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    pot_touched = pot_touched || \
+        assignable_cv_pot_[i].editing_hidden_parameter();
+  }
+  if (pot_touched) {
+    SaveAssignment();
+  } else {
+    settings_->SaveState();
+  }
+}
+
 OutputLimiterMode Ui::output_limiter_mode() const {
   return output_limiter_mode_;
 }
@@ -777,7 +791,7 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_SEED) {
     State* state = settings_->mutable_state();
     state->gate_output_mode = !state->gate_output_mode;
-    settings_->SaveState();
+    SaveChordState();
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
       assignable_cv_pot_[i].Unlock();
     }
@@ -792,7 +806,7 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_FREEZE) {
     State* state = settings_->mutable_state();
     state->disable_autosave = !state->disable_autosave;
-    settings_->SaveState();
+    SaveChordState();
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
       assignable_cv_pot_[i].Unlock();
     }

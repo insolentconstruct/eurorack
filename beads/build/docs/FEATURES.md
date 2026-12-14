@@ -163,8 +163,8 @@ the quality is kept before the record names the new profile. Clearing an
 active width or diffusion CV target keeps the saved options as they were until
 the State giving ASSIGN its new destination is saved, so a cut or a refused write leaves the old or the new
 assignment, and [A] blinks while a reboot would route ASSIGN otherwise. Any
-refused ASSIGN step or amount edit, or [A]+knob amount (turning width or
-diffusion off clears its target; also when a chord takes the release), blinks
+refused ASSIGN step or [M]+knob amount, or [A]+knob amount (turning width or
+diffusion off clears its target), also when a chord takes the release, blinks
 [A] too, and one retry saves it once
 the supply is back, as for a refused options page. A saved
 destination masking a saved target stays saved until the record drops that

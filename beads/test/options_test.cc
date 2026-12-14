@@ -725,6 +725,31 @@ void TestUnmaskedAssignmentRetry() {
   CHECK(recorded.Init(false) && recorded.cv_target_ == 2);
 }
 
+// An [M]+knob amount saved by the [M]+SEED or [M]+FREEZE chord: a refused
+// save blinks [A] and is retried.
+void TestAssignChordRetry() {
+  test_checker.Start("TestAssignChordRetry");
+  for (int chord = 0; chord < 2; ++chord) {
+    const Switch other = chord ? SWITCH_FREEZE : SWITCH_SEED;
+    Rig r(false);
+    TestFlash().supply_low = true;
+    r.Down(SWITCH_ASSIGN);
+    r.feedback = 0.25f;
+    r.Tick(100, true);
+    CHECK(r.settings.state().assignable_cv_amount[0] == 64);
+    r.Down(other);
+    r.Up(other);
+    r.Up(SWITCH_ASSIGN);
+    r.Tick(20, true);
+    CHECK(r.ui.options_save_refused_);
+    TestFlash().supply_low = false;
+    r.Tick(1100, true);
+    CHECK(!r.ui.options_save_refused_);
+    Settings after;
+    CHECK(after.Init(false) && after.state().assignable_cv_amount[0] == 64);
+  }
+}
+
 // A SEED reset refused at power-up blinks [A] and is retried.
 void TestRefusedResetRetry() {
   test_checker.Start("TestRefusedResetRetry");
@@ -6305,6 +6330,7 @@ int main() {
   TestWidthOffRetry();
   TestRefusedResetRetry();
   TestChordEditRetry();
+  TestAssignChordRetry();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();

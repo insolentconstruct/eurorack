@@ -244,6 +244,7 @@ class Ui {
   void RefuseOptionsSave();
   void SaveOptions();
   void SaveAssignment();
+  void SaveChordState();
   void RetryAssignment(bool state_refused, bool options_refused);
 
   void OnSwitchPressed(const stmlib::Event& e);
