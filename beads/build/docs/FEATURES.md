@@ -715,7 +715,7 @@ once. During a Delay time crossfade the notch allows for the old and new
 delay times adding in phase, so the loop never rises above unity; other
 material loses up to 3 dB on the passage that fades. Mutable
 Instruments noted that grain levels vary too much for a fixed unity, so
-granular, spectral and both synths keep the stock feedback. Chosen at
+granular, spectral and the synths keep the stock feedback. Chosen at
 power-on, with no panel slot or saved byte.
 
 ### Delay time
