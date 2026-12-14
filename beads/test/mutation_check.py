@@ -4114,6 +4114,9 @@ cases = [
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),1)',
     '# A release update includes the sound region after the application.\n'
     '.PHONY: wav\nifeq ($(PLAITS_BLOBS),2)'),
+  ('TestLongSliceEnvelope', 'delay', 'beads/dsp/delay_controller.h',
+    '    phase_ = std::min(phase_ + phase_increment_, 1.0f);',
+    '    phase_ += phase_increment_;'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

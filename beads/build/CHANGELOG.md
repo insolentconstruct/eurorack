@@ -14,6 +14,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   synth mode, Spectral, Oliverb and Abyss too. A brief dip during a
   settings write no longer stops later settings writes until power-up
   (#510).
+- Frozen delay slices longer than about a second no longer invert their
+  envelope near full SHAPE (#515).
 
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 
