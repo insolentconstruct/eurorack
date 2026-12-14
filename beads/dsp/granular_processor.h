@@ -278,6 +278,10 @@ class GranularProcessor {
     granular_player_.set_legacy_stealing(legacy);
   }
 
+  inline void LimitGrainInterval() {
+    granular_player_.LimitInterval();
+  }
+
 #ifdef DWT_CALIBRATION
   void PrepareCalibration(uint32_t block) {
     granular_player_.PrepareCalibration(&stereo_delay_line_, block);

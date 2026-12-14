@@ -609,6 +609,7 @@ inline void ProcessAudio(
     synth.set_pitch_scale(ui.pitch_scale());
     synth.set_random_intervals(ui.random_intervals());
     synth.set_stereo_width(stereo_width, ui.stereo_width() != 0);
+    synth.LimitGrainInterval();
 #ifdef DWT_CALIBRATION
     const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
@@ -640,6 +641,7 @@ inline void ProcessAudio(
     processor.set_pitch_scale(ui.pitch_scale());
     processor.set_random_intervals(ui.random_intervals());
     processor.set_stereo_width(stereo_width, ui.stereo_width() != 0);
+    processor.LimitGrainInterval();
     processor.set_delay_mode(ui.delay_mode());
     processor.set_evolving_feedback(ui.evolving_feedback());
     float diffusion = settings.diffusion_set()

@@ -445,6 +445,14 @@ class Processor {
     processor_dirty_tape_.set_legacy_stealing(legacy);
   }
 
+  // Once per block, so hours without a grain never overflow its interval.
+  inline void LimitGrainInterval() {
+    processor_digital_.LimitGrainInterval();
+    processor_vintage_digital_.LimitGrainInterval();
+    processor_clean_tape_.LimitGrainInterval();
+    processor_dirty_tape_.LimitGrainInterval();
+  }
+
 #ifdef DWT_CALIBRATION
   void PrepareCalibration(uint32_t block) {
     processor_digital_.PrepareCalibration(block);

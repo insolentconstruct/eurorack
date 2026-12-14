@@ -133,6 +133,11 @@ class Synth {
     wavetable_granular_player_.set_legacy_stealing(legacy);
   }
 
+  // Once per block, so hours without a grain never overflow its interval.
+  inline void LimitGrainInterval() {
+    wavetable_granular_player_.LimitInterval();
+  }
+
  private:
   void RenderBlock(
       bool fixed_decay, bool character,
