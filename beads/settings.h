@@ -134,7 +134,7 @@ class Settings {
     return state_unsaved_ || TargetMismatch();
   }
   // A reboot would load other settings than RAM holds.
-  inline bool unsaved() const { return options_refused_ || state_unsaved(); }
+  inline bool unsaved() const { return options_refused_ || state_unsaved_; }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);

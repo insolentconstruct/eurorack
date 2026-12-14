@@ -766,9 +766,9 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_SEED) {
     State* state = settings_->mutable_state();
     state->gate_output_mode = !state->gate_output_mode;
+    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;
     EndAmountEdit();  // A knob edit this chord ends saves with it.
     settings_->SaveState();
-    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;
     return;
   }
 
@@ -779,13 +779,13 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_FREEZE) {
     State* state = settings_->mutable_state();
     state->disable_autosave = !state->disable_autosave;
+    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;
     EndAmountEdit();
     settings_->SaveState();
     if (mode_ == MODE_CALIBRATION_1) {
       calibrator_->ResumeNormalization();
     }
     mode_ = MODE_DISPLAY_AUTOSAVE;
-    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;
     return;
   }
 

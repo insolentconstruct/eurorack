@@ -36,6 +36,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Saves happen at the gesture, as in stock, with no automatic retry: after a
   refused save, [A] blinks slowly red while a reboot would load other
   settings than the module is using, until the next save writes them.
+- Releasing the buttons while an [M] chord saves no longer steps ASSIGN or
+  the calibration.
 
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 

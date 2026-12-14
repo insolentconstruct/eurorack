@@ -877,6 +877,32 @@ void TestRefusedSeedReset() {
     Settings v;
     CHECK(v.Init(false) && !v.state().assignable_cv_destination);
   }
+  // The masked State at the defaults but for REVERB: a refused reset still
+  // cues, a reboot routing REVERB.
+  Wipe();
+  Settings fresh;
+  fresh.Init(false);
+  State defaults = fresh.state();
+  PrepareMaskedTarget();
+  {
+    PersistentData d;
+    State st;
+    memset(&d, 0, sizeof(d));
+    memset(&st, 0, sizeof(st));
+    StockStorage stock;
+    CHECK(stock.Init(&d, &st));
+    st = defaults;
+    st.assignable_cv_destination = 2;
+    stock.SaveState();
+  }
+  TestFlash().supply_low = true;
+  Settings held;
+  held.Init(true);
+  TestFlash().supply_low = false;
+  CHECK(!held.state().assignable_cv_destination);
+  CHECK(held.unsaved());
+  Settings routed;
+  CHECK(routed.Init(false) && routed.state().assignable_cv_destination == 2);
   // The first drop refused by a dip, the second saved with the reset.
   PrepareMaskedTarget();
   TestFlash().pvd_reads = 0;

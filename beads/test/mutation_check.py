@@ -4187,12 +4187,31 @@ cases = [
   ('TestCutAssignment', 'power_cut', 'beads/settings.cc',
     '    CheckRecord();\n  }\n  state_unsaved_ = !saved && !StateKept();',
     '    CheckRecord();\n  }\n  state_unsaved_ = !saved;'),
-  ('TestCalibrationChordReleaseDuringSave', 'options', 'beads/ui.cc',
+  ('TestChordReleaseDuringSave', 'options', 'beads/ui.cc',
     '    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;\n'
-    '    if (EndAmountEdit()) {',
-    '    if (EndAmountEdit()) {'),
+    '    if (EndAmountEdit()) {\n'
+    '      settings_->SaveState();  // The knob edit this chord ends.\n'
+    '    }\n',
+    '    if (EndAmountEdit()) {\n'
+    '      settings_->SaveState();  // The knob edit this chord ends.\n'
+    '    }\n'
+    '    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;\n'),
+  ('TestChordReleaseDuringSave', 'options', 'beads/ui.cc',
+    '    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;\n'
+    '    EndAmountEdit();  // A knob edit this chord ends saves with it.\n'
+    '    settings_->SaveState();\n',
+    '    EndAmountEdit();  // A knob edit this chord ends saves with it.\n'
+    '    settings_->SaveState();\n'
+    '    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;\n'),
+  ('TestChordReleaseDuringSave', 'options', 'beads/ui.cc',
+    '    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;\n'
+    '    EndAmountEdit();\n'
+    '    settings_->SaveState();\n',
+    '    EndAmountEdit();\n'
+    '    settings_->SaveState();\n'
+    '    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;\n'),
   ('TestRefusedResetCue', 'options', 'beads/settings.h',
-    '  inline bool unsaved() const { return options_refused_ || state_unsaved(); }',
+    '  inline bool unsaved() const { return options_refused_ || state_unsaved_; }',
     '  inline bool unsaved() const { return options_refused_; }'),
   ('TestAssignChordCue', 'options', 'beads/settings.h',
     '    return state_unsaved_ || TargetMismatch();',

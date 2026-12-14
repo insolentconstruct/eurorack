@@ -2733,6 +2733,25 @@ void TestOptionsSaveRefusal() {
   CHECK(rebooted.Init(false));
   CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 3);
 
+  // A refusal while the page stays open blinks red over the page's value.
+  int red[2] = { 0, 0 };
+  for (int low = 0; low < 2; ++low) {
+    Rig open(false);
+    open.EnterPage(3);
+    TestFlash().supply_low = low;
+    open.feedback = 0.35f;
+    open.Tick(1020, true);
+    CHECK(open.ui.options_save_refused_ == bool(low));
+    CHECK(open.ui.options_.stage() != Options::STAGE_INACTIVE);
+    for (int i = 0; i < 2048; ++i) {
+      open.Tick(1, true);
+      red[low] += open.ui.leds_.intensity_[LED_MEDIA_R] &&
+          !open.ui.leds_.intensity_[LED_MEDIA_G] &&
+          !open.ui.leds_.intensity_[LED_MEDIA_B];
+    }
+    TestFlash().supply_low = false;
+  }
+  CHECK(red[1] > red[0]);
   // A newer edit's own save writes the batch.
   Rig latest(false);
   latest.EnterPage(3);
@@ -5572,47 +5591,58 @@ void TestAssignChordEditDuringSave() {
   }
 }
 
-// Both buttons released during the calibration chord's save, once it has
-// ended the edit.
+// Every button released during a chord's save, once it has ended the edit.
 int chord_releases = 0;
 
 void ReleaseTick() {
-  if (ticked_rig->ui.assignable_cv_pot_[Ui::MIX_PARAMETER_FEEDBACK].
-          editing_hidden_parameter()) {
-    return;
+  for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
+    if (ticked_rig->ui.assignable_cv_pot_[i].editing_hidden_parameter()) {
+      return;
+    }
   }
   ++chord_releases;
-  test_down[SWITCH_MEDIA] = test_down[SWITCH_ASSIGN] = false;
+  for (int i = 0; i < SWITCH_LAST; ++i) {
+    test_down[i] = false;
+  }
   for (int i = 0; i < 8; ++i) {
     ticked_rig->ui.Poll();
   }
 }
 
-// The chord's releases stay ignored though they come during its save: no
-// calibration step is taken.
-void TestCalibrationChordReleaseDuringSave() {
-  test_checker.Start("TestCalibrationChordReleaseDuringSave");
-  int raised = 0;
-  for (edit_boundary = 1; ; ++edit_boundary) {
-    Rig r(false);
-    r.Down(SWITCH_MEDIA);
-    r.feedback = 0.8f;
-    r.Tick(100, true);
-    test_down[SWITCH_ASSIGN] = true;
-    r.Tick(8, false);
-    ticked_rig = &r;
-    boundaries = 0;
-    boundary_interrupt = &ReleaseTick;
-    r.ui.DoEvents();
-    boundary_interrupt = NULL;
-    r.Tick(20, true);
-    CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
-    if (boundaries < edit_boundary) {
-      break;
+// A chord's releases stay ignored though they come during its save: no
+// ASSIGN step or calibration step is taken.
+void TestChordReleaseDuringSave() {
+  test_checker.Start("TestChordReleaseDuringSave");
+  for (int chord = 0; chord < 3; ++chord) {
+    const Switch held = chord == 2 ? SWITCH_MEDIA : SWITCH_ASSIGN;
+    const Switch other = chord == 0 ? SWITCH_SEED
+        : (chord == 1 ? SWITCH_FREEZE : SWITCH_ASSIGN);
+    int raised = 0;
+    chord_releases = 0;
+    for (edit_boundary = 1; ; ++edit_boundary) {
+      Rig r(false);
+      r.Down(held);
+      r.feedback = 0.8f;
+      r.Tick(100, true);
+      const uint8_t destination = r.settings.state().assignable_cv_destination;
+      test_down[other] = true;
+      r.Tick(8, false);
+      ticked_rig = &r;
+      boundaries = 0;
+      boundary_interrupt = &ReleaseTick;
+      r.ui.DoEvents();
+      boundary_interrupt = NULL;
+      r.Tick(20, true);
+      CHECK(r.settings.state().assignable_cv_destination == destination);
+      CHECK(r.ui.mode_ == (chord == 2 ? Ui::MODE_CALIBRATION_1
+          : (chord ? Ui::MODE_DISPLAY_AUTOSAVE : Ui::MODE_NORMAL)));
+      if (boundaries < edit_boundary) {
+        break;
+      }
+      ++raised;
     }
-    ++raised;
+    CHECK(raised > 4 && chord_releases > 4);
   }
-  CHECK(raised > 4 && chord_releases > 4);
 }
 
 // The Spectral refusal cue leaves the calibration rejection blink whole
@@ -6425,7 +6455,7 @@ int main() {
   TestCalibrationChordSave();
   TestStockFeedbackRecordRefused();
   TestAssignChordEditDuringSave();
-  TestCalibrationChordReleaseDuringSave();
+  TestChordReleaseDuringSave();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();
