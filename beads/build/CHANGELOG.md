@@ -20,6 +20,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   glitch until FREEZE is released (#514).
 - Frozen delay slices longer than about a second no longer invert their
   envelope near full SHAPE (#515).
+- A knob converter that never calibrates no longer stops the start-up:
+  after three attempts its knobs read as centred (#516).
 
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 
