@@ -804,6 +804,16 @@ cases = [
   ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
     '      thaw_retries_ = 0;\n      SaveThaw();\n    }',
     '      thaw_retries_ = 0;\n      SaveState(false);\n    }'),
+  # #237: 2021/2024 grain stealing rotates below 5 ms and sorts from 5 ms.
+  ('TestGrainStealing', 'granular', 'beads/dsp/granular_player.h',
+    'if (grain_interval_ < instant_crossfade_time_) {',
+    'if (grain_interval_ <= instant_crossfade_time_) {'),
+  ('TestGrainStealing', 'granular', 'beads/dsp/granular_player.h',
+    'if (grain_interval_ < instant_crossfade_time_) {',
+    'if (grain_interval_ < 5 * instant_crossfade_time_) {'),
+  ('TestGrainStealing', 'granular', 'beads/dsp/granular_player.h',
+    'fade_time[0] = grain_interval_ + 1;',
+    'fade_time[0] = grain_interval_;'),
 
 
 ]

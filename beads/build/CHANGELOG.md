@@ -6,6 +6,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- **Behaviour change:** grains are stolen as in the 2021 and 2024 firmware: from 5 ms between grains the ones closest to their end are taken, where the vanilla source takes the next one in turn up to 25 ms (#237). If you used an earlier beads-tuneup build, dense grain textures (grains 5 to 25 ms apart) sound slightly different and 0.3 to 1.1 dB louder; this matches stock modules.
 - DWT tool: `dwt.py openocd sai` reads the SAI status registers (0x40015818, 0x40015838) instead of the write-only clear-flag registers, which always read 0 (#229).
 - A FREEZE press or gate that arrives as a quality, mono/stereo or synth change finishes fading out now holds the change, instead of letting it clear the recording under FREEZE; audio still starts at power-up with the FREEZE gate high (#432, #467).
 - A thaw whose save was refused for a low supply is saved once the supply recovers, retried up to three times 10, 20 and 40 s apart, so the discarded recording no longer returns at the next power-up (#483).

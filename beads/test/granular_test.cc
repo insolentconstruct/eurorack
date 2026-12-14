@@ -376,6 +376,46 @@ DelayGranularPlayer& Player() {
   return processor.processor_digital_.granular_player_;
 }
 
+// 2021/2024 stealing: rotate below 5 ms, sort by time left from 5 ms.
+void TestGrainStealing() {
+  test_checker.Start("TestGrainStealing");
+  const int rates[] = { 24000, 32000, 48000 };
+  for (int rate = 0; rate < 3; ++rate) {
+    const int instant = rates[rate] / 200;
+    const int simple = rates[rate] / 40;
+    const int preemptive = rates[rate] / 10;
+    const int intervals[] = {
+      rates[rate] * 49 / 10000, instant - 1, instant, instant + 1,
+      rates[rate] * 249 / 10000, simple - 1, simple, simple + 1,
+      preemptive, preemptive + 1
+    };
+    for (int test = 0; test < 10; ++test) {
+      DelayGranularPlayer player;
+      player.Init(float(rates[rate]));
+      for (int i = 0; i < 32; ++i) {
+        player.grain_[i].remaining_samples_ = 100000 + 31 - i;
+      }
+      const int interval = intervals[test];
+      const bool rotate = interval < instant;
+      int fade[] = { instant, instant, interval, preemptive };
+      if (rotate) {
+        fade[0] = interval + 1;
+        fade[2] = instant;
+      } else if (interval > preemptive) {
+        std::swap(fade[2], fade[3]);
+      }
+      player.grain_interval_ = interval;
+      player.SortGrainList(false);
+      for (int i = 0; i < 4; ++i) {
+        const int index = rotate ? i + 1 : 31 - i;
+        CHECK(player.grain_priority_list_[i] == &player.grain_[index]);
+        CHECK(player.grain_priority_list_[i]->remaining_samples() == fade[i]);
+      }
+      CHECK(player.grain_interval_ == 0);
+    }
+  }
+}
+
 void TestMonophonicGrains() {
   test_checker.Start("TestMonophonicGrains");
   for (int interval = 48; interval <= 480; interval *= 10) {
@@ -665,6 +705,7 @@ void TestCvChannelIsolation() {
 
 int main() {
   InitTestFpu();
+  TestGrainStealing();
   TestMonophonicGrains();
   TestProcessorGrainLatch();
   TestProcessorEnvelopeCompletion();
