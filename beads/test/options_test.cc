@@ -677,6 +677,48 @@ void TestUnmaskedAssignmentRetry() {
   r.ui.SaveOptions();
   Settings after;
   CHECK(after.Init(false) && after.state().assignable_cv_destination == 1);
+  // A dip during the retry leaves it armed for the supply's return.
+  Rig dip(false);
+  TestFlash().supply_low = true;
+  dip.Tap();
+  dip.Tick(1100, true);
+  TestFlash().supply_low = false;
+  TestFlash().pvd_reads = 0;
+  TestFlash().supply_dips = 2;  // The retry passes the check, the save not.
+  dip.Tick(1, true);
+  TestFlash().supply_dips = 0;
+  CHECK(dip.ui.options_save_refused_ && dip.settings.supply_refused());
+  dip.Tick(1100, true);
+  CHECK(!dip.ui.options_save_refused_);
+  Settings dipped;
+  CHECK(dipped.Init(false) && dipped.state().assignable_cv_destination == 1);
+}
+
+// Width turned off over its ASSIGN target: a refused save is retried.
+void TestWidthOffRetry() {
+  test_checker.Start("TestWidthOffRetry");
+  Rig r(false);
+  r.settings.set_stereo_width(128);
+  r.settings.set_width_assigned(true);
+  r.settings.mutable_state()->assignable_cv_destination = 0;
+  CHECK(r.settings.SaveState());
+  r.Tick(20, true);
+  r.Down(SWITCH_MEDIA);
+  r.pot = .9f;
+  r.Tick(20, true);
+  r.pot = .06f;
+  r.Tick(20, true);
+  CHECK(!r.settings.stereo_width() && !r.settings.width_assigned());
+  TestFlash().supply_low = true;
+  r.Up(SWITCH_MEDIA);
+  r.Tick(20, true);
+  CHECK(r.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  r.Tick(1100, true);
+  CHECK(!r.ui.options_save_refused_);
+  Settings after;
+  CHECK(after.Init(false) && !after.width_assigned());
+  CHECK(!after.stereo_width());
 }
 
 void TestStockAssignAmounts() {
@@ -6107,6 +6149,7 @@ int main() {
   TestStockAssignAmounts();
   TestAssignmentRetry();
   TestUnmaskedAssignmentRetry();
+  TestWidthOffRetry();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();

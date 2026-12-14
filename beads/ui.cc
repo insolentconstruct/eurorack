@@ -909,8 +909,9 @@ void Ui::OnSwitchReleased(const Event& e) {
             }
           }
         } else {
-          // Save the manual gain, width or diffusion settings.
-          settings_->SaveState();
+          // Save the manual gain, width or diffusion settings: turned off,
+          // width or diffusion also clears its ASSIGN target.
+          SaveAssignment();
         }
         for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
           if (media_amount(i)) {
@@ -1016,6 +1017,8 @@ void Ui::DoEvents() {
     // Bound unattended attempts if the storage itself fails.
     retry_options_save_ = false;
     SaveOptions();
+    // A dip during an ASSIGN retry leaves it for the supply's return.
+    retry_options_save_ = assignment_unsaved_ && settings_->supply_refused();
   }
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;

@@ -3150,6 +3150,14 @@ cases = [
     '  if ((settings_->options_refused() || assignment_unsaved_) &&',
     '  if ((settings_->options_refused() || false) &&'),
   ('TestUnmaskedAssignmentRetry', 'options', 'beads/ui.cc',
+    '    retry_options_save_ = assignment_unsaved_ && settings_->supply_refused();',
+    '    retry_options_save_ = false;'),
+  ('TestWidthOffRetry', 'options', 'beads/ui.cc',
+    '          // width or diffusion also clears its ASSIGN target.\n'
+    '          SaveAssignment();',
+    '          // width or diffusion also clears its ASSIGN target.\n'
+    '          settings_->SaveState();'),
+  ('TestUnmaskedAssignmentRetry', 'options', 'beads/ui.cc',
     '  assignment_unsaved_ = assignment && !saved;',
     '  assignment_unsaved_ = false;'),
   ('TestSeedResetErases', 'power_cut', 'beads/settings.cc',
