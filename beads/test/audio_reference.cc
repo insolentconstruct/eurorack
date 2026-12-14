@@ -112,11 +112,14 @@ int main(int argc, char** argv) {
           freeze[i] = block > 1800 && block < 3300;
           seed[i] = sample % 401 == 0 ? stmlib::GATE_FLAG_RISING : stmlib::GATE_FLAG_LOW;
         }
+        // As the audio callback does before each block.
         if (mode >= kSynth) {
+          synth.LimitGrainInterval();
           synth.Render(mode == kSynthUnpatched ? SEED_BUTTON_STATE_OFF : SEED_BUTTON_STATE_ON,
               mode == kSynthUnpatched ? NULL : seed, freeze, static_cast<Synth::Resolution>(media),
               density, p, mix, output, size);
         } else {
+          processor.LimitGrainInterval();
           processor.Process(SEED_BUTTON_STATE_ON, seed, freeze, density, p, mix,
               input, output, size);
         }

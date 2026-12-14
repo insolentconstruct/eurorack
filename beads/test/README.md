@@ -17,10 +17,11 @@ a smaller header.
 `audio_reference.sha256`. Use the pinned image for stable compiler output.
 `--optimizations` additionally compares against the four preserved DSP headers
 in `reference/`, built with the same flags; they also carry the restore-only
-`RebuildTail`, which renders no audio. Twenty scenarios cover four media
-and stereo grains, mono grains, delay, synth and unpatched synth. Each uses
-2,400 warm-up blocks and 2,000 capture blocks, checks finite/nonzero output,
-and exercises feedback, reverb, modulation and freeze at stock defaults.
+`RebuildTail`, which renders no audio, and the per-block `LimitGrainInterval`,
+which changes nothing before hours without a grain. Twenty scenarios cover
+four media and stereo grains, mono grains, delay, synth and unpatched synth.
+Each uses 2,400 warm-up blocks and 2,000 capture blocks, checks finite/nonzero
+output, and exercises feedback, reverb, modulation and freeze at stock defaults.
 Host floating point comparisons do not establish ARM equivalence.
 
 CI runs these checks and two pinned firmware/WAV release builds, checks release

@@ -218,6 +218,10 @@ class GranularProcessor {
     }
   }
   
+  inline void LimitGrainInterval() {
+    granular_player_.LimitInterval();
+  }
+
 #ifdef DWT_CALIBRATION
   void PrepareCalibration(unsigned block) {
     granular_player_.PrepareCalibration(&stereo_delay_line_, block);

@@ -28,6 +28,7 @@
 #include "beads/test/test_fpu.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <stdint.h>
 
@@ -416,6 +417,52 @@ void TestGrainStealing() {
   }
 }
 
+// Hours without a grain: the next one steals as after a ten-second pause.
+void LongPauseGrains(int interval, int elapsed, bool mono, int* remaining) {
+  InitProcessor();
+  parameters.monophonic_mode = mono;
+  for (int i = 0; i < 32; ++i) {
+    ProcessSample(true);
+    ProcessSample(false);
+  }
+  Player().grain_interval_ = interval;
+  // The firmware limits the interval before each block.
+  for (int i = 0; i < 64; ++i) {
+    processor.LimitGrainInterval();
+    ProcessSample(false);
+  }
+  processor.LimitGrainInterval();
+  CHECK(Player().grain_interval_ == elapsed);
+  // Every grain still playing, so each fade the new grain sets shows.
+  int before[32];
+  for (int i = 0; i < 32; ++i) {
+    Player().grain_[i].remaining_samples_ = 100000 + i;
+    before[i] = Player().grain_[i].remaining_samples();
+  }
+  ProcessSample(true);
+  // The new grain steals one and fades at least two more.
+  int faded = 0;
+  for (int i = 0; i < 32; ++i) {
+    remaining[i] = Player().grain_[i].remaining_samples();
+    faded += remaining[i] != before[i] - 1;
+  }
+  CHECK(faded >= 3);
+}
+
+void TestLongGrainPause() {
+  test_checker.Start("TestLongGrainPause");
+  for (int mono = 0; mono < 2; ++mono) {
+    int paused[32];
+    int overflowed[32];
+    LongPauseGrains(480000, 480064, mono, paused);
+    LongPauseGrains(INT_MAX - 32, kMaxGrainInterval, mono, overflowed);
+    for (int i = 0; i < 32; ++i) {
+      CHECK(overflowed[i] >= 0);
+      CHECK(overflowed[i] == paused[i]);
+    }
+  }
+}
+
 void TestMonophonicGrains() {
   test_checker.Start("TestMonophonicGrains");
   for (int interval = 48; interval <= 480; interval *= 10) {
@@ -706,6 +753,7 @@ void TestCvChannelIsolation() {
 int main() {
   InitTestFpu();
   TestGrainStealing();
+  TestLongGrainPause();
   TestMonophonicGrains();
   TestProcessorGrainLatch();
   TestProcessorEnvelopeCompletion();

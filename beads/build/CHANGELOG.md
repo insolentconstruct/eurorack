@@ -6,6 +6,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- The first grain after about 12 hours without one no longer steals as if grains were arriving fast, with a negative fade: the audio callback holds the grain interval at 2^30 samples (6.2 h at 48 kHz) once per block, in the granular processor and the synth. Shorter pauses and the 20 audio reference scenarios are unchanged; 27 instructions per granular block and 8 per synth block, none per sample (#504).
 - A restored frozen recording in clean tape or vintage digital keeps its last frame, and every restored recording gets back the copy of its first frames past the end, so reads across the end of the buffer no longer glitch until FREEZE is released (#514).
 - Frozen delay slices longer than about a second no longer invert their envelope near full SHAPE (#515).
 - Long delay slices also end at zero gain near full SHAPE, so the restart no longer clicks: the slice envelope follows the sample count. The 20 audio reference scenarios are unchanged (#520).

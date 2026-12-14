@@ -217,6 +217,10 @@ class GranularProcessor {
       }
     }
   }
+
+  inline void LimitGrainInterval() {
+    granular_player_.LimitInterval();
+  }
   
  private:
   inline void DownsampleGate(const bool* in, bool* out, size_t size) {

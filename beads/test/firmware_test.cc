@@ -28,6 +28,7 @@
 #include "beads/test/test_fpu.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -1733,6 +1734,46 @@ void TestSeedReplugDiscardsDelayedGate() {
   CHECK(processor.trigger_generator_.pulse_count_ == (pulses + 1) % 48);
 }
 
+// Hours without a grain: each audio block keeps every grain interval in range.
+void TestGrainIntervalLimit() {
+  test_checker.Start("TestGrainIntervalLimit");
+  Rig r(false);
+  r.Settle();
+  CHECK(!synth_mode);
+  // DENSITY at noon starts no grain.
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  r.Tick(100);
+  DelayGranularPlayer* players[] = {
+    &processor.processor_digital_.granular_player_,
+    &processor.processor_vintage_digital_.granular_player_,
+    &processor.processor_clean_tape_.granular_player_,
+    &processor.processor_dirty_tape_.granular_player_
+  };
+  for (int i = 0; i < 4; ++i) {
+    players[i]->grain_interval_ = INT_MAX - 64;
+  }
+  r.Tick(10);
+  int longest = 0;
+  for (int i = 0; i < 4; ++i) {
+    CHECK(players[i]->grain_interval_ <= kMaxGrainInterval +
+        int(kMaxCodecBlockSize));
+    longest = std::max(longest, players[i]->grain_interval_);
+  }
+  CHECK(longest > kMaxGrainInterval);
+
+  Rig s;
+  s.StartAutomatic();
+  CHECK(synth_mode);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  s.Tick(100);
+  WavetableGranularPlayer* player = &synth.wavetable_granular_player_;
+  player->grain_interval_ = INT_MAX - 64;
+  s.Tick(10);
+  CHECK(player->grain_interval_ > kMaxGrainInterval);
+  CHECK(player->grain_interval_ <= kMaxGrainInterval +
+      int(kMaxCodecBlockSize));
+}
+
 int main() {
   InitTestFpu();
   setbuf(stdout, NULL);
@@ -1741,6 +1782,7 @@ int main() {
   if (flash == MAP_FAILED) return 2;
   TestMainLoopMatchesHarness();
   TestAutomaticSelfPlay();
+  TestGrainIntervalLimit();
   TestMonoStereo();
   TestFrozenQualityLock();
   TestOverwriteIndicator();

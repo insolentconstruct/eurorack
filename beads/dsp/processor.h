@@ -181,6 +181,14 @@ class Processor {
       FloatFrame* out,
       size_t size);
   
+  // Once per block, so hours without a grain never overflow its interval.
+  inline void LimitGrainInterval() {
+    processor_digital_.LimitGrainInterval();
+    processor_vintage_digital_.LimitGrainInterval();
+    processor_clean_tape_.LimitGrainInterval();
+    processor_dirty_tape_.LimitGrainInterval();
+  }
+
 #ifdef DWT_CALIBRATION
   void PrepareCalibration(unsigned block) {
     processor_digital_.PrepareCalibration(block);
