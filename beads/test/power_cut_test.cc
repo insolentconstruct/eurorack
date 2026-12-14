@@ -567,6 +567,12 @@ void ActTarget(Settings* s) {
   s->SaveState();
 }
 
+// [M]+knob to FEEDBACK.
+void ActFeedback(Settings* s) {
+  s->mutable_state()->assignable_cv_destination = 0;
+  s->SaveState();
+}
+
 // The width target masked by stock's REVERB, then SEED at power-up.
 void PrepareMaskedTarget() {
   assign_from = 1;
@@ -790,12 +796,129 @@ void TestCutAssignment() {
       &ActRecovery, true };
   Run(restore);
   RunRefusedDrop(restore);
+  // FEEDBACK from REVERB over the masked target: REVERB or FEEDBACK.
+  const Scenario feedback = { "TestCutAssignment", &PrepareMaskedTarget,
+      &ActFeedback, false };
+  Run(feedback);
+  RunRefusals(feedback);
   // A target set, then replaced, in one session.
   assign_from = 0;
   RunSecondSave(&ActTarget, &ActCustomAmounts);
   // A held target, then its width turned off.
   assign_from = 1;
   RunSecondSave(&ActSkippedCustomAmounts, &ActWidthOff);
+}
+
+// SEED at power-up over a masked target with every write refused: the reset
+// waits in RAM, and the next save lands it whole.
+void TestRefusedSeedReset() {
+  test_checker.Start("TestRefusedSeedReset");
+  PrepareMaskedTarget();
+  {
+    PersistentData d;
+    State st;
+    memset(&d, 0, sizeof(d));
+    memset(&st, 0, sizeof(st));
+    StockStorage stock;
+    CHECK(stock.Init(&d, &st));
+    st.assignable_cv_amount[0] = 7;
+    stock.SaveState();
+  }
+  TestFlash().supply_low = true;
+  Settings s;
+  s.Init(true);
+  TestFlash().supply_low = false;
+  CHECK(s.state().assignable_cv_amount[0] == 255);
+  CHECK(!s.cv_target_ && !s.state().assignable_cv_destination);
+  Settings b;
+  CHECK(b.Init(false) && !b.cv_target_);
+  CHECK(b.state().assignable_cv_destination == 2);
+  s.SaveState();
+  Settings c;
+  CHECK(c.Init(false) && !c.cv_target_);
+  CHECK(!c.state().assignable_cv_destination);
+  CHECK(c.state().assignable_cv_amount[0] == 255);
+  // With a new profile's start quality, whose save writes the State as
+  // staged, then its record refused: REVERB, never the width target.
+  uint8_t profile[kProfileSize];
+  ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  PrepareMaskedTarget();
+  TestFlash().supply_low = true;
+  Settings r;
+  r.Init(true, profile);
+  TestFlash().supply_low = false;
+  CHECK(r.start_quality_pending_);
+  r.chunk_storage_.compaction_failed_ = true;
+  TestFlash().refused_word = 0x081c0000 + kCalibrationChunk + \
+      kRecordChunk * (r.chunk_storage_.next_record_index_ - 1);
+  r.SaveOptions();
+  TestFlash().refused_word = 0;
+  Settings d;
+  CHECK(d.Init(false, profile) && !d.cv_target_);
+  CHECK(d.state().assignable_cv_destination == 2);
+}
+
+// FEEDBACK over a masked target, skipped for low supply, then a calibration
+// save: REVERB, until a State save lands FEEDBACK.
+void TestSkippedFeedback() {
+  test_checker.Start("TestSkippedFeedback");
+  PrepareMaskedTarget();
+  Settings f;
+  CHECK(f.Init(false) && f.state().assignable_cv_destination == 2);
+  TestFlash().supply_low = true;
+  ActFeedback(&f);
+  TestFlash().supply_low = false;
+  CHECK(f.SavePersistentData());
+  Settings b;
+  CHECK(b.Init(false) && !b.cv_target_);
+  CHECK(b.state().assignable_cv_destination == 2);
+  f.SaveState();
+  Settings c;
+  CHECK(c.Init(false) && !c.cv_target_);
+  CHECK(!c.state().assignable_cv_destination);
+  // From REVERB alone, FEEDBACK with a new profile's start quality pending
+  // lands at once.
+  uint8_t profile[kProfileSize];
+  ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  assign_from = 0;
+  PrepareAssignment(false);
+  Settings r;
+  CHECK(r.Init(false, profile) && r.start_quality_pending_);
+  ActFeedback(&r);
+  Settings e;
+  CHECK(e.Init(false, profile) && !e.cv_target_);
+  CHECK(!e.state().assignable_cv_destination);
+  // FEEDBACK with a new profile's start quality pending: every cut leaves
+  // REVERB or FEEDBACK, and the save lands FEEDBACK.
+  PrepareMaskedTarget();
+  SaveImage();
+  int count = -1;
+  for (int cut = -1; cut <= count; ++cut) {
+    for (int tear = 0; tear < (cut >= 0 && cut < count ? kTears : 1);
+        ++tear) {
+      RestoreImage();
+      Settings q;
+      CHECK(q.Init(false, profile) && q.start_quality_pending_);
+      const uint32_t operations = test_writes + TestFlashErases();
+      TestFlashBudget() = cut;
+      TestFlashTear() = tear;
+      ActFeedback(&q);
+      TestFlashBudget() = -1;
+      TestFlashTear() = 0;
+      if (cut < 0) {
+        count = int(test_writes + TestFlashErases() - operations);
+        CHECK(!q.options_refused());
+      }
+      Settings d;
+      CHECK(d.Init(false, profile));
+      const uint8_t destination = d.state().assignable_cv_destination;
+      if (!CHECK(!d.cv_target_ && (destination == 2 || !destination)) ||
+          !CHECK(cut >= 0 || !destination)) {
+        printf("  start quality cut %d tear %d: target %d destination %d\n",
+            cut, tear, d.cv_target_, destination);
+      }
+    }
+  }
 }
 
 // The first save after a new profile's start quality sets a target: every
@@ -1078,6 +1201,8 @@ int main() {
   TestCutBootRestore();
   TestCutAssignment();
   TestCutStartQualityAssignment();
+  TestRefusedSeedReset();
+  TestSkippedFeedback();
   TestStockSameCalibration();
   TestLoadsReadsAfresh();
   TestDamagedBootQuiet();

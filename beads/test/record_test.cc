@@ -1030,6 +1030,65 @@ void TestRefusedTargetRecord() {
   }
 }
 
+// FEEDBACK over a target stock masked with REVERB, the record refused and
+// the State landing: REVERB until both land, never the old target.
+void TestRefusedFeedbackRecord() {
+  test_checker.Start("TestRefusedFeedbackRecord");
+  for (int target = 1; target <= 2; ++target) {
+    // FEEDBACK, or custom amounts that mask the target as REVERB did.
+    for (int destination = 0; destination <= 3; destination += 3) {
+      Setup(kCalibration, 2);
+      Settings s;
+      CHECK(s.Init(false));
+      s.set_stereo_width(150);
+      s.set_diffusion(0.5f);
+      s.set_width_assigned(target == 1);
+      s.set_diffusion_assigned(target == 2);
+      s.SaveState();
+      PersistentData data;
+      State state;
+      StockStorage stock;
+      CHECK(StockInit(&data, &state, &stock));
+      state.assignable_cv_destination = 2;
+      stock.SaveState();
+      Settings t;
+      CHECK(t.Init(false) && !t.cv_target_);
+      t.chunk_storage_.compaction_failed_ = true;
+      TestFlash().refused_word = RecordChunk(
+          t.chunk_storage_.next_record_index_);
+      t.mutable_state()->assignable_cv_destination = destination;
+      t.SaveState();
+      t.SavePersistentData();
+      TestFlash().refused_word = 0;
+      Settings b;
+      CHECK(b.Init(false) && !b.cv_target_);
+      CHECK(b.state().assignable_cv_destination == (destination ? 3 : 2));
+      t.chunk_storage_.compaction_failed_ = false;
+      t.SaveState();
+      CHECK(!t.options_refused());
+      Settings c;
+      CHECK(c.Init(false) && !c.cv_target_);
+      CHECK(c.state().assignable_cv_destination == destination);
+    }
+  }
+  // From REVERB with no target, FEEDBACK lands though the record is refused.
+  Setup(kCalibration, 2);
+  Settings s;
+  CHECK(s.Init(false));
+  s.mutable_state()->assignable_cv_destination = 2;
+  s.SaveState();
+  CHECK(s.Init(false) && s.record_durable_);
+  s.chunk_storage_.compaction_failed_ = true;
+  TestFlash().refused_word = RecordChunk(s.chunk_storage_.next_record_index_);
+  s.mutable_state()->assignable_cv_destination = 0;
+  s.set_pitch_scale(PITCH_SCALE_PELOG);
+  s.SaveState();
+  TestFlash().refused_word = 0;
+  Settings b;
+  CHECK(b.Init(false) && !b.cv_target_);
+  CHECK(!b.state().assignable_cv_destination);
+}
+
 void TestStockForeignInSector15() {
   test_checker.Start("TestStockForeignInSector15");
   // S1: after the newest State, stock's next save programs over it.
@@ -1658,6 +1717,7 @@ int main() {
   TestGesturePersistence();
   TestStockAssignmentReturns();
   TestRefusedTargetRecord();
+  TestRefusedFeedbackRecord();
   TestEarlierFirmware();
   TestNoForeignTagInSector15();
   TestStockForeignInSector15();

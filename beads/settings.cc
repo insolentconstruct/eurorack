@@ -263,21 +263,21 @@ bool Settings::Init(bool recovery_mode,
     }
   }
   // A drop refused, as before a calibration restore, is retried; the reset
-  // State follows it.
-  if (masked && DropTarget()) {
-    const State kept = stored_state_;
+  // State follows it, else waits in RAM behind the saved destination.
+  if (masked) {
+    const uint8_t destination = stored_state_.assignable_cv_destination;
     stored_state_ = defaults;
-    // A restored sector has room to append; else the reset rewrites it.
-    if (status == STORAGE_RESTORED ? chunk_storage_.SaveState()
+    if (!DropTarget()) {
+      stored_state_.assignable_cv_destination = destination;
+    } else if (status == STORAGE_RESTORED ? chunk_storage_.SaveState()
         : chunk_storage_.Recover(&persistent_data_, &stored_state_)) {
+      // A restored sector has room to append; else the reset rewrites it.
       start_quality_unsaved = false;
-    } else {
-      stored_state_ = kept;
     }
   }
   NoteState(false);
   // Sanitize settings read from flash.
-  state_ = stored_state_;
+  state_ = masked ? defaults : stored_state_;
   LoadOptions();
   CONSTRAIN(state_.media, 0, 3);
   CONSTRAIN(state_.assignable_cv_destination, 0, 3);
@@ -486,8 +486,12 @@ void Settings::NoteRecord() {
 bool Settings::SaveState() {
   NormalizeOptions();
   ApplyProfile();
-  // State first, unless a new target replaces a saved destination.
-  if (start_quality_pending_ && !(cv_target_ && saved_destination_)) {
+  // State first, unless the record must change its target before the saved
+  // destination goes.
+  const bool unmasks = saved_destination_ && \
+      !state_.assignable_cv_destination && \
+      (cv_target_ || stored_record_.cv_target);
+  if (start_quality_pending_ && !unmasks) {
     PackState();
     const bool saved = chunk_storage_.SaveState();
     NoteState(saved);
@@ -695,8 +699,10 @@ void Settings::PackState() {
   if (!profile_.adjustable(FEATURE_MONOPHONIC)) {
     stored_state_.monophonic_mode = mono;
   }
-  // A target the record lacks leaves the saved destination routing ASSIGN.
-  if (cv_target_ && saved_destination_ && !chunk_storage_.Loads(record_)) {
+  // The saved destination keeps masking a saved target RAM no longer has.
+  if (!state_.assignable_cv_destination && saved_destination_ &&
+      !chunk_storage_.Loads(record_) &&
+      (!record_durable_ || stored_record_.cv_target != record_.cv_target)) {
     stored_state_.assignable_cv_destination = saved_destination_;
   }
 }
