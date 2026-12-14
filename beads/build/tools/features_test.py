@@ -39,12 +39,14 @@ import zlib
 
 sys.path.insert(0, 'beads/build/tools')
 import features
+import settings_sector
 
 ROOT = pathlib.Path('.')
 FILES = [features.MANIFEST, features.FROZEN, features.CATALOGUE,
     'beads/profile.h', 'beads/profile.cc', 'beads/options.h',
     'beads/options.cc', 'beads/build/tools/options_tables.cc',
-    'beads/settings.h', 'beads/settings.cc', features.FEATURES_DOC]
+    'beads/settings.h', 'beads/settings.cc', 'beads/settings_storage.h',
+    features.FEATURES_DOC]
 
 
 def outcome(directory, path, before, after):
@@ -65,6 +67,10 @@ def outcome(directory, path, before, after):
 assert not features.stale_outputs(ROOT, False), (
     'Stale feature tables: run make -f beads/build/tools/features.mk')
 print('Generated feature tables match features.json: PASS')
+
+# The sector decoder carries as many record bytes as the storage does.
+assert settings_sector.CARRIED == features.header_constant(
+    (ROOT / 'beads/settings_storage.h').read_text(), 'CARRIED_RECORD_SIZE')
 
 # The factory block decodes to the manifest's factory rows, CRC included.
 source = (ROOT / 'beads/profile.cc').read_text()
@@ -192,6 +198,15 @@ faults = [
   ('Record layout 1: byte 29', features.MANIFEST,
       '"symbol": "START_QUALITY",',
       '"symbol": "START_QUALITY",\n      "saved": 29,'),
+  ('Record byte 30: the calibration carries bytes below 30', features.MANIFEST,
+      '"symbol": "START_QUALITY",',
+      '"symbol": "START_QUALITY",\n      "saved": 30,'),
+  # The carried size is the storage's own.
+  ('Record byte 28: the calibration carries bytes below 28',
+      'beads/settings_storage.h', 'CARRIED_RECORD_SIZE = 30',
+      'CARRIED_RECORD_SIZE = 28'),
+  ('No literal constant CARRIED_RECORD_SIZE', 'beads/settings_storage.h',
+      'CARRIED_RECORD_SIZE = 30', 'CARRIED_RECORD_SIZE = 30\n        - 2'),
   ('Record offsets overlap', features.MANIFEST, '"saved": 9,', '"saved": 8,'),
   ('Saved: PITCH', features.MANIFEST, '"saved": 8,\n', ''),
   ('Freeze record layout 2', features.MANIFEST,
