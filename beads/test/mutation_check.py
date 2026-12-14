@@ -75,6 +75,24 @@ cases = [
   ('TestLongGapCounters', 'trigger', 'beads/dsp/trigger_generator.cc',
     'const int kMaxElapsed = (1 << 29) - 256;',
     'const int kMaxElapsed = 1 << 27;'),
+  ('TestGrainIntervalLimit', 'firmware', 'beads/beads.cc',
+    '    processor.LimitGrainInterval();\n',
+    ''),
+  ('TestGrainIntervalLimit', 'firmware', 'beads/beads.cc',
+    '    synth.LimitGrainInterval();\n',
+    ''),
+  ('TestGrainIntervalLimit', 'firmware', 'beads/dsp/processor.h',
+    '    processor_clean_tape_.LimitGrainInterval();\n',
+    ''),
+  ('TestLongGrainPause', 'granular', 'beads/dsp/granular_player.h',
+    'const int kMaxGrainInterval = 1 << 30;',
+    'const int kMaxGrainInterval = 1 << 12;'),
+  ('TestLongGrainPause', 'granular', 'beads/dsp/processor.h',
+    '    processor_digital_.LimitGrainInterval();\n',
+    ''),
+  ('TestSynthLongGrainPause', 'wavetable', 'beads/dsp/synth.h',
+    '    wavetable_granular_player_.LimitInterval();\n',
+    ''),
   ('TestLastConsonant', 'plaits_synth', 'plaits/dsp/speech/lpc_speech_synth.h',
     'frames[frame_integral + (interpolate ? 1 : 0)],',
     'frames[frame_integral + 1],'),
@@ -4263,6 +4281,11 @@ with tempfile.TemporaryDirectory(prefix='.mutation-', dir='beads/test') as tmp:
           'ERROR: AddressSanitizer: stack-use-after-return' in failure):
         assert re.search(r'^ +#0 .*ChunkStorage.*::Loads\(', failure, re.MULTILINE), failure
         assert "'loaded' " in failure, failure
+      elif name in ('TestGrainIntervalLimit', 'TestLongGrainPause',
+                    'TestSynthLongGrainPause') and (
+          'runtime error' in failure):
+        assert re.search(r'granular_player\.h:\d+:\d+: runtime error: '
+            r'signed integer overflow', failure), failure
       elif name == 'TestClockIdleCounter':
         assert re.search(r'delay_clock\.cc:\d+:\d+: runtime error: '
             r'signed integer overflow', failure), failure

@@ -44,6 +44,8 @@ namespace beads {
 const float kInstantCrossfadeTime = 0.005f;
 const float kSimpleSchedulerThreshold = 0.025f;
 const float kPreemptiveCrossfadeTime = 0.1f;
+// Samples, 6.2 h at 48 kHz: longer than any grain, so stealing ends there.
+const int kMaxGrainInterval = 1 << 30;
 
 struct Parameters {
   RandomizedParameter time;
@@ -162,6 +164,10 @@ class GranularPlayer {
   
   inline void Tick() {
     ++grain_interval_;
+  }
+
+  inline void LimitInterval() {
+    grain_interval_ = std::min(grain_interval_, kMaxGrainInterval);
   }
   
   inline void SortGrainList(bool monophonic_mode) {

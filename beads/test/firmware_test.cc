@@ -27,6 +27,7 @@
 // The firmware entry point, driven by host hardware.
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -6073,6 +6074,46 @@ void TestAbyssAssignFallback() {
   }
 }
 
+// Hours without a grain: each audio block keeps every grain interval in range.
+void TestGrainIntervalLimit() {
+  test_checker.Start("TestGrainIntervalLimit");
+  Rig r(false, false);
+  r.Settle();
+  CHECK(!synth_mode && !processor.spectral());
+  // DENSITY at noon starts no grain.
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  r.Tick(100, true);
+  DelayGranularPlayer* players[] = {
+    &processor.processor_digital_.granular_player_,
+    &processor.processor_vintage_digital_.granular_player_,
+    &processor.processor_clean_tape_.granular_player_,
+    &processor.processor_dirty_tape_.granular_player_
+  };
+  for (int i = 0; i < 4; ++i) {
+    players[i]->grain_interval_ = INT_MAX - 64;
+  }
+  r.Tick(10, true);
+  int longest = 0;
+  for (int i = 0; i < 4; ++i) {
+    CHECK(players[i]->grain_interval_ <= kMaxGrainInterval +
+        int(kMaxCodecBlockSize));
+    longest = std::max(longest, players[i]->grain_interval_);
+  }
+  CHECK(longest > kMaxGrainInterval);
+
+  Rig s(false, true);
+  s.StartAutomatic();
+  CHECK(synth_mode);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  s.Tick(100, true);
+  WavetableGranularPlayer* player = &synth.wavetable_granular_player_;
+  player->grain_interval_ = INT_MAX - 64;
+  s.Tick(10, true);
+  CHECK(player->grain_interval_ > kMaxGrainInterval);
+  CHECK(player->grain_interval_ <= kMaxGrainInterval +
+      int(kMaxCodecBlockSize));
+}
+
 int main() {
   setbuf(stdout, NULL);
   void* flash = mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
@@ -6085,6 +6126,7 @@ int main() {
   TestCustomScaleCallbackChain();
   TestCloudsSwitch();
   TestAutomaticSelfPlay();
+  TestGrainIntervalLimit();
   TestSynthFadeSurvivesTimerReset();
   TestSynthSwapResume();
   TestSynthSwitchBeforeCodecStart();

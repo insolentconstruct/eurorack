@@ -2,6 +2,13 @@
 
 Put new changes under an `## Unreleased` heading. For a release, replace it with a dated heading.
 
+## Unreleased
+
+- The grain interval stays in range after hours without a grain, so the
+  first grain after 12 hours or more steals like any other after a long
+  pause, in the granular processor and the synth (#504). About 20
+  instructions per granular audio block, none per sample.
+
 ## 2026.12.12 (tag `drizzlet-2026.12.12`, release candidate 2 "Haar")
 
 - Oliverb always runs at Parasites' 32 kHz, as Parasites does, whatever the
