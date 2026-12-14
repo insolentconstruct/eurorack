@@ -585,9 +585,11 @@ invalid: standard controls, no saving.
 Speech decodes its five word banks once, when the synth starts (#270). A
 voice that changes bank then copies the decoded bank over several audio
 blocks, 32 frames per block, instead of decoding it at once (#225), which
-took up to 1.7 blocks; while
-it loads, that voice holds its current sound and a new word waits, 1.75 to
-7 ms depending on the bank (each voice keeps one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
+took up to 1.7 blocks; while it loads, that voice holds its current sound
+and a new word waits, 1.75 to 7 ms depending on the bank (each voice keeps
+one bank). Once loaded, it plays exactly as Mutable Instruments' code does.
+The custom LPC Words model shares the decoded banks but copies a bank
+within one block.
 
 In Hygrostat, choose eight models per custom bank from the
 [model catalogue](../profile-features.json) and set the starting bank.
