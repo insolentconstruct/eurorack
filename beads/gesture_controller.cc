@@ -82,7 +82,7 @@ void GestureController::OnChord(uint8_t slot) {
   if (pot_touched && state_saved_) {
     settings_->SaveOptions();
   } else if (pot_touched) {
-    settings_->SaveState();
+    ui_->SaveAssignment();  // Cued and retried as on the release.
   }
 }
 

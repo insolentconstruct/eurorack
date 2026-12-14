@@ -1,7 +1,7 @@
 # Testing
 
-The 26 host programs in the table below hold 616 named test sections and
-5,137 assertion sites; the mutation check has 1,346 deliberate fault patterns.
+The 26 host programs in the table below hold 617 named test sections and
+5,141 assertion sites; the mutation check has 1,347 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
@@ -27,7 +27,7 @@ reproduces application `43a797da…`, full image `167e5392…`, combo
 ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
 reproduces application `1586a7dd…`, full image `f939496d…`, combo
 `7b4d073f…` and WAV `21ef58c9…`. The checked-in manifests pin application
-`f2196e56…` and WAV `14529cd9…`.
+`ac8f2d58…` and WAV `f90843d5…`.
 Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
 generated guides pass their checker. The newest module results are under
 [Release candidate 2](#release-candidate-2).
@@ -54,7 +54,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | Check | What it covers |
 |---|---|
 | Reproducible build | App, bootloader, synth-data region, full image, combo and WAV must match pinned SHA-256 hashes. The RC1 proof uses the bootloader decoder and compares the payload against `image.bin` padded with erased bytes to a whole block. |
-| `beads/test/options.mk` | Options page: entry, pages (optional pages 5-7: order, wrap, LED masks), knob zones, one-second save-on-settle, an [M] assignment, ASSIGN step or width turned off refused for low supply, with [A]'s cue, retried once it returns, also after a dip during the retry or the record's check, and a SEED reset refused at power-up, close gestures, the optional page preview and opening page (off by default; walk skipped at once on every page, first used page and knob, held entry, idle timeout, unchanged saves), the optional idle timeout (off by default; restarts, jitter, slow cumulative turns, holds, clock wrap, unchanged and pending saves), settings format. Stock UI: [M] routing, amounts and LEDs, the autosave chord and display, SEED latch gestures, quality cycling, the [A] gain hold (acting on release), manual gain and meter, the input-level blink, the FREEZE LED while saving, recovery mode keeping calibration, input patch detection, the quality lock while frozen, the trigger-output chord, the overwrite indicator, a corrupted calibration rewritten once. Limiter arithmetic and mode switching. Monophonic grain gesture, LED cue and saving; engine setting (zones, LED, applied when the page closes), storage and the [A] hold; pitch and reverb option storage, zones and scale cycling; Random pitch steps' three zones, colours and saving; trim gesture and FREEZE gate. Settings saves until the flash sector fills and rolls over, with power cut at each of the six rewrite steps: options and calibration survive a clean rollover, and the windows where the stock storage loses them are pinned. Settings storage (#149): a stale flash error flag, refused or stuck erases, refused programs and a non-blank free slot never write over old records, and normal saves match stmlib's byte for byte; the Plaits bank gesture: stepping, wrap, saving, the profile's starting bank, its [A] cue, FREEZE kept, buffer trim in granular and the wavetable synth, and custom profiles with Synth start or monophonic grains on [A]+FREEZE |
+| `beads/test/options.mk` | Options page: entry, pages (optional pages 5-7: order, wrap, LED masks), knob zones, one-second save-on-settle, an [M] assignment, ASSIGN step, width turned off or [A]+knob edit saved by a chord refused for low supply, with [A]'s cue, retried once it returns, also after a dip during the retry or the record's check, and a SEED reset refused at power-up, close gestures, the optional page preview and opening page (off by default; walk skipped at once on every page, first used page and knob, held entry, idle timeout, unchanged saves), the optional idle timeout (off by default; restarts, jitter, slow cumulative turns, holds, clock wrap, unchanged and pending saves), settings format. Stock UI: [M] routing, amounts and LEDs, the autosave chord and display, SEED latch gestures, quality cycling, the [A] gain hold (acting on release), manual gain and meter, the input-level blink, the FREEZE LED while saving, recovery mode keeping calibration, input patch detection, the quality lock while frozen, the trigger-output chord, the overwrite indicator, a corrupted calibration rewritten once. Limiter arithmetic and mode switching. Monophonic grain gesture, LED cue and saving; engine setting (zones, LED, applied when the page closes), storage and the [A] hold; pitch and reverb option storage, zones and scale cycling; Random pitch steps' three zones, colours and saving; trim gesture and FREEZE gate. Settings saves until the flash sector fills and rolls over, with power cut at each of the six rewrite steps: options and calibration survive a clean rollover, and the windows where the stock storage loses them are pinned. Settings storage (#149): a stale flash error flag, refused or stuck erases, refused programs and a non-blank free slot never write over old records, and normal saves match stmlib's byte for byte; the Plaits bank gesture: stepping, wrap, saving, the profile's starting bank, its [A] cue, FREEZE kept, buffer trim in granular and the wavetable synth, and custom profiles with Synth start or monophonic grains on [A]+FREEZE |
 | `beads/test/pitch_quantizer.mk` | Major and Minor pentatonic grids and nearest-note boundaries, negative pitches, octave wrapping and ties; randomized pitch on scale notes, including microtonal scales; custom bank boundaries, repeat intervals and finite pitch ratios at the full synth input range; hysteresis for the continuous synths: noise at a midpoint holds the note, which changes 1/16 of a step past it, built-in and custom scales, afresh after a new scale is published; Recent notes: a note counts once the CV settles (stepped after 10 ms; glides from 6.7 down to 0.12 semitone per second, with noise, an RC glide and vibrato add no notes on the way; the bench melody with 0.1 to 1 s glides and 0.02 semitone RMS noise at 4 readings per ms, and 0.143 semitone per second glides under 20 noise seeds), draws stay within the newest one to eight notes, Free when unpatched, the scale applied afterwards, Free and Fifths and octaves unchanged |
 | `beads/test/clouds.mk` | Stock output hashes, Clouds-style output and switching, diffuser impulse energy and stereo channels |
 | `beads/test/gain.mk` | Input gain with sanitizers: the learning window, headroom after a level rise, digital and tape clipping, and gain on quiet inputs; a gain ceiling changed while playing ramps both ways, then returns to the stock path |
@@ -95,7 +95,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | granular | 29 | 132 |
 | mix | 14 | 73 |
 | oliverb | 4 | 5 |
-| options | 110 | 1,205 |
+| options | 111 | 1,209 |
 | pitch_quantizer | 9 | 94 |
 | plaits_synth | 18 | 89 |
 | power_cut | 21 | 140 |
@@ -108,7 +108,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **616** | **5,137** |
+| **Total** | **617** | **5,141** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

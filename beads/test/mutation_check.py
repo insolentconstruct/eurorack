@@ -3173,6 +3173,9 @@ cases = [
   ('TestRefusedSeedReset', 'power_cut', 'beads/settings.cc',
     '      start_quality_unsaved = false;\n      reset_saved = true;',
     '      start_quality_unsaved = false;'),
+  ('TestChordEditRetry', 'options', 'beads/gesture_controller.cc',
+    '    ui_->SaveAssignment();  // Cued and retried as on the release.',
+    '    settings_->SaveState();'),
   ('TestWidthOffRetry', 'options', 'beads/ui.cc',
     '          // width or diffusion also clears its ASSIGN target.\n'
     '          SaveAssignment();',
@@ -3436,7 +3439,7 @@ cases = [
   # An [A] gesture saves the knob edit whose release it consumes.
   ('TestAmountSavedByAction', 'options', 'beads/gesture_controller.cc',
     '  } else if (pot_touched) {\n'
-    '    settings_->SaveState();\n'
+    '    ui_->SaveAssignment();  // Cued and retried as on the release.\n'
     '  }\n',
     '  }\n'),
   ('TestStrumPrecedence', 'rings_synth', 'beads/dsp/rings_synth.cc',

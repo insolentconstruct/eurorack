@@ -5276,6 +5276,33 @@ void TestButtonsHeldAtPowerUp() {
   }
 }
 
+// An [A]+knob edit whose release a chord consumed: a refused save is cued
+// and retried.
+void TestChordEditRetry() {
+  test_checker.Start("TestChordEditRetry");
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
+  Rig r(false);
+  ApplyCustomProfile(&r, b);
+  r.Tick(20, true);
+  TestFlash().supply_low = true;
+  r.Down(SWITCH_MEDIA);
+  r.feedback = 0.8f;
+  r.Tick(20, true);
+  r.Down(SWITCH_SEED);
+  r.Up(SWITCH_SEED);
+  r.Up(SWITCH_MEDIA);
+  r.Tick(20, true);
+  const State edited = r.settings.state();
+  CHECK(r.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  r.Tick(1100, true);
+  CHECK(!r.ui.options_save_refused_);
+  Settings after;
+  CHECK(after.Init(false) && after.state().gain == edited.gain);
+  CHECK(edited.gain != 0);
+}
+
 // [A]+SEED's monophonic toggle saves an [A]+knob edit in the same State
 // record, not a second one (#443).
 void TestChordSavesStateOnce() {
@@ -6202,6 +6229,7 @@ int main() {
   TestUnmaskedAssignmentRetry();
   TestWidthOffRetry();
   TestRefusedResetRetry();
+  TestChordEditRetry();
   TestAutosaveChordAndDisplay();
   TestSeedLatchGestures();
   TestGainHoldThresholdAndReload();
