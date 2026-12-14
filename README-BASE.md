@@ -34,7 +34,9 @@ Beads, DSP only; audio and buffer hashes match in all 24 scenarios):
 | beads-tuneup-2026.11.09 (with the integer Hermite read) | 82,911 | 69.1% |
 
 The reverb change in beads-tuneup-2026.11.20 saves a further 1,238 cycles on
-the same case (82,838 to 81,600 in its own run).
+the same case (82,838 to 81,600 in its own run). The 2021/2024 grain stealing
+adds load when grains arrive 5 ms to just under 25 ms apart: in the historical
+crackle patch a test build peaked at 81.7 to 82.7% instead of 78.1 to 78.8%.
 
 Changes from master, one line per change:
 
@@ -50,7 +52,7 @@ Changes from master, one line per change:
 - End audio-rate SEED clock tracking 83 ms (four periods at 48 Hz) after the clock stops, or when SEED is unlatched or delay mode runs: grains no longer fire on indefinitely ([#469](https://github.com/insolentconstruct/eurorack/issues/469)).
 - Clear the SEED event delay when the jack is unplugged: a replug no longer fires a grain from a stale gate ([#475](https://github.com/insolentconstruct/eurorack/issues/475)).
 - Initialize dummy grain triggers: background CPU padding no longer reads undefined fields ([#34](https://github.com/insolentconstruct/eurorack/issues/34)).
-- **Behaviour change:** steal grains as the 2021 and 2024 firmware does: from 5 ms between grains the list is re-sorted and the grains closest to their end are taken; the vanilla source takes the next one in turn up to 25 ms. Dense textures (grains 5 to 25 ms apart) sound as on stock modules, 0.3 to 1.1 dB louder than the vanilla source ([#237](https://github.com/insolentconstruct/eurorack/issues/237)).
+- **Behaviour change:** steal grains as the 2021 and 2024 firmware does: from 5 ms between grains the list is re-sorted and the grains closest to their end are taken; the vanilla source takes the next one in turn below 25 ms. With grains 5 ms to just under 25 ms apart, desktop renders of dense random patches are 0.3 to 1.1 dB louder than with the vanilla source; the sort costs CPU there ([#237](https://github.com/insolentconstruct/eurorack/issues/237)).
 - Pad the wavetable with a duplicate final row: interpolation at the last wave stays within the table ([#35](https://github.com/insolentconstruct/eurorack/issues/35)).
 - **Behaviour fix:** each FREEZE save, interrupted or completed, doubles the next wait from 10 s up to 320 s, reducing flash wear; one minute unfrozen or reboot resets the wait, so stock timing changes only when FREEZE is re-engaged within a minute of a release ([#56](https://github.com/insolentconstruct/eurorack/issues/56), [#476](https://github.com/insolentconstruct/eurorack/issues/476)).
 - **Behaviour fix:** settings saves check every flash operation and only write onto erased flash. A corrected ECC error left over from an earlier read made the HAL skip the sector erase, and the records were then written over the old ones, leaving a module that crashes at every start ([#149](https://github.com/insolentconstruct/eurorack/issues/149)).
