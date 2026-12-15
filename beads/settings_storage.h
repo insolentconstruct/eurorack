@@ -397,7 +397,7 @@ class ChunkStorage {
     const bool valid = ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID;
     *mirror_read_only = false;
     if (valid && SameStoredCalibration(mirror, *persistent_data_)) {
-      *mirror_read_only = mirror_failed_ || ForeignMirror(&mirror);
+      *mirror_read_only = ForeignMirror(&mirror);
       return true;
     }
     if (sector_failed_ || mirror_failed_) {

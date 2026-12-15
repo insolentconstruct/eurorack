@@ -3258,7 +3258,7 @@ void SetupFull(const PersistentData& calibration, bool torn_mirror) {
   }
 }
 
-// #533: a sector whose erase or rewrite fails is left alone until the next
+// #533: a sector whose erase or rewrite fails isn't erased again until the next
 // power-up, and the save works again if the sector does.
 void TestFailedRewriteWaitsForPowerUp() {
   test_checker.Start("TestFailedRewriteWaitsForPowerUp");
@@ -3364,20 +3364,35 @@ void TestFailedMirrorKeepsSavingStates() {
   }
 }
 
-void TestFailedMirrorStaysUnwritten() {
-  test_checker.Start("TestFailedMirrorStaysUnwritten");
+void TestFailedMirrorKeepsStateAcrossErase() {
+  test_checker.Start("TestFailedMirrorKeepsStateAcrossErase");
   const PersistentData unit = Calibration(0.05f);
-  SetupFull(unit, false);
-  Settings s;
-  CHECK(s.Init(false));
-  SetBad(kMirror, BAD_ERASE_REFUSED);
-  CHECK(!SaveCalibration(&s, Calibration(0.1f)));
-  CHECK(s.chunk_storage_.mirror_failed_ && MirrorHolds(unit));
-  Take(&snapshot);
-  s.mutable_state()->gain = 57;
-  CHECK(s.SaveState() && StockLoads(unit, s.state()));
-  CHECK(MirrorUnchanged(snapshot));
-  SetGood();
+  int erased = 0;
+  for (int cut = 1; cut <= 2; ++cut) {
+    SetupFull(unit, false);
+    Settings s;
+    CHECK(s.Init(false));
+    CHECK(s.chunk_storage_.next_state_chunk_index_ == kStateChunks + 1);
+    ClearSectorErases();
+    SetBad(kMirror, BAD_ERASE_REFUSED);
+    CHECK(!SaveCalibration(&s, Calibration(0.1f)));
+    CHECK(s.chunk_storage_.mirror_failed_ && MirrorHolds(unit));
+    CHECK(SectorErases(kMirror) == kFlashAttempts);
+    s.mutable_state()->gain = 57;
+    const State saved = s.state();
+    TestFlashBudget() = cut;
+    CHECK(!s.SaveState());
+    TestFlashBudget() = -1;
+    CHECK(SectorErases(kMirror) == kFlashAttempts);
+    SetGood();
+    if (Flash::IsBlank(kSector, kSectorSize)) {
+      ++erased;
+      Settings boot;
+      CHECK(boot.Init(false) && SameCalibration(boot, unit));
+      CHECK(SameState(boot, saved));
+    }
+  }
+  CHECK(erased == 1);
 }
 
 // The same when a recalibration was first refused for a low supply, which
@@ -3458,8 +3473,8 @@ void TestFailedMirrorSupplyRefusal() {
     Settings erased;
     CHECK(erased.Init(false));
     CHECK(!SaveCalibration(&erased, Calibration(-0.05f)));
-    // The failed mirror stays untouched while the primary is rewritten.
-    TestFlash().supply_budget = 1 + written * kCalibrationChunk / 32;
+    // The matching mirror takes State before the settings erase.
+    TestFlash().supply_budget = 2 + written * kCalibrationChunk / 32;
     CHECK(!SaveCalibration(&erased, DensityOffset(0.749f)));
     CHECK(TestFlash().supply_low);
     CHECK(Flash::IsBlank(
@@ -3832,7 +3847,7 @@ int main() {
   TestFailedRewriteWaitsForPowerUp();
   TestFailedSectorKeepsDrizzletMirror();
   TestFailedMirrorKeepsSavingStates();
-  TestFailedMirrorStaysUnwritten();
+  TestFailedMirrorKeepsStateAcrossErase();
   TestFailedMirrorAfterRefusal();
   TestFailedMirrorRefusedErase();
   TestFailedMirrorSupplyRefusal();
