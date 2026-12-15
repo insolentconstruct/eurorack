@@ -85,6 +85,10 @@ inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
     --test_stuck_erases;
     return 0;
   }
+  int result;
+  if (TestFlashBadErase(start, &result)) {
+    return result;
+  }
   TestFlashBeginOperation();
   memset(reinterpret_cast<void*>(start), 255, 0x20000 * e->NbSectors);
   TestFlashErased(start, 0x20000 * e->NbSectors);
@@ -95,7 +99,7 @@ inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
   return 0;
 }
 inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
-  if (!TestOperation()) {
+  if (address == TestFlash().stuck_word || !TestOperation()) {
     return 1;
   }
   uint8_t* dst = reinterpret_cast<uint8_t*>(uintptr_t(address));
