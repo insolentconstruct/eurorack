@@ -91,6 +91,10 @@ inline uint32_t& TestFlashProgrammed() {
 }
 // A word that never programs; 0 for none.
 inline uint32_t& TestFlashStuckWord() {
+  return TestFlash().stuck_word;
+}
+// A word whose program works but reports an error; 0 for none.
+inline uint32_t& TestFlashLateError() {
   static uint32_t address = 0;
   return address;
 }
@@ -127,6 +131,10 @@ inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
     return 0;
   }
   const uint32_t start = TestFlashSectorStart(e->Banks, e->Sector);
+  int result;
+  if (TestFlashBadErase(start, &result)) {
+    return result;
+  }
   TestFlashBeginOperation();
   memset(reinterpret_cast<void*>(start), 255, 0x20000 * e->NbSectors);
   TestFlashErased(start, 0x20000 * e->NbSectors);
@@ -152,7 +160,7 @@ inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
   if (!blank) {
     ++TestFlashOverwrites();
   }
-  return 0;
+  return address == TestFlashLateError();
 }
 inline void HAL_IncTick() { }
 #define HAL_OK 0

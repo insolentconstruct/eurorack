@@ -1182,6 +1182,51 @@ void TestLowSupplyThaw() {
   TestFlash().on_write = NULL;
 }
 
+// #533: an hour of backups with a settings sector, or its mirror, that won't
+// erase or program erases it once, with FREEZE held or by a slow gate.
+void TestFailedSettingsSectorErases() {
+  test_checker.Start("TestFailedSettingsSectorErases");
+  const uint32_t kHour = 3600000;
+  for (int i = 0; i < 8; ++i) {
+    const bool mirror = i & 1;
+    const bool word = i & 2;
+    const bool gate = i & 4;
+    const uint32_t sector = mirror ? 0x081c0000 : 0x081e0000;
+    Wipe();
+    Rig r;
+    r.Boot();
+    processor.Configure(Processor::MEDIA_DIGITAL, false);
+    beads::ChunkStorage<15, 14, PersistentData, State>& storage =
+        r.settings.chunk_storage_;
+    // A full sector: the next save rewrites it.
+    do {
+      r.settings.SaveState();
+    } while (storage.chunk_address(storage.next_state_chunk_index_ + 1) <=
+        0x08200000);
+    if (mirror) {
+      memset(kFlash + 0xc0000, 0, 64);  // Torn, so that it's written first.
+    }
+    TestFlash().bad_sector = word ? 0 : sector;
+    TestFlash().bad_erase = BAD_ERASE_UNCHANGED;
+    TestFlash().stuck_word = word ? sector : 0;
+    memset(TestFlash().sector_erases, 0, sizeof(TestFlash().sector_erases));
+    if (gate) {
+      for (uint32_t ms = 0; ms < kHour; ms += 117000) {
+        Run(r, true, 56000);
+        Run(r, false, 61000);
+      }
+    } else {
+      Run(r, true, kHour);
+    }
+    TestFlash().bad_sector = TestFlash().stuck_word = 0;
+    const int* erases = TestFlash().sector_erases;
+    if (!CHECK(erases[6] + erases[7] == (word ? 1 : 3))) {
+      printf("  mirror %d word %d gate %d: %d erases of the sector, %d of "
+          "its mirror\n", mirror, word, gate, erases[7], erases[6]);
+    }
+  }
+}
+
 int main() {
   InitTestFpu();
   setvbuf(stdout, NULL, _IONBF, 0);
@@ -1222,5 +1267,6 @@ int main() {
   TestLowSupplyBackup();
   TestSupplyDropBackup();
   TestLowSupplyThaw();
+  TestFailedSettingsSectorErases();
   return test_checker.failures() ? 1 : 0;
 }

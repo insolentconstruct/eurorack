@@ -41,6 +41,7 @@
 
 #include <signal.h>
 #include <stdint.h>
+#include <string.h>
 #include <sys/mman.h>
 
 #define FLASH_SR_SNECCERR 0x02000000U
@@ -113,6 +114,13 @@ struct TestFlashState {
   // Erases given a sector number the HAL's three-bit field can't hold, or
   // outside bank 2.
   int wide_sectors;
+  // A sector of bank 2 whose erases fail, by its address, and how; 0: none.
+  uint32_t bad_sector;
+  int bad_erase;
+  // Erases tried since the test cleared it, by sector of bank 2.
+  int sector_erases[8];
+  // A word that never programs; 0: none.
+  uint32_t stuck_word;
   PWR_TypeDef pwr;
   bool supply_low;
   // Erases and programs left before the supply goes low; 0: never.
@@ -146,6 +154,13 @@ inline uint32_t TestFlashSectorStart(uint32_t banks, uint32_t sector) {
 inline uint32_t& TestFlashErrors() {
   return TestFlash().errors;
 }
+
+enum TestBadErase {
+  BAD_ERASE_REFUSED,  // By the HAL, nothing erased.
+  BAD_ERASE_UNCHANGED,  // Reported done, nothing erased.
+  BAD_ERASE_HALF,  // Reported done, the first half erased, the end not.
+  BAD_ERASE_LAST
+};
 
 #define SCB (&TestFlash().scb)
 #define PWR (&TestFlash().pwr)
@@ -238,6 +253,24 @@ inline void TestFlashEndOperation() {
   if (f.supply_budget > 0 && --f.supply_budget == 0) {
     f.supply_low = true;
   }
+}
+
+// Counts an erase, and does the bad sector's. True if it was that one.
+inline bool TestFlashBadErase(uint32_t start, int* result) {
+  TestFlashState& f = TestFlash();
+  ++f.sector_erases[(start >> 17) & 7];
+  if (start != f.bad_sector) {
+    return false;
+  }
+  if (f.bad_erase == BAD_ERASE_HALF) {
+    TestFlashBeginOperation();
+    memset(reinterpret_cast<void*>(uintptr_t(start)), 255, 0x10000);
+    memset(reinterpret_cast<void*>(uintptr_t(start + 0x1ffe0)), 0, 32);
+    TestFlashErased(start, 0x10000);
+    TestFlashEndOperation();
+  }
+  *result = f.bad_erase == BAD_ERASE_REFUSED;
+  return true;
 }
 
 inline uint32_t __get_FAULTMASK() {
