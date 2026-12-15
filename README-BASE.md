@@ -176,7 +176,8 @@ current recording elsewhere first: these steps can clear it.
 1. Start this firmware without holding a button. If all LEDs blink fast, see
    [Recovery](#recovery).
 2. Press [A] briefly four times to save the settings and return to the same
-   quality. Wait a few seconds, then power off.
+   quality. Keep the power on during this step: a cut can reset the settings.
+   Wait a few seconds, then power off.
 3. Install the stock firmware [by audio](#install-by-audio), for example
    [beads-2026.10.11](https://github.com/insolentconstruct/eurorack/releases/tag/beads-2026.10.11),
    built from the unmodified vanilla source.
