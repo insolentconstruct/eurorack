@@ -1351,6 +1351,7 @@ void TestOverwriteReserveDisplay() {
   const float reserve[] = { 1.0f, 0.5f, 0.0f, 0.5f, 1.0f };
   for (int media = 0; media < 4; ++media) {
     r.settings.mutable_state()->media = media;
+    r.settings.SaveState();  // As the quality button saves it.
     for (int i = 0; i < 5; ++i) {
       r.ui.set_overwrite_reserve(reserve[i]);
       r.Tick(1, true);
@@ -2409,6 +2410,7 @@ void TestWidthGestureAndMeter() {
   r.settings.set_stereo_width(128);
   r.settings.mutable_state()->assignable_cv_destination = 2;
   r.settings.set_width_assigned(true);
+  r.settings.SaveState();  // As the [M] gestures save them.
   const uint32_t writes = test_writes;
   r.Down(SWITCH_MEDIA);
   r.pot = .9f;
@@ -4593,6 +4595,7 @@ void TestDefaultLedIdentity() {
   r.ui.set_overwrite_reserve(1.0f);
   for (int media = 0; media < 4; ++media) {
     r.settings.mutable_state()->media = media;
+    r.settings.SaveState();  // As the quality button saves it.
     r.Tick(1, true);
     const Leds::Color color = r.ui.media_palette_[media];
     CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == color.r);
@@ -4647,6 +4650,7 @@ void TestBetaOptionsLeds() {
   Rig live(false);
   live.settings.set_stereo_width(255);
   live.settings.set_diffusion(0.5f);
+  live.settings.SaveState();  // As the [M] gestures save them.
   live.Tick(512, true);
   for (int destination = 0; destination < 6; ++destination) {
     live.settings.mutable_state()->assignable_cv_destination = destination < 4
@@ -4693,6 +4697,7 @@ void TestBetaOptionsLeds() {
     Rig full(false);
     SetFixed(&full, FEATURE_BRIGHTNESS, level);
     full.settings.mutable_state()->media = 3;
+    full.settings.SaveState();
     full.ui.set_freeze_led_state(true);
     full.Tick(1, true);
     CHECK(full.ui.leds_.intensity_[LED_FREEZE] ==
@@ -4707,6 +4712,7 @@ void TestBetaOptionsLeds() {
     // Every quality colour; unlit channels stay dark.
     for (int media = 0; media < 4; ++media) {
       full.settings.mutable_state()->media = media;
+      full.settings.SaveState();
       full.Tick(1, true);
       const Leds::Color color = full.ui.media_palette_[media];
       const uint8_t c[3] = { color.r, color.g, color.b };
@@ -5742,12 +5748,21 @@ void TestChordKnobEditDuringSave() {
   test_checker.Start("TestChordKnobEditDuringSave");
   uint8_t b[kProfileSize];
   CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
-  for (int first = 0; first < 2; ++first) {
+  // An action that saves nothing: only the edit's own save keeps it.
+  uint8_t delay[kProfileSize];
+  CustomProfile(delay, FEATURE_MANUAL_DELAY, 0, 0, ACTION_SEED);
+  delay[17] = PROFILE_FIXED;
+  delay[18] = 1;
+  const uint32_t crc = Profile::Crc32(delay, 22);
+  for (int i = 0; i < 4; ++i) {
+    delay[22 + i] = crc >> (8 * i);
+  }
+  for (int first = 0; first < 3; ++first) {
     int raised = 0;
     for (edit_boundary = 1; ; ++edit_boundary) {
       Rig r(false);
       if (first) {
-        ApplyCustomProfile(&r, b);
+        ApplyCustomProfile(&r, first == 1 ? b : delay);
       }
       r.Down(SWITCH_MEDIA);
       r.feedback = first ? 0.5f : 0.8f;
@@ -5759,12 +5774,15 @@ void TestChordKnobEditDuringSave() {
       boundary_interrupt = &KnobTick;
       r.ui.DoEvents();
       boundary_interrupt = NULL;
-      CHECK(first ? r.settings.clouds_style()
-          : r.settings.state().monophonic_mode);
+      if (first < 2) {
+        CHECK(first ? r.settings.clouds_style()
+            : r.settings.state().monophonic_mode);
+      }
       r.Up(SWITCH_SEED);
       r.Up(SWITCH_MEDIA);
       Settings loaded;
-      CHECK(first ? loaded.Init(false, b) : loaded.Init(false));
+      CHECK(first ? loaded.Init(false, first == 1 ? b : delay)
+          : loaded.Init(false));
       CHECK(loaded.state().gain == r.settings.state().gain);
       if (boundaries < edit_boundary) {
         break;

@@ -71,6 +71,24 @@ bool CueDue(const Settings& s, const Settings& booted) {
       booted.stored_record_.cv_target != s.cv_target_);
 }
 
+// A reboot runs with other settings than the module: its State, a saved
+// option, or the CV target.
+bool BootDiffers(const Settings& s, const Settings& booted) {
+  State ram = s.state();
+  if (!s.profile_.adjustable(FEATURE_MONOPHONIC)) {
+    ram.monophonic_mode = booted.state().monophonic_mode;
+  }
+  bool differs = memcmp(&ram, &booted.state(), offsetof(State, padding)) || \
+      s.cv_target_ != booted.cv_target_;
+  for (int i = 1; i < FEATURE_LAST; ++i) {
+    const ProfileFeature feature = ProfileFeature(i);
+    differs = differs || (kRecordOffsets[i] && \
+        feature != FEATURE_MONOPHONIC && s.profile_.adjustable(feature) && \
+        s.values_[i] != booted.values_[i]);
+  }
+  return differs;
+}
+
 struct Scenario {
   const char* name;
   void (*prepare)();
@@ -96,13 +114,10 @@ void CheckAfterCut(const Settings& cut_module,
         tear, cut_module.options_refused(),
         SameOptions(b, Of(cut_module)));
   }
-  // [A]'s State cue: boot loads another State than the one last packed.
-  State loaded;
-  const bool state_differs = !b.chunk_storage_.ReadState(&loaded) || \
-      memcmp(&loaded, &cut_module.stored_state_, sizeof(State));
-  if (!CHECK(cut_module.state_unsaved_ == state_differs)) {
-    printf("  %s: cut %d tear %d: State cue %d, boot differs %d\n", name,
-        cut, tear, cut_module.state_unsaved_, state_differs);
+  // [A] blinks exactly when the reboot runs with other settings.
+  if (!CHECK(cut_module.unsaved() == BootDiffers(cut_module, b))) {
+    printf("  %s: cut %d tear %d: cue %d\n", name, cut, tear,
+        cut_module.unsaved());
   }
   const bool ok = booted && !b.write_locked() && \
       (SameCalibration(b, old_cal) || SameCalibration(b, new_cal)) && \
@@ -1043,6 +1058,245 @@ void TestSkippedFeedback() {
   CHECK(erased > 0);
 }
 
+// [M]+knob from a saved width target to custom amounts, the settings sector
+// full and the options journal one slot above its reserve: the deferred
+// record folds into the State's rewrite, one erase per sector.
+void TestAssignmentOneErase() {
+  test_checker.Start("TestAssignmentOneErase");
+  assign_from = 1;
+  PrepareAssignment(false);
+  Settings s;
+  CHECK(s.Init(false) && s.cv_target_ == 1);
+  while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+    s.mutable_state()->gain = uint8_t(s.state().gain + 1);
+    s.SaveState();
+  }
+  int scale = 0;
+  while (s.chunk_storage_.FreeSlots() > kReservedSlots + 1) {
+    scale = !scale;
+    s.set_pitch_scale(scale ? PITCH_SCALE_MINOR : PitchScale(0));
+    CHECK(s.SaveOptions());
+  }
+  CHECK(s.chunk_storage_.FreeSlots() == kReservedSlots + 1);
+  const uint32_t erases = TestFlashErases();
+  ActCustomAmounts(&s);
+  CHECK(TestFlashErases() - erases <= 2);
+  CHECK(!s.unsaved());
+  Settings after;
+  CHECK(after.Init(false) && !after.cv_target_);
+  CHECK(after.state().assignable_cv_destination == 3);
+  CHECK(after.state().assignable_cv_amount[1] == 77);
+}
+
+// The next boot from this flash, which is left as it was.
+bool CueMatchesBoot(const Settings& s, const volatile uint8_t* profile) {
+  SaveImage();
+  Settings b;
+  b.Init(false, profile);
+  const bool differs = BootDiffers(s, b);
+  RestoreImage();
+  return s.unsaved() == differs;
+}
+
+// SEED at power-up over a masked target with a new profile's start quality
+// pending, the supply dipping for the first PVD reads: [A] blinks exactly
+// when the next boot runs with other settings.
+void TestSeedResetDips() {
+  test_checker.Start("TestSeedResetDips");
+  uint8_t profile[kProfileSize];
+  ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  int behind_reverb = 0;
+  for (int dips = 0; dips < 32; ++dips) {
+    PrepareMaskedTarget();
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = dips ? (1u << dips) - 1 : 0;
+    Settings s;
+    s.Init(true, profile);
+    TestFlash().supply_dips = 0;
+    if (!CHECK(CueMatchesBoot(s, profile))) {
+      printf("  dips %d: cue %d\n", dips, s.unsaved());
+    }
+    Settings b;
+    b.Init(false, profile);
+    behind_reverb += b.state().assignable_cv_destination == 2 && \
+        !s.state().assignable_cv_destination;
+    PrepareMaskedTarget();
+  }
+  CHECK(behind_reverb > 0);
+}
+
+// The factory profile with a feature's entry set, or added.
+void ProfileWith(uint8_t* b, uint8_t feature, uint8_t state, uint8_t value) {
+  ProfileTemplate(b);
+  for (int i = 0; i < b[5]; ++i) {
+    uint8_t* entry = b + 16 + 6 * i;
+    if (entry[0] == feature) {
+      entry[1] = state;
+      entry[2] = value;
+      if (state != PROFILE_ADJUSTABLE) {
+        entry[3] = entry[4] = entry[5] = 0;
+      }
+      ProfileChecksum(b);
+      return;
+    }
+  }
+  ProfileWithEntry(b, feature, state, value);
+}
+
+// A profile's values or a restored recording's quality change what boot runs
+// with, not what is saved: [A] stays quiet.
+void TestCueProfileValues() {
+  test_checker.Start("TestCueProfileValues");
+  uint8_t before[kProfileSize];
+  uint8_t after[kProfileSize];
+  // A target saved at its profile's amount; the next profile's is off.
+  for (int target = 1; target <= 2; ++target) {
+    const uint8_t feature = target == 1 ? FEATURE_WIDTH : FEATURE_DIFFUSION;
+    ProfileWith(before, feature, PROFILE_ADJUSTABLE, 100);
+    ProfileWith(after, feature, PROFILE_ADJUSTABLE, target == 1 ? 0 : 1);
+    PrepareInUse();
+    Settings s;
+    CHECK(s.Init(false, before) && !s.profile_locked());
+    s.mutable_state()->assignable_cv_destination = 0;
+    s.set_width_assigned(target == 1);
+    s.set_diffusion_assigned(target == 2);
+    CHECK(s.SaveState() && s.cv_target_ == target && !s.unsaved());
+    Settings t;
+    CHECK(t.Init(false, after) && !t.profile_locked());
+    CHECK(!t.cv_target_ && !t.unsaved());
+    CHECK(CueMatchesBoot(t, after));
+  }
+  // Automatic gain saved, then a profile with manual gain.
+  PrepareInUse();
+  {
+    Settings s;
+    CHECK(s.Init(false));
+    s.mutable_state()->gain = 0;
+    CHECK(s.SaveState());
+  }
+  ProfileWith(after, FEATURE_MANUAL_GAIN, PROFILE_FIXED, 1);
+  Settings manual;
+  CHECK(manual.Init(false, after) && !manual.profile_locked());
+  CHECK(manual.state().gain && !manual.unsaved());
+  // A restored recording keeps its own quality.
+  PrepareInUse();
+  Settings frozen;
+  CHECK(frozen.Init(false));
+  frozen.mutable_state()->media = 1;
+  frozen.mutable_state()->frozen = 1;
+  CHECK(frozen.SaveState() && !frozen.unsaved());
+  frozen.mutable_state()->media = 2;
+  CHECK(!frozen.unsaved());
+  frozen.mutable_state()->disable_autosave = 1;
+  CHECK(frozen.unsaved());
+}
+
+uint32_t cue_seed = 1;
+
+int CueRandom(int n) {
+  cue_seed = cue_seed * 1103515245 + 12345;
+  return (cue_seed >> 16) % n;
+}
+
+// Random edits and saves, the supply refusing, dipping and recovering
+// within and between them: after every step [A] blinks exactly when the
+// next boot runs with other settings.
+void TestCueMatchesBoot() {
+  test_checker.Start("TestCueMatchesBoot");
+  uint8_t quality[kProfileSize];
+  ProfileWithEntry(quality, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
+  uint8_t mono[kProfileSize];
+  ProfileWith(mono, FEATURE_MONOPHONIC, PROFILE_FIXED, 1);
+  uint8_t rejected[kProfileSize];
+  ProfileTemplate(rejected);
+  rejected[16] = FEATURE_LAST;
+  ProfileChecksum(rejected);
+  const volatile uint8_t* const profiles[] = {
+    kProfileBlock, quality, mono, rejected
+  };
+  int cued = 0;
+  for (int run = 0; run < 120; ++run) {
+    const volatile uint8_t* profile = profiles[run % 4];
+    assign_from = CueRandom(3);
+    PrepareAssignment(run % 5 == 0);
+    if (run % 9 == 1) {
+      PrepareMaskedTarget();
+    } else if (run % 9 == 4) {
+      Settings full;
+      CHECK(full.Init(false));
+      FillJournal(&full);
+    } else if (run % 7 == 3) {
+      Wipe();  // A new module.
+    } else if (run % 7 == 5) {
+      Settings other;  // Another version's record.
+      CHECK(other.Init(false));
+      other.mutable_state()->media = 1;
+      CHECK(other.SaveState());
+      other.record_.version = kOptionsRecordVersion + 1;
+      CHECK(other.chunk_storage_.SaveRecord());
+    }
+    Settings s;
+    // Some boots refuse their writes.
+    TestFlash().supply_low = run % 7 == 3 || run % 11 == 5;
+    s.Init(run % 5 == 2, profile);
+    TestFlash().supply_low = false;
+    CHECK(s.profile_locked() == (run % 4 == 3));
+    if (!CHECK(CueMatchesBoot(s, profile))) {
+      printf("  run %d boot: cue %d\n", run, s.unsaved());
+    }
+    for (int step = 0; step < 40; ++step) {
+      const int supply = CueRandom(4);
+      // Writes may also fail outright, from any one on.
+      TestFlashBudget() = CueRandom(4) ? -1 : CueRandom(60);
+      TestFlash().supply_low = supply == 1;
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dips = supply == 2 ? (1u << CueRandom(24)) - 1
+          : supply == 3 ? 1u << CueRandom(24) : 0;
+      State* state = s.mutable_state();
+      switch (CueRandom(12)) {
+        case 0: state->gain = uint8_t(1 + CueRandom(255)); break;
+        case 1: state->media = CueRandom(4); break;
+        case 2: state->assignable_cv_destination = CueRandom(4); break;
+        case 3: state->assignable_cv_amount[CueRandom(3)] = CueRandom(256);
+          break;
+        case 4: s.set_width_assigned(CueRandom(2)); break;
+        case 5: s.set_diffusion_assigned(CueRandom(2)); break;
+        case 6: s.set_stereo_width(StereoWidth(CueRandom(256))); break;
+        case 7: s.set_diffusion(CueRandom(4) / 3.0f); break;
+        case 8: s.set_pitch_scale(PitchScale(CueRandom(3))); break;
+        case 9: s.SaveOptions(); break;
+        default: s.SaveState(); break;
+      }
+      TestFlash().supply_low = false;
+      TestFlash().supply_dips = 0;
+      TestFlashBudget() = -1;
+      if (!CHECK(CueMatchesBoot(s, profile))) {
+        printf("  run %d step %d: cue %d\n", run, step, s.unsaved());
+      }
+      cued += s.unsaved();
+    }
+  }
+  CHECK(cued > 0);
+}
+
+// Saved options that no longer read back, an edit refused, then undone: RAM
+// holds the old options again, which boot has lost.
+void TestCueLostRecord() {
+  test_checker.Start("TestCueLostRecord");
+  PrepareInUse();
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_pitch_scale(PitchScale(1));
+  CHECK(s.SaveState() && !s.unsaved());
+  Wipe();
+  TestFlash().supply_low = true;
+  s.set_pitch_scale(PitchScale(0));
+  CHECK(!s.SaveOptions());
+  s.set_pitch_scale(PitchScale(1));
+  TestFlash().supply_low = false;
+  CHECK(s.unsaved() && CueMatchesBoot(s, kProfileBlock));
+}
+
 // SEED at power-up with the options journal full, over a target stock
 // masked or not: each sector is erased once, and the reset loads whole.
 void TestSeedResetErases() {
@@ -1354,6 +1608,11 @@ int main() {
   TestRefusedSeedReset();
   TestSeedResetErases();
   TestSkippedFeedback();
+  TestAssignmentOneErase();
+  TestSeedResetDips();
+  TestCueProfileValues();
+  TestCueMatchesBoot();
+  TestCueLostRecord();
   TestStockSameCalibration();
   TestLoadsReadsAfresh();
   TestDamagedBootQuiet();

@@ -173,7 +173,7 @@ class ChunkStorage {
       const PersistentData& reference);
 
   ChunkStorage() : sector_rewritten_(false), prepared_state_(NULL),
-      check_(NULL), reference_(NULL) { }
+      record_follows_(false), check_(NULL), reference_(NULL) { }
   ~ChunkStorage() { }
 
   // Without a check, any calibration that passes its checks is usable.
@@ -466,6 +466,10 @@ class ChunkStorage {
     return StagedWins(&staged) && staged.generation == MirrorGeneration() && \
         !SlotBlank(1);
   }
+
+  // A record save follows the next State save: a rewrite that would leave it
+  // only the reserved slots compacts instead.
+  void set_record_follows(bool follows) { record_follows_ = follows; }
 
   // The newest record or State is only in the staging area, past the frozen
   // buffer.
@@ -861,11 +865,12 @@ class ChunkStorage {
       const StateData& state,
       bool announce) {
     PersistentData sector;
-    if (!announce && FreeSlots() <= RESERVED_SLOTS && StateInSector() && \
+    if (!announce && FreeSlots() <= RESERVED_SLOTS + record_follows_ && \
+        StateInSector() && \
         ReadCalibration(chunk_address(0), &sector) == CHUNK_VALID && \
         !memcmp(&sector, &data, sizeof(PersistentData))) {
-      // Only the reserved slots left: the compaction rewrites this sector
-      // first, announcing.
+      // Only the reserved slots left, or about to be for a record that
+      // follows: the compaction rewrites this sector first, announcing.
       sector_rewritten_ = false;
       prepared_state_ = &state;
       CompactMirror();
@@ -1237,6 +1242,8 @@ class ChunkStorage {
   bool sector_rewritten_;
   // The State a rewrite asked its compaction to write first.
   const StateData* prepared_state_;
+  // A record save follows this State save.
+  bool record_follows_;
   // Both calibrations read equal since the last erase.
   bool mirror_checked_;
   // A compaction failed since power-up; the record stays in RAM.

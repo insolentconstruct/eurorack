@@ -208,7 +208,7 @@ void BackgroundBufferBackup::CommitSave() {
     thaw_pending_ = false;
     commit_pending_ = false;
   } else {
-    settings_->UnfreezeState();
+    settings_->mutable_state()->frozen = false;
     ScheduleRetry();
   }
 }

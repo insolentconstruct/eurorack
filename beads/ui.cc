@@ -91,6 +91,13 @@ void Ui::FlashOptionsPage(int page) {
 
 // [A] blinks while a reboot would load other settings than RAM holds.
 void Ui::ShowSaveCue() {
+  const bool held = switches_.pressed(SWITCH_MEDIA) || \
+      switches_.pressed(SWITCH_ASSIGN);
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    if (held && assignable_cv_pot_[i].editing_hidden_parameter()) {
+      return;  // An [M] or [A] knob edit saves when it ends.
+    }
+  }
   const bool unsaved = settings_->unsaved();
   if (unsaved && !options_save_refused_) {
     options_save_time_ = system_clock.milliseconds();

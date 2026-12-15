@@ -1301,7 +1301,7 @@ void TestBackupRetryStateExhausted() {
   Fill(25);
   CHECK(kept.Freeze(0) && kept.settings.state().frozen);
   CHECK(!kept.settings.unsaved());
-  kept.settings.UnfreezeState();
+  kept.settings.mutable_state()->frozen = false;
   CHECK(kept.settings.unsaved());
 }
 
