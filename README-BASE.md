@@ -13,8 +13,10 @@ delay mode and the one-frame output delay (clean audio up to about 97% of the
 block, no clicks in the historical crackle patch, rate-change clicks about as
 frequent as in beads-tuneup-2026.11.09). Input-patching checks reuse the
 previous build's results for unchanged code. Storage repair is covered by host
-tests, not a module test of this build. Changes since that release (the
-calibration-mirror order and flash record reads below) are host-tested only.
+tests, not a module test of this build. beads-tuneup-2026.11.24 was installed by
+audio and read back on a module. No build since then has been released or
+qualified on a module; [TESTING.md](beads/build/docs/TESTING.md) lists what has
+and hasn't been run.
 
 CPU, peak audio-callback load on that module (timing builds, heavy test
 patches):
@@ -120,6 +122,81 @@ The combo ZIP is for an external programmer and includes the bootloader. Its
 HEX carries the load address; its BIN goes at 0x08000000. Erase only sectors
 being written: a full-chip erase also removes calibration and settings.
 
+The updater writes only the firmware: the bootloader, the calibration, the
+settings and the backed-up recording stay as they are.
+
+## Recovery
+
+[A] is the quality button, [M] the CV assign button.
+
+- **The update failed, or Beads doesn't start after it.** Power on holding
+  FREEZE and play the WAV again from the beginning. If that doesn't help, erase
+  the firmware first: power on holding FREEZE and [M], and keep holding for two
+  seconds after FREEZE and SEED start alternating. Release them, wait 15
+  seconds, then play the WAV. No LED shows whether the erase worked. It keeps the
+  calibration, the settings and the backed-up recording, but Beads won't start
+  again until an update completes. The updater doesn't report flash errors, so
+  an update can seem to finish and still need this.
+- **All LEDs blink fast for three seconds at power-on.** Beads found no
+  calibration it can use. It plays on the factory calibration and the default
+  settings, and saves nothing. A stored calibration may still be recoverable.
+  The repair below overwrites it, resets the settings and loses the backed-up
+  recording: if you have an ST-Link, first [back up the settings
+  sector and its copy](#back-up-the-settings-sector). Afterwards you need
+  accurate 1 V and 3 V references to recalibrate, and a calibration more than
+  25% from the factory values is refused. Then power on holding SEED. If [A]
+  blinks green slowly with the three [M] LEDs lit, wait for
+  the blinking to end, then recalibrate; if it blinks red fast, the repair
+  failed: try again.
+- **[A] turns red and every button is dead.** The firmware crashed. The watchdog
+  restarts the module after about two seconds, so the red can come back again
+  and again; it stays on after some crashes early in start-up, and the earliest
+  show nothing. The lit [M] LEDs show how far start-up got (none: hardware, one:
+  settings, two: frozen buffer, three: running). Install the firmware again. If
+  it still crashes, reset the settings.
+- **Reset the settings only.** Power on holding SEED. The backed-up recording is
+  no longer restored afterwards. The calibration is kept, except after the
+  all-LED warning above. No LED confirms the reset, and it can fail on a low
+  supply or faulty flash; if the old settings come back, try again.
+
+If Beads still doesn't start but the updater works, the [storage recovery
+tool](https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.11.24)
+is the last resort before an external programmer. It erases the settings and the
+backed-up recording, and writes the factory calibration if neither stored
+copy of yours reads cleanly and is within 25% of it. Read its warnings first.
+
+## Going back to stock
+
+Stock firmware reads the calibration, settings and recordings this branch saves.
+It can glitch at the end of a restored recording, as it does with its own.
+
+1. If you want to keep the current recording, record it elsewhere first: both a
+   restart and a quality change can clear it. Start this firmware once, without
+   holding a button. If the all-LED warning shows, see [Recovery](#recovery)
+   first. Press [A] briefly, which saves the settings, then press it until the
+   old quality is back, and wait a few seconds before powering off.
+2. Install the stock firmware [by audio](#install-by-audio). The
+   [beads-2026.10.11](https://github.com/insolentconstruct/eurorack/releases/tag/beads-2026.10.11)
+   release is the vanilla source, unmodified; its page lists the differences
+   from the 2021 and 2024 firmware.
+
+Step 1 matters after a power cut during a save. The cut can leave a saved
+setting that can't be read, and stock firmware crashes on it at every start. It
+can also leave no saved settings at all: stock then goes back to the defaults
+and starts its factory test. Power-up usually repairs that; otherwise the next
+save does. Neither can if the supply is low or the flash is faulty, and no LED
+confirms the save. If stock crashes this way, power on holding FREEZE, install
+this firmware again and start from step 1. If stock still crashes, install this
+firmware once more and [reset the settings](#recovery) before step 2: a damaged
+backed-up recording, which this firmware skips, can also crash stock. The reset
+loses that recording, and stock can still crash if the reset didn't save.
+
+The bugs fixed here return with stock, including the loss of the calibration or
+the settings when power is cut during a save. A recalibration made under stock
+is kept when you come back, if it is within 25% of the factory values and not
+exactly equal to them. Otherwise an earlier calibration from this firmware's
+second copy can replace it.
+
 ## Build and verify
 
 Initialize the two required submodules, then run from the repository root:
@@ -162,14 +239,25 @@ firmware and WAV changes, use `UPDATE_HASHES=1 beads/build/build.sh
 "$PWD/beads-base-update" --wav` and commit both updated hash files. Re-pin after
 cherry-picking an optimization if its expected hashes conflict.
 
-To back up and restore the settings sector (calibration and settings) with
-ST-Link and OpenOCD, on the same unit only:
+### Back up the settings sector
+
+With ST-Link and OpenOCD, this reads the settings sector (calibration and
+settings) and the sector with its copy. The reads write nothing,
+but Beads restarts afterwards, and its start-up can repair these sectors. Run it
+in a new folder, as it overwrites earlier dumps:
 
 ```sh
 openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
-    -c "init; halt; dump_image beads-settings.bin 0x081E0000 0x20000; reset run; shutdown"
+    -c "init; halt; dump_image beads-settings.bin 0x081E0000 0x20000; dump_image beads-copy.bin 0x081C0000 0x20000; reset run; shutdown"
+```
+
+### Restore the settings sector
+
+On the same unit only. This erases and rewrites the settings sector:
+
+```sh
 python3 beads/build/tools/settings_sector.py --calibration beads-settings.bin \
-    --settings beads-settings.bin beads-restore.bin
+    --settings beads-settings.bin beads-restore.bin && \
 openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
     -c "init; halt; flash write_image erase beads-restore.bin 0x081E0000; verify_image beads-restore.bin 0x081E0000; reset run; shutdown"
 ```
@@ -186,7 +274,14 @@ the two records, so later saves land on erased flash; don't write the
 damaged-settings warning, if the calibration restored is in range, or is usable
 and the mirror holds no valid record or the same one. With `--calibration-copy`
 the utility stops with an error, and writes nothing, when the module would
-still lock.
+still lock. The verify step checks the bytes before the module starts: at
+power-up, a different calibration in the copy, within 25% of the factory values,
+still replaces a restored one that is exactly the factory values or more than
+25% from them. To see which one is stored, read the sector again into a new file
+name, so the first backup survives. On a low supply the module can use the copy's
+calibration without storing it.
+
+### Host tests
 
 Host tests run in the same Docker image:
 
