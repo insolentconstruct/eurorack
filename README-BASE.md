@@ -51,7 +51,7 @@ Changes from master, one line per change:
 - Clear stale saved FREEZE before erasure: a backup skipped at startup cannot be restored after an interrupted replacement ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
 - Unlock flash before each backup block: saving a setting during a backup no longer breaks the recording save ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
 - Validate backup ranges and CRC: malformed tagged recordings are rejected; stock recordings still load ([#36](https://github.com/insolentconstruct/eurorack/issues/36)).
-- Save the last two bytes of a 12-bit recording (clean tape, vintage digital), which end past the 768,000 saved, in the backup header, and rebuild the four-frame copy past the buffer's end after a restore: reads across the end of a restored recording no longer glitch ([#514](https://github.com/insolentconstruct/eurorack/issues/514)).
+- Save the last two bytes of a 12-bit recording (clean tape, vintage digital), which end past the 768,000 saved, in the backup header, and rebuild the four-frame copy past the buffer's end after a restore: reads across the end of a recording backed up by this version no longer glitch once it is restored ([#514](https://github.com/insolentconstruct/eurorack/issues/514)).
 - Bound the SEED clock divider's counters: hours without an edge no longer overflow them; shorter gaps are unchanged ([#451](https://github.com/insolentconstruct/eurorack/issues/451)).
 - End audio-rate SEED clock tracking 83 ms (four periods at 48 Hz) after the clock stops, or when SEED is unlatched or delay mode runs: grains no longer fire on indefinitely, and a clock that stops high no longer sends one more gate to the gate output ([#469](https://github.com/insolentconstruct/eurorack/issues/469)).
 - Clear the SEED event delay when the jack is unplugged: a replug no longer fires a grain from a stale gate ([#475](https://github.com/insolentconstruct/eurorack/issues/475)).
@@ -286,9 +286,9 @@ openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
 
 Give `--calibration` or `--settings` a dump of the sector as it is now to
 restore only the other one. Supply a full-sized sector dump for each input.
-The settings input needs a valid settings record. The utility warns about
-calibration outside Tuneup’s range. For a settings-only restore, use the live
-settings sector as `--calibration`. You can also pass its live mirror dump from
+The settings input needs a valid settings record. Without
+`--calibration-copy`, the utility warns about calibration outside Tuneup’s range.
+For a settings-only restore, use the live settings sector as `--calibration`. You can also pass its live mirror dump from
 `0x081C0000` (128 KB) as `--calibration-copy` to use measured calibration when
 the live primary is damaged or contains factory values. The image holds just
 the two records, so later saves land on erased flash; don't write the
