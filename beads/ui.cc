@@ -95,7 +95,7 @@ void Ui::ShowSaveCue() {
       switches_.pressed(SWITCH_ASSIGN);
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     if (held && assignable_cv_pot_[i].editing_hidden_parameter()) {
-      return;  // An [M] or [A] knob edit saves when it ends.
+      return;  // An [M] or [A] knob edit saves at its end: no new cue yet.
     }
   }
   const bool unsaved = settings_->unsaved();

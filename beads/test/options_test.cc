@@ -3152,6 +3152,17 @@ void CustomProfile(uint8_t* b, int id, int page, int amount, int action) {
   }
 }
 
+// A single feature fixed at a value.
+void FixedProfile(uint8_t* b, int id, uint8_t value, int action) {
+  CustomProfile(b, id, 0, 0, action);
+  b[17] = PROFILE_FIXED;
+  b[18] = value;
+  const uint32_t crc = Profile::Crc32(b, 22);
+  for (int i = 0; i < 4; ++i) {
+    b[22 + i] = crc >> (8 * i);
+  }
+}
+
 void ApplyCustomProfile(Rig* r, const uint8_t* b) {
   CHECK(r->settings.Init(false, b));
   CHECK(!r->settings.profile_locked());
@@ -5750,13 +5761,7 @@ void TestChordKnobEditDuringSave() {
   CustomProfile(b, FEATURE_REVERB, 3, 0, ACTION_SEED);
   // An action that saves nothing: only the edit's own save keeps it.
   uint8_t delay[kProfileSize];
-  CustomProfile(delay, FEATURE_MANUAL_DELAY, 0, 0, ACTION_SEED);
-  delay[17] = PROFILE_FIXED;
-  delay[18] = 1;
-  const uint32_t crc = Profile::Crc32(delay, 22);
-  for (int i = 0; i < 4; ++i) {
-    delay[22 + i] = crc >> (8 * i);
-  }
+  FixedProfile(delay, FEATURE_MANUAL_DELAY, 1, ACTION_SEED);
   for (int first = 0; first < 3; ++first) {
     int raised = 0;
     for (edit_boundary = 1; ; ++edit_boundary) {
@@ -5791,6 +5796,26 @@ void TestChordKnobEditDuringSave() {
     }
     CHECK(raised > 4);
   }
+}
+
+// Automatic gain saved under a profile that starts in manual gain is saved:
+// no cue, and [M]+[A] still enters calibration.
+void TestAutomaticGainKept() {
+  test_checker.Start("TestAutomaticGainKept");
+  uint8_t b[kProfileSize];
+  FixedProfile(b, FEATURE_MANUAL_GAIN, 1, ACTION_NONE);
+  Rig r(false);
+  ApplyCustomProfile(&r, b);
+  CHECK(r.settings.state().gain);
+  r.Down(SWITCH_MEDIA);
+  r.Tick(3000, true);
+  r.Up(SWITCH_MEDIA);
+  CHECK(!r.settings.state().gain);
+  r.Tick(1, true);
+  CHECK(!r.settings.unsaved() && !r.ui.options_save_refused_);
+  r.Down(SWITCH_MEDIA);
+  r.Down(SWITCH_ASSIGN);
+  CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
 }
 
 // The same for the [M]+SEED, [M]+FREEZE and calibration chords.
@@ -6806,6 +6831,7 @@ int main() {
   TestButtonsHeldAtPowerUp();
   TestChordSavesStateOnce();
   TestChordKnobEditDuringSave();
+  TestAutomaticGainKept();
   TestChordPartialSave();
   TestChordStartQualityRecovery();
   TestRefusalCueYieldsToPanic();

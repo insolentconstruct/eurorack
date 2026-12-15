@@ -450,13 +450,13 @@ bool Settings::BootLoads(OptionsRecord record) {
       chunk_storage_.Loads(record);
 }
 
-// The State the next boot runs with, as Init sanitizes it; a frozen
-// recording it restores brings its own quality.
+// The State the next boot runs with, as Init sanitizes it. An automatic gain
+// is saved even where the profile starts boot in manual gain.
 State Settings::BootState() const {
   State boot = state_found_ ? saved_state_ : default_state_;
   CONSTRAIN(boot.media, 0, 3);
   CONSTRAIN(boot.assignable_cv_destination, 0, 3);
-  if (!boot.gain) {
+  if (!boot.gain && state_.gain) {
     boot.gain = DefaultGain();
   }
   const uint8_t start_quality = values_[FEATURE_START_QUALITY];
@@ -464,9 +464,7 @@ State Settings::BootState() const {
       stored_record_.profile_identity != profile_.identity();
   const bool restores = boot.frozen && !boot.disable_autosave && \
       processor_mode() == PROCESSOR_GRANULAR;
-  if (restores) {
-    boot.media = state_.media;
-  } else if (new_profile && start_quality) {
+  if (new_profile && start_quality && !restores) {
     boot.media = 4 - start_quality;
   }
   return boot;

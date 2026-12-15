@@ -78,6 +78,9 @@ bool BootDiffers(const Settings& s, const Settings& booted) {
   if (!s.profile_.adjustable(FEATURE_MONOPHONIC)) {
     ram.monophonic_mode = booted.state().monophonic_mode;
   }
+  if (!ram.gain && !booted.stored_state_.gain) {
+    ram.gain = booted.state().gain;  // Automatic, saved: boot may set manual.
+  }
   bool differs = memcmp(&ram, &booted.state(), offsetof(State, padding)) || \
       s.cv_target_ != booted.cv_target_;
   for (int i = 1; i < FEATURE_LAST; ++i) {
@@ -1059,33 +1062,49 @@ void TestSkippedFeedback() {
 }
 
 // [M]+knob from a saved width target to custom amounts, the settings sector
-// full and the options journal one slot above its reserve: the deferred
-// record folds into the State's rewrite, one erase per sector.
+// full and the options journal one slot above its reserve, or its next slot
+// torn by a cut: the deferred record folds into the State's rewrite, one
+// erase per sector.
 void TestAssignmentOneErase() {
   test_checker.Start("TestAssignmentOneErase");
-  assign_from = 1;
-  PrepareAssignment(false);
-  Settings s;
-  CHECK(s.Init(false) && s.cv_target_ == 1);
-  while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
-    s.mutable_state()->gain = uint8_t(s.state().gain + 1);
-    s.SaveState();
+  for (int torn = 0; torn < 2; ++torn) {
+    assign_from = 1;
+    PrepareAssignment(false);
+    Settings s;
+    CHECK(s.Init(false) && s.cv_target_ == 1);
+    while (s.chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
+      s.mutable_state()->gain = uint8_t(s.state().gain + 1);
+      s.SaveState();
+    }
+    int scale = 0;
+    while (!torn && s.chunk_storage_.FreeSlots() > kReservedSlots + 1) {
+      scale = !scale;
+      s.set_pitch_scale(scale ? PITCH_SCALE_MINOR : PitchScale(0));
+      CHECK(s.SaveOptions());
+    }
+    if (torn) {
+      TestFlashBudget() = 1;
+      s.set_pitch_scale(PitchScale(!s.pitch_scale()));
+      s.SaveOptions();
+      TestFlashBudget() = -1;
+      CHECK(s.Init(false) && s.cv_target_ == 1);
+      CHECK(s.chunk_storage_.FreeSlots() > kReservedSlots + 1);
+      CHECK(!s.chunk_storage_.SlotBlank(
+          s.chunk_storage_.next_record_index_));
+    } else {
+      CHECK(s.chunk_storage_.FreeSlots() == kReservedSlots + 1);
+    }
+    const uint32_t erases = TestFlashErases();
+    ActCustomAmounts(&s);
+    if (!CHECK(TestFlashErases() - erases <= 2)) {
+      printf("  torn %d: %u\n", torn, unsigned(TestFlashErases() - erases));
+    }
+    CHECK(!s.unsaved());
+    Settings after;
+    CHECK(after.Init(false) && !after.cv_target_);
+    CHECK(after.state().assignable_cv_destination == 3);
+    CHECK(after.state().assignable_cv_amount[1] == 77);
   }
-  int scale = 0;
-  while (s.chunk_storage_.FreeSlots() > kReservedSlots + 1) {
-    scale = !scale;
-    s.set_pitch_scale(scale ? PITCH_SCALE_MINOR : PitchScale(0));
-    CHECK(s.SaveOptions());
-  }
-  CHECK(s.chunk_storage_.FreeSlots() == kReservedSlots + 1);
-  const uint32_t erases = TestFlashErases();
-  ActCustomAmounts(&s);
-  CHECK(TestFlashErases() - erases <= 2);
-  CHECK(!s.unsaved());
-  Settings after;
-  CHECK(after.Init(false) && !after.cv_target_);
-  CHECK(after.state().assignable_cv_destination == 3);
-  CHECK(after.state().assignable_cv_amount[1] == 77);
 }
 
 // The next boot from this flash, which is left as it was.
@@ -1179,16 +1198,17 @@ void TestCueProfileValues() {
   CHECK(manual.Init(false, after) && !manual.profile_locked());
   CHECK(manual.state().gain && !manual.unsaved());
   // A restored recording keeps its own quality.
+  ProfileWith(before, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
   PrepareInUse();
   Settings frozen;
   CHECK(frozen.Init(false));
   frozen.mutable_state()->media = 1;
   frozen.mutable_state()->frozen = 1;
   CHECK(frozen.SaveState() && !frozen.unsaved());
+  CHECK(frozen.Init(false, before) && frozen.state().media == 1);
+  CHECK(!frozen.unsaved() && CueMatchesBoot(frozen, before));
   frozen.mutable_state()->media = 2;
-  CHECK(!frozen.unsaved());
-  frozen.mutable_state()->disable_autosave = 1;
-  CHECK(frozen.unsaved());
+  CHECK(frozen.unsaved() && CueMatchesBoot(frozen, before));
 }
 
 uint32_t cue_seed = 1;
@@ -1211,14 +1231,16 @@ void TestCueMatchesBoot() {
   ProfileTemplate(rejected);
   rejected[16] = FEATURE_LAST;
   ProfileChecksum(rejected);
+  uint8_t manual[kProfileSize];
+  ProfileWith(manual, FEATURE_MANUAL_GAIN, PROFILE_FIXED, 1);
   const volatile uint8_t* const profiles[] = {
-    kProfileBlock, quality, mono, rejected
+    kProfileBlock, quality, mono, rejected, manual
   };
   int cued = 0;
   for (int run = 0; run < 120; ++run) {
-    const volatile uint8_t* profile = profiles[run % 4];
+    const volatile uint8_t* profile = profiles[run % 5];
     assign_from = CueRandom(3);
-    PrepareAssignment(run % 5 == 0);
+    PrepareAssignment(run % 6 == 0);
     if (run % 9 == 1) {
       PrepareMaskedTarget();
     } else if (run % 9 == 4) {
@@ -1238,9 +1260,9 @@ void TestCueMatchesBoot() {
     Settings s;
     // Some boots refuse their writes.
     TestFlash().supply_low = run % 7 == 3 || run % 11 == 5;
-    s.Init(run % 5 == 2, profile);
+    s.Init(run % 8 == 2, profile);
     TestFlash().supply_low = false;
-    CHECK(s.profile_locked() == (run % 4 == 3));
+    CHECK(s.profile_locked() == (run % 5 == 3));
     if (!CHECK(CueMatchesBoot(s, profile))) {
       printf("  run %d boot: cue %d\n", run, s.unsaved());
     }
@@ -1253,8 +1275,8 @@ void TestCueMatchesBoot() {
       TestFlash().supply_dips = supply == 2 ? (1u << CueRandom(24)) - 1
           : supply == 3 ? 1u << CueRandom(24) : 0;
       State* state = s.mutable_state();
-      switch (CueRandom(12)) {
-        case 0: state->gain = uint8_t(1 + CueRandom(255)); break;
+      switch (CueRandom(14)) {
+        case 0: state->gain = CueRandom(3) ? CueRandom(256) : 0; break;
         case 1: state->media = CueRandom(4); break;
         case 2: state->assignable_cv_destination = CueRandom(4); break;
         case 3: state->assignable_cv_amount[CueRandom(3)] = CueRandom(256);
@@ -1265,6 +1287,8 @@ void TestCueMatchesBoot() {
         case 7: s.set_diffusion(CueRandom(4) / 3.0f); break;
         case 8: s.set_pitch_scale(PitchScale(CueRandom(3))); break;
         case 9: s.SaveOptions(); break;
+        case 10: state->frozen = CueRandom(2); break;
+        case 11: state->disable_autosave = CueRandom(2); break;
         default: s.SaveState(); break;
       }
       TestFlash().supply_low = false;
