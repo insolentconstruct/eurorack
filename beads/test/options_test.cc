@@ -5671,6 +5671,62 @@ void TestChordPartialSave() {
   CHECK(raised > 4);
 }
 
+// A refused State with the start quality pending, then an [A]+knob edit
+// and [A]+FREEZE stepping Rings polyphony, the supply recovering at each
+// call boundary, near a full sector too: nothing is lost unseen, and [A]
+// blinks only while a reboot would load something else.
+void TestChordStartQualityRecovery() {
+  test_checker.Start("TestChordStartQualityRecovery");
+  for (int full = 0; full < 2; ++full) {
+    int raised = 0;
+    for (edit_boundary = 1; ; edit_boundary += edit_boundary / 32 + 1) {
+      Rig r(false);
+      while (full &&
+          r.settings.chunk_storage_.next_state_chunk_index_ < kStateChunks) {
+        r.settings.mutable_state()->gain = uint8_t(r.settings.state().gain + 1);
+        r.settings.SaveState();
+      }
+      r.ui.set_playable_synths(SynthMask(true, true, true));
+      PlaySynth(&r, true, false);
+      r.settings.set_synth(SYNTH_RINGS);
+      r.ui.set_playing_synth(SYNTH_RINGS);
+      r.Tick(1, true);
+      r.settings.start_quality_pending_ = true;
+      TestFlash().supply_low = true;
+      r.Tap();
+      r.Tick(20, true);
+      TestFlash().supply_low = false;
+      CHECK(r.settings.unsaved());
+      r.Down(SWITCH_MEDIA);
+      r.feedback = 0.8f;
+      r.Tick(20, true);
+      test_down[SWITCH_FREEZE] = true;
+      r.Tick(8, false);
+      TestFlash().supply_low = true;
+      boundaries = 0;
+      boundary_interrupt = &SupplyRecovers;
+      r.ui.DoEvents();
+      boundary_interrupt = NULL;
+      TestFlash().supply_low = false;
+      Settings loaded;
+      CHECK(loaded.Init(false));
+      const bool same = !memcmp(&loaded.state(), &r.settings.state(),
+          offsetof(State, padding));
+      CHECK(same || r.settings.unsaved());
+      if (same && !r.settings.options_refused()) {
+        CHECK(!r.settings.unsaved());
+      }
+      r.Up(SWITCH_FREEZE);
+      r.Up(SWITCH_MEDIA);
+      if (boundaries < edit_boundary) {
+        break;
+      }
+      ++raised;
+    }
+    CHECK(raised > 4);
+  }
+}
+
 // SysTick turning FEEDBACK further while [A] is still held.
 Rig* ticked_rig = NULL;
 
@@ -6733,6 +6789,7 @@ int main() {
   TestChordSavesStateOnce();
   TestChordKnobEditDuringSave();
   TestChordPartialSave();
+  TestChordStartQualityRecovery();
   TestRefusalCueYieldsToPanic();
   TestDoubleCueOverSaveCue();
   TestRejectionTakesTheLeds();

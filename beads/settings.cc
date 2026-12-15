@@ -460,12 +460,12 @@ bool Settings::StateKept() const {
       !memcmp(&saved_state_, &stored_state_, offsetof(State, padding));
 }
 
-// After a State save: the State boot loads.
 void Settings::UnfreezeState() {
   state_.frozen = stored_state_.frozen = false;
   state_unsaved_ = !StateKept();
 }
 
+// After a State save: the State boot loads.
 void Settings::NoteState(bool saved) {
   if (saved) {
     saved_state_ = stored_state_;
@@ -563,6 +563,9 @@ bool Settings::SaveOptions() {
     CheckRecord();
     if (!saved) {
       stored_state_.media = media;
+    }
+    state_unsaved_ = !StateKept();
+    if (!saved) {
       options_refused_ = !OptionsKept();
       return false;
     }

@@ -1,7 +1,7 @@
 # Testing
 
-The 26 host programs in the table below hold 624 named test sections and
-5,223 assertion sites; the mutation check has 1,364 deliberate fault patterns.
+The 26 host programs in the table below hold 625 named test sections and
+5,228 assertion sites; the mutation check has 1,365 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
@@ -27,7 +27,7 @@ reproduces application `43a797da…`, full image `167e5392…`, combo
 ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
 reproduces application `1586a7dd…`, full image `f939496d…`, combo
 `7b4d073f…` and WAV `21ef58c9…`. The checked-in manifests pin application
-`95a1377d…` and WAV `19cf529b…`.
+`796a999d…` and WAV `8904c4e1…`.
 Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
 generated guides pass their checker. The newest module results are under
 [Release candidate 2](#release-candidate-2).
@@ -95,7 +95,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | granular | 29 | 132 |
 | mix | 14 | 73 |
 | oliverb | 4 | 5 |
-| options | 117 | 1,262 |
+| options | 118 | 1,267 |
 | pitch_quantizer | 9 | 94 |
 | plaits_synth | 18 | 89 |
 | power_cut | 21 | 157 |
@@ -108,7 +108,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **624** | **5,223** |
+| **Total** | **625** | **5,228** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
