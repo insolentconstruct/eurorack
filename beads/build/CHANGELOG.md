@@ -4,6 +4,13 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- A stored calibration more than 25% from the factory values, such as a stock
+  one from a module with an out-of-tolerance part, loads and saves as on stock
+  instead of locking storage, if its numbers can be used and the calibration
+  copy holds none, or the same one with its padding zero, as stock and tuneup
+  write it, or marked by Drizzlet (#531). A normal start erases nothing beside
+  it; a rewrite a power cut left waits for the next save. A new calibration
+  that far off is still refused.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

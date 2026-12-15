@@ -29,7 +29,11 @@
 
 #include "beads/test/storage_fixtures.h"
 
+#ifdef TEST_OUT_OF_RANGE
+const PersistentData kOld = OutOfToleranceUnit();
+#else
 const PersistentData kOld = Calibration(0.07f);
+#endif  // TEST_OUT_OF_RANGE
 const PersistentData kNew = Calibration(-0.06f);
 const uint32_t kBank = 0x08100000;
 const uint32_t kBankSize = 0x100000;
@@ -138,8 +142,10 @@ void CheckAfterCut(const Settings& cut_module,
         b.state().media, b.state().gain);
     return;
   }
-  // The boot completed what the cut left pending.
-  CHECK(!b.chunk_storage_.state_pending());
+  // The boot completed what the cut left pending, or with a calibration out
+  // of range leaves it to the next save.
+  CHECK(!Plausible(b.persistent_data()) ||
+      !b.chunk_storage_.state_pending());
   // The boot's own writes kept a calibration in flash.
   CHECK(HoldsCalibration(kSector, old_cal) ||
       HoldsCalibration(kMirror, old_cal) ||
@@ -624,7 +630,10 @@ void PrepareMaskedRestore() {
   PrepareMaskedTarget();
   const PersistentData implausible = Calibration(0.5f);
   Blank(kSector, kCalibrationChunk);
-  PokeChunk(kSector, PersistentData::tag, &implausible, sizeof(implausible));
+  if (Plausible(kOld)) {  // Out of range, no other may be beside it.
+    PokeChunk(
+        kSector, PersistentData::tag, &implausible, sizeof(implausible));
+  }
 }
 
 void ActRecovery(Settings* s) {
@@ -965,7 +974,7 @@ void TestSkippedFeedback() {
   TestFlash().supply_low = true;
   ActFeedback(&f);
   TestFlash().supply_low = false;
-  CHECK(f.SavePersistentData());
+  CHECK(f.SavePersistentData() == Plausible(kOld));
   CHECK(f.options_refused());
   Settings b;
   CHECK(b.Init(false) && !b.cv_target_);
@@ -1542,7 +1551,8 @@ void TestStockSameCalibration() {
 void TestDamagedBootQuiet() {
   test_checker.Start("TestDamagedBootQuiet");
   PrepareInUse();
-  const PersistentData implausible = Calibration(0.5f);
+  PersistentData implausible = kOld;
+  implausible.adc_calibration[CV_ADC_CHANNEL_PITCH].scale = 0.0f;
   Blank(kSector, kCalibrationChunk);
   PokeChunk(kSector, PersistentData::tag, &implausible, sizeof(implausible));
   Blank(kMirror, kCalibrationChunk);

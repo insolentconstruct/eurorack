@@ -354,6 +354,9 @@ class Settings {
   static bool CalibrationPlausible(
       const PersistentData& data,
       const PersistentData& factory);
+  static bool CalibrationSane(
+      const PersistentData& data,
+      const PersistentData& factory);
 
   PersistentData persistent_data_;
   PersistentData factory_;

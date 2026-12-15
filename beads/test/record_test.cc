@@ -366,7 +366,7 @@ void TestRefuseUnusableRewrite() {
   Settings s;
   CHECK(s.Init(false));
   PersistentData wild = kCalibration;
-  wild.adc_calibration[CV_ADC_CHANNEL_SHAPE].offset *= 2.0f;
+  wild.adc_calibration[CV_ADC_CHANNEL_SHAPE].scale = 0.0f;
   PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
   PokeChunk(kMirror, PersistentData::tag, &wild, sizeof(wild));
   *s.mutable_persistent_data() = wild;
@@ -387,7 +387,8 @@ void TestCompactionGuards() {
     CompactionPending(&s);
     static uint8_t mirror[kSectorSize];
     if (fault == 4) {
-      // Out of range in both copies: boot locks writes.
+      // Unusable in both copies: boot locks writes.
+      wild.adc_calibration[CV_ADC_CHANNEL_PITCH].scale = 0.0f;
       Setup(kCalibration, 5);
       PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
       PokeChunk(kMirror, PersistentData::tag, &wild, sizeof(wild));
@@ -396,6 +397,7 @@ void TestCompactionGuards() {
       s.chunk_storage_.next_record_index_ = 0xffff;
     } else if (fault == 5) {
       // Calibration became implausible in RAM and flash after an unlocked boot.
+      wild.adc_calibration[CV_ADC_CHANNEL_PITCH].scale = -180.0f;
       PokeChunk(kSector, PersistentData::tag, &wild, sizeof(wild));
       *s.mutable_persistent_data() = wild;
     } else if (fault == 0) {

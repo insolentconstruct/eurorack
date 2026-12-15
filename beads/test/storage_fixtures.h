@@ -143,6 +143,11 @@ bool Plausible(const PersistentData& data) {
   return Settings::CalibrationPlausible(data, Factory());
 }
 
+// In range, or only usable as stock uses it.
+bool Loadable(const PersistentData& data) {
+  return Settings::CalibrationSane(data, Factory());
+}
+
 // Calibration safety: after every erase or program, one of the two sectors
 // holds a valid, usable copy of the calibration from before the operation,
 // or of the one it saves.
@@ -157,7 +162,7 @@ void CheckKept() {
 }
 
 void Keep(const PersistentData& before, const PersistentData& after) {
-  kept.armed = Plausible(before) && Plausible(after);
+  kept.armed = Loadable(before) && Loadable(after);
   kept.lost = kept.armed ? 0 : 1;  // A fixture that can't be checked fails.
   kept.before = before;
   kept.after = after;
@@ -232,6 +237,26 @@ PersistentData Calibration(float detune) {
   return data;
 }
 
+// A real unit's stock calibration: an out-of-tolerance part leaves its
+// DENSITY offset 40% from the factory value.
+const float kOutOfToleranceUnit[CV_ADC_CHANNEL_LAST][2] = {
+  { -2.0f, 0.995747983455658f },
+  { -2.080012798309326f, 0.6002539396286011f },
+  { -120.13932037353516f, 59.686527252197266f },
+  { -3.200000047683716f, 1.610964059829712f },
+  { -3.200000047683716f, 1.608087420463562f },
+  { -3.200000047683716f, 1.6073989868164062f },
+};
+
+PersistentData OutOfToleranceUnit() {
+  PersistentData data = Factory();
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    data.adc_calibration[i].scale = kOutOfToleranceUnit[i][0];
+    data.adc_calibration[i].offset = kOutOfToleranceUnit[i][1];
+  }
+  return data;
+}
+
 // What a reboot brings back: the stock state, and the options in use.
 struct Saved {
   State state;
@@ -273,11 +298,18 @@ bool SameOptions(const Settings& s, const Saved& saved) {
 // slots 1 and 2.
 Saved Setup(const PersistentData& calibration, int saves) {
   Wipe();
+  const bool stock = !Plausible(calibration);
+  if (stock) {
+    // Only stock saves one out of range.
+    PokeChunk(kSector, PersistentData::tag, &calibration, sizeof(calibration));
+  }
   Settings s;
   s.Init(false);
-  memcpy(s.mutable_persistent_data()->adc_calibration,
-      calibration.adc_calibration, sizeof(calibration.adc_calibration));
-  s.SavePersistentData();
+  if (!stock) {
+    memcpy(s.mutable_persistent_data()->adc_calibration,
+        calibration.adc_calibration, sizeof(calibration.adc_calibration));
+    s.SavePersistentData();
+  }
   for (int i = 0; i < saves; ++i) {
     s.mutable_state()->media = i & 3;
     s.mutable_state()->gain = uint8_t(i + 1);

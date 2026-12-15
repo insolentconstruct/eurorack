@@ -173,7 +173,8 @@ bool Settings::Init(bool recovery_mode,
   repair_ = STORAGE_REPAIR_NONE;
   
   Flash::Init();  // Every write checks the supply from here on.
-  chunk_storage_.set_calibration_check(&CalibrationPlausible, &factory_);
+  chunk_storage_.set_calibration_check(
+      &CalibrationPlausible, &CalibrationSane, &factory_);
   StorageStatus status = chunk_storage_.Init(
       &persistent_data_, &stored_state_, &record_, profile_locked_);
   saved_destination_ = stored_state_.assignable_cv_destination;
@@ -223,8 +224,19 @@ bool Settings::Init(bool recovery_mode,
     persistent_data_ = mirror;
     status = STORAGE_RESTORED;
   } else if (lost || implausible) {
-    status = STORAGE_DAMAGED;
+    // One out of range is the module's own, as on stock, unless the mirror
+    // holds another.
+    if (!chunk_storage_.ReadSaneCalibration(&persistent_data_)) {
+      status = STORAGE_DAMAGED;
+    } else if (lost) {
+      status = STORAGE_RESTORED;
+    }
   }
+  // Power-up erases nothing beside one out of range in the sector: the next
+  // save finishes what a cut left.
+  const bool deferred = !recovery_mode && status != STORAGE_DAMAGED && \
+      !CalibrationPlausible(persistent_data_, factory) && \
+      chunk_storage_.sector_calibrated();
   // SEED at power-up first drops a target the saved destination masks; the
   // State stays until the drop is saved.
   const bool resetting = recovery_mode && !profile_locked_ && \
@@ -234,7 +246,11 @@ bool Settings::Init(bool recovery_mode,
   if (resetting && !masked) {
     stored_state_ = defaults;
   }
-  const bool restored = status == STORAGE_RESTORED && \
+  if (deferred && (status == STORAGE_RESTORED ||
+      chunk_storage_.state_pending() || chunk_storage_.state_unreadable())) {
+    chunk_storage_.DeferRewrite();
+  }
+  const bool restored = status == STORAGE_RESTORED && !deferred && \
       chunk_storage_.RestorePersistentData();
   if (restored && start_quality && stored_state_.media == 4 - start_quality) {
     start_quality_unsaved = false;
@@ -314,12 +330,13 @@ bool Settings::Init(bool recovery_mode,
   }
   // A rewrite or options a power cut left in sector 14 or 13 complete, once
   // the calibration is chosen, as does a sector that would fault stock.
-  if (!recovery_mode && status != STORAGE_RESTORED &&
+  if (!recovery_mode && !deferred && status != STORAGE_RESTORED &&
       (chunk_storage_.state_pending() ||
           (chunk_storage_.state_unreadable() && !Flash::SupplyLow()))) {
     chunk_storage_.RestorePersistentData();
   }
-  if (chunk_storage_.staging_needed() && !chunk_storage_.staged_slot_torn()) {
+  if (!deferred && chunk_storage_.staging_needed() &&
+      !chunk_storage_.staged_slot_torn()) {
     SaveOptions();
   }
   if (!state_.gain) {
@@ -341,6 +358,26 @@ bool Settings::CalibrationPlausible(
     // Written so that NaN fails.
     if (!(fabsf(c.scale / f.scale - 1.0f) <= 0.25f) || \
         !(fabsf(c.offset / f.offset - 1.0f) <= 0.25f)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* static */
+bool Settings::CalibrationSane(
+    const PersistentData& data,
+    const PersistentData&) {
+  // Stock uses any stored calibration; these values make no CV usable. Read
+  // from the bits: flush-to-zero makes a subnormal compare as zero. An offset
+  // may be zero, or subnormal, which counts as zero.
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    uint32_t bits[2];
+    memcpy(&bits[0], &data.adc_calibration[i].scale, sizeof(uint32_t));
+    memcpy(&bits[1], &data.adc_calibration[i].offset, sizeof(uint32_t));
+    const uint32_t scale_exponent = (bits[0] >> 23) & 0xff;
+    const uint32_t offset_exponent = (bits[1] >> 23) & 0xff;
+    if (!scale_exponent || scale_exponent == 0xff || offset_exponent == 0xff) {
       return false;
     }
   }
@@ -608,6 +645,16 @@ bool Settings::SaveOptions() {
     start_quality_pending_ = false;
   }
   PackRecord();
+  if (chunk_storage_.rewrite_deferred()) {
+    // The State boot loads, not an edit an earlier save was refused.
+    stored_state_ = state_found_ ? saved_state_ : default_state_;
+    fill(&stored_state_.padding[0],
+        &stored_state_.padding[sizeof(stored_state_.padding)], 0);
+    chunk_storage_.FinishRewrite(chunk_storage_.record_pending() ||
+        memcmp(&record_, &stored_record_, sizeof(OptionsRecord)));
+    NoteState(false);
+    CheckRecord();  // A compaction saves the record as well.
+  }
   if (chunk_storage_.record_pending() ||
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
     // A refused write of the record boot already loads still saved it.

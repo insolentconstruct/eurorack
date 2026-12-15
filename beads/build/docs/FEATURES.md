@@ -173,7 +173,8 @@ destination masking a saved target stays saved until the record drops that
 target, also through a move to FEEDBACK or a SEED reset at power-up; a reset
 whose drop compacts the journal appends its State to the sector that
 compaction rewrote (#511). Either sector is erased only while the other holds a usable
-calibration (valid and within 25% of the factory values), read back from flash;
+calibration (valid and within 25% of the factory values, or one out of range
+that loads, below), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 
 A power cut never resets the settings or the options (#447, #453): it leaves
@@ -206,6 +207,24 @@ from RC1 or earlier filled to its last slot), or the newest record when sector
 recalibration) and sector 14 is erased first. A start or the next save puts it
 back; the frozen recording's backup does that first before it erases sector 13.
 A sector-15 rewrite never trades the calibration in use for sector 14's.
+
+A stored calibration more than 25% from the factory values, such as a stock one
+from a module with an out-of-tolerance part, loads and saves as on stock if its
+numbers are finite with no zero or subnormal scale (#531), and sector 14 holds
+no valid calibration record or the same six pairs of values with its padding
+zero (stock and tuneup) or marked by Drizzlet. If the settings sector's record
+is lost, such a record in sector 14 is restored. Any other record in sector 14
+is treated as before: one in range is used, otherwise storage locks. With SEED
+released, power-up erases nothing while such a calibration is in the settings
+sector, though it may still program a first settings record a cut left out. A
+rewrite a cut left waits for the next settings or options save, and until then
+stock still faults on an unreadable settings word. That save can erase the
+sector twice, once for the rewrite and once to compact a full options journal. A new calibration out of
+range is still refused. A module like this also retries an erase that fails at
+each save, as any other (#533, open). Once Drizzlet has marked its copy,
+usually at the first save, beads-tuneup locks storage on such a module, as it
+doesn't know the mark; holding SEED there writes the factory calibration over
+the module's own (#532, open).
 
 Compatibility notes: after going back to stock firmware, stock saves made after
 a power cut that Drizzlet hadn't yet completed can be rolled back to the values
@@ -242,7 +261,7 @@ Stock (2021 and 2024 releases) keeps byte 9 and shows the half-bright [A] cue, b
 Stock loads and checksums the whole State, ignores padding semantically, then clears all 14 padding bytes on SaveState, which appends the full State (or rewrites the sector when full). Drizzlet writes State the same way; its options are in sector 14, which stock never reads or writes. <!-- stock:beads/settings.cc:75-83,94-96; stmlib/system/sector_storage_h7xx.h:133-141,168-209; beads/settings.cc:84,96-99 -->
 Keep size, tags, offsets and checksum format compatible: records require matching tag and `sizeof(T)`, with an 8-byte header, 32-byte flash-word rounding, and latest valid sequential State loading. No general migration exists here. <!-- stmlib/system/sector_storage_h7xx.h:86-99,106-123,168-175,213-233 -->
 
-Damaged storage (boot guard). Bank 2 is read with faults masked and the ECC error flag checked (`beads/drivers/flash.h`), so an uncorrectable word no longer crashes the module. At power-up the settings sector is read as stock reads it: the CALI record, then STAT records up to the first that fails its checks or reads with an uncorrectable error, as an interrupted save leaves it; nothing after that one is read, and the next save rewrites the sector. A CALI that is unreadable or fails its checks in a sector that isn't blank, or reads clean but is more than 25% from the factory values, is restored from the mirror if the mirror reads clean, passes its checks, and is within 25%, keeping the states that loaded. A blank sector takes the calibration from the mirror (a power cut after an erase); with a blank mirror it is a new module (factory test). A valid CALI with no valid STAT keeps the calibration, resets the state and never starts the factory test. A lost or out-of-range CALI without a usable mirror, or a blank settings sector with a nonblank mirror that holds no CALI, triggers the storage guard. Every bank-2 erase and program is locked and the module plays on the factory calibration and default settings. Only SEED at power-up writes then: the mirror first, then the sector, read back as the firmware loads it; damaged frozen-buffer sectors are erased after a successful repair. A repaired sector is in the stock format. Erases name the sector within bank 2 (settings 7, mirror 6, buffer 0-5) and are checked blank, masked, before anything is written. Each erase and program first checks the programmable voltage detector (level 6, 2.69-2.83 V falling) and is refused while it shows VDD low: a state save is skipped, and any other refused operation fails like a flash error, so a save cut short loads as a power cut at that point would. The detector is set at each start-up; no option byte is written. <!-- beads/settings_storage.h; beads/settings.cc; beads/background_buffer_backup.cc; beads/drivers/flash.h; beads/test/storage_test.cc -->
+Damaged storage (boot guard). Bank 2 is read with faults masked and the ECC error flag checked (`beads/drivers/flash.h`), so an uncorrectable word no longer crashes the module. At power-up the settings sector is read as stock reads it: the CALI record, then STAT records up to the first that fails its checks or reads with an uncorrectable error, as an interrupted save leaves it; nothing after that one is read, and the next save rewrites the sector. A CALI that is unreadable or fails its checks in a sector that isn't blank, or reads clean but is more than 25% from the factory values (for the exception see #531 above), is restored from the mirror if the mirror reads clean, passes its checks, and is within 25%, keeping the states that loaded. A blank sector takes the calibration from the mirror (a power cut after an erase); with a blank mirror it is a new module (factory test). A valid CALI with no valid STAT keeps the calibration, resets the state and never starts the factory test. A lost or out-of-range CALI without a usable mirror, or a blank settings sector with a nonblank mirror that holds no CALI, triggers the storage guard. Every bank-2 erase and program is locked and the module plays on the factory calibration and default settings. Only SEED at power-up writes then: the mirror first, then the sector, read back as the firmware loads it; damaged frozen-buffer sectors are erased after a successful repair. A repaired sector is in the stock format. Erases name the sector within bank 2 (settings 7, mirror 6, buffer 0-5) and are checked blank, masked, before anything is written. Each erase and program first checks the programmable voltage detector (level 6, 2.69-2.83 V falling) and is refused while it shows VDD low: a state save is skipped, and any other refused operation fails like a flash error, so a save cut short loads as a power cut at that point would. The detector is set at each start-up; no option byte is written. <!-- beads/settings_storage.h; beads/settings.cc; beads/background_buffer_backup.cc; beads/drivers/flash.h; beads/test/storage_test.cc -->
 
 | Flash area | TAKEN | FREE / limit |
 |---|---|---|

@@ -1,7 +1,7 @@
 # Testing
 
-The 26 host programs in the table below hold 631 named test sections and
-5,271 assertion sites; the mutation check has 1,370 deliberate fault patterns.
+The 26 host programs in the table below hold 638 named test sections and
+5,384 assertion sites; the mutation check has 1,399 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
@@ -78,6 +78,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/storage.mk` | Damaged settings: an uncorrectable flash error at each calibration and settings record the firmware reads, bad checks, blank sectors with and without the calibration copy, interrupted saves and rewrites; nothing written while damaged; the SEED repair, the calibration it keeps, failed erases and programs, and power lost at each repair step; a calibration copy in one sector after every erase and program of a save; State as stock writes it, with older releases' bytes 10–23 ignored and no [A] cue for them; each saved option's record byte, dormant values and the not-set rule, a CV target the profile leaves inactive dropped without the refusal cue (#511); the optional start quality (#287): once per new profile, over stock and older saves, after a settings reset, never over a frozen recording, and the saved profile identity; a recalibration reported as refused, with nothing written, while writes are locked |
 | `beads/test/record.mk` | The options record in sector 14: appends, record before State, the unsigned checksum, other versions and bad tags, sizes or checksums, torn slots, a full journal; power cut at each compaction step; compaction refused unless the settings sector's calibration is readable, usable and in use; a stale mirror refreshed; the factory-calibration guard; an implausible settings sector with a cut at every recalibration step; SEED resets through append or compaction; low supply; gestures across reboots; an ASSIGN destination stock chose over a CV target kept on return (#512); a refused target record leaving REVERB whole, with [A]'s cue kept until both land; FEEDBACK or custom amounts over a masked target with the record refused; Beta 3 downgrades and recalibration; foreign records in either sector (stock's overwrite and boot fault, kept from the design study); a record slot that never programs, compacted once per power-up, with a cut at each step |
 | `beads/test/power_cut.mk` | Power cut at every erase and program of each save that erases a sector (rollover, compaction, recalibration, a recalibration from the copy alone, a boot restore, an RC1 journal with no free slot, a stale copy calibration, a staged restore, restores from factory values and a stock recalibration, a stock sector's rollover, an [M] assignment to or from a width or diffusion CV target, in use or rolling over, and after a new profile's start quality, a SEED reset over a target stock masked, also with the calibration restored from the mirror), clean or tearing the operation: never the defaults, the old or new ASSIGN routing whole, also with one write refused and a later State, options or calibration save, or with the SEED reset's target drop refused and later writes refused too, FEEDBACK over a masked target, also under a pending start quality, a SEED reset with every write refused keeping its defaults in RAM for [A]'s cue until the next save, also with no target or a restored calibration, a first drop refused by a dip, one erase per sector for a SEED reset over a full journal, and a second save in the same session (#511), [A]'s refusal cue exactly when the reboot loses the options or routes ASSIGN by another saved target, a second boot agrees and leaves nothing pending, a calibration stays in flash, the next save works, and stock reads, appends and recalibrates over the result; stock reads the calibration carrying the snapshot (#447, #453); the save's read-back answering as a boot from flash, staged records included, and only under a usable calibration; a boot with no usable calibration keeping [A] quiet |
+| `beads/test/power_cut_out_of_range.mk` | The same power cuts on a module whose stock calibration is more than 25% from the factory values |
 | `beads/test/resonator.mk` | The modal resonator with sanitizers: the bank alone (the fundamental rings, decays, modes at 0.49 of the rate silent, the mono sum equal to both halves); tuning by PITCH and CV (not randomness), Recent notes, Pitch scale and the range clamp at every rate; its level on full-scale noise and strikes; after the grains (recording and dry unchanged) and before the buffer (resonance recorded, dry unchanged); Off and spectral identical to the stock block; strikes from Snap and trigger and Snap hits only; every quality, mono, stereo and delay mode finite and bounded; a full-scale sine at a mode held under its ceiling at every rate; every option played identically through the resonator's instance of the options block; Spectral restarting it from silence; the curated Material and Ring time values (defaults equal to the fixed resonator, bit for bit; each Ring time rings longer; Materials within 4 dB of String), Amount exact, controls kept across a rate change; the strike, SEED's and a hit's alike (level from silence), its edge policy (button and jack as one gate, latched jack edges, no strike when turned on held) and, through the block, none in delay mode, a hit striking as SEED does, one per block with both, and none heard before the buffer while frozen |
 
 | Program | Tests | Assertion sites |
@@ -104,11 +105,11 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | record | 37 | 368 |
 | resonator | 36 | 260 |
 | spectral | 14 | 53 |
-| storage | 49 | 638 |
+| storage | 56 | 751 |
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **631** | **5,271** |
+| **Total** | **638** | **5,384** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

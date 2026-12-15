@@ -172,15 +172,19 @@ class ChunkStorage {
       const PersistentData& data,
       const PersistentData& reference);
 
-  ChunkStorage() : sector_rewritten_(false), prepared_state_(NULL),
-      record_follows_(false), check_(NULL), reference_(NULL) { }
+  ChunkStorage() : sector_rewritten_(false),
+      rewrite_deferred_(false), prepared_state_(NULL), record_follows_(false),
+      check_(NULL), sane_(NULL), reference_(NULL) { }
   ~ChunkStorage() { }
 
-  // Without a check, any calibration that passes its checks is usable.
+  // Without a check, any calibration that passes its checks is usable. One
+  // that is only sane is used where ReadSaneCalibration finds it.
   void set_calibration_check(
       CalibrationCheck check,
+      CalibrationCheck sane,
       const PersistentData* reference) {
     check_ = check;
+    sane_ = sane;
     reference_ = reference;
   }
 
@@ -201,6 +205,7 @@ class ChunkStorage {
     compaction_failed_ = false;
     failed_slot_ = 0;
     rewrite_failed_ = sector_failed_ = mirror_failed_ = false;
+    rewrite_deferred_ = false;
     low_readings_ = save_readings_ = 0;
     refused_state_chunk_index_ = REWRITE_NEEDED;
 
@@ -280,7 +285,7 @@ class ChunkStorage {
 
   bool SaveState(bool* skipped_for_low_supply = NULL) {
     save_readings_ = low_readings_;
-    if (locked() || refused_state_chunk_index_ == 1) {
+    if (locked() || (refused_state_chunk_index_ == 1 && !rewrite_deferred_)) {
       return false;  // Slot 1 refused after a rewrite: in RAM until power-up.
     }
     if (SupplyLow()) {
@@ -337,7 +342,20 @@ class ChunkStorage {
   bool ReadPersistentData(PersistentData* data) {
     return (ReadCalibration(chunk_address(0), data) == CHUNK_VALID &&
             Usable(*data)) ||
-        (ReadCalibration(MIRROR_BASE, data) == CHUNK_VALID && Usable(*data));
+        (ReadCalibration(MIRROR_BASE, data) == CHUNK_VALID &&
+            Usable(*data)) ||
+        ReadSaneCalibration(data);
+  }
+
+  // A calibration that is sane, not usable: the settings sector's, if the
+  // mirror holds none or the same one; the mirror's, if the sector's is lost.
+  // A mirror with another firmware's padding isn't touched.
+  bool ReadSaneCalibration(PersistentData* data);
+
+  // The settings sector's calibration is valid, in range or not.
+  bool sector_calibrated() {
+    PersistentData data;
+    return ReadCalibration(chunk_address(0), &data) == CHUNK_VALID;
   }
 
   // Appends the record, or compacts the mirror sector when it can't. False
@@ -504,6 +522,16 @@ class ChunkStorage {
     const bool saved = RewriteSector();
     recovering_ = false;
     return saved;
+  }
+
+  // A rewrite power-up leaves to the next save. Unlike a restore, it keeps to
+  // the profile's lock.
+  void DeferRewrite() { rewrite_deferred_ = true; }
+  bool rewrite_deferred() { return rewrite_deferred_ && !locked(); }
+  void FinishRewrite(bool record_follows) {
+    set_record_follows(record_follows);  // One erase for both.
+    RewriteSector();
+    set_record_follows(false);
   }
 
   inline bool locked() const {
@@ -821,8 +849,9 @@ class ChunkStorage {
   // After a failure none runs until power-up, or a stuck word erases per save.
   bool CompactMirror() {
     PersistentData data;
+    PersistentData sane;
     if (ReadCalibration(chunk_address(0), &data) != CHUNK_VALID || \
-        !Usable(data) || \
+        !(Usable(data) || ReadSaneCalibration(&sane)) || \
         memcmp(&data, persistent_data_, sizeof(PersistentData)) || \
         compaction_failed_) {
       next_record_index_ = REWRITE_NEEDED;
@@ -853,12 +882,14 @@ class ChunkStorage {
   // usable mirror calibration in settings before replacing the mirror.
   bool MirrorPersistentData() {
     PersistentData mirror;
+    PersistentData sane;
     const bool valid = ReadCalibration(MIRROR_BASE, &mirror) == CHUNK_VALID;
     if (valid && \
         !memcmp(&mirror, persistent_data_, sizeof(PersistentData))) {
       return true;
     }
-    if (valid && Usable(mirror) && !SectorProtects(mirror) && \
+    if (valid && (Usable(mirror) || ReadSaneCalibration(&sane)) && \
+        !SectorProtects(mirror) && \
         !WriteSector(mirror, *state_data_, true)) {
       return false;
     }
@@ -929,6 +960,10 @@ class ChunkStorage {
     rewrite_failed_ = false;
     next_state_chunk_index_ = 2;
     sector_rewritten_ = true;
+    if (rewrite_deferred_) {
+      rewrite_deferred_ = false;
+      refused_state_chunk_index_ = REWRITE_NEEDED;  // Slot 1 took it now.
+    }
     return true;
   }
 
@@ -1057,15 +1092,17 @@ class ChunkStorage {
       // Erase settings only with equal mirror calibration or a newer one
       // left by interrupted recalibration. Stock calibration is generation 0.
       PersistentData sector;
+      PersistentData sane;
       Trailer trailer;
       Trailer mirror_trailer;
       ReadCalibration(MIRROR_BASE, &mirror, &mirror_trailer);
       const bool safe =
           ReadCalibration(chunk_address(0), &sector, &trailer) == CHUNK_VALID &&
-          Usable(sector) && Usable(mirror) &&
-          (sector.SameCalibration(mirror) || (state &&
-              mirror_trailer.marker == MIRROR_MARKER &&
-              mirror_trailer.generation > trailer.generation));
+          ((Usable(sector) && Usable(mirror) &&
+              (sector.SameCalibration(mirror) || (state &&
+                  mirror_trailer.marker == MIRROR_MARKER &&
+                  mirror_trailer.generation > trailer.generation))) ||
+              ReadSaneCalibration(&sane));
       if (safe) {
         // The durable State, unless a rewrite asked for this one.
         StateData state = prepared_state_ ? *prepared_state_ : *state_data_;
@@ -1141,13 +1178,26 @@ class ChunkStorage {
     return !check_ || check_(data, *reference_);
   }
 
+  // Stock and the tuneup leave the padding zero; Drizzlet marks its trailer.
+  bool KnownPadding(const Trailer& trailer) const {
+    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&trailer);
+    size_t zeros = 0;
+    while (zeros < sizeof(Trailer) && !bytes[zeros]) {
+      ++zeros;
+    }
+    return zeros == sizeof(Trailer) || trailer.marker == SECTOR_MARKER || \
+        trailer.marker == MIRROR_MARKER;
+  }
+
   // Factory values cannot protect the only measured calibration.
   bool SectorProtects(const PersistentData& mirror) {
     PersistentData data;
+    PersistentData sane;
     return ReadCalibration(chunk_address(0), &data) == CHUNK_VALID &&
-        Usable(data) &&
-        (!reference_ || !data.SameCalibration(*reference_) ||
-            mirror.SameCalibration(*reference_));
+        (Usable(data)
+            ? !reference_ || !data.SameCalibration(*reference_) ||
+                mirror.SameCalibration(*reference_)
+            : ReadSaneCalibration(&sane));
   }
 
   bool EraseSector(uint32_t index, uint32_t address);
@@ -1248,6 +1298,8 @@ class ChunkStorage {
   bool record_found_;
   // Set by each completed rewrite of the settings sector.
   bool sector_rewritten_;
+  // One power-up left to the next save.
+  bool rewrite_deferred_;
   // The State a rewrite asked its compaction to write first.
   const StateData* prepared_state_;
   // A record save follows this State save.
@@ -1272,6 +1324,7 @@ class ChunkStorage {
   bool protected_;
   bool recovering_;
   CalibrationCheck check_;
+  CalibrationCheck sane_;
   const PersistentData* reference_;
 
   DISALLOW_COPY_AND_ASSIGN(ChunkStorage);
@@ -1328,17 +1381,45 @@ template<
     typename StateData,
     typename RecordData>
 bool ChunkStorage<sector_index, mirror_sector_index,
+    PersistentData, StateData, RecordData>::ReadSaneCalibration(
+    PersistentData* data) {
+  PersistentData mirror;
+  Trailer trailer;
+  const bool mirrored = ReadCalibration(
+      MIRROR_BASE, &mirror, &trailer) == CHUNK_VALID;
+  if (mirrored && !KnownPadding(trailer)) {
+    return false;
+  }
+  if (ReadCalibration(chunk_address(0), data) != CHUNK_VALID) {
+    if (!mirrored) {
+      return false;
+    }
+    *data = mirror;
+  } else if (mirrored && memcmp(&mirror, data, sizeof(PersistentData))) {
+    return false;
+  }
+  return sane_ && sane_(*data, *reference_) && !Usable(*data);
+}
+
+template<
+    uint32_t sector_index,
+    uint32_t mirror_sector_index,
+    typename PersistentData,
+    typename StateData,
+    typename RecordData>
+bool ChunkStorage<sector_index, mirror_sector_index,
     PersistentData, StateData, RecordData>::RewriteSector() {
   if (sector_failed_) {
     return false;  // Kept in RAM until power-up.
   }
-  // A calibration out of range never replaces a usable one: that one stays.
+  // A calibration out of range never replaces a stored one: that one stays.
   if (!Usable(*persistent_data_)) {
     PersistentData data;
     if ((ReadCalibration(chunk_address(0), &data) != CHUNK_VALID ||
             !Usable(data)) &&
         (ReadCalibration(MIRROR_BASE, &data) != CHUNK_VALID ||
-            !Usable(data))) {
+            !Usable(data)) &&
+        !ReadSaneCalibration(&data)) {
       return false;
     }
     *persistent_data_ = data;
