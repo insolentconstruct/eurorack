@@ -114,14 +114,17 @@ class ChunkStorage {
       const PersistentData& data,
       const PersistentData& reference);
 
-  ChunkStorage() : check_(NULL), reference_(NULL) { }
+  ChunkStorage() : check_(NULL), sane_(NULL), reference_(NULL) { }
   ~ChunkStorage() { }
 
-  // Without a check, any calibration that passes its checks is usable.
+  // Without a check, any calibration that passes its checks is usable. One
+  // that is only sane is used where ReadSaneCalibration finds it.
   void set_calibration_check(
       CalibrationCheck check,
+      CalibrationCheck sane,
       const PersistentData* reference) {
     check_ = check;
+    sane_ = sane;
     reference_ = reference;
   }
 
@@ -224,6 +227,23 @@ class ChunkStorage {
     return ReadChunk(MIRROR_BASE, persistent_data) == CHUNK_VALID;
   }
 
+  // A calibration that is sane, not usable: the sector's, if the mirror holds
+  // none or the same record; the mirror's, if the sector's is lost.
+  bool ReadSaneCalibration(PersistentData* persistent_data) {
+    PersistentData mirror;
+    const bool mirrored = ReadMirror(&mirror);
+    if (!ReadCalibration(persistent_data)) {
+      if (!mirrored) {
+        return false;
+      }
+      *persistent_data = mirror;
+    } else if (mirrored && \
+        memcmp(&mirror, persistent_data, sizeof(PersistentData))) {
+      return false;
+    }
+    return Sane(*persistent_data) && !Usable(*persistent_data);
+  }
+
   inline bool locked() const { return locked_; }
 
   // The last State save was refused, in part, for a low supply.
@@ -231,11 +251,13 @@ class ChunkStorage {
 
   // Once the sector holds the State, a live copy in the mirror is retired
   // with a cleared word, so another firmware's later cut can't revive it.
-  void RetireMirrorState() {
+  // While the sector's rewrite is deferred, only where its copy would fit.
+  void RetireMirrorState(bool deferred) {
     StateData copy;
     uint16_t slot;
     if (ReadMirrorState(&copy, &slot) && \
-        mirror_address(slot + 1) <= MIRROR_LAST) {
+        mirror_address(slot + 1) <= MIRROR_LAST && \
+        (!deferred || CopyFits(slot))) {
       const uint8_t retired[BLOCK_SIZE] = { 0 };
       HAL_FLASH_Unlock();
       ProgramWord(mirror_address(slot), retired);
@@ -304,25 +326,24 @@ class ChunkStorage {
   }
 
   bool RewriteSector(bool keep_state = false) {
-    if (!Usable(*persistent_data_)) {
+    if (!Sane(*persistent_data_)) {
       return false;
     }
     HAL_FLASH_Unlock();
     bool saved = MirrorPersistentData();
     if (saved) {
-      // Without a copy a cut loses only the State, as on stock. A copy is
-      // made only where two cleared words can follow it to retire it.
+      // Without a copy a cut loses only the State, as on stock.
       StateData copy;
       uint16_t slot;
       ReadMirrorState(&copy, &slot);
-      const bool copied = mirror_address(slot + 3) <= MIRROR_LAST && \
+      const bool copied = CopyFits(slot) && \
           WriteChunk(mirror_address(slot), state_data_);
       saved = (copied || !keep_state) && \
           EraseSector(sector_index, FLASH_STORAGE_BASE) &&
           WriteChunk(chunk_address(0), persistent_data_) &&
           WriteChunk(chunk_address(1), state_data_);
       if (saved) {
-        RetireMirrorState();
+        RetireMirrorState(false);
       }
     }
     // Retry the whole sector on the next save after a flash failure.
@@ -332,8 +353,8 @@ class ChunkStorage {
   }
 
   // Leaves a verified copy of the calibration about to be written in the
-  // mirror sector; only writes it if it is missing or different. A usable
-  // mirror is only erased while the sector holds a usable calibration: if
+  // mirror sector; only writes it if it is missing or different. A sane
+  // mirror is only erased while the sector holds a calibration as good: if
   // it doesn't, the mirror's is copied there first.
   bool MirrorPersistentData() {
     PersistentData mirror;
@@ -342,7 +363,7 @@ class ChunkStorage {
         !memcmp(&mirror, persistent_data_, sizeof(PersistentData))) {
       return true;
     }
-    if (valid && Usable(mirror) && !SectorUsable(mirror)) {
+    if (valid && Sane(mirror) && !SectorUsable(mirror)) {
       return false;
     }
     return WriteCalibration(
@@ -361,16 +382,21 @@ class ChunkStorage {
         !memcmp(&copy, &data, sizeof(PersistentData));
   }
 
-  // True once the sector holds a usable calibration, read back; if it
-  // doesn't, writes the mirror's there first.
+  // True once the sector holds one as good, read back; if it doesn't,
+  // writes the mirror's there first.
   bool SectorUsable(const PersistentData& mirror) {
     PersistentData data;
-    if (ReadChunk(chunk_address(0), &data) == CHUNK_VALID && Usable(data) &&
-        (!reference_ || !data.SameCalibration(*reference_) ||
-            mirror.SameCalibration(*reference_))) {
+    if (ReadChunk(chunk_address(0), &data) == CHUNK_VALID &&
+        (!Usable(mirror) || (Usable(data) &&
+            (!reference_ || !data.SameCalibration(*reference_) ||
+                mirror.SameCalibration(*reference_))))) {
       return true;
     }
     return WriteCalibration(sector_index, FLASH_STORAGE_BASE, mirror);
+  }
+
+  bool Sane(const PersistentData& data) const {
+    return !sane_ || sane_(data, *reference_);
   }
 
   bool EraseSector(uint32_t index, uint32_t address) {
@@ -425,6 +451,12 @@ class ChunkStorage {
       }
     }
     return false;
+  }
+
+  // A State copy is made only where two cleared words can follow it to
+  // retire it.
+  bool CopyFits(uint16_t slot) {
+    return mirror_address(slot + 3) <= MIRROR_LAST;
   }
 
   bool Retired(uint16_t index) {
@@ -564,6 +596,7 @@ class ChunkStorage {
   bool locked_;
   bool supply_refused_;
   CalibrationCheck check_;
+  CalibrationCheck sane_;
   const PersistentData* reference_;
 
   DISALLOW_COPY_AND_ASSIGN(ChunkStorage);

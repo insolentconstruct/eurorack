@@ -102,6 +102,17 @@ def parse(sector):
     return read_calibration(sector), read_state(sector)
 
 
+def usable_for_tuneup(calibration):
+    """Whether Tuneup can use a calibration: the firmware's test, on the bits.
+
+    A scale that is zero, subnormal, infinite or NaN is refused, and an offset that is infinite or NaN.
+    A subnormal offset counts as zero, which is accepted.
+    """
+    exponents = [(bits >> 23) & 0xff for bits in struct.unpack_from("<12I", calibration)]
+    return (all(exponent not in (0, 0xff) for exponent in exponents[0::2])
+            and all(exponent != 0xff for exponent in exponents[1::2]))
+
+
 def plausible_for_tuneup(calibration):
     factory = struct.unpack("<12f", FACTORY_BYTES)
     values = struct.unpack_from("<12f", calibration)
@@ -113,6 +124,13 @@ def plausible_for_tuneup(calibration):
         if not 0.75 <= ratio <= 1.25:
             return False
     return True
+
+
+def locks_tuneup(calibration, copy):
+    """Whether Tuneup locks storage with this calibration beside this mirror record (None: none valid)."""
+    if plausible_for_tuneup(calibration) or (copy and plausible_for_tuneup(copy)):
+        return False
+    return not usable_for_tuneup(calibration) or copy not in (None, calibration)
 
 
 def build(calibration, state):
@@ -135,23 +153,31 @@ def main(argv):
     with open(calibration_source, "rb") as f:
         primary = f.read()
     calibration = None
+    copy = None
     if args.calibration_copy:
         check_size(primary)
+        with open(args.calibration_copy, "rb") as f:
+            mirror = f.read()
+        check_size(mirror)
+        copy = read_chunk(mirror, 0, CALI, CALI_SIZE)
         calibration = read_chunk(primary, 0, CALI, CALI_SIZE)
         primary_factory = (calibration is not None
                            and calibration.startswith(FACTORY_BYTES))
         if (calibration is None or not plausible_for_tuneup(calibration)
                 or primary_factory):
-            with open(args.calibration_copy, "rb") as f:
-                mirror = f.read()
-            check_size(mirror)
-            copy = read_chunk(mirror, 0, CALI, CALI_SIZE)
-            if (copy and plausible_for_tuneup(copy)
+            if (copy and (plausible_for_tuneup(copy)
+                          or (calibration is None and usable_for_tuneup(copy)))
                     and (not primary_factory or not copy.startswith(FACTORY_BYTES))):
                 calibration = copy
                 calibration_source = args.calibration_copy
     if calibration is None:
         calibration = read_calibration(primary)
+    if args.calibration_copy and locks_tuneup(calibration, copy):
+        raise ValueError(
+            "Tuneup would lock storage: the calibration is %s. Nothing was written" % (
+                "outside its range and the mirror holds a different record"
+                if usable_for_tuneup(calibration)
+                else "valid but not usable, which needs a mirror in range"))
     with open(args.settings, "rb") as f:
         state = read_state(f.read())
     image = build(calibration, state)
@@ -163,9 +189,13 @@ def main(argv):
     print("calibration from %s (PITCH scale %.4f, offset %.4f)" % (
             calibration_source, pitch_scale, pitch_offset))
     print("settings from %s" % args.settings)
-    if not plausible_for_tuneup(calibration):
+    if not usable_for_tuneup(calibration):
         print("settings_sector.py: calibration is outside the Tuneup range. "
-              "Tuneup needs a usable mirror or enters storage recovery.", file=sys.stderr)
+              "It isn't usable either: Tuneup needs a mirror in range or enters storage recovery.", file=sys.stderr)
+    elif not plausible_for_tuneup(calibration) and not args.calibration_copy:
+        print("settings_sector.py: calibration is outside the Tuneup range. "
+              "Tuneup uses it only if the mirror holds no valid calibration record or the same one; "
+              "pass --calibration-copy to check.", file=sys.stderr)
     print("wrote %s" % args.out)
     return 0
 

@@ -79,7 +79,8 @@ bool Settings::Init(bool recovery_mode) {
   repair_ = STORAGE_REPAIR_NONE;
   
   Flash::Init();  // Every write checks the supply from here on.
-  chunk_storage_.set_calibration_check(&CalibrationPlausible, &factory_);
+  chunk_storage_.set_calibration_check(
+      &CalibrationPlausible, &CalibrationSane, &factory_);
   StorageStatus status = chunk_storage_.Init(&persistent_data_, &state_);
   
   // A lost, implausible or exactly factory calibration comes back from the
@@ -89,13 +90,27 @@ bool Settings::Init(bool recovery_mode) {
   if ((lost || loaded) && ReadPreferredMirror(loaded, &persistent_data_)) {
     status = STORAGE_RESTORED;
   } else if (lost || (loaded && !chunk_storage_.Usable(persistent_data_))) {
-    status = STORAGE_DAMAGED;
+    // One out of range is the module's own, as on stock, unless the mirror
+    // holds another record.
+    if (!chunk_storage_.ReadSaneCalibration(&persistent_data_)) {
+      status = STORAGE_DAMAGED;
+    } else if (lost) {
+      status = STORAGE_RESTORED;
+    }
   }
+  // One out of range in the sector isn't erased at power-up: the next save
+  // writes what the mirror gave, or rewrites an unreadable State.
+  PersistentData stored;
+  const bool rewrite = recovery_mode || \
+      chunk_storage_.Usable(persistent_data_) || \
+      !chunk_storage_.ReadCalibration(&stored);
   if (status == STORAGE_RESTORED) {
     if (recovery_mode) {
       state_ = defaults;
     }
-    chunk_storage_.SavePersistentData();
+    if (rewrite) {
+      chunk_storage_.SavePersistentData();
+    }
   }
   
   if (status == STORAGE_DAMAGED) {
@@ -121,10 +136,11 @@ bool Settings::Init(bool recovery_mode) {
     // States that end at an unreadable word would fault stock. A copy a
     // refused write left live is retired.
     if (!recovery_mode && status == STORAGE_OK) {
-      if (chunk_storage_.state_unreadable()) {
+      const bool unreadable = chunk_storage_.state_unreadable();
+      if (rewrite && unreadable) {
         chunk_storage_.RewriteKeepingState();
       } else {
-        chunk_storage_.RetireMirrorState();
+        chunk_storage_.RetireMirrorState(unreadable);
       }
     }
   }
@@ -144,6 +160,26 @@ bool Settings::CalibrationPlausible(
     // Written so that NaN fails.
     if (!(fabsf(c.scale / f.scale - 1.0f) <= 0.25f) || \
         !(fabsf(c.offset / f.offset - 1.0f) <= 0.25f)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* static */
+bool Settings::CalibrationSane(
+    const PersistentData& data,
+    const PersistentData&) {
+  // Stock uses any stored calibration; these values make no CV usable. Read
+  // from the bits: flush-to-zero makes a subnormal compare as zero. An offset
+  // may be zero, or subnormal, which counts as zero.
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    uint32_t bits[2];
+    memcpy(&bits[0], &data.adc_calibration[i].scale, sizeof(uint32_t));
+    memcpy(&bits[1], &data.adc_calibration[i].offset, sizeof(uint32_t));
+    const uint32_t scale_exponent = (bits[0] >> 23) & 0xff;
+    const uint32_t offset_exponent = (bits[1] >> 23) & 0xff;
+    if (!scale_exponent || scale_exponent == 0xff || offset_exponent == 0xff) {
       return false;
     }
   }
@@ -170,7 +206,8 @@ bool Settings::ReadPreferredMirror(
 bool Settings::ReadPersistentData(PersistentData* data) {
   const bool valid = chunk_storage_.ReadCalibration(data);
   return ReadPreferredMirror(valid, data) ||
-      (valid && CalibrationPlausible(*data, factory_));
+      (valid && CalibrationPlausible(*data, factory_)) ||
+      chunk_storage_.ReadSaneCalibration(data);
 }
 
 bool Settings::SavePersistentData() {
@@ -193,7 +230,10 @@ void Settings::RestorePersistentData() {
     __disable_irq();
     persistent_data_ = durable;
     __set_PRIMASK(primask);
-    chunk_storage_.SavePersistentData();
+    // One out of range is already stored: nothing to erase for.
+    if (chunk_storage_.Usable(durable)) {
+      chunk_storage_.SavePersistentData();
+    }
   }
 }
 
