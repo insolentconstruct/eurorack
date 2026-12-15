@@ -53,7 +53,6 @@ using namespace stmlib;
 const float kWidthMeterSpan = 0.749f;
 const uint32_t kStorageStatusTime = 3000;
 const uint32_t kGestureCueTime = 500;
-const uint32_t kOptionsRetryTime = 1000;
 const uint16_t kMediaChord = SWITCH_LAST;
 const uint32_t kSwitchDebounceTime = 7;
 // Stale cues stay this old, so the 49.7-day clock wrap can't replay them.
@@ -90,23 +89,47 @@ void Ui::FlashOptionsPage(int page) {
   options_flash_time_ = system_clock.milliseconds();
 }
 
-void Ui::RefuseOptionsSave() {
-  // A save since the last refusal wrote the batch its retry was for.
-  if (settings_->options_save_generation() != refused_save_generation_) {
-    retry_options_save_ = false;
+// [A] blinks while a reboot would load other settings than RAM holds.
+void Ui::ShowSaveCue() {
+  const bool held = switches_.pressed(SWITCH_MEDIA) || \
+      switches_.pressed(SWITCH_ASSIGN);
+  bool unsaved = settings_->unsaved();
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    if (held && assignable_cv_pot_[i].editing_hidden_parameter()) {
+      // An [M] or [A] knob edit saves at its end: no new cue yet.
+      unsaved = unsaved && options_save_refused_;
+    }
   }
-  refused_save_generation_ = settings_->options_save_generation();
-  options_save_time_ = system_clock.milliseconds();
-  options_save_refused_ = true;
+  if (unsaved && !options_save_refused_) {
+    options_save_time_ = system_clock.milliseconds();
+  }
+  options_save_refused_ = unsaved;
 }
 
 void Ui::SaveOptions() {
-  if (settings_->SaveOptions()) {
-    options_save_refused_ = false;
-    FlashOptionsPage(options_save_page_);
+  // A change only State can settle saves with it, the options included.
+  if (settings_->state_unsaved()) {
+    settings_->SaveState();
   } else {
-    RefuseOptionsSave();
+    settings_->SaveOptions();
   }
+  if (!settings_->unsaved()) {
+    FlashOptionsPage(options_save_page_);
+  }
+  ShowSaveCue();
+}
+
+// Ends the knob edits with no SysTick edit in between: true if one was made.
+bool Ui::EndAmountEdit() {
+  bool edited = false;
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    edited = edited || assignable_cv_pot_[i].editing_hidden_parameter();
+    assignable_cv_pot_[i].Unlock();
+  }
+  __set_PRIMASK(primask);
+  return edited;
 }
 
 OutputLimiterMode Ui::output_limiter_mode() const {
@@ -138,8 +161,6 @@ void Ui::Init(
   options_flash_page_ = 0;
   options_save_refused_ = false;
   options_save_time_ = 0;
-  refused_save_generation_ = 0;
-  retry_options_save_ = false;
   options_save_page_ = 0;
   fill(&mix_pot_value_[0], &mix_pot_value_[MIX_PARAMETER_LAST], 0.0f);
   
@@ -181,6 +202,7 @@ void Ui::Init(
   for (int i = 0; i < SWITCH_LAST; ++i) {
     const Switch s = Switch(i);
     suppressed_press_[i] = ignore_release_[i] = switches_.pressed_immediate(s);
+    chord_consumed_[i] = false;
     if (suppressed_press_[i]) {
       switches_.StartPressed(s);
     }
@@ -343,6 +365,7 @@ void Ui::Poll() {
 
     if (switches_.just_pressed(s)) {
       ignore_release_[i] = !accept_switch_events || suppressed_press_[i];
+      chord_consumed_[i] = false;
       if (!accept_switch_events &&
           previous_stage != Options::STAGE_INACTIVE &&
           switches_.pressed(SWITCH_MEDIA) &&
@@ -652,6 +675,8 @@ void Ui::UpdateLeds() {
   const PulsePattern pulses = gestures_.cue().pulses;
   const uint32_t cue_duration = pulses == PULSE_SLOW
       ? kOptionsSlowPeriod : kGestureCueTime;
+  const bool double_cue = gestures_.cue_time() && \
+      cue_elapsed < cue_duration && pulses == PULSE_DOUBLE;
   if (gestures_.cue_time() && cue_elapsed < cue_duration &&
       ((pulses == PULSE_DOUBLE && mode_ != MODE_FACTORY_TEST &&
             !showing_storage_status()) ||
@@ -706,7 +731,13 @@ void Ui::UpdateLeds() {
       leds_.set(LED_VU_METER, gain_control_->vu_meter());
     }
   }
-  if (options_save_refused_ && mode_ == MODE_NORMAL) {
+  // Also over calibration's colours and the autosave display, whose
+  // gestures can change ASSIGN.
+  const bool shown = mode_ == MODE_NORMAL || \
+      mode_ == MODE_DISPLAY_AUTOSAVE || \
+      (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4);
+  // A double refusal cue keeps both its flashes.
+  if (options_save_refused_ && shown && !double_cue) {
     const uint32_t elapsed = system_clock.milliseconds() - options_save_time_;
     if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
       const Leds::Color red = { 255, 0, 0 };
@@ -734,6 +765,9 @@ void Ui::OnSwitchPressed(const Event& e) {
         ? ACTION_SEED : ACTION_FREEZE);
     return;
   }
+  if (chord_consumed_[e.control_id]) {
+    return;  // The other press, queued with it, ran this chord.
+  }
 
   // Combo
   //
@@ -753,11 +787,9 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_SEED) {
     State* state = settings_->mutable_state();
     state->gate_output_mode = !state->gate_output_mode;
-    settings_->SaveState();
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      assignable_cv_pot_[i].Unlock();
-    }
     ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;
+    EndAmountEdit();  // A knob edit this chord ends saves with it.
+    settings_->SaveState();
     return;
   }
 
@@ -768,15 +800,13 @@ void Ui::OnSwitchPressed(const Event& e) {
   if (chord_modifier(SWITCH_ASSIGN) && e.control_id == SWITCH_FREEZE) {
     State* state = settings_->mutable_state();
     state->disable_autosave = !state->disable_autosave;
+    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;
+    EndAmountEdit();
     settings_->SaveState();
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      assignable_cv_pot_[i].Unlock();
-    }
     if (mode_ == MODE_CALIBRATION_1) {
       calibrator_->ResumeNormalization();
     }
     mode_ = MODE_DISPLAY_AUTOSAVE;
-    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_FREEZE] = true;
     return;
   }
 
@@ -786,12 +816,19 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
+    // Edges already queued belong to the chord too.
+    chord_consumed_[SWITCH_MEDIA] = chord_consumed_[SWITCH_ASSIGN] = true;
+    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;
+    // Calibration takes [A]'s LED: first save the knob edit this chord ends
+    // and anything a reboot would lose, else stay where [A] shows it.
+    if (EndAmountEdit() || settings_->unsaved()) {
+      settings_->SaveState();
+    }
+    if (settings_->unsaved()) {
+      return;
+    }
     mode_ = MODE_CALIBRATION_1;
     calibrator_->Start();
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      assignable_cv_pot_[i].Unlock();
-    }
-    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;
     return;
   }
   
@@ -864,6 +901,9 @@ void Ui::NextCalibrationStep() {
 }
 
 void Ui::OnSwitchReleased(const Event& e) {
+  if (chord_consumed_[e.control_id]) {
+    return;
+  }
   switch (e.control_id) {
     case SWITCH_SEED:
       {
@@ -956,7 +996,6 @@ void Ui::DoEvents() {
     if (changed) {
       options_save_page_ = options_.page();
       SaveOptions();
-      retry_options_save_ = options_save_refused_;
     }
     options_.ClearCommit();
   }
@@ -981,21 +1020,8 @@ void Ui::DoEvents() {
     }
   }
   
-  // A State save writes State even when its options record is refused.
-  if (settings_->options_refused() && !options_save_refused_) {
-    RefuseOptionsSave();
-  }
-  if (options_save_refused_ &&
-      settings_->options_save_generation() != refused_save_generation_) {
-    options_save_refused_ = false;
-    retry_options_save_ = false;
-  } else if (options_save_refused_ && retry_options_save_ && !options_.dirty() &&
-      system_clock.milliseconds() - options_save_time_ >= kOptionsRetryTime &&
-      !settings_->write_locked() && !Flash::SupplyLow()) {
-    // Bound unattended attempts if the storage itself fails.
-    retry_options_save_ = false;
-    SaveOptions();
-  }
+  // Saves happen at the gesture; [A] shows when a reboot would load something else.
+  ShowSaveCue();
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;
   }

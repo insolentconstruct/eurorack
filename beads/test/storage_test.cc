@@ -143,6 +143,33 @@ void LoseCalibration(int damage) {
   }
 }
 
+// An older release's State bytes 10-23: boot zeroes them in RAM, and [A]
+// stays quiet, the reboot loading the same settings.
+void TestOlderStateBytesQuiet() {
+  test_checker.Start("TestOlderStateBytesQuiet");
+  Setup(Calibration(0.1f), 2);
+  Settings s;
+  CHECK(s.Init(false));
+  memset(s.stored_state_.padding, 0x5a, sizeof(s.stored_state_.padding));
+  CHECK(s.chunk_storage_.SaveState());
+  Settings t;
+  CHECK(t.Init(false));
+  CHECK(!t.unsaved());
+  // A refused save of the same values: boot loads them, so still quiet.
+  TestFlash().supply_low = true;
+  t.mutable_state()->gain = uint8_t(t.state().gain + 1);
+  t.SaveState();
+  t.mutable_state()->gain = uint8_t(t.state().gain - 1);
+  CHECK(!t.SaveState());
+  TestFlash().supply_low = false;
+  CHECK(!t.unsaved());
+  // A new module, nothing in flash: no edit to lose yet.
+  Wipe();
+  Settings blank;
+  blank.Init(false);
+  CHECK(!blank.unsaved());
+}
+
 void TestCalibrationFromMirror() {
   test_checker.Start("TestCalibrationFromMirror");
   const Saved defaults = Defaults();
@@ -798,6 +825,15 @@ void TestWriteLock() {
   Take(&snapshot);
   Settings s;
   CHECK(s.Init(false) && s.write_locked());
+  // The direct ways in first: a lock that lets one through fails here,
+  // before thousands of saves that each scan what it erased.
+  uint8_t word[32];
+  memset(word, 0, sizeof(word));
+  if (!CHECK(!s.chunk_storage_.EraseSector(15, kSector)) ||
+      !CHECK(!s.chunk_storage_.EraseSector(14, kMirror)) ||
+      !CHECK(!s.chunk_storage_.ProgramWord(StateChunk(20), word))) {
+    return;
+  }
   // Saves, option changes and calibration apply in RAM only.
   for (int i = 0; i < kStateChunks + 5; ++i) {
     s.mutable_state()->media = i & 3;
@@ -818,8 +854,6 @@ void TestWriteLock() {
   s.chunk_storage_.Recover(&s.persistent_data_, &s.state_);
   CHECK(!s.chunk_storage_.EraseSector(15, kSector));
   CHECK(!s.chunk_storage_.EraseSector(14, kMirror));
-  uint8_t word[32];
-  memset(word, 0, sizeof(word));
   CHECK(!s.chunk_storage_.ProgramWord(StateChunk(20), word));
   CHECK(s.write_locked());
   CHECK(Unchanged(snapshot));
@@ -1959,6 +1993,89 @@ void TestProfileNewAssignment() {
   }
 }
 
+// Custom amounts over a target the profile leaves inactive: a cut after the
+// record leaves the options a reboot loads, so [A] stays quiet.
+void CheckDormantNotHeld(const uint8_t* a, const uint8_t* b, bool zero) {
+  bool found = false;
+  for (int budget = 1; budget < 8 && !found; ++budget) {
+    Wipe();
+    Settings s;
+    if (zero) {
+      s.Init(false, a);
+    } else {
+      s.Init(false);
+      s.set_stereo_width(129);
+    }
+    s.set_width_assigned(true);
+    s.SaveState();
+    Settings p;
+    CHECK(p.Init(false, b) && !p.width_assigned());
+    p.mutable_state()->assignable_cv_destination = 3;
+    TestFlashBudget() = budget;
+    p.SaveState();
+    TestFlashBudget() = -1;
+    Settings back;
+    CHECK(back.Init(false, b));
+    if (!back.state().assignable_cv_destination &&
+        !back.stored_record_.cv_target) {
+      found = true;
+      CHECK(!p.options_refused());
+    }
+  }
+  CHECK(found);
+  if (zero) {
+    return;
+  }
+  // The dormant target saved under the profile, then the new destination's
+  // writes refused for low supply, or SEED's: a reboot loads the same.
+  uint8_t off[kProfileSize];
+  memcpy(off, b, kProfileSize);
+  off[16 + 6 * 10 + 2] = 129;
+  ProfileChecksum(off);
+  for (int seed = 0; seed < 2; ++seed) {
+    Wipe();
+    Settings s;
+    s.Init(false, a);
+    s.set_width_assigned(true);
+    s.SaveState();
+    Settings p;
+    CHECK(p.Init(false, off));
+    p.SaveOptions();
+    CHECK(p.stored_record_.cv_target == 1);
+    TestFlash().supply_low = true;
+    if (seed) {
+      p.Init(true, off);
+    } else {
+      p.mutable_state()->assignable_cv_destination = 3;
+      p.SaveState();
+    }
+    TestFlash().supply_low = false;
+    CHECK(!p.options_refused());
+  }
+}
+
+void TestProfileDormantNotHeld() {
+  test_checker.Start("TestProfileDormantNotHeld");
+  for (int zero = 0; zero < 2; ++zero) {
+    // Width off, or adjustable from a zero default over a saved default.
+    uint8_t a[kProfileSize];
+    uint8_t b[kProfileSize];
+    ProfileTemplate(a);
+    a[16 + 6 * 10 + 2] = 129;
+    ProfileChecksum(a);
+    ProfileTemplate(b);
+    if (zero) {
+      b[16 + 6 * 10 + 2] = 0;
+    } else {
+      b[16 + 6 * 10 + 1] = PROFILE_OFF;  // Width.
+      b[16 + 6 * 10 + 4] = 0;
+    }
+    ProfileChecksum(b);
+    CheckDormantNotHeld(a, b, zero);
+  }
+}
+
+
 void TestProfileDormantAmounts() {
   test_checker.Start("TestProfileDormantAmounts");
   uint8_t b[kProfileSize];
@@ -2114,20 +2231,25 @@ void TestStartQualityRefusal() {
   test_checker.Start("TestStartQualityRefusal");
   uint8_t profile[kProfileSize];
   ProfileWithEntry(profile, FEATURE_START_QUALITY, PROFILE_FIXED, 4);
-  for (int edit = 0; edit < 2; ++edit) {
+  // No edit, an edit, or none over a saved width target.
+  for (int edit = 0; edit < 3; ++edit) {
     Wipe();
     Settings s;
     s.Init(false);
     s.mutable_state()->media = 2;
+    if (edit == 2) {
+      s.set_stereo_width(150);
+      s.set_width_assigned(true);
+    }
     CHECK(s.SaveState());
     CHECK(s.Init(false, profile) && s.start_quality_pending_);
-    if (edit) {
+    if (edit == 1) {
       s.set_pitch_scale(PITCH_SCALE_MINOR);
     }
     TestFlash().supply_low = true;
     CHECK(!s.SaveState());
     TestFlash().supply_low = false;
-    CHECK(s.options_refused() == bool(edit));
+    CHECK(s.options_refused() == (edit == 1));
   }
   // A SEED reset under a low supply keeps the old record, equal but for the
   // start quality's pending identity: the options are not refused.
@@ -2385,6 +2507,7 @@ int main() {
   TestLockedCalibrationRefused();
   TestProfileSettings();
   TestSavedFeatures();
+  TestOlderStateBytesQuiet();
   TestRingsSettings();
   TestResonatorSaved();
   TestSavedFeaturePairs();
@@ -2393,6 +2516,7 @@ int main() {
   TestProfileDormantAmounts();
   TestCarriedRecord();
   TestProfileNewAssignment();
+  TestProfileDormantNotHeld();
   TestProfileDiffusionOff();
   TestStartQualityOptionsSave();
   TestStartQualityRefusal();

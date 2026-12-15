@@ -127,11 +127,12 @@ class Settings {
 
   // True when the current options are durable.
   bool SaveOptions();
-  inline uint32_t options_save_generation() const {
-    return options_save_generation_;
-  }
   // The last options save, a State save's included, was refused.
   inline bool options_refused() const { return options_refused_; }
+  // Only a State save can make the reboot load what RAM holds.
+  inline bool state_unsaved() const { return !StateKept(); }
+  // A reboot would load other settings than RAM holds.
+  inline bool unsaved() const { return !StateKept() || !RecordKept(); }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);
@@ -329,6 +330,20 @@ class Settings {
   void NormalizeOptions();
   void CheckRecord();
   bool OptionsKept();
+  bool TargetMismatch() const;
+  bool BootLoads(OptionsRecord record);
+  void NoteState(bool saved);
+  bool DropTarget();
+  bool ResetState();
+  // The next boot runs with the RAM State, and with its saved options.
+  bool StateKept() const;
+  bool RecordKept() const;
+  State BootState() const;
+  uint8_t RecordOverrides(const OptionsRecord& record) const;
+  uint8_t RecordValue(
+      const OptionsRecord& record, ProfileFeature feature) const;
+  uint8_t Sanitized(ProfileFeature feature, uint8_t value) const;
+  void NoteRecord();
   // A record holding the profile's defaults; no value set.
   void DefaultRecord(OptionsRecord* record) const;
   void LoadOptions();
@@ -350,14 +365,21 @@ class Settings {
   State stored_state_;
   OptionsRecord record_;
   OptionsRecord stored_record_;
-  uint32_t options_save_generation_;
   bool options_refused_;
   bool record_durable_;  // The stored record is what boot loads.
+  bool record_written_;  // Flash holds a record boot may load.
   Profile profile_;
   bool profile_locked_;
   bool start_quality_pending_;
   bool led_features_;
   uint8_t dormant_destination_;
+  uint8_t saved_destination_;  // The ASSIGN destination boot loads.
+  State saved_state_;  // The State boot loads, if found.
+  bool state_found_;
+  uint8_t saved_target_;  // The CV target boot routes ASSIGN by.
+  bool target_held_;  // The record keeps a target RAM has cleared.
+  bool destination_held_;  // The State keeps a destination RAM has cleared.
+  State default_state_;  // What boot runs with when no State is found.
   volatile uint8_t amount_overrides_;
   // Bank 2: the settings in sector 7, the calibration mirror and the
   // options in sector 6.

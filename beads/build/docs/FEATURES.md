@@ -158,8 +158,21 @@ Options-only changes (an options page, an [A] gesture, the Plaits bank) append
 a record; a change to both writes the record first. Two cases write the
 settings sector first: a compaction of sector 14 that rewrites it (below), and any
 options save while a new profile's Start in quality is pending (it is not
-when a frozen recording is to be restored), which saves the State first so the quality is kept before the record names the
-new profile. Either sector is erased only while the other holds a usable
+when a frozen recording is to be restored), which saves the State first so
+the quality is kept before the record names the new profile. Clearing an
+active width or diffusion CV target keeps the saved options as they were until
+the State giving ASSIGN its new destination is saved, so a cut or a refused write leaves the old or the new
+assignment. Saves happen at the gesture, as in stock; nothing retries by
+itself. Whenever a reboot would load other settings than the module is using
+(a refused ASSIGN step, [M]+knob or [A]+knob amount, options page, [A]
+gesture or SEED reset at power-up), [A] blinks slowly red until the next
+save writes them, also between the calibration's colours and over the
+autosave display. The calibration chord first saves them and stays out of
+calibration while that is refused. A saved
+destination masking a saved target stays saved until the record drops that
+target, also through a move to FEEDBACK or a SEED reset at power-up; a reset
+whose drop compacts the journal appends its State to the sector that
+compaction rewrote (#511). Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 
@@ -197,7 +210,11 @@ A sector-15 rewrite never trades the calibration in use for sector 14's.
 Compatibility notes: after going back to stock firmware, stock saves made after
 a power cut that Drizzlet hadn't yet completed can be rolled back to the values
 before that cut when Drizzlet returns; so can stock saves after a stock
-recalibration that measures exactly the old values.
+recalibration that measures exactly the old values. An ASSIGN destination
+other than FEEDBACK saved beside a width or diffusion CV target is the newer
+choice, made under stock or tuneup or left by a cut, and replaces the target
+on load; FEEDBACK can't be told from no change, so the target comes back with
+it (#512).
 
 The profile table in `beads/profile.cc` owns identities and allowed controls.
 Missing or invalid profiles use the release layout and lock settings writes;
@@ -378,7 +395,7 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
 
 - **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Resonator uses fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
 - **Stereo width ([A] + DRY/WET):** Stock below 7%; leaves Stock above 13%, returns below 7%. Enabled width runs from zero spread at 13% to full spread at 100%, saved as 1..255 (0 = Stock). Releasing [A] saves it. The assignable CV input (7) adds to the saved width, clamped to zero and full spread.
-- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red; so does a refused save from an [A] gesture (Plaits bank, Rings polyphony, Spectral, profile toggles) or of a width or diffusion amount; an options refusal doesn't block the State save (#448). After at least a second, a refused options-page save retries once, with no newer edit pending, when the supply is safe and storage is unlocked; gesture saves have no retry of their own. A later successful options save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
+- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM; an options refusal doesn't block the State save (#448). [A] blinks slowly red whenever a reboot would load other settings than the module is using, after a refused options page, [A] gesture (Plaits bank, Rings polyphony, Spectral, profile toggles), gain, width or diffusion amount or ASSIGN change. Nothing retries by itself: the next save that lands, such as the next option change, clears it. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
 - **Delay mode, Wide/smooth filter:** unfiltered zone from 40% to 60% of the SIZE attenurandomizer plus SIZE CV range.
 - **Synth start, Manual:** hold [A] 1.5 s and release to start or stop (the manual says 1 s).
 - **Processor, Spectral:** takes effect once the page has closed and FREEZE is off (until then the current engine plays on): a 10 ms fade out, the codec restarts with 250 ms of silence, then a 10 ms fade in. Spectral frames are 4096 samples with a 1024-sample hop at the quality's rate (48, 32 or 24 kHz).

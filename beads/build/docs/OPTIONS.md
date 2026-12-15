@@ -12,7 +12,7 @@
 3. [A] shows each stored value in turn. Turn a mix knob (not a big knob) to change it.
 4. Close: hold [M] 3 seconds or press another button. On page 1 with Pitch scale on Scale, tap SEED to step the scale. Release the exit button before normal use.
 
-Wait about 1 s after the last change before closing or powering off. After a failed save attempt, [A] blinks slowly red and the edits stay active. The save can retry. The 15% LED brightness setting also uses slow red.
+Wait about 1 s after the last change before closing or powering off. After a failed save attempt, [A] blinks slowly red and the edits stay active until the next save writes them. The 15% LED brightness setting also uses slow red.
 Move a knob more than a tenth of its travel before it responds.
 
 Custom layouts can add pages 6-7: DRY/WET and REVERB, then all three. Taps skip empty pages.

@@ -1285,11 +1285,24 @@ void TestBackupRetryStateExhausted() {
   CHECK(TestFlash().supply_low && kHeader->tag == 0x5a5a5246);
   Run(rig, true, 70000);
   CHECK(!rig.backup.saving() && !rig.settings.state().frozen);
+  // The abandoned flag is rolled back: RAM matches flash, so [A] is quiet.
+  CHECK(!rig.settings.unsaved());
   TestFlash().supply_low = false;
   // An unrelated settings save must not commit the abandoned frozen flag.
   rig.Autosave(true);
   Rig after;
   CHECK(!after.Boot());
+  // A rollback over a flag flash already holds: reboot restores what RAM
+  // dropped, so [A] blinks.
+  Wipe();
+  Rig kept;
+  CHECK(!kept.Boot());
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(25);
+  CHECK(kept.Freeze(0) && kept.settings.state().frozen);
+  CHECK(!kept.settings.unsaved());
+  kept.settings.mutable_state()->frozen = false;
+  CHECK(kept.settings.unsaved());
 }
 
 void OnUnmaskedRead(int) {

@@ -21,7 +21,7 @@ Page / pulsing LED  FEEDBACK      DRY/WET           REVERB
 4 / FEEDBACK and DRY/WET  LED brightness  SEED latch    Limiter
 5 / FEEDBACK and REVERB  Resonator  Resonator material  Resonator ring time
 
-Changes save about a second after turning stops. Wait before power-off. Hold [M] for three seconds or press another button to close; mix controls catch up smoothly. On page 1 with Scale selected, SEED taps step the scale instead of closing. The exit press does nothing else until the button is released. The page LED flashes on entry, close and a confirmed save. If a save is refused, [A] blinks slowly red and the edits stay active. Beads retries once when power and storage allow. First values are steady green; later values use yellow, red and blinking colours. See [OPTIONS.md](docs/OPTIONS.md) for every value.
+Changes save about a second after turning stops. Wait before power-off. Hold [M] for three seconds or press another button to close; mix controls catch up smoothly. On page 1 with Scale selected, SEED taps step the scale instead of closing. The exit press does nothing else until the button is released. The page LED flashes on entry, close and a confirmed save. If a save is refused, [A] blinks slowly red and the edits stay active until the next save writes them. First values are steady green; later values use yellow, red and blinking colours. See [OPTIONS.md](docs/OPTIONS.md) for every value.
 
 Output limiter: REVERB on page 4 selects Stock, Fast release or Off in thirds, indicated by steady green, yellow or red respectively. Off can hard-clip loud peaks.
 

@@ -241,8 +241,9 @@ class Ui {
 
   friend class GestureController;
   void FlashOptionsPage(int page);
-  void RefuseOptionsSave();
+  void ShowSaveCue();
   void SaveOptions();
+  bool EndAmountEdit();
 
   void OnSwitchPressed(const stmlib::Event& e);
   void OnSwitchReleased(const stmlib::Event& e);
@@ -270,6 +271,7 @@ class Ui {
   uint32_t press_time_[SWITCH_LAST];
   static const uint32_t long_press_duration[SWITCH_LAST];
   bool ignore_release_[SWITCH_LAST];
+  bool chord_consumed_[SWITCH_LAST];  // Queued edges a chord has taken.
   bool suppressed_press_[SWITCH_LAST];
   Switch media_chord_;
   bool pending_freeze_press_;
@@ -307,8 +309,6 @@ class Ui {
   volatile int options_flash_page_;
   volatile bool options_save_refused_;
   volatile uint32_t options_save_time_;
-  bool retry_options_save_;
-  uint32_t refused_save_generation_;
   int options_save_page_;
   // Entry-only request: main discards events queued before options entry.
   volatile bool flush_options_events_;

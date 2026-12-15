@@ -175,10 +175,15 @@ bool GestureController::StepAssignment() {
 }
 
 // Its record holds any refused option: no stale cue while it saves. A
-// refusal shows when DoEvents ends.
+// refusal shows when DoEvents ends; a pending State saves with it.
 void GestureController::SaveOptions() {
   ui_->options_save_refused_ = false;
-  settings_->SaveOptions();
+  if (settings_->state_unsaved()) {
+    settings_->SaveState();
+    state_saved_ = true;  // Tried once; the chord adds no second attempt.
+  } else {
+    settings_->SaveOptions();
+  }
 }
 
 /* static */

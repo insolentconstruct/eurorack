@@ -280,8 +280,8 @@ controls catch up smoothly. On page 1 with Scale selected, SEED taps
 step the scale instead of closing. The exit press does nothing else until
 the button is released.
 The page LED flashes on entry, close and a confirmed save. If a save is
-refused, [A] blinks slowly red and the edits stay active. Beads retries
-once when power and storage allow. First values are steady green; later
+refused, [A] blinks slowly red and the edits stay active until the next
+save writes them. First values are steady green; later
 values use yellow, red and blinking colours.
 
 See below for every value.
