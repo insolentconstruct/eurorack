@@ -125,7 +125,7 @@ class Settings {
   bool ReadPersistentData(PersistentData* data);
   bool SaveState();
 
-  // A refused freeze commit: RAM, and the cue, return to the saved thaw.
+  // A refused freeze commit: RAM thaws; [A] shows if boot would refreeze.
   void UnfreezeState();
   // True when the current options are durable.
   bool SaveOptions();

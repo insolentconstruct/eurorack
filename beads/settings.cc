@@ -187,7 +187,7 @@ bool Settings::Init(bool recovery_mode,
   }
   stored_record_ = record_;
   record_durable_ = record_valid;
-  record_written_ = chunk_storage_.record_found();
+  record_written_ = record_valid;  // Another version's routes nothing.
   if (!chunk_storage_.record_found()) {
     stored_record_.version = 0;  // The first save writes one.
   }
@@ -463,7 +463,7 @@ bool Settings::StateKept() const {
 // After a State save: the State boot loads.
 void Settings::UnfreezeState() {
   state_.frozen = stored_state_.frozen = false;
-  state_unsaved_ = state_unsaved_ && !StateKept();
+  state_unsaved_ = !StateKept();
 }
 
 void Settings::NoteState(bool saved) {

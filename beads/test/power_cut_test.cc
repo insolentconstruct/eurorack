@@ -1000,6 +1000,21 @@ void TestSkippedFeedback() {
       }
     }
   }
+  // A record of another version routes nothing: FEEDBACK over a saved
+  // REVERB is packed for the State though the options write fails.
+  assign_from = 0;
+  PrepareAssignment(false);
+  {
+    Settings o;
+    CHECK(o.Init(false));
+    o.record_.version = kOptionsRecordVersion + 1;
+    CHECK(o.chunk_storage_.SaveRecord());
+  }
+  Settings v;
+  CHECK(v.Init(false) && v.state().assignable_cv_destination == 2);
+  v.mutable_state()->assignable_cv_destination = 0;
+  v.PackState();
+  CHECK(!v.destination_held_ && !v.stored_state_.assignable_cv_destination);
 }
 
 // SEED at power-up with the options journal full, over a target stock

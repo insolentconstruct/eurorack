@@ -1292,6 +1292,17 @@ void TestBackupRetryStateExhausted() {
   rig.Autosave(true);
   Rig after;
   CHECK(!after.Boot());
+  // A rollback over a flag flash already holds: reboot restores what RAM
+  // dropped, so [A] blinks.
+  Wipe();
+  Rig kept;
+  CHECK(!kept.Boot());
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(25);
+  CHECK(kept.Freeze(0) && kept.settings.state().frozen);
+  CHECK(!kept.settings.unsaved());
+  kept.settings.UnfreezeState();
+  CHECK(kept.settings.unsaved());
 }
 
 void OnUnmaskedRead(int) {
