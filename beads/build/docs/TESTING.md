@@ -27,7 +27,7 @@ reproduces application `43a797da…`, full image `167e5392…`, combo
 ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
 reproduces application `1586a7dd…`, full image `f939496d…`, combo
 `7b4d073f…` and WAV `21ef58c9…`. The checked-in manifests pin application
-`b7f23112…` and WAV `b45deb87…`.
+`bb59cdb8…` and WAV `b56f4e75…`.
 Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
 generated guides pass their checker. The newest module results are under
 [Release candidate 2](#release-candidate-2).
