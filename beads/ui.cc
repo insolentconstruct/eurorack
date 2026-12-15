@@ -665,6 +665,8 @@ void Ui::UpdateLeds() {
   const PulsePattern pulses = gestures_.cue().pulses;
   const uint32_t cue_duration = pulses == PULSE_SLOW
       ? kOptionsSlowPeriod : kGestureCueTime;
+  const bool double_cue = gestures_.cue_time() && \
+      cue_elapsed < cue_duration && pulses == PULSE_DOUBLE;
   if (gestures_.cue_time() && cue_elapsed < cue_duration &&
       ((pulses == PULSE_DOUBLE && mode_ != MODE_FACTORY_TEST &&
             !showing_storage_status()) ||
@@ -724,7 +726,8 @@ void Ui::UpdateLeds() {
   const bool shown = mode_ == MODE_NORMAL || \
       mode_ == MODE_DISPLAY_AUTOSAVE || \
       (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4);
-  if (options_save_refused_ && shown) {
+  // A double refusal cue keeps both its flashes.
+  if (options_save_refused_ && shown && !double_cue) {
     const uint32_t elapsed = system_clock.milliseconds() - options_save_time_;
     if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
       const Leds::Color red = { 255, 0, 0 };
@@ -800,6 +803,9 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
+    if (ignore_release_[e.control_id]) {
+      return;  // The other press, queued with it, ran this chord.
+    }
     ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;
     // Calibration takes [A]'s LED: first save the knob edit this chord ends
     // and anything a reboot would lose, else stay where [A] shows it.

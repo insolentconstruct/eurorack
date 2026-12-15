@@ -4294,6 +4294,12 @@ cases = [
   ('TestOlderStateBytesQuiet', 'storage', 'beads/settings.cc',
     '      !memcmp(&saved_state_, &stored_state_, offsetof(State, padding));',
     '      !memcmp(&saved_state_, &stored_state_, sizeof(State));'),
+  ('TestDoubleCueOverSaveCue', 'options', 'beads/ui.cc',
+    '  if (options_save_refused_ && shown && !double_cue) {',
+    '  if (options_save_refused_ && shown) {\n    (void)double_cue;'),
+  ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
+    '    if (ignore_release_[e.control_id]) {\n      return;  // The other press',
+    '    if (false) {\n      return;  // The other press'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

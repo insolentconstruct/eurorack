@@ -791,6 +791,33 @@ void TestCalibrationChordSave() {
     r.Up(SWITCH_FREEZE);
     r.Up(SWITCH_ASSIGN);
   }
+  // Both presses queued before the chord runs: one chord, one save attempt.
+  for (int low = 0; low < 2; ++low) {
+    uint32_t reads[2] = { 0, 0 };
+    for (int queued = 0; queued < 2; ++queued) {
+      Rig r(false);
+      TestFlash().supply_low = true;
+      r.Tap();
+      r.Tick(20, true);
+      TestFlash().supply_low = low;
+      const int starts = r.calibration.starts;
+      TestFlash().pvd_reads = 0;
+      if (queued) {
+        test_down[SWITCH_MEDIA] = test_down[SWITCH_ASSIGN] = true;
+        r.Tick(8, false);
+        r.ui.DoEvents();
+      } else {
+        r.Down(SWITCH_MEDIA);
+        r.Down(SWITCH_ASSIGN);
+      }
+      reads[queued] = TestFlash().pvd_reads;
+      TestFlash().supply_low = false;
+      CHECK(r.calibration.starts - starts == (low ? 0 : 1));
+      r.Up(SWITCH_ASSIGN);
+      r.Up(SWITCH_MEDIA);
+    }
+    CHECK(reads[1] == reads[0]);
+  }
   // An earlier refused ASSIGN step, no knob moved: the chord saves it first,
   // or stays out of calibration while it is refused.
   for (int low = 0; low < 2; ++low) {
@@ -5769,6 +5796,42 @@ void TestRefusalCueYieldsToPanic() {
   CHECK(lit > 0);
 }
 
+// A double red refusal cue keeps both flashes over a pending save cue, in
+// normal mode and in calibration.
+void TestDoubleCueOverSaveCue() {
+  test_checker.Start("TestDoubleCueOverSaveCue");
+  for (int calibrating = 0; calibrating < 2; ++calibrating) {
+    for (int offset = 0; offset < 1024; offset += 64) {
+      Rig r(false);
+      if (calibrating) {
+        r.Down(SWITCH_MEDIA);
+        r.Down(SWITCH_ASSIGN);
+        r.Up(SWITCH_ASSIGN);
+        r.Up(SWITCH_MEDIA);
+      }
+      TestFlash().supply_low = true;
+      r.Tap();
+      TestFlash().supply_low = false;
+      CHECK(r.ui.options_save_refused_);
+      r.Tick(offset, true);
+      r.ui.gestures_.WarnProcessor();
+      int rises = 0;
+      bool was_lit = false;
+      // Within the cue, before the save cue resumes.
+      for (int tick = 0; tick < 480; ++tick) {
+        r.Tick(1, true);
+        const bool lit = r.ui.leds_.intensity_[LED_MEDIA_R] != 0;
+        rises += lit && !was_lit;
+        was_lit = lit;
+      }
+      if (!CHECK(rises == 2)) {
+        printf("  calibrating %d offset %d: %d flashes\n", calibrating,
+            offset, rises);
+      }
+    }
+  }
+}
+
 // A cue shown once doesn't show again when the millisecond clock wraps
 // after 49.7 days of SysTick (#445).
 void TestCuesSurviveClockWrap() {
@@ -6592,6 +6655,7 @@ int main() {
   TestChordKnobEditDuringSave();
   TestChordPartialSave();
   TestRefusalCueYieldsToPanic();
+  TestDoubleCueOverSaveCue();
   TestRejectionTakesTheLeds();
   TestCuesSurviveClockWrap();
   TestCueClampAfterTick();
