@@ -123,7 +123,8 @@ HEX carries the load address; its BIN goes at 0x08000000. Erase only sectors
 being written: a full-chip erase also removes calibration and settings.
 
 The updater writes only the firmware: the bootloader, the calibration, the
-settings and the backed-up recording stay as they are.
+settings and the backed-up recording aren't touched. The first start afterwards
+can replace the calibration with its second copy: see [Details](#details).
 
 ## Recovery
 
@@ -136,11 +137,12 @@ settings and the backed-up recording stay as they are.
    two seconds after FREEZE and SEED start alternating.
 3. Wait 15 seconds, then play the WAV.
 
-You lose nothing saved, but Beads won't start until an update completes.
+The erase itself loses nothing saved, but Beads won't start until an update
+completes. That start can replace the calibration: see [Details](#details).
 
 **All LEDs blink fast for three seconds at power-on**
 
-Beads found no usable calibration and saves nothing. **The repair overwrites the
+Beads found no calibration it can safely use, and saves nothing until repaired. **The repair overwrites the
 calibration and loses the settings and the backed-up recording.**
 
 1. If you have an ST-Link, [back up both sectors](#back-up-the-settings-sector)
