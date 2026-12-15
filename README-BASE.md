@@ -157,7 +157,8 @@ it again. If it still crashes, reset the settings.
 **Resetting the settings**
 
 Power on holding SEED. You lose the settings and the backed-up recording; the
-calibration is kept, unless all LEDs blinked fast at power-on.
+calibration is kept, unless all LEDs blinked fast at power-on or the second copy
+replaces it (see [Details](#details)).
 
 **Nothing helps, but the updater works**
 
@@ -189,15 +190,17 @@ settings (you lose them and the backed-up recording) and repeat step 3.
 - **Why stock can crash:** it can't read past a setting that a power cut damaged,
   or a damaged backed-up recording, which this firmware skips
   ([#537](https://github.com/insolentconstruct/eurorack/issues/537)). Steps 1
-  and 2 repair the setting; only a settings reset deals with the recording.
+  and 2 repair the setting, not the recording; a settings reset stops stock
+  loading it.
 - **Stock's own bugs return:** a power cut during a save can lose the calibration or
   the settings there.
-- **No cue for a failed save, reset or erase:** each can fail on a low supply or
+- **No cue for a failed save, settings reset or erase:** each can fail on a low supply or
   faulty flash. If the old settings come back, try again. An update can also seem
   to finish after a flash error.
 - **Calibration limits:** a new calibration more than 25% from the factory values
-  is refused. One made under stock can be replaced by this firmware's second copy
-  when you come back, if it is that far out or exactly the factory values.
+  is refused. A stored one that is that far out, or exactly the factory values, can be
+  replaced by this firmware's second copy at power-up or by a settings reset.
+  That includes one made under stock.
 - **After an ST-Link restore:** the second copy can replace the restored
   calibration in the same way. To see which one is stored, read the sector again
   into a new folder.
