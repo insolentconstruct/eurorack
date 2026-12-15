@@ -251,9 +251,14 @@ openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
     -c "init; halt; dump_image beads-settings.bin 0x081E0000 0x20000; dump_image beads-copy.bin 0x081C0000 0x20000; reset run; shutdown"
 ```
 
+Check that both files are 131,072 bytes. A damaged sector can stop the command
+early; if so, run it again with only the `dump_image` for the other sector.
+
 ### Restore the settings sector
 
-On the same unit only. This erases and rewrites the settings sector:
+On the same unit only. This erases and rewrites the settings sector. Older
+settings can stop the backed-up recording from being restored, so record it
+elsewhere first if you want to keep it:
 
 ```sh
 python3 beads/build/tools/settings_sector.py --calibration beads-settings.bin \
