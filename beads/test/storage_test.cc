@@ -1290,7 +1290,13 @@ void TestStockBootAfterTuneupErase() {
         PersistentData mirror;
         CHECK(tuned.chunk_storage_.ReadMirror(&mirror) &&
             mirror.SameCalibration(unit));
-        CHECK(MirrorUnchanged(snapshot));
+        if (marked) {
+          CHECK(MirrorUnchanged(snapshot));
+        } else {
+          uint16_t slot;
+          State copy;
+          CHECK(!tuned.chunk_storage_.ReadMirrorState(&copy, &slot));
+        }
       }
     }
     CHECK(stock_resets == 1);
@@ -1304,6 +1310,83 @@ void TestStockBootAfterTuneupErase() {
   CHECK(StockLoads(factory, defaults) && MirrorHolds(factory));
   Settings reboot;
   CHECK(reboot.Init(false) && SameCalibration(reboot, factory));
+}
+
+void ClearMirror() {
+  static uint8_t blank[kSectorSize];
+  memset(blank, 255, sizeof(blank));
+  Poke(kMirror, blank, sizeof(blank));
+}
+
+void TestFactoryPrimaryCopiesState() {
+  test_checker.Start("TestFactoryPrimaryCopiesState");
+  const PersistentData unit = OutOfToleranceUnit();
+  Setup(Factory(), kStateChunks - 1);
+  ClearMirror();
+  PokeCalibration(kMirror, unit);
+  Settings running;
+  CHECK(running.Init(false) && !running.write_locked());
+  CHECK(running.chunk_storage_.next_state_chunk_index_ == kStateChunks + 1);
+  running.mutable_state()->gain = 17;
+  HAL_FLASH_Unlock();
+  CHECK(running.chunk_storage_.WriteChunk(
+      MirrorStateChunk(1), &running.state()));
+  HAL_FLASH_Lock();
+
+  running.mutable_state()->gain = 57;
+  const uint32_t erases = TestFlashErases();
+  TestFlashBudget() = 2;  // State copy, then settings erase.
+  CHECK(!running.SaveState());
+  TestFlashBudget() = -1;
+  CHECK(TestFlashErases() == erases + 1);
+  CHECK(Flash::IsBlank(kSector, kSectorSize));
+  Settings boot;
+  CHECK(boot.Init(false) && !boot.write_locked());
+  CHECK(boot.state().gain == 57);
+  PersistentData mirror;
+  CHECK(boot.chunk_storage_.ReadMirror(&mirror) && mirror.SameCalibration(unit));
+}
+
+void TestFactoryPrimaryPowerCuts() {
+  test_checker.Start("TestFactoryPrimaryPowerCuts");
+  const PersistentData unit = OutOfToleranceUnit();
+  static Bank from;
+  for (int layout = 0; layout < 4; ++layout) {
+    const bool foreign = layout >= 2;
+    Setup(Factory(), kStateChunks - 1);
+    ClearMirror();
+    PokeCalibration(kMirror, layout == 2 ? DrizzletMirror(unit) : unit);
+    if (layout == 1) {
+      for (int slot = 1; slot <= kStateChunks; ++slot) {
+        Poke(MirrorStateChunk(slot), "used", 4);
+      }
+    } else if (foreign) {
+      PokeOptions(0);
+    }
+    TakeBank(&from);
+    int erased = 0;
+    for (int torn = TORN_NONE; torn <= TORN_LAST; ++torn) {
+      for (int cut = 0; CutSave(from, 57, cut, torn); ++cut) {
+        const bool blank = Flash::IsBlank(kSector, kSectorSize);
+        Settings boot;
+        CHECK(boot.Init(false) && !boot.write_locked());
+        PersistentData mirror;
+        CHECK(boot.chunk_storage_.ReadMirror(&mirror) &&
+            mirror.SameCalibration(unit));
+        if (foreign || layout == 1) {
+          CHECK(MirrorUnchanged(from.data));
+        }
+        if (blank && torn == TORN_NONE) {
+          ++erased;
+          CHECK(SameCalibration(boot, unit));
+          if (layout == 0) {
+            CHECK(boot.state().gain == 57);
+          }
+        }
+      }
+    }
+    CHECK(erased > 0);
+  }
 }
 
 void TestTuneupCopyAfterOptions() {
@@ -3804,6 +3887,8 @@ int main() {
   TestDrizzletMirrorCuts();
   TestOutOfRangeOnlyMirror();
   TestStockBootAfterTuneupErase();
+  TestFactoryPrimaryCopiesState();
+  TestFactoryPrimaryPowerCuts();
   TestTuneupCopyAfterOptions();
   TestOutOfRangePowerCuts();
   TestFailedRecalibrationKeepsRecord();

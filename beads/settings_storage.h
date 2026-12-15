@@ -407,7 +407,7 @@ class ChunkStorage {
       // Stock may have written factory values after an interrupted erase.
       if (!reset_calibration && reference_ &&
           persistent_data_->SameCalibration(*reference_) && !Usable(mirror)) {
-        *mirror_read_only = true;
+        *mirror_read_only = ForeignMirror(&mirror);
         return true;
       }
       if (!SectorUsable(mirror)) {

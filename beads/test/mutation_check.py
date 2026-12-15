@@ -843,7 +843,10 @@ cases = [
     '    if (valid && SameStoredCalibration(mirror, *persistent_data_)) {',
     '    if (valid && !memcmp(&mirror, persistent_data_, sizeof(PersistentData))) {'),
   ('TestDrizzletMirror', 'storage', 'beads/settings_storage.h',
-    '      *mirror_read_only = ForeignMirror(&mirror);', '      *mirror_read_only = false;'),
+    '    if (valid && SameStoredCalibration(mirror, *persistent_data_)) {\n'
+    '      *mirror_read_only = ForeignMirror(&mirror);',
+    '    if (valid && SameStoredCalibration(mirror, *persistent_data_)) {\n'
+    '      *mirror_read_only = false;'),
   ('TestDrizzletMirror', 'storage', 'beads/settings_storage.h',
     'copied || !keep_state || mirror_read_only', 'copied || !keep_state'),
   ('TestDrizzletPadding', 'storage', 'beads/settings_storage.h',
@@ -888,8 +891,20 @@ cases = [
     '        !DrizzletMirrorTrailer(mirror)) {',
     '        !ForeignMirror(&mirror)) {'),
   ('TestFailedMirrorKeepsStateAcrossErase', 'storage', 'beads/settings_storage.h',
-    '*mirror_read_only = ForeignMirror(&mirror);',
-    '*mirror_read_only = mirror_failed_ || ForeignMirror(&mirror);'),
+    '    if (valid && SameStoredCalibration(mirror, *persistent_data_)) {\n'
+    '      *mirror_read_only = ForeignMirror(&mirror);',
+    '    if (valid && SameStoredCalibration(mirror, *persistent_data_)) {\n'
+    '      *mirror_read_only = mirror_failed_ || ForeignMirror(&mirror);'),
+  ('TestFactoryPrimaryCopiesState', 'storage', 'beads/settings_storage.h',
+    'persistent_data_->SameCalibration(*reference_) && !Usable(mirror)) {\n'
+    '        *mirror_read_only = ForeignMirror(&mirror);',
+    'persistent_data_->SameCalibration(*reference_) && !Usable(mirror)) {\n'
+    '        *mirror_read_only = true;'),
+  ('TestFactoryPrimaryPowerCuts', 'storage', 'beads/settings_storage.h',
+    'persistent_data_->SameCalibration(*reference_) && !Usable(mirror)) {\n'
+    '        *mirror_read_only = ForeignMirror(&mirror);',
+    'persistent_data_->SameCalibration(*reference_) && !Usable(mirror)) {\n'
+    '        *mirror_read_only = false;'),
   # #482: States ending at an unreadable word are rewritten at power-up only.
   ('TestUnreadableTerminatorRewritten', 'storage', 'beads/settings.cc',
     '      if (rewrite && unreadable) {',
