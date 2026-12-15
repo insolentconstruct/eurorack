@@ -94,10 +94,21 @@ def load_both(settings_image, mirror_image, directory):
             bytes.fromhex(fields["options"]))
 
 
-def run_mirror(directory, cali_dump, settings_dump, options_dump, now_dump):
+def start(settings_image, mirror_image, directory):
+    """The settings sector, the copy sector and the staging area after the module starts on these."""
+    paths = [str(Path(directory) / name) for name in ("b15.bin", "b14.bin", "a15.bin", "a14.bin", "a13.bin")]
+    for path, data in zip(paths, (settings_image, mirror_image)):
+        Path(path).write_bytes(data)
+    subprocess.check_output([CHECK] + paths)
+    return [Path(path).read_bytes() for path in paths[2:]]
+
+
+def run_mirror(directory, cali_dump, settings_dump, options_dump, now_dump, copy_dump=None,
+               staging_now=None, keep=False):
     paths = {}
     for name, data in (("cal", cali_dump), ("set", settings_dump),
-                       ("opt", options_dump), ("now", now_dump)):
+                       ("opt", options_dump), ("now", now_dump), ("live-copy", copy_dump),
+                       ("staging-now", staging_now)):
         if data is not None:
             path = Path(directory) / (name + ".bin")
             path.write_bytes(data)
@@ -113,6 +124,12 @@ def run_mirror(directory, cali_dump, settings_dump, options_dump, now_dump):
         command += ["--options", paths["opt"]]
     if "now" in paths:
         command += ["--now", paths["now"], "--mirror-out", str(mirror)]
+    if "live-copy" in paths:
+        command += ["--calibration-copy", paths["live-copy"]]
+    if keep:
+        command += ["--keep-calibration"]
+    if "staging-now" in paths:
+        command += ["--staging-now", paths["staging-now"]]
     result = subprocess.run(command + [str(out)], capture_output=True, text=True)
     return result, out, mirror
 
@@ -259,13 +276,123 @@ with tempfile.TemporaryDirectory() as directory:
     assert load(ss.erased(out.read_bytes()), directory) == (
         True, calibration(0.25), state(3))
 
-    # A calibration more than 25% from the factory values, an options dump without the copy image,
-    # or a copy image without the sector as it is now: refused, nothing written.
-    wild = dump(calibration(0.5)[:16] + struct.pack("<ff", -200.0, 60.0) + calibration(0.5)[24:],
-                [state(1)])
-    for args in ((wild, backup, options_backup, now), (backup, backup, options_backup, None)):
+    # A calibration no CV can use, an options dump without the copy image, or a copy image without
+    # the sector as it is now: refused, nothing written.
+    def with_pitch(scale, offset=60.0):
+        return calibration(0.5)[:16] + struct.pack("<ff", scale, offset) + calibration(0.5)[24:]
+    nan = float("nan")
+    unusable = [dump(with_pitch(*pitch), [state(1)]) for pitch in (
+        (0.0,), (1e-40,), (float("inf"),), (nan,), (-120.0, nan), (-120.0, float("inf")))]
+    for args in [(wild, backup, options_backup, now) for wild in unusable] + [
+            (backup, backup, options_backup, None)]:
         result, out, mirror = run_mirror(directory, *args)
         assert result.returncode == 1 and not out.exists() and not mirror.exists(), result
+
+    # One out of range, as stock keeps it, needs both images, and loads from them.
+    outside = with_pitch(-200.0)
+    wild = dump(outside, [state(1)])
+    result, out = run(directory, wild, backup)
+    assert result.returncode == 1 and "--mirror-out" in result.stderr and not out.exists(), result
+    other = dump(with_pitch(-201.0), [state(1)])
+    marked = mirror_dump(ss.read_chunk(ss.build_mirror(with_pitch(-201.0), None, 1), 0, ss.CALI,
+                                       ss.CALI_SIZE), [])
+    in_range = mirror_dump(calibration(0.25), [])
+    # The live copy is needed, then every live pair: the first write leaves the module on a live or
+    # the restored calibration, as the firmware reads it, or locked where the tool says so.
+    for cali_dump, live in ((wild, now), (wild, blank), (backup, other)):
+        result, out, mirror = run_mirror(directory, cali_dump, backup, options_backup, live)
+        assert result.returncode == 1 and "--calibration-copy" in result.stderr, result
+        assert not out.exists() and not mirror.exists()
+    for cali_dump, expected in ((wild, outside), (backup, calibration(0.5))):
+        for live in (now, other, wild, factory_now, blank):
+            for live_copy in (blank, in_range, marked, mirror_dump(with_pitch(-201.0), []),
+                              mirror_dump(outside, []), mirror_dump(outside[:-1] + b"\x01", [])):
+                before = load_both(live, live_copy, directory)
+                result, out, mirror = run_mirror(
+                    directory, cali_dump, backup, options_backup, live, live_copy)
+                assert result.returncode == 0, result.stderr
+                image, copy_image = ss.erased(out.read_bytes()), ss.erased(mirror.read_bytes())
+                loaded = load_both(image, copy_image, directory)
+                assert loaded[0] and loaded[2] == expected and loaded[4] == record(2), loaded
+                copy_first = "write 1: " + str(mirror) in result.stdout
+                # The sector the module starts with is never the first to be erased.
+                if copy_first:
+                    assert load_both(live, blank, directory)[2] == before[2], result
+                elif before[0] and live != blank and live != factory_now:
+                    assert load_both(blank, live_copy, directory)[2] == before[2], result
+                between = load_both(live, copy_image, directory) if copy_first else \
+                    load_both(image, live_copy, directory)
+                assert ("locks storage" in result.stdout) == (not between[0]), (result, between)
+                assert not between[0] or between[2] in (before[2], expected), between
+                # The module starts between the writes, and may undo the first: from new dumps, the
+                # restore completes, or is cut the same way again.
+                pair = (live, copy_image) if copy_first else (image, live_copy)
+                for _ in range(2):
+                    now15, now14, now13 = start(pair[0], pair[1], directory)
+                    result, out, mirror = run_mirror(
+                        directory, cali_dump, backup, options_backup, now15, now14, now13)
+                    assert result.returncode == 0, result.stderr
+                    image, copy_image = ss.erased(out.read_bytes()), ss.erased(mirror.read_bytes())
+                    loaded = load_both(image, copy_image, directory)
+                    assert loaded[0] and loaded[2] == expected and loaded[4] == record(2), loaded
+                    settled = start(image, copy_image, directory)
+                    assert load_both(settled[0], settled[1], directory) == loaded
+                    copy_first = "write 1: " + str(mirror) in result.stdout
+                    pair = (now15, copy_image) if copy_first else (image, now14)
+    # Calibration only, the first write cut after its erase: run again with the first files for the
+    # settings and options, and the sectors as they are now for the order.
+    for live_copy in (options_backup, blank):
+        result, out, mirror = run_mirror(directory, wild, now, options_backup, now, live_copy)
+        assert result.returncode == 0, result.stderr
+        assert "write 1: " + str(mirror) in result.stdout, result.stdout
+        assert "--calibration " + str(Path(directory) / "cal.bin") in result.stdout, result.stdout
+        loaded = load_both(ss.erased(out.read_bytes()), ss.erased(mirror.read_bytes()), directory)
+        assert loaded[0] and loaded[2] == outside and loaded[4] == record(2), loaded
+    # A backup of factory values, the second write cut: run again, it is still the one restored.
+    result, out, mirror = run_mirror(directory, factory_now, backup, options_backup, blank, in_range)
+    assert result.returncode == 0 and "write 1: " + str(out) in result.stdout, result
+    first = ss.erased(out.read_bytes())
+    for keep, expected in ((True, factory), (False, calibration(0.25))):
+        result, out, mirror = run_mirror(directory, factory_now, backup, options_backup, first, in_range,
+                                         keep=keep)
+        assert result.returncode == 0, result.stderr
+        loaded = load_both(ss.erased(out.read_bytes()), ss.erased(mirror.read_bytes()), directory)
+        assert loaded[0] and loaded[2] == expected, loaded
+    # A dump cut short says nothing of the sector: refused.
+    for short in range(2):
+        sizes = [len(options_backup), ss.SECTOR_SIZE]
+        sizes[short] = 128
+        result, out, mirror = run_mirror(directory, backup, backup, options_backup[:sizes[0]], wild,
+                                         blank[:sizes[1]])
+        assert result.returncode == 1 and "a dump is 128 bytes" in result.stderr, result
+        assert not out.exists() and not mirror.exists()
+    # A settings-only restore keeps the live one unless the copy is in range or another.
+    for primary, copied, expected, first in (
+            (wild, blank, outside, "mirror.bin"), (wild, mirror_dump(outside, []), outside, "mirror.bin"),
+            (wild, mirror_dump(calibration(0.25), []), calibration(0.25), "out.bin"),
+            (blank, mirror_dump(outside, []), outside, "out.bin"),
+            (wild, mirror_dump(with_pitch(-201.0), []), None, None),
+            # Another firmware's padding: the module locks on it, so does the tool.
+            (wild, mirror_dump(outside[:-1] + b"\x01", []), None, None),
+            (blank, mirror_dump(outside[:-1] + b"\x01", []), None, None),
+            (blank, blank, None, "no valid calibration record")):
+        live_mirror.write_bytes(copied)
+        for source, data in (("cal.bin", primary), ("now.bin", primary), ("set.bin", backup)):
+            (Path(directory) / source).write_bytes(data)
+        for path in (out, mirror):
+            if path.exists():
+                path.unlink()
+        live_command = [str(Path(directory) / "now.bin") if arg == str(Path(directory) / "cal.bin") else arg
+                        for arg in command]
+        result = subprocess.run(live_command, capture_output=True, text=True)
+        if expected is None:
+            assert result.returncode == 1 and (first or "the module locks") in result.stderr, result
+            assert not out.exists() and not mirror.exists()
+            continue
+        assert result.returncode == 0, result.stderr
+        assert "write 1: " + str(Path(directory) / first) in result.stdout, result.stdout
+        loaded = load_both(ss.erased(out.read_bytes()), ss.erased(mirror.read_bytes()), directory)
+        assert loaded[0] and loaded[2] == expected, loaded
 
     # A record staged before a copy-sector erase that a cut interrupted: newer than the journal.
     staging = bytearray(b"\xff" * ss.STAGING_SIZE)

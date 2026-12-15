@@ -40,10 +40,12 @@ With --mirror-out, MIRROR is the image for the calibration copy sector (0x081C00
 calibration, the latest options record of OPTIONS, a dump of that
 sector read with SETTINGS as the firmware reads the pair (none: the options start from their
 defaults). Either write order boots the old or the restored values if interrupted between the
-two writes. NOW, the current settings sector, decides which image goes first to
-protect the measured calibration during the restore. COPY is the current mirror dump. Its
-usable calibration takes precedence if the chosen live calibration is damaged, or if the
-chosen and current calibrations both match factory values and COPY holds a measured one.
+two writes, or locks storage until the second where the tool says so. NOW, the current settings
+sector, decides which image goes first to protect the measured calibration during the restore.
+COPY is the current mirror dump. Its
+usable calibration takes precedence if the chosen live calibration is damaged or out of range, or
+if the chosen and current calibrations both match factory values and COPY holds a measured one. A
+calibration more than 25% from the factory values, restored or current, needs COPY.
 """
 
 import argparse
@@ -205,6 +207,38 @@ def usable(calibration):
     return True
 
 
+def sane(calibration):
+    """What a calibration out of range must be to load, as Settings::CalibrationSane checks the bits:
+    no zero, subnormal, infinite or NaN scale, no infinite or NaN offset."""
+    exponents = [(bits >> 23) & 0xff for bits in struct.unpack_from("<12I", calibration)]
+    return (all(exponent not in (0, 0xff) for exponent in exponents[0::2]) and
+            all(exponent != 0xff for exponent in exponents[1::2]))
+
+
+def known_padding(calibration):
+    """Beside one out of range, the firmware reads only a record with stock's padding or its own."""
+    marker = struct.unpack_from("<H", calibration, 112)[0]
+    return not any(calibration[48:]) or marker in (SECTOR_MARKER, MIRROR_MARKER)
+
+
+def booted(calibration, copy):
+    """Of the two sectors' calibration records (None: none valid), the one the firmware starts with;
+    None where it locks storage."""
+    factory = calibration is not None and calibration.startswith(FACTORY_BYTES)
+    if calibration and usable(calibration) and not factory:
+        return calibration
+    if copy and usable(copy) and not (factory and copy.startswith(FACTORY_BYTES)):
+        return copy
+    if factory:
+        return calibration
+    if copy and not known_padding(copy):
+        return None
+    if calibration is None:
+        return copy if copy and sane(copy) else None
+    same = copy is None or copy[:48] == calibration[:48]
+    return calibration if sane(calibration) and same else None
+
+
 def carried(fields):
     record = fields[1] + b"\xff" * (OPTIONS_SIZE - CARRIED)
     return record if checksum(record) == fields[0] else None
@@ -303,6 +337,8 @@ def erased(image):
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--calibration", required=True, help="dump to take the calibration from")
+    parser.add_argument("--keep-calibration", action="store_true",
+                        help="never take the copy's calibration instead, as when running again after a cut")
     parser.add_argument("--settings", required=True, help="dump to take the settings from")
     parser.add_argument("--calibration-copy", help="current calibration copy sector dump")
     parser.add_argument("--options", help="calibration copy sector dump to take the options from")
@@ -329,31 +365,39 @@ def main(argv):
             now = f.read()
         check_sector_size(now)
         current = read_chunk(now, 0, CALI, CALI_SIZE)
-    unusable_live = calibration_dump == now and (
-        calibration is None or not usable(calibration))
+    # A backup of the same bytes is still the one asked for, if the module can use it.
+    live = calibration_dump == now and (
+        os.path.samefile(calibration_source, args.now) or not (calibration and sane(calibration)))
+    unusable_live = live and (calibration is None or not usable(calibration))
     factory_live = current and current.startswith(FACTORY_BYTES) and (
         calibration and calibration.startswith(FACTORY_BYTES))
-    if unusable_live or factory_live:
+    if (unusable_live or factory_live) and not args.keep_calibration:
         if not args.calibration_copy:
             raise ValueError("supply the current --calibration-copy to recover the live calibration")
         with open(args.calibration_copy, "rb") as f:
             source = f.read()
         check_sector_size(source)
         copy = read_chunk(source, 0, CALI, CALI_SIZE)
-        if copy and usable(copy) and (unusable_live or not copy.startswith(FACTORY_BYTES)):
-            calibration, calibration_source = copy, args.calibration_copy
+        chosen = booted(calibration, copy)
+        if chosen is None and (calibration or copy):
+            raise ValueError("the module locks on these two sectors: take the calibration from a backup")
+        if chosen is not calibration:
+            calibration, calibration_source = chosen, args.calibration_copy
     if calibration is None:
         raise ValueError("no valid calibration record")
     calibration = strip(calibration)
     with open(args.settings, "rb") as f:
         settings_dump = f.read()
+    check_sector_size(settings_dump)
     options_dump = copy_dump = None
     if args.options:
         with open(args.options, "rb") as f:
             options_dump = f.read()
+        check_sector_size(options_dump)
     if args.calibration_copy:
         with open(args.calibration_copy, "rb") as f:
             copy_dump = f.read()
+        check_sector_size(copy_dump)
     staging_dump = staging_now = None
     if args.staging:
         with open(args.staging, "rb") as f:
@@ -362,8 +406,15 @@ def main(argv):
         with open(args.staging_now, "rb") as f:
             staging_now = f.read()
     state = read_state(settings_dump, options_dump, staging_dump)
-    if not usable(calibration):
-        raise ValueError("the calibration is more than 25% from the factory values")
+    if not usable(calibration) and not sane(calibration):
+        raise ValueError("the calibration isn't usable")
+    if not usable(calibration) and not args.mirror_out:
+        raise ValueError("a calibration more than 25% from the factory values needs both images: "
+                         "add --now and --mirror-out")
+    if args.mirror_out and not copy_dump and not (
+            usable(calibration) and (current is None or usable(current) or not sane(current))):
+        raise ValueError("supply the current --calibration-copy: with a calibration more than 25% from "
+                         "the factory values, it decides the write order")
     # Above the live sectors' generations too: nothing left in them stays newer.
     base = generation(calibration_dump, settings_dump, options_dump, now, copy_dump, staging_dump,
                       staging_now)
@@ -390,13 +441,24 @@ def main(argv):
     if args.mirror_out:
         print("options from %s" % (args.options if record else "none: the profile's defaults"))
         print("wrote %s" % args.mirror_out)
+        # The copy goes first only if the module starts with the settings sector's calibration.
         # Factory values cannot protect a measured copy in the mirror.
-        if current and usable(current) and not current.startswith(FACTORY_BYTES):
+        copy = read_chunk(copy_dump, 0, CALI, CALI_SIZE) if copy_dump else None
+        restored = read_chunk(image, 0, CALI, CALI_SIZE)
+        if current and not current.startswith(FACTORY_BYTES) and booted(current, copy) is current:
+            between = booted(current, read_chunk(mirror, 0, CALI, CALI_SIZE))
             order = [(args.mirror_out, "0x081C0000"), (args.out, "0x081E0000")]
         else:
+            between = booted(restored, copy)
             order = [(args.out, "0x081E0000"), (args.mirror_out, "0x081C0000")]
         for step, (name, address) in enumerate(order, 1):
             print("write %d: %s at %s" % (step, name, address))
+        print("write both before the module starts. If it has started, or a write was cut, dump the sectors "
+              "again for --now, --calibration-copy and --staging-now, and run this with the other inputs as "
+              "they are and --calibration %s --keep-calibration" % calibration_source)
+        if between is None:
+            print("started after write 1 alone, the module locks storage and shows the damaged-settings "
+                  "warning: don't hold SEED, which would reset the calibration")
     return 0
 
 

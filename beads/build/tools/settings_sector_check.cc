@@ -28,6 +28,8 @@
 // does at boot, and print whether it loaded, the calibration record and the
 // settings record in hex. Given a calibration copy sector image too, load
 // both as this firmware does and print its calibration, State and options.
+// Given three output paths as well, start with writes enabled and save the
+// settings sector, the copy sector and the staging area as that start left them.
 
 #include <sys/mman.h>
 
@@ -63,22 +65,32 @@ bool Load(const char* path, uint32_t address) {
   return loaded;
 }
 
+bool Save(const char* path, uint32_t address, size_t size) {
+  FILE* f = fopen(path, "wb");
+  const bool saved = f && \
+      fwrite(reinterpret_cast<void*>(address), 1, size, f) == size;
+  return f && !fclose(f) && saved;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   // The staging tail of sector 13 (blank), the copy and settings sectors.
   void* const bank = reinterpret_cast<void*>(0x081c0000 - kStagingSize);
   const size_t size = 0x40000 + kStagingSize;
-  if (argc < 2 || argc > 3 || mmap(bank, size, PROT_READ | PROT_WRITE,
+  if ((argc != 2 && argc != 3 && argc != 6) || mmap(bank, size, PROT_READ | PROT_WRITE,
       MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != bank) {
     return 2;
   }
   memset(bank, 255, size);
-  if (!Load(argv[1], 0x081e0000) || (argc == 3 && !Load(argv[2], 0x081c0000))) {
+  if (!Load(argv[1], 0x081e0000) ||
+      (argc > 2 && !Load(argv[2], 0x081c0000))) {
     return 2;
   }
-  if (argc == 3) {
-    TestFlashBudget() = 0;  // Read only: nothing written.
+  if (argc > 2) {
+    if (argc == 3) {
+      TestFlashBudget() = 0;  // Read only: nothing written.
+    }
     Settings settings;
     settings.Init(false);
     printf("locked %d\n", settings.write_locked());
@@ -86,6 +98,11 @@ int main(int argc, char** argv) {
     Print("calibration", &settings.persistent_data(), sizeof(PersistentData));
     Print("settings", &settings.state(), sizeof(State));
     Print("options", &settings.record_, sizeof(OptionsRecord));
+    if (argc == 6 && (!Save(argv[3], 0x081e0000, 0x20000) ||
+        !Save(argv[4], 0x081c0000, 0x20000) ||
+        !Save(argv[5], 0x081c0000 - kStagingSize, kStagingSize))) {
+      return 2;
+    }
     return 0;
   }
   PersistentData persistent_data = { };
