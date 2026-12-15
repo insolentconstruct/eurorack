@@ -1015,6 +1015,32 @@ void TestSkippedFeedback() {
   v.mutable_state()->assignable_cv_destination = 0;
   v.PackState();
   CHECK(!v.destination_held_ && !v.stored_state_.assignable_cv_destination);
+  // [M] from a saved REVERB to the width target with the start quality
+  // pending, near a full sector: an extra erase at most, nothing lost.
+  int erased = 0;
+  for (int fill = kStateChunks - 2; fill <= kStateChunks + 1; ++fill) {
+    assign_from = 0;
+    PrepareAssignment(false);
+    {
+      Settings p;
+      CHECK(p.Init(false));
+      while (p.chunk_storage_.next_state_chunk_index_ < fill) {
+        p.mutable_state()->gain = uint8_t(p.state().gain + 1);
+        p.SaveState();
+      }
+    }
+    Settings t;
+    CHECK(t.Init(false, profile) && t.start_quality_pending_);
+    const uint32_t erases = TestFlashErases();
+    ActTarget(&t);
+    erased += TestFlashErases() > erases;
+    CHECK(!t.unsaved());
+    Settings w;
+    CHECK(w.Init(false, profile) && !w.start_quality_pending_);
+    CHECK(w.cv_target_ == 1 && !w.state().assignable_cv_destination);
+    CHECK(w.state().media == t.state().media);
+  }
+  CHECK(erased > 0);
 }
 
 // SEED at power-up with the options journal full, over a target stock

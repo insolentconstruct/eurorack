@@ -1,7 +1,7 @@
 # Testing
 
 The 26 host programs in the table below hold 624 named test sections and
-5,216 assertion sites; the mutation check has 1,364 deliberate fault patterns.
+5,223 assertion sites; the mutation check has 1,364 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
@@ -98,7 +98,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | options | 117 | 1,262 |
 | pitch_quantizer | 9 | 94 |
 | plaits_synth | 18 | 89 |
-| power_cut | 21 | 150 |
+| power_cut | 21 | 157 |
 | processor | 13 | 51 |
 | profile | 12 | 154 |
 | record | 37 | 368 |
@@ -108,7 +108,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **624** | **5,216** |
+| **Total** | **624** | **5,223** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
