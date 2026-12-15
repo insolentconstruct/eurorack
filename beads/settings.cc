@@ -495,7 +495,8 @@ bool Settings::RecordKept() const {
   }
   uint8_t target = BootState().assignable_cv_destination ? 0
       : stored_record_.cv_target;
-  if ((target == 1 && (!profile_.adjustable(FEATURE_WIDTH) || \
+  if (target > 2 || \
+      (target == 1 && (!profile_.adjustable(FEATURE_WIDTH) || \
           !RecordValue(stored_record_, FEATURE_WIDTH))) || \
       (target == 2 && (!profile_.adjustable(FEATURE_DIFFUSION) || \
           RecordValue(stored_record_, FEATURE_DIFFUSION) <= 1))) {

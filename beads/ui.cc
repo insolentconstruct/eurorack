@@ -93,12 +93,13 @@ void Ui::FlashOptionsPage(int page) {
 void Ui::ShowSaveCue() {
   const bool held = switches_.pressed(SWITCH_MEDIA) || \
       switches_.pressed(SWITCH_ASSIGN);
+  bool unsaved = settings_->unsaved();
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     if (held && assignable_cv_pot_[i].editing_hidden_parameter()) {
-      return;  // An [M] or [A] knob edit saves at its end: no new cue yet.
+      // An [M] or [A] knob edit saves at its end: no new cue yet.
+      unsaved = unsaved && options_save_refused_;
     }
   }
-  const bool unsaved = settings_->unsaved();
   if (unsaved && !options_save_refused_) {
     options_save_time_ = system_clock.milliseconds();
   }

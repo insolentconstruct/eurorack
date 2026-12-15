@@ -4332,6 +4332,11 @@ cases = [
   ('TestCueProfileValues', 'power_cut', 'beads/settings.cc',
     '  if (new_profile && start_quality && !restores) {\n    boot',
     '  if (new_profile && start_quality && (restores || true)) {\n    boot'),
+  ('TestCueClearsDuringEdit', 'options', 'beads/ui.cc',
+    '      unsaved = unsaved && options_save_refused_;',
+    '      unsaved = options_save_refused_;'),
+  ('TestCueProfileValues', 'power_cut', 'beads/settings.cc',
+    '  if (target > 2 || \\\n', '  if (\\\n'),
   ('TestAutomaticGainKept', 'options', 'beads/settings.cc',
     '  if (!boot.gain && state_.gain) {', '  if (!boot.gain) {'),
 ]

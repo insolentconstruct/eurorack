@@ -1185,6 +1185,20 @@ void TestCueProfileValues() {
     CHECK(!t.cv_target_ && !t.unsaved());
     CHECK(CueMatchesBoot(t, after));
   }
+  // A saved target past the known ones routes nothing.
+  PrepareInUse();
+  {
+    Settings s;
+    CHECK(s.Init(false));
+    s.mutable_state()->assignable_cv_destination = 0;
+    CHECK(s.SaveState());
+    s.record_.cv_target = 3;
+    CHECK(s.chunk_storage_.SaveRecord());
+    Settings t;
+    CHECK(t.Init(false) && t.stored_record_.cv_target == 3);
+    CHECK(!t.cv_target_ && !t.unsaved());
+    CHECK(CueMatchesBoot(t, kProfileBlock));
+  }
   // Automatic gain saved, then a profile with manual gain.
   PrepareInUse();
   {

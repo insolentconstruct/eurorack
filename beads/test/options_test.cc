@@ -5818,6 +5818,26 @@ void TestAutomaticGainKept() {
   CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
 }
 
+// A refused step's cue clears once another save, as a thaw's, writes it,
+// though a knob edit is still held.
+void TestCueClearsDuringEdit() {
+  test_checker.Start("TestCueClearsDuringEdit");
+  Rig r(false);
+  TestFlash().supply_low = true;
+  r.Tap();
+  r.Tick(1, true);
+  TestFlash().supply_low = false;
+  CHECK(r.ui.options_save_refused_);
+  r.Down(SWITCH_MEDIA);
+  r.feedback = 0.8f;
+  r.Tick(20, true);
+  CHECK(r.ui.options_save_refused_);
+  CHECK(r.settings.SaveState());
+  r.Tick(1, true);
+  CHECK(!r.settings.unsaved() && !r.ui.options_save_refused_);
+  r.Up(SWITCH_MEDIA);
+}
+
 // The same for the [M]+SEED, [M]+FREEZE and calibration chords.
 void TestAssignChordEditDuringSave() {
   test_checker.Start("TestAssignChordEditDuringSave");
@@ -6832,6 +6852,7 @@ int main() {
   TestChordSavesStateOnce();
   TestChordKnobEditDuringSave();
   TestAutomaticGainKept();
+  TestCueClearsDuringEdit();
   TestChordPartialSave();
   TestChordStartQualityRecovery();
   TestRefusalCueYieldsToPanic();
