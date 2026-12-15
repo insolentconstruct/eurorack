@@ -126,11 +126,25 @@ def plausible_for_tuneup(calibration):
     return True
 
 
+def known_calibration_padding(padding):
+    return (padding == bytes(72)
+            or (padding[64:66] in (b"AS", b"MB") and padding[66:] == b"\xff" * 6))
+
+
+def same_stored_calibration(primary, mirror):
+    values = len(FACTORY_BYTES)
+    return (primary == mirror
+            or (primary[:values] == mirror[:values]
+                and known_calibration_padding(primary[values:])
+                and known_calibration_padding(mirror[values:])))
+
+
 def locks_tuneup(calibration, copy):
     """Whether Tuneup locks storage with this calibration beside this mirror record (None: none valid)."""
     if plausible_for_tuneup(calibration) or (copy and plausible_for_tuneup(copy)):
         return False
-    return not usable_for_tuneup(calibration) or copy not in (None, calibration)
+    return (not usable_for_tuneup(calibration)
+            or (copy is not None and not same_stored_calibration(calibration, copy)))
 
 
 def build(calibration, state):

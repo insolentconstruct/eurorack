@@ -2,25 +2,25 @@
 
 **TL;DR:** the host tests, audio references, fault checks and reproducible builds pass in CI. The module checks for the next release have not been run.
 
-The application under test is `e4bfb516…`, built at commit `7e388d0d`. Merge `fa7322bc` has the same source.
+The application under test is `2e98bf1e…` (300,212 bytes), built at commit `5b117d22`.
 
 ## Automated checks
 
-| Check | What it covers | Result at `7e388d0d` |
+| Check | What it covers | Result at `5b117d22` |
 |---|---|---|
-| Host tests | 13 programs with 209 named tests, listed below | [Passed](https://github.com/insolentconstruct/eurorack/actions/runs/49484258580) |
+| Host tests | 13 programs with 234 named tests, listed below | [Passed](https://github.com/insolentconstruct/eurorack/actions/runs/49555625636) |
 | Stock storage exchange | Vanilla and Tuneup code read each other's settings and backed-up recordings, in all eight quality and mono/stereo formats | Passed, same run |
 | Audio reference | 20 scenarios match a pinned hash, and match a build with four DSP headers from before selected optimizations | Passed, same run |
 | Settings recovery utility | `settings_sector.py` output, checked with stmlib's own loader | Passed, same run |
 | Reproducible build | Two independent builds match each other and the pinned hashes for the bootloader, application, combo image and WAV | Passed, same run |
 | Update WAV | The bootloader's decoder recovers the application from the WAV as made and after resampling to 44.1 kHz and back; the check rejects a damaged file, one without its end marker and a decoded application that differs by one byte | Passed, same run |
-| Fault check | 257 deliberate faults, each of which must make its named test fail | [All 257 detected](https://github.com/insolentconstruct/eurorack/actions/runs/49484258528) |
+| Fault check | 300 deliberate faults, each of which must make its named test fail | [All 300 detected](https://github.com/insolentconstruct/eurorack/actions/runs/49555637899) |
 
 The host tests build the firmware's own source for a PC with simulated hardware. Most run with address and undefined-behaviour sanitizers. Flash is a model: erases and writes can fail, stop halfway or leave words that can't be read.
 
 | Program | Tests | Covers |
 |---|---:|---|
-| `backup` | 31 | FREEZE backups: format, retries, power cuts, flash errors, the wait between backups |
+| `backup` | 32 | FREEZE backups: format, retries, power cuts, flash errors, the wait between backups |
 | `codec` | 8 | Converter start, restart and pause; the one-frame output delay |
 | `delay` | 14 | Delay clock, frozen slices and their envelopes |
 | `delay_mode` | 4 | Delay mode through the whole processor |
@@ -30,7 +30,7 @@ The host tests build the firmware's own source for a PC with simulated hardware.
 | `mix` | 7 | Feedback, dry/wet and reverb |
 | `pots_adc` | 1 | A knob converter that never calibrates |
 | `processor` | 9 | Every quality, mono and stereo; FREEZE and restored recordings |
-| `storage` | 51 | Settings and calibration: damage, power cuts, low supply, repair |
+| `storage` | 75 | Settings and calibration: damage, power cuts, low supply, flash that won't erase, repair, Drizzlet's copy |
 | `trigger` | 12 | Grain triggering and the SEED clock divider |
 | `wavetable` | 11 | The wavetable synth |
 
@@ -54,7 +54,7 @@ None of these has been run on the application above. Each result is filled in on
 | SEED clock stopped; cable replugged | **Not yet run** |
 | Going back to stock and returning | **Not yet run** |
 
-Covered by host tests only, with no module check listed here: power cuts during a save, low supply, damaged flash, the knob converters' three-attempt limit, the 0 V fallback of a CV converter that never calibrated (its own retry limit has no test), the crash cue, a calibration more than 25% from the factory values, and the counters after hours without a grain or a clock.
+Covered by host tests only, with no module check listed here: power cuts during a save, low supply, damaged flash or flash that won't erase, going from Drizzlet to Tuneup and back, the knob converters' three-attempt limit, the 0 V fallback of a CV converter that never calibrated (its own retry limit has no test), the crash cue, a calibration more than 25% from the factory values, and the counters after hours without a grain or a clock.
 
 ## Earlier builds
 
