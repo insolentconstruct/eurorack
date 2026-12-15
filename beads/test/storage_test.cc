@@ -1274,7 +1274,11 @@ void TestStockBootAfterTuneupErase() {
       PersistentData calibration = factory;
       State state = defaults;
       stmlib::ChunkStorage<15, PersistentData, State> stock;
+      const int wide_sectors = TestFlash().wide_sectors;
       CHECK(!stock.Init(&calibration, &state));
+      // The stock library passes the absolute sector number to the HAL.
+      CHECK(TestFlash().wide_sectors == wide_sectors + 1);
+      TestFlash().wide_sectors = wide_sectors;
       CHECK(StockLoads(factory, defaults));
       Settings tuned;
       CHECK(tuned.Init(false) && !tuned.write_locked());
