@@ -143,25 +143,22 @@ class Calibrator {
       return false;
     }
     const PersistentData previous = settings_->persistent_data();
-    Publish(candidate.adc_calibration);
+    Publish(candidate);
     if (settings_->SavePersistentData()) {
       return true;
     }
+    // The whole record, or the next rewrite would replace its mirror.
     PersistentData durable;
-    Publish(settings_->ReadPersistentData(&durable)
-        ? durable.adc_calibration
-        : previous.adc_calibration);
+    Publish(settings_->ReadPersistentData(&durable) ? durable : previous);
     return false;
   }
   
  private:
   // Masked, so no audio block reads half of one calibration.
-  void Publish(const AdcCalibrationData* data) {
-    AdcCalibrationData* c = \
-        settings_->mutable_persistent_data()->adc_calibration;
+  void Publish(const PersistentData& data) {
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
-    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], c);
+    *settings_->mutable_persistent_data() = data;
     __set_PRIMASK(primask);
   }
 

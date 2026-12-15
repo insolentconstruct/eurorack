@@ -83,7 +83,8 @@ class Settings {
   // True when the requested calibration was saved.
   bool SavePersistentData();
   bool ReadPersistentData(PersistentData* data);
-  // A refused calibration: the stored one is loaded and rewritten.
+  // A refused calibration: the stored one is loaded, and rewritten if it is
+  // in range.
   void RestorePersistentData();
   bool SaveState();
   
@@ -121,6 +122,9 @@ class Settings {
   bool ReadPreferredMirror(bool calibration_valid, PersistentData* data);
 
   static bool CalibrationPlausible(
+      const PersistentData& data,
+      const PersistentData& factory);
+  static bool CalibrationSane(
       const PersistentData& data,
       const PersistentData& factory);
 
