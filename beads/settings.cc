@@ -461,6 +461,11 @@ bool Settings::StateKept() const {
 }
 
 // After a State save: the State boot loads.
+void Settings::UnfreezeState() {
+  state_.frozen = stored_state_.frozen = false;
+  state_unsaved_ = state_unsaved_ && !StateKept();
+}
+
 void Settings::NoteState(bool saved) {
   if (saved) {
     saved_state_ = stored_state_;

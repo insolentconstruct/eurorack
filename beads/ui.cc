@@ -757,6 +757,9 @@ void Ui::OnSwitchPressed(const Event& e) {
         ? ACTION_SEED : ACTION_FREEZE);
     return;
   }
+  if (chord_consumed_[e.control_id]) {
+    return;  // The other press, queued with it, ran this chord.
+  }
 
   // Combo
   //
@@ -805,9 +808,6 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
-    if (chord_consumed_[e.control_id]) {
-      return;  // The other press, queued with it, ran this chord.
-    }
     // Edges already queued belong to the chord too.
     chord_consumed_[SWITCH_MEDIA] = chord_consumed_[SWITCH_ASSIGN] = true;
     ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;

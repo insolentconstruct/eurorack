@@ -5774,6 +5774,13 @@ void ReleaseTick() {
   }
 }
 
+// Every button released once the calibration chord has taken its presses.
+void ChordTakenReleaseTick() {
+  if (ticked_rig->ui.chord_consumed_[SWITCH_MEDIA]) {
+    ReleaseTick();
+  }
+}
+
 // A chord's releases stay ignored though they come during its save: no
 // ASSIGN step or calibration step is taken.
 void TestChordReleaseDuringSave() {
@@ -5808,6 +5815,32 @@ void TestChordReleaseDuringSave() {
     }
     CHECK(raised > 4 && chord_releases > 4);
   }
+  // Both calibration presses queued with a save pending, both released
+  // during it: the second press locks no knob.
+  chord_releases = 0;
+  for (edit_boundary = 1; ; edit_boundary += edit_boundary / 16 + 1) {
+    Rig r(false);
+    TestFlash().supply_low = true;
+    r.Tap();
+    r.Tick(20, true);
+    TestFlash().supply_low = false;
+    CHECK(r.settings.unsaved());
+    test_down[SWITCH_MEDIA] = test_down[SWITCH_ASSIGN] = true;
+    r.Tick(8, false);
+    ticked_rig = &r;
+    boundaries = 0;
+    boundary_interrupt = &ChordTakenReleaseTick;
+    r.ui.DoEvents();
+    boundary_interrupt = NULL;
+    CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
+    for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
+      CHECK(r.ui.assignable_cv_pot_[i].state_ != POT_STATE_LOCKING);
+    }
+    if (boundaries < edit_boundary) {
+      break;
+    }
+  }
+  CHECK(chord_releases > 4);
 }
 
 // The Spectral refusal cue leaves the calibration rejection blink whole

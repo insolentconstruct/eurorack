@@ -1,7 +1,7 @@
 # Testing
 
 The 26 host programs in the table below hold 624 named test sections and
-5,203 assertion sites; the mutation check has 1,359 deliberate fault patterns.
+5,208 assertion sites; the mutation check has 1,362 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
@@ -27,7 +27,7 @@ reproduces application `43a797da…`, full image `167e5392…`, combo
 ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
 reproduces application `1586a7dd…`, full image `f939496d…`, combo
 `7b4d073f…` and WAV `21ef58c9…`. The checked-in manifests pin application
-`2b84e386…` and WAV `fd7455e2…`.
+`a3321677…` and WAV `1672690a…`.
 Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
 generated guides pass their checker. The newest module results are under
 [Release candidate 2](#release-candidate-2).
@@ -84,7 +84,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 |---|---:|---:|
 | abyss | 9 | 44 |
 | attack | 5 | 24 |
-| backup | 34 | 247 |
+| backup | 34 | 248 |
 | clouds | 5 | 17 |
 | codec | 9 | 82 |
 | delay | 14 | 50 |
@@ -95,7 +95,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | granular | 29 | 132 |
 | mix | 14 | 73 |
 | oliverb | 4 | 5 |
-| options | 117 | 1,258 |
+| options | 117 | 1,262 |
 | pitch_quantizer | 9 | 94 |
 | plaits_synth | 18 | 89 |
 | power_cut | 21 | 146 |
@@ -108,7 +108,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **624** | **5,203** |
+| **Total** | **624** | **5,208** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps

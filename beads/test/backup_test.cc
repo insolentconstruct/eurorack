@@ -1285,6 +1285,8 @@ void TestBackupRetryStateExhausted() {
   CHECK(TestFlash().supply_low && kHeader->tag == 0x5a5a5246);
   Run(rig, true, 70000);
   CHECK(!rig.backup.saving() && !rig.settings.state().frozen);
+  // The abandoned flag is rolled back: RAM matches flash, so [A] is quiet.
+  CHECK(!rig.settings.unsaved());
   TestFlash().supply_low = false;
   // An unrelated settings save must not commit the abandoned frozen flag.
   rig.Autosave(true);

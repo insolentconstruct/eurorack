@@ -125,6 +125,8 @@ class Settings {
   bool ReadPersistentData(PersistentData* data);
   bool SaveState();
 
+  // A refused freeze commit: RAM, and the cue, return to the saved thaw.
+  void UnfreezeState();
   // True when the current options are durable.
   bool SaveOptions();
   // The last options save, a State save's included, was refused.
