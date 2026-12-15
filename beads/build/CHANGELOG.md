@@ -30,7 +30,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 - A quality, mono/stereo or synth change at the same sample rate plays the last two blocks of its fade out instead of cutting them (#456).
 - **Behaviour fix:** a completed frozen-buffer backup also doubles the wait before the next one, so a slow LFO on FREEZE no longer erases the backup sectors every cycle. A minute unfrozen or a reboot still resets the wait to 10 s, so this flash-wear protection changes stock timing only when FREEZE is re-engaged within a minute of a release (#476).
 - A power cut while the settings sector is erased is less likely to reset the settings: they are copied beside the calibration's copy first, unless that sector is full, holds Drizzlet's copy or can't be written. Older settings can still come back (#534, open). Stock firmware doesn't read the copy (#453).
-- Power-up rewrites a settings sector whose saved settings end at an unreadable word, which stock firmware would crash on after a downgrade, if sector 6 can take a copy of the settings first or holds Drizzlet's copy of the same calibration; otherwise the next save does (#482).
+- Power-up rewrites a settings sector whose saved settings end at an unreadable word, which stock firmware would crash on after a downgrade, if sector 6 can take a copy of the settings first or holds Drizzlet's copy; otherwise the next save does (#482).
 - The CV converter calibration gives up after three failures instead of hanging start-up, and a crash shows red [A] with the start-up stage reached (#112).
 - The settings recovery tool can keep measured calibration from the live mirror.
 - A press that starts during the storage warning stays suppressed until release.
