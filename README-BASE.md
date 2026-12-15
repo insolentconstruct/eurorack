@@ -129,73 +129,78 @@ settings and the backed-up recording stay as they are.
 
 [A] is the quality button, [M] the CV assign button.
 
-- **The update failed, or Beads doesn't start after it.** Power on holding
-  FREEZE and play the WAV again from the beginning. If that doesn't help, erase
-  the firmware first: power on holding FREEZE and [M], and keep holding for two
-  seconds after FREEZE and SEED start alternating. Release them, wait 15
-  seconds, then play the WAV. No LED shows whether the erase worked. It keeps the
-  calibration, the settings and the backed-up recording, but Beads won't start
-  again until an update completes. The updater doesn't report flash errors, so
-  an update can seem to finish and still need this.
-- **All LEDs blink fast for three seconds at power-on.** Beads found no
-  calibration it can use. It plays on the factory calibration and the default
-  settings, and saves nothing. A stored calibration may still be recoverable.
-  The repair below overwrites it, resets the settings and loses the backed-up
-  recording: if you have an ST-Link, first [back up the settings
-  sector and its copy](#back-up-the-settings-sector). Afterwards you need
-  accurate 1 V and 3 V references to recalibrate, and a calibration more than
-  25% from the factory values is refused. Then power on holding SEED. If [A]
-  blinks green slowly with the three [M] LEDs lit, wait for
-  the blinking to end, then recalibrate; if it blinks red fast, the repair
-  failed: try again.
-- **[A] turns red and every button is dead.** The firmware crashed. The watchdog
-  restarts the module after about two seconds, so the red can come back again
-  and again; it stays on after some crashes early in start-up, and the earliest
-  show nothing. The lit [M] LEDs show how far start-up got (none: hardware, one:
-  settings, two: frozen buffer, three: running). Install the firmware again. If
-  it still crashes, reset the settings.
-- **Reset the settings only.** Power on holding SEED. The backed-up recording is
-  no longer restored afterwards. The calibration is kept, except after the
-  all-LED warning above. No LED confirms the reset, and it can fail on a low
-  supply or faulty flash; if the old settings come back, try again.
+**An update failed, or Beads doesn't start after it**
 
-If Beads still doesn't start but the updater works, the [storage recovery
-tool](https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.11.24)
-is the last resort before an external programmer. It erases the settings and the
-backed-up recording, and writes the factory calibration if neither stored
-copy of yours reads cleanly and is within 25% of it. Read its warnings first.
+1. Power on holding FREEZE and play the WAV again from the beginning.
+2. If that fails, erase the firmware: power on holding FREEZE and [M], and let go
+   two seconds after FREEZE and SEED start alternating.
+3. Wait 15 seconds, then play the WAV.
+
+You lose nothing saved, but Beads won't start until an update completes.
+
+**All LEDs blink fast for three seconds at power-on**
+
+Beads found no usable calibration and saves nothing. **The repair overwrites the
+calibration and loses the settings and the backed-up recording.**
+
+1. If you have an ST-Link, [back up both sectors](#back-up-the-settings-sector)
+   first: your calibration may still be there.
+2. Power on holding SEED. A slow green [A] means repaired, a fast red one failed:
+   try again.
+3. When the blinking ends, recalibrate with accurate 1 V and 3 V references.
+
+**[A] turns red and every button is dead**
+
+The firmware crashed; it may restart and crash again every two seconds. Install
+it again. If it still crashes, reset the settings.
+
+**Resetting the settings**
+
+Power on holding SEED. You lose the settings and the backed-up recording; the
+calibration is kept, unless all LEDs blinked fast at power-on.
+
+**Nothing helps, but the updater works**
+
+Use the [storage recovery tool](https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.11.24).
+It erases the settings and the backed-up recording, and can replace the
+calibration with the factory one. Read its page first.
 
 ## Going back to stock
 
-Stock firmware reads the calibration, settings and recordings this branch saves.
-It can glitch at the end of a restored recording, as it does with its own.
+Stock reads the calibration, settings and recordings saved here. Record the
+current recording elsewhere first: these steps can clear it.
 
-1. If you want to keep the current recording, record it elsewhere first: both a
-   restart and a quality change can clear it. Start this firmware once, without
-   holding a button. If the all-LED warning shows, see [Recovery](#recovery)
-   first. Press [A] briefly, which saves the settings, then press it until the
-   old quality is back, and wait a few seconds before powering off.
-2. Install the stock firmware [by audio](#install-by-audio). The
-   [beads-2026.10.11](https://github.com/insolentconstruct/eurorack/releases/tag/beads-2026.10.11)
-   release is the vanilla source, unmodified; its page lists the differences
-   from the 2021 and 2024 firmware.
+1. Start this firmware without holding a button. If all LEDs blink fast, see
+   [Recovery](#recovery).
+2. Press [A] briefly four times to save the settings and return to the same
+   quality. Wait a few seconds, then power off.
+3. Install the stock firmware [by audio](#install-by-audio), for example
+   [beads-2026.10.11](https://github.com/insolentconstruct/eurorack/releases/tag/beads-2026.10.11),
+   built from the unmodified vanilla source.
 
-Step 1 matters after a power cut during a save. The cut can leave a saved
-setting that can't be read, and stock firmware crashes on it at every start. It
-can also leave no saved settings at all: stock then goes back to the defaults
-and starts its factory test. Power-up usually repairs that; otherwise the next
-save does. Neither can if the supply is low or the flash is faulty, and no LED
-confirms the save. If stock crashes this way, power on holding FREEZE, install
-this firmware again and start from step 1. If stock still crashes, install this
-firmware once more and [reset the settings](#recovery) before step 2: a damaged
-backed-up recording, which this firmware skips, can also crash stock. The reset
-loses that recording, and stock can still crash if the reset didn't save.
+If stock then crashes at every start, install this firmware again, reset the
+settings (you lose them and the backed-up recording) and repeat step 3.
 
-The bugs fixed here return with stock, including the loss of the calibration or
-the settings when power is cut during a save. A recalibration made under stock
-is kept when you come back, if it is within 25% of the factory values and not
-exactly equal to them. Otherwise an earlier calibration from this firmware's
-second copy can replace it.
+### Details
+
+- **Crash cue:** the lit [M] LEDs show how far start-up got (none: hardware, one:
+  settings, two: frozen buffer, three: running). The earliest crashes show
+  nothing.
+- **Why stock can crash:** it can't read past a setting that a power cut damaged,
+  or a damaged backed-up recording, which this firmware skips
+  ([#537](https://github.com/insolentconstruct/eurorack/issues/537)). Steps 1
+  and 2 repair the setting; only a settings reset deals with the recording.
+- **Stock's own bugs return:** a power cut during a save can lose the calibration or
+  the settings there.
+- **No cue for a failed save, reset or erase:** each can fail on a low supply or
+  faulty flash. If the old settings come back, try again. An update can also seem
+  to finish after a flash error.
+- **Calibration limits:** a new calibration more than 25% from the factory values
+  is refused. One made under stock can be replaced by this firmware's second copy
+  when you come back, if it is that far out or exactly the factory values.
+- **After an ST-Link restore:** the second copy can replace the restored
+  calibration in the same way. To see which one is stored, read the sector again
+  into a new folder.
 
 ## Build and verify
 
@@ -279,12 +284,8 @@ the two records, so later saves land on erased flash; don't write the
 damaged-settings warning, if the calibration restored is in range, or is usable
 and the mirror holds no valid record or the same one. With `--calibration-copy`
 the utility stops with an error, and writes nothing, when the module would
-still lock. The verify step checks the bytes before the module starts: at
-power-up, a different calibration in the copy, within 25% of the factory values,
-still replaces a restored one that is exactly the factory values or more than
-25% from them. To see which one is stored, read the sector again into a new file
-name, so the first backup survives. On a low supply the module can use the copy's
-calibration without storing it.
+still lock.
+See also [Details](#details).
 
 ### Host tests
 
