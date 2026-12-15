@@ -166,6 +166,23 @@ with tempfile.TemporaryDirectory() as directory:
         assert not result.stderr and out.exists(), result
     result, out = run(directory, implausible, backup)
     assert result.returncode == 0 and "--calibration-copy to check" in result.stderr, result
+    # A checksummed Drizzlet mirror with the same calibration is safe to keep.
+    marked = bytearray(calibration(0.5))
+    marked[48:] = b"\xff" * 72
+    struct.pack_into("<I", marked, 108, 2)
+    marked[112:114] = b"MB"
+    result, out = run(directory, implausible, backup, dump(marked, []))
+    assert result.returncode == 0 and "cal.bin" in result.stdout, result
+    assert load(ss.erased(out.read_bytes()), directory) == (
+        True, calibration(0.5), state(3))
+    for offset in (0, 112, 114):
+        different = bytearray(marked)
+        different[offset] ^= 1
+        result, out = run(directory, implausible, backup, dump(different, []))
+        assert result.returncode == 1 and not out.exists(), result
+    result, out = run(directory, implausible, backup, dump(marked, [])[:-1])
+    assert result.returncode == 1 and "a dump is" in result.stderr and not out.exists(), result
+
     # Refused where Tuneup would lock: another record, if only its padding
     # differs, or a primary no CV can use.
     padded = bytearray(calibration(0.5))
