@@ -818,6 +818,21 @@ void TestCalibrationChordSave() {
     }
     CHECK(reads[1] == reads[0]);
   }
+  // [A] held, then [M] pressed and released before the main loop runs: the
+  // chord still calibrates, and the release steps no ASSIGN.
+  {
+    Rig r(false);
+    r.Down(SWITCH_MEDIA);
+    const uint8_t destination = r.settings.state().assignable_cv_destination;
+    test_down[SWITCH_ASSIGN] = true;
+    r.Tick(8, false);
+    test_down[SWITCH_ASSIGN] = false;
+    r.Tick(8, false);
+    r.ui.DoEvents();
+    CHECK(r.ui.mode_ == Ui::MODE_CALIBRATION_1);
+    CHECK(r.settings.state().assignable_cv_destination == destination);
+    r.Up(SWITCH_MEDIA);
+  }
   // An earlier refused ASSIGN step, no knob moved: the chord saves it first,
   // or stays out of calibration while it is refused.
   for (int low = 0; low < 2; ++low) {
@@ -5582,6 +5597,37 @@ void TestChordSavesStateOnce() {
   CHECK(stepped.state().assignable_cv_destination ==
       rings.settings.state().assignable_cv_destination);
   CHECK(stepped.state().assignable_cv_destination != 0);
+  // The same with the supply low: one State attempt, then the options.
+  uint32_t reads[2] = { 0, 0 };
+  for (int chord = 0; chord < 2; ++chord) {
+    Rig low(false);
+    TestFlash().supply_low = true;
+    low.Tap();
+    low.Tick(20, true);
+    low.ui.set_playable_synths(SynthMask(true, true, true));
+    PlaySynth(&low, true, false);
+    low.settings.set_synth(SYNTH_RINGS);
+    low.ui.set_playing_synth(SYNTH_RINGS);
+    low.Tick(1, true);
+    low.Down(SWITCH_MEDIA);
+    low.feedback = 0.8f;
+    low.Tick(20, true);
+    TestFlash().pvd_reads = 0;
+    if (chord) {
+      low.Down(SWITCH_FREEZE);
+    } else {
+      low.settings.SetFeatureValue(FEATURE_RINGS_POLYPHONY,
+          (low.settings.FeatureValue(FEATURE_RINGS_POLYPHONY) + 1) % 3);
+      low.ui.assignable_cv_pot_[Ui::MIX_PARAMETER_FEEDBACK].Unlock();
+      low.settings.SaveState();
+      low.settings.SaveOptions();
+    }
+    reads[chord] = TestFlash().pvd_reads;
+    TestFlash().supply_low = false;
+    low.Up(SWITCH_FREEZE);
+    low.Up(SWITCH_MEDIA);
+  }
+  CHECK(reads[1] == reads[0]);
 }
 
 void SupplyRecovers() {

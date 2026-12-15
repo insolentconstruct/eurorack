@@ -271,6 +271,7 @@ class Ui {
   uint32_t press_time_[SWITCH_LAST];
   static const uint32_t long_press_duration[SWITCH_LAST];
   bool ignore_release_[SWITCH_LAST];
+  bool chord_consumed_[SWITCH_LAST];  // Queued edges a chord has taken.
   bool suppressed_press_[SWITCH_LAST];
   Switch media_chord_;
   bool pending_freeze_press_;

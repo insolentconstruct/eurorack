@@ -179,7 +179,8 @@ bool GestureController::StepAssignment() {
 void GestureController::SaveOptions() {
   ui_->options_save_refused_ = false;
   if (settings_->state_unsaved()) {
-    state_saved_ = settings_->SaveState();
+    settings_->SaveState();
+    state_saved_ = true;  // Tried once; the chord adds no second attempt.
   } else {
     settings_->SaveOptions();
   }

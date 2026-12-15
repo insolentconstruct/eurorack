@@ -4191,9 +4191,6 @@ cases = [
     '    CheckRecord();\n  }\n  state_unsaved_ = !saved && !StateKept();',
     '    CheckRecord();\n  }\n  state_unsaved_ = !saved;'),
   ('TestChordReleaseDuringSave', 'options', 'beads/ui.cc',
-    "    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;\n    // Calibration takes [A]'s LED: first save the knob edit this chord ends\n    // and anything a reboot would lose, else stay where [A] shows it.\n    if (EndAmountEdit() || settings_->unsaved()) {\n      settings_->SaveState();\n    }\n    if (settings_->unsaved()) {\n      return;\n    }\n    mode_ = MODE_CALIBRATION_1;",
-    "    // Calibration takes [A]'s LED: first save the knob edit this chord ends\n    // and anything a reboot would lose, else stay where [A] shows it.\n    if (EndAmountEdit() || settings_->unsaved()) {\n      settings_->SaveState();\n    }\n    if (settings_->unsaved()) {\n      return;\n    }\n    ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;\n    mode_ = MODE_CALIBRATION_1;"),
-  ('TestChordReleaseDuringSave', 'options', 'beads/ui.cc',
     '    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;\n'
     '    EndAmountEdit();  // A knob edit this chord ends saves with it.\n'
     '    settings_->SaveState();\n',
@@ -4260,11 +4257,11 @@ cases = [
     '    if (settings_->unsaved()) {\n      return;\n    }\n    mode_ = MODE_CALIBRATION_1;',
     '    mode_ = MODE_CALIBRATION_1;'),
   ('TestUnmaskedAssignmentCue', 'options', 'beads/gesture_controller.cc',
-    '  if (settings_->state_unsaved()) {\n    state_saved_ = settings_->SaveState();\n  } else {',
-    '  if (false) {\n    state_saved_ = settings_->SaveState();\n  } else {'),
+    '  if (settings_->state_unsaved()) {\n    settings_->SaveState();\n    state_saved_ = true;',
+    '  if (false) {\n    settings_->SaveState();\n    state_saved_ = true;'),
   ('TestChordSavesStateOnce', 'options', 'beads/gesture_controller.cc',
-    '    state_saved_ = settings_->SaveState();\n  } else {',
-    '    settings_->SaveState();\n  } else {'),
+    '    state_saved_ = true;  // Tried once',
+    '    state_saved_ = false;  // Tried once'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/ui.cc',
     '  options_save_refused_ = unsaved;',
     '  options_save_refused_ = unsaved && options_save_refused_;'),
@@ -4298,8 +4295,14 @@ cases = [
     '  if (options_save_refused_ && shown && !double_cue) {',
     '  if (options_save_refused_ && shown) {\n    (void)double_cue;'),
   ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
-    '    if (ignore_release_[e.control_id]) {\n      return;  // The other press',
+    '    if (chord_consumed_[e.control_id]) {\n      return;  // The other press',
     '    if (false) {\n      return;  // The other press'),
+  ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
+    '  if (chord_consumed_[e.control_id]) {\n    return;\n  }\n  switch',
+    '  switch'),
+  ('TestCalibrationChordSave', 'options', 'beads/ui.cc',
+    '      chord_consumed_[i] = false;\n',
+    ''),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

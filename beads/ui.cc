@@ -194,6 +194,7 @@ void Ui::Init(
   for (int i = 0; i < SWITCH_LAST; ++i) {
     const Switch s = Switch(i);
     suppressed_press_[i] = ignore_release_[i] = switches_.pressed_immediate(s);
+    chord_consumed_[i] = false;
     if (suppressed_press_[i]) {
       switches_.StartPressed(s);
     }
@@ -356,6 +357,7 @@ void Ui::Poll() {
 
     if (switches_.just_pressed(s)) {
       ignore_release_[i] = !accept_switch_events || suppressed_press_[i];
+      chord_consumed_[i] = false;
       if (!accept_switch_events &&
           previous_stage != Options::STAGE_INACTIVE &&
           switches_.pressed(SWITCH_MEDIA) &&
@@ -803,9 +805,11 @@ void Ui::OnSwitchPressed(const Event& e) {
   //
   if ((e.control_id == SWITCH_ASSIGN && chord_modifier(SWITCH_MEDIA)) || \
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
-    if (ignore_release_[e.control_id]) {
+    if (chord_consumed_[e.control_id]) {
       return;  // The other press, queued with it, ran this chord.
     }
+    // Edges already queued belong to the chord too.
+    chord_consumed_[SWITCH_MEDIA] = chord_consumed_[SWITCH_ASSIGN] = true;
     ignore_release_[SWITCH_MEDIA] = ignore_release_[SWITCH_ASSIGN] = true;
     // Calibration takes [A]'s LED: first save the knob edit this chord ends
     // and anything a reboot would lose, else stay where [A] shows it.
@@ -889,6 +893,9 @@ void Ui::NextCalibrationStep() {
 }
 
 void Ui::OnSwitchReleased(const Event& e) {
+  if (chord_consumed_[e.control_id]) {
+    return;
+  }
   switch (e.control_id) {
     case SWITCH_SEED:
       {
