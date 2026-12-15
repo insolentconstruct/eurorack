@@ -238,7 +238,7 @@ class ChunkStorage {
       }
       *persistent_data = mirror;
     } else if (mirrored && \
-        memcmp(&mirror, persistent_data, sizeof(PersistentData))) {
+        !SameStoredCalibration(mirror, *persistent_data)) {
       return false;
     }
     return Sane(*persistent_data) && !Usable(*persistent_data);
@@ -257,7 +257,7 @@ class ChunkStorage {
     uint16_t slot;
     if (ReadMirrorState(&copy, &slot) && \
         mirror_address(slot + 1) <= MIRROR_LAST && \
-        (!deferred || CopyFits(slot))) {
+        (!deferred || CopyFits(slot)) && !ForeignMirror()) {
       const uint8_t retired[BLOCK_SIZE] = { 0 };
       HAL_FLASH_Unlock();
       ProgramWord(mirror_address(slot), retired);
@@ -290,8 +290,10 @@ class ChunkStorage {
       // Erased, then the power went: the mirror holds the calibration.
       const ChunkStatus mirror = ReadChunk(MIRROR_BASE, persistent_data);
       if (mirror == CHUNK_VALID) {
-        uint16_t slot;
-        ReadMirrorState(state_data, &slot);
+        if (!ForeignMirror(persistent_data)) {
+          uint16_t slot;
+          ReadMirrorState(state_data, &slot);
+        }
         return STORAGE_RESTORED;
       }
       // A mirror that isn't blank may have been the only copy left.
@@ -310,7 +312,8 @@ class ChunkStorage {
     PersistentData mirror;
     if (index == 1 && ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID && \
         (calibration != CHUNK_VALID || \
-            mirror.SameCalibration(*persistent_data))) {
+            mirror.SameCalibration(*persistent_data)) && \
+        !ForeignMirror(&mirror)) {
       // No State survived the sector's rewrite: the mirror's copy did.
       uint16_t slot;
       ReadMirrorState(state_data, &slot);
@@ -330,19 +333,22 @@ class ChunkStorage {
       return false;
     }
     HAL_FLASH_Unlock();
-    bool saved = MirrorPersistentData();
+    bool foreign;
+    bool saved = MirrorPersistentData(&foreign);
     if (saved) {
-      // Without a copy a cut loses only the State, as on stock.
-      StateData copy;
-      uint16_t slot;
-      ReadMirrorState(&copy, &slot);
-      const bool copied = CopyFits(slot) && \
-          WriteChunk(mirror_address(slot), state_data_);
-      saved = (copied || !keep_state) && \
+      bool copied = false;
+      if (!foreign) {
+        StateData copy;
+        uint16_t slot;
+        ReadMirrorState(&copy, &slot);
+        copied = CopyFits(slot) && WriteChunk(mirror_address(slot), state_data_);
+      }
+      // Without a copy a cut can lose the State, as on stock.
+      saved = (copied || !keep_state || foreign) && \
           EraseSector(sector_index, FLASH_STORAGE_BASE) &&
           WriteChunk(chunk_address(0), persistent_data_) &&
           WriteChunk(chunk_address(1), state_data_);
-      if (saved) {
+      if (saved && !foreign) {
         RetireMirrorState(false);
       }
     }
@@ -356,18 +362,73 @@ class ChunkStorage {
   // mirror sector; only writes it if it is missing or different. A sane
   // mirror is only erased while the sector holds a calibration as good: if
   // it doesn't, the mirror's is copied there first.
-  bool MirrorPersistentData() {
+  bool MirrorPersistentData(bool* foreign) {
     PersistentData mirror;
     const bool valid = ReadChunk(MIRROR_BASE, &mirror) == CHUNK_VALID;
-    if (valid && \
-        !memcmp(&mirror, persistent_data_, sizeof(PersistentData))) {
+    *foreign = false;
+    if (valid && SameStoredCalibration(mirror, *persistent_data_)) {
+      *foreign = ForeignMirror(&mirror);
       return true;
     }
     if (valid && Sane(mirror) && !SectorUsable(mirror)) {
       return false;
     }
-    return WriteCalibration(
-        mirror_sector_index, MIRROR_BASE, *persistent_data_);
+    mirror = *persistent_data_;
+    if (DrizzletMirrorTrailer(mirror)) {
+      memset(mirror.padding, 0, sizeof(mirror.padding));
+    }
+    return WriteCalibration(mirror_sector_index, MIRROR_BASE, mirror);
+  }
+
+  static bool DrizzletTrailer(const PersistentData& data) {
+    const uint8_t* padding = data.padding;
+    const uint16_t marker = padding[64] | (padding[65] << 8);
+    if (marker != 0x5341 && marker != 0x424d) {  // AS or MB.
+      return false;
+    }
+    for (size_t i = 66; i < sizeof(data.padding); ++i) {
+      if (padding[i] != 0xff) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static bool DrizzletMirrorTrailer(const PersistentData& data) {
+    return data.padding[64] == 0x4d && DrizzletTrailer(data);  // MB.
+  }
+
+  static bool KnownPadding(const PersistentData& data) {
+    const uint8_t zero[sizeof(data.padding)] = { 0 };
+    return !memcmp(data.padding, zero, sizeof(zero)) || DrizzletTrailer(data);
+  }
+
+  // Both records have already passed the chunk checksum.
+  static bool SameStoredCalibration(
+      const PersistentData& a, const PersistentData& b) {
+    return !memcmp(&a, &b, sizeof(PersistentData)) || \
+        (a.SameCalibration(b) && KnownPadding(a) && KnownPadding(b));
+  }
+
+  bool ForeignMirror() {
+    PersistentData mirror;
+    return ForeignMirror(ReadMirror(&mirror) ? &mirror : NULL);
+  }
+
+  bool ForeignMirror(const PersistentData* mirror) {
+    if (mirror && DrizzletMirrorTrailer(*mirror)) {
+      return true;
+    }
+    // An unmarked mirror may also hold Drizzlet's options or State copies.
+    for (uint32_t address = mirror_address(1); address + 64 <= MIRROR_LAST;
+        address += 64) {
+      uint32_t tag;
+      if (Flash::Read(address, &tag, sizeof(tag)) &&
+          (tag == 0x4c5a5244 || tag == 0x59504353)) {  // DRZL or SCPY.
+        return true;
+      }
+    }
+    return false;
   }
 
   // Erases a sector and leaves a verified copy of the calibration at its base.

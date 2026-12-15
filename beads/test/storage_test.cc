@@ -115,6 +115,12 @@ bool Unchanged(const Snapshot& s) {
   return same && !memcmp(now, s.mirror, kSectorSize);
 }
 
+bool MirrorUnchanged(const Snapshot& s) {
+  static uint8_t mirror[kSectorSize];
+  Peek(mirror, kMirror, sizeof(mirror));
+  return !memcmp(mirror, s.mirror, sizeof(mirror));
+}
+
 static Snapshot snapshot;
 
 // As Settings::Init sets them.
@@ -858,7 +864,7 @@ void RestoreBank(const Bank& b) {
 // Saves gain or, at power-up, only what that writes (POWER_UP_SEED: with SEED
 // held), cut before operation cut; torn: that operation is left half done.
 // False once it isn't reached.
-enum { POWER_UP = -1, POWER_UP_SEED = -2 };
+enum { POWER_UP = -1, POWER_UP_SEED = -2, REFUSE_CALIBRATION = -3 };
 enum Torn {
   TORN_NONE,
   TORN_START,
@@ -883,6 +889,8 @@ bool CutSave(const Bank& from, int gain, int cut, int torn) {
     if (gain >= 0) {
       s.mutable_state()->gain = uint8_t(gain);
       s.SaveState();
+    } else if (gain == REFUSE_CALIBRATION) {
+      SaveCalibration(&s, OutOfToleranceUnit());
     }
     TestFlashBudget() = -1;
     operations = test_writes + TestFlashErases() - start;
@@ -1014,6 +1022,201 @@ void FillStates(Settings* s) {
   while (s->chunk_storage_.next_state_chunk_index_ <= kStateChunks) {
     ++s->mutable_state()->gain;
     s->SaveState();
+  }
+}
+
+// A checksummed options chunk, in Drizzlet's 64-byte journal layout.
+void PokeOptions(int slot) {
+  uint8_t record[64];
+  memset(record, 255, sizeof(record));
+  memcpy(record, "DRZL", 4);
+  record[4] = 56;
+  record[5] = 0;
+  record[8] = 1;
+  Settings s;
+  const uint16_t checksum = s.chunk_storage_.Checksum(record + 8, 56);
+  memcpy(record + 6, &checksum, sizeof(checksum));
+  Poke(kMirror + kCalibrationChunk + 64 * slot, record, sizeof(record));
+}
+
+PersistentData DrizzletMirror(PersistentData data) {
+  memset(data.padding, 255, sizeof(data.padding));
+  data.padding[60] = 2;  // Generation.
+  data.padding[61] = data.padding[62] = data.padding[63] = 0;
+  data.padding[64] = 0x4d;  // MB.
+  data.padding[65] = 0x42;
+  return data;
+}
+
+void TestDrizzletMirror() {
+  test_checker.Start("TestDrizzletMirror");
+  const PersistentData unit = OutOfToleranceUnit();
+  for (int seed = 0; seed < 2; ++seed) {
+    SetupUnit(unit, 0);
+    PokeCalibration(kMirror, DrizzletMirror(unit));
+    PokeOptions(0);
+    PokeOptions(2);
+    Take(&snapshot);
+    Settings s;
+    CHECK(s.Init(seed) && !s.write_locked());
+    CHECK(SameCalibration(s, unit) && s.repair() == STORAGE_REPAIR_NONE);
+    CHECK(StockLoads(unit, s.state()));
+    CHECK(MirrorUnchanged(snapshot));
+  }
+
+  const PersistentData in_range = Calibration(0.05f);
+  enum { SAVE, COMPACT, REFUSED, SEED, UNREADABLE, RECALIBRATE };
+  for (int action = SAVE; action <= RECALIBRATE; ++action) {
+    SetupUnit(in_range, 0);
+    PokeCalibration(kMirror, DrizzletMirror(in_range));
+    PokeOptions(0);
+    PokeOptions(2);
+    if (action == UNREADABLE) {
+      TestFlashDamage(StateChunk(2));
+    }
+    Take(&snapshot);
+    Settings s;
+    CHECK(s.Init(action == SEED) && !s.write_locked());
+    if (action == COMPACT) {
+      FillStates(&s);
+    }
+    if (action <= COMPACT) {
+      CHECK(s.SaveState());
+    } else if (action == REFUSED) {
+      CHECK(!SaveCalibration(&s, unit));
+    } else if (action == RECALIBRATE) {
+      CHECK(SaveCalibration(&s, Calibration(0.1f)));
+    }
+    const bool recalibrated = action == RECALIBRATE;
+    CHECK(MirrorUnchanged(snapshot) ==
+        !recalibrated);
+    CHECK(StockLoads(recalibrated ? Calibration(0.1f) : in_range, s.state()));
+  }
+}
+
+void TestDrizzletPadding() {
+  test_checker.Start("TestDrizzletPadding");
+  const PersistentData unit = OutOfToleranceUnit();
+  enum { AS, CORRUPT, UNKNOWN, DIFFERENT, PARTIAL, RESERVED, OTHER_PRIMARY };
+  for (int action = AS; action <= OTHER_PRIMARY; ++action) {
+    SetupUnit(unit, 0);
+    PersistentData mirror = DrizzletMirror(unit);
+    if (action == AS) {
+      mirror.padding[64] = 0x41;
+      mirror.padding[65] = 0x53;
+      PokeCalibration(kSector, mirror);
+      mirror = unit;
+    } else if (action == UNKNOWN) {
+      mirror.padding[64] = 0x4e;
+    } else if (action == DIFFERENT) {
+      reinterpret_cast<uint8_t*>(mirror.adc_calibration)[0] ^= 1;
+    } else if (action == PARTIAL) {
+      memset(mirror.padding + 40, 255, 32);
+    } else if (action == RESERVED) {
+      mirror.padding[66] = 0;
+    } else if (action == OTHER_PRIMARY) {
+      PersistentData other = unit;
+      other.padding[0] = 1;
+      PokeCalibration(kSector, other);
+    }
+    PokeCalibration(kMirror, mirror);
+    if (action == CORRUPT) {
+      const uint8_t damaged = 0;
+      Poke(kMirror + kCalibrationChunk - 1, &damaged, 1);
+    }
+    Take(&snapshot);
+    Settings s;
+    CHECK(s.Init(false));
+    const bool locked = action >= UNKNOWN;
+    CHECK(s.write_locked() == locked);
+    CHECK(SameCalibration(s, locked ? Factory() : unit));
+    CHECK(Unchanged(snapshot));
+  }
+}
+
+void TestDrizzletUnmarkedMirror() {
+  test_checker.Start("TestDrizzletUnmarkedMirror");
+  const PersistentData unit = Calibration(0.05f);
+  const State defaults = Defaults();
+  for (int copy = 0; copy < 2; ++copy) {
+    for (int primary = 0; primary < 3; ++primary) {
+      const State saved = SetupMirroredState(unit, 0);
+      PokeOptions(3);  // The journal need not start at the first free slot.
+      if (copy) {
+        Poke(kMirror + kCalibrationChunk + 64 * 3, "SCPY", 4);
+      }
+      if (!primary) {
+        uint8_t state[kStateChunk];
+        Peek(state, MirrorStateChunk(1), sizeof(state));
+        Poke(StateChunk(1), state, sizeof(state));
+      } else if (primary == 2) {
+        uint8_t erased[kCalibrationChunk];
+        memset(erased, 255, sizeof(erased));
+        Poke(kSector, erased, sizeof(erased));
+      }
+      Take(&snapshot);
+      Settings s;
+      CHECK(s.Init(false) && !s.write_locked());
+      CHECK(SameState(s, primary ? defaults : saved));
+      CHECK(MirrorUnchanged(snapshot));
+      CHECK(s.SaveState() && MirrorUnchanged(snapshot));
+    }
+  }
+}
+
+void TestTuneupRebuildsMarkedMirror() {
+  test_checker.Start("TestTuneupRebuildsMarkedMirror");
+  const PersistentData unit = Calibration(0.05f);
+  for (int primary = 0; primary < 2; ++primary) {
+    SetupUnit(unit, 0);
+    PersistentData marked = DrizzletMirror(unit);
+    if (primary) {
+      marked.padding[64] = 0x41;
+      marked.padding[65] = 0x53;
+    }
+    PokeCalibration(kSector, marked);
+    Settings s;
+    CHECK(s.Init(false));
+    s.mutable_state()->gain = 57;
+    TestFlashBudget() = 7;  // Mirror erase, CALI, State, settings erase.
+    CHECK(!s.chunk_storage_.RewriteSector());
+    TestFlashBudget() = -1;
+    CHECK(Flash::IsBlank(kSector, kSectorSize));
+    Settings boot;
+    CHECK(boot.Init(false) && SameCalibration(boot, unit));
+    CHECK(boot.state().gain == 57 && StockLoads(unit, boot.state()));
+  }
+}
+
+void TestDrizzletMirrorCuts() {
+  test_checker.Start("TestDrizzletMirrorCuts");
+  static Bank from;
+  for (int out_of_range = 0; out_of_range < 2; ++out_of_range) {
+    const PersistentData unit = out_of_range
+        ? OutOfToleranceUnit() : Calibration(0.05f);
+    const int actions[] = { 55, 66, REFUSE_CALIBRATION, POWER_UP_SEED, POWER_UP };
+    for (unsigned i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i) {
+      SetupUnit(unit, 0);
+      PokeCalibration(kMirror, DrizzletMirror(unit));
+      PokeOptions(0);
+      PokeOptions(1);
+      if (i == 1) {
+        Settings s;
+        CHECK(s.Init(false));
+        FillStates(&s);
+      } else if (i == 4) {
+        TestFlashDamage(StateChunk(2));
+      }
+      TakeBank(&from);
+      for (int torn = TORN_NONE; torn <= TORN_LAST; ++torn) {
+        for (int cut = 0; CutSave(from, actions[i], cut, torn); ++cut) {
+          CHECK(MirrorUnchanged(from.data));
+          Settings s;
+          CHECK(s.Init(false) && !s.write_locked() && SameCalibration(s, unit));
+          CHECK(MirrorUnchanged(from.data));
+        }
+      }
+    }
   }
 }
 
@@ -2184,7 +2387,8 @@ void TestWriteLock() {
   CHECK(s.state().gate_output_mode == 1);
   CHECK(s.persistent_data().adc_calibration[0].offset == 0.8f);
   // Every way in to the flash.
-  CHECK(!s.chunk_storage_.MirrorPersistentData());
+  bool foreign;
+  CHECK(!s.chunk_storage_.MirrorPersistentData(&foreign));
   s.chunk_storage_.Recover(&s.persistent_data_, &s.state_);
   CHECK(!s.chunk_storage_.EraseSector(15, kSector));
   CHECK(!s.chunk_storage_.EraseSector(14, kMirror));
@@ -2907,6 +3111,11 @@ int main() {
   TestOutOfRangePowerUp();
   TestOutOfRangeLocked();
   TestStoredCalibrationBits();
+  TestDrizzletMirror();
+  TestDrizzletPadding();
+  TestDrizzletUnmarkedMirror();
+  TestTuneupRebuildsMarkedMirror();
+  TestDrizzletMirrorCuts();
   TestOutOfRangePowerCuts();
   TestFailedRecalibrationKeepsRecord();
   TestFirstMirrorWriteCut();
