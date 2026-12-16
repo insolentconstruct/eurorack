@@ -40,6 +40,8 @@ Follow upstream Mutable Instruments master: Beads (2021) first, then Plaits, Sta
 - Templates configure fixed DSP variants (sample resolution, buffer size, channel count) at compile time, rather than providing compiler hints.
 - Plain settings/frame structs commonly have public fields, no constructor and no `DISALLOW_COPY_AND_ASSIGN`; persistent records use `enum { tag = 0x... };`.
 - Out-of-line static member definitions commonly have `/* static */` on the preceding line.
+- Beads shares code through plain, non-virtual inheritance, sometimes from a template: `DelayGrain : public Grain`, `DelayGranularPlayer : public GranularPlayer<DelayGrain, 32>`. Upstream uses virtual methods only for the Plaits `Engine` interface, whose `Render()` runs once per block (`plaits/dsp/engine/engine.h`).
+- Overload operators sparingly: element-by-element arithmetic on a small value type (`Frame` in `dsp/frame.h`), `<` for sorting (`Degree` in `marbles/scale_recorder.h`), and `operator()` on small function objects (`warps/dsp/sample_rate_converter.h`, `plaits/dsp/drums/hi_hat.h`).
 - Firmware uses global or class-static buffers, with section placement where needed, passed to `Init()`; no heap in firmware. Host tests may allocate dynamically.
 
 ## Code
@@ -47,11 +49,13 @@ Follow upstream Mutable Instruments master: Beads (2021) first, then Plaits, Sta
 - (Drizzlet) Pass new arguments explicitly rather than adding default arguments.
 - Use `uint32_t`, `int32_t` and `size_t`, not `unsigned`, in new code (Beads has none outside a comment in `dsp/mu_law.h`).
 - (Drizzlet) Keep `RandomizedParameter::value()` calls where they are in an argument list: a call may draw a random number, so moving one can change the sound.
-- Use the C++98-era subset: no `auto`, `nullptr`, lambdas or `constexpr`; no exceptions or RTTI; no STL containers or virtual dispatch in per-sample code (`std::min`/`std::max` as in `limiter.h` and `std::fill` as in `gain_control.cc` are fine).
+- Use the C++98-era subset: no `auto`, `nullptr`, lambdas, `constexpr` or `enum class`; no exceptions or RTTI; no STL containers or virtual dispatch in per-sample code (`std::min`/`std::max` as in `limiter.h` and `std::fill` as in `gain_control.cc` are fine).
 - Bounded block-local arrays may use the GNU C++ variable-length array extension, as in upstream `beads/dsp/processor.cc:124–126`. Keep large work buffers in their owning storage.
 - (Drizzlet) Prefer `const` for new locals that don't change; upstream is not consistent. Use `bool` for flags.
 - Use `while (size--)` with a pointer, or an indexed `for` loop. Indices are usually `size_t` or `int`.
 - Use the stmlib helpers: `CONSTRAIN`, `ONE_POLE`, `SLOPE`, `ParameterInterpolator`, the `Interpolate*` functions and lookup tables.
+- Write a new function-like macro only where a function or template can't do the job as plainly. Keep it small and in the file that uses it. Upstream has few, mostly to fill tables or repeat declarations (`INSTANTIATE_RENDERER` in `plaits/dsp/fm/algorithms.cc`, `WAVE` in `plaits/dsp/engine/chord_engine.cc`, `DECLARE_PROCESS_FN` in `stages/segment_generator.h`, `INSTANTIATE` in `tides2/poly_slope_generator.h`) and for repeated settings or control code (`FIX_OUTLIER` in `beads/settings.cc`, `BIND` in `warps/cv_scaler.cc`).
+- Check sizes that must agree with stmlib's `STATIC_ASSERT(condition, message)`, as upstream does for delay lines that must fit their memory (`dsp/fx/fx_engine.h`) and channel counts (`stages/cv_reader.cc`).
 - Numeric casts commonly use `T(x)` or `static_cast<T>(x)`. Drivers use C casts for register and DMA addresses, and the phase vocoder for reinterpreting its spectral storage.
 - (Drizzlet) New float math uses `f` (`0.5f`). The existing code isn't strict about this, so leave existing literals alone.
 - Set runtime frames, controls and settings field by field, as in Beads codec frames. Constant tables use aggregate initialization (`switch_definitions`, `Ui::media_palette_`).
@@ -68,7 +72,9 @@ Observed upstream DSP conventions and design principles:
 - A member-function pointer may select a per-block mode, as in Stages (`stages/segment_generator.h:115`).
 - Prefer a data-format fix (for example fixed-point delay addresses) over micro-tuning.
 - Spend spare CPU on audio-rate quality; measure the worst-case block cost and leave deadline headroom.
-- Keep DSP portable and test it on the desktop.
+- Keep DSP portable and test it on the desktop. (Drizzlet) Code in `dsp/` never includes driver or chip headers, directly or through another header; pass what it needs as arguments. Upstream almost always does this; its exceptions are `debug_pin.h` in Clouds, Elements and Warps, the flash code in `plaits/user_data.h` (included by `plaits/dsp/voice.cc`), and `arm_math.h` in `clouds/dsp/pvoc/stft.h`, for an FFT that is switched off. Drizzlet's exceptions, not to be added to:
+  - `dsp/processor_resonator.cc` includes `stm32h7xx_hal.h` outside host tests, to mask interrupts while the main loop publishes the resonator's settings.
+  - `dsp/pvoc/stft.h` and `stft.cc` include CMSIS' `arm_math.h` and `arm_const_structs.h` with `USE_ARM_FFT`, which the firmware build defines. Without it they use stmlib's `ShyFFT`.
 - (Drizzlet) An audio-path change needs a measured cycle count and the sound check in [OPTIMIZATIONS.md](OPTIMIZATIONS.md) (bit-identical, or a flagged difference below -90 dBFS).
 
 ## Comments
