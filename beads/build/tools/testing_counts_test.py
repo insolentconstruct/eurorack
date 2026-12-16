@@ -36,6 +36,8 @@ import unittest
 TOOL = Path(__file__).with_name('testing_counts.py')
 DOCUMENT = """# Testing
 
+## Totals and release builds
+
 The 0 host programs in the table below hold 0 named test sections and
 0 assertion sites; the mutation check has 0 deliberate fault patterns.
 On the RC1 firmware commit (0 programs, 0 sections, 0 sites, 0 patterns).

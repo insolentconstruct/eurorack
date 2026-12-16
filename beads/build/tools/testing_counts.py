@@ -35,9 +35,9 @@ import sys
 BEADS = Path(__file__).resolve().parents[2]
 NUMBER = r'([0-9][0-9,]*)'
 SUMMARY = re.compile(
-    rf'\A# Testing\r?\n\r?\nThe {NUMBER} host programs in the table below hold '
+    rf'^## Totals and release builds\r?\n\r?\nThe {NUMBER} host programs in the table below hold '
     rf'{NUMBER} named test sections and\r?\n{NUMBER} assertion sites; '
-    rf'the mutation check has {NUMBER} deliberate fault patterns\.')
+    rf'the mutation check has {NUMBER} deliberate fault patterns\.', re.MULTILINE)
 TABLE = re.compile(
     r'^\| Program \| Tests \| Assertion sites \|\r?\n'
     r'\|---\|---:\|---:\|\r?\n((?:\|[^\n]*\n)+)', re.MULTILINE)
@@ -76,10 +76,11 @@ def mutation_count(test_dir):
 
 
 def update_inventory(document, test_dir):
-  summary = SUMMARY.match(document)
+  summaries = list(SUMMARY.finditer(document))
   table = TABLE.search(document)
-  if summary is None or table is None:
-    raise ValueError('expected the opening summary and program inventory table')
+  if len(summaries) != 1 or table is None:
+    raise ValueError('expected one summary and the program inventory table')
+  summary = summaries[0]
 
   changes = []
   mismatches = []
