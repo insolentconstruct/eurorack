@@ -195,6 +195,19 @@ inline void TestFlashExpose(bool exposed) {
   }
 }
 
+// The pages holding damage are lifted one read at a time, so only for a read
+// whose invalidated range touches one: each lift costs two system calls.
+inline bool TestFlashReadsDamagedPage() {
+  const TestFlashState& f = TestFlash();
+  for (int i = 0; i < f.num_damaged; ++i) {
+    const uint32_t page = f.damaged[i] & ~4095U;
+    if (page < f.range_end && page + 4096 > f.range_start) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Makes the flash word at address uncorrectable, as a program over unerased
 // flash does.
 inline void TestFlashDamage(uint32_t address) {
@@ -291,7 +304,7 @@ inline void __set_FAULTMASK(uint32_t faultmask) {
       (SCB_CFSR_PRECISERR_Msk | SCB_CFSR_BFARVALID_Msk)) {
     ++f.stale_fault_status;
   }
-  TestFlashExpose(masked);
+  TestFlashExpose(masked && TestFlashReadsDamagedPage());
 }
 
 inline void __DSB() { }
