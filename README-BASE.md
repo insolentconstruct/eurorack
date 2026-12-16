@@ -138,9 +138,13 @@ can replace the calibration with its second copy: see [Details](#details).
 
 **An update failed, or Beads doesn't start after it**
 
-1. Power on holding FREEZE and play the WAV again from the beginning.
-2. If that fails, erase the firmware: power on holding FREEZE and [M], and let go
-   two seconds after FREEZE and SEED start alternating.
+1. Power on holding FREEZE and play the WAV again from the beginning. If all LEDs
+   blink, or FREEZE and SEED still alternate after the WAV ends, Beads didn't
+   receive it: fix the playback as in [Install by audio](#install-by-audio) and
+   repeat. Don't erase the firmware until a WAV gets through.
+2. If Beads left the updater by itself when the WAV ended but still doesn't start,
+   erase the firmware: power on holding FREEZE and [M], and let go two seconds
+   after FREEZE and SEED start alternating. Don't switch off before step 3.
 3. Wait 15 seconds, then play the WAV.
 
 The erase itself loses nothing saved, but Beads won't start until an update
@@ -151,11 +155,8 @@ completes. That start can replace the calibration: see [Details](#details).
 The firmware isn't starting. Playing the WAV over and over hasn't helped owners
 with this problem. Go down this list and stop as soon as Beads starts:
 
-1. Install once more, with [A] mostly yellow during playback. If all LEDs blink,
-   or FREEZE and SEED still alternate after the WAV ends, Beads didn't receive it:
-   fix the playback as in [Install by audio](#install-by-audio) first.
-2. If Beads left the updater by itself when the WAV ended and [A] is steady white
-   again, do steps 2 and 3 above, without switching off in between.
+1. Do step 1 above once more.
+2. Do steps 2 and 3 above.
 3. [Reset the settings](#resetting-the-settings).
 4. Use the [storage recovery tool](#nothing-helps-but-the-updater-works).
 5. The last resort is an external programmer.
