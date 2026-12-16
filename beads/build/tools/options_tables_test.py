@@ -110,12 +110,12 @@ for (page, led), knobs in pages.items():
         for line in section.splitlines()
     ), summary
 
-markdown_readme = Path("beads/build/README.md").read_text()
+markdown_readme = Path("beads/build/docs/DETAILS.md").read_text()
 plain_options = section.split("Options reference (TSV)", 1)[0]
 rich_options = markdown_readme.split("## Options page\n", 1)[1]
 rich_options = rich_options.split("\n## ", 1)[0]
 # Markdown keeps delay in its own section instead of repeating it under
-# Options. Width is set with [A]+DRY/WET, outside the pages, in both READMEs.
+# Options. Width is set with [A]+DRY/WET, outside the pages, in both files.
 plain_width = re.split(
     r"\n\n[^\n]+\n-+\n", readme.split("Stereo width\n------------\n", 1)[1], 1
 )[0]
@@ -139,7 +139,7 @@ for text in user_sections:
 rich_width = markdown_readme.split("## Stereo width\n", 1)[1].split("\n## ", 1)[0]
 assert " ".join(plain_width.split()) == " ".join(
     rich_width.split()
-), "README.md and README.txt Stereo width prose differ"
+), "DETAILS.md and README.txt Stereo width prose differ"
 for text in (plain_width, rich_width):
     flat = " ".join(text.split())
     assert flat.startswith("Hold [A] and turn DRY/WET"), flat[:40]
@@ -154,13 +154,13 @@ for fact in ("Auto (Stock)", "Disabled", "Wide/smooth filter", "middle", "SIZE C
     assert fact in " ".join(rich_delay.split()), fact
 plain_options = plain_options[:delay_start] + plain_options[limiter_start:]
 plain_reference = "See below for every value."
-rich_reference = "See [OPTIONS.md](docs/OPTIONS.md) for every value."
+rich_reference = "See [OPTIONS.md](OPTIONS.md) for every value."
 assert plain_reference in plain_options
 assert rich_reference in rich_options
 plain_options = plain_options.replace(plain_reference, rich_reference)
 assert " ".join(plain_options.split()) == " ".join(
     rich_options.split()
-), "README.md and README.txt Options prose differ"
+), "DETAILS.md and README.txt Options prose differ"
 
 # Validate the exported indication vocabulary as well as matching the prose.
 values = {}

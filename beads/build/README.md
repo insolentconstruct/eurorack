@@ -1,247 +1,82 @@
 # Drizzlet
 
-Drizzlet is alternative firmware for Mutable Instruments Beads, adding Plaits, spectral processing and grain controls. Release candidate 2 “Haar” builds on release candidate 1, which was tested on one module; see [TESTING.md](docs/TESTING.md). Install at your own risk. This is not a Mutable Instruments product. All settings save; standard defaults retain stock behaviour, except that delay-mode SEED latching fades instead of popping.
+Drizzlet is alternative firmware for Mutable Instruments Beads. It keeps the stock module and adds to it:
 
-## Downloads and installation
+* **Grains** that follow a scale, start on drum hits, or spread across the stereo field.
+* **Other engines:** the spectral mode from Clouds, and the Oliverb and Abyss reverbs.
+* **Two more synths,** Plaits and Rings, when nothing is patched in.
+* **A resonator** you can play from the grains.
 
-Download audio updates and guides in `<tag>-wav.zip` from https://github.com/insolentconstruct/eurorack/releases. For ST-Link, the combo ZIP includes bootloader and application images. HEX carries its address; BIN uses 0x08000000.
+Until you change an option, Beads plays as it always has, except that latching **SEED** in delay mode fades instead of popping.
 
-Updating is not a remedy for unexplained module behaviour. Disconnect speakers: update audio can harm hearing. Unplug all CV connections, connect your audio output to IN L, set TIME near noon and power on holding FREEZE. Silence other computer sounds and disable effects. Play the update WAV, adjusting TIME or the source volume until [A] shows yellow. It restarts when finished; if it doesn't, start again from the beginning. If all LEDs blink red, press FREEZE and retry louder. If an update stops with all LEDs blinking, power on with FREEZE held and play it again from the start. Otherwise, try 44.1 kHz or another computer or interface. Audio updates leave the bootloader and calibration untouched.
+This is not a Mutable Instruments product, and you install it at your own risk. [TESTING.md](docs/TESTING.md) says what has been tested.
 
-## Options page
+| I want to... | |
+|---|---|
+| learn what's new | [Features](docs/FEATURES.md) |
+| find a knob or an LED colour | [Options guide](docs/OPTIONS.md), also as a [printable](docs/options-guide.svg) and for a [phone](docs/options-guide-mobile.svg) |
+| choose my own features | [Hygrostat](https://hygrostat.insolentconstruct.net/) |
+| read every limit and exception | [Feature details](docs/DETAILS.md) |
+| recalibrate | [Calibration](docs/CALIBRATION.md) |
+| build the firmware | [Building](docs/BUILDING.md) |
 
-[A] is the quality button; [M] is CV assign. Hold [M] alone for three seconds with the mix knobs still, then release. Tap [M] to change pages. All three mix LEDs pulse while the entry hold continues; after release, the indicated page LEDs pulse. Reopening remembers the page until power-off; startup selects page 1. Custom layouts can add pages 6-7 (DRY/WET and REVERB, then all three); taps skip empty pages.
+In these guides, **[A]** is the quality button and **[M]** the CV assign button, as in the [Beads manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/).
 
-[A] previews each stored value in turn for about two seconds, with its knob LED steady. Turn a knob or tap SEED to end preview. Move a knob more than a tenth of its travel to take over; [A] shows its setting. Unused knobs do nothing.
+## Install
 
-Page / pulsing LED  FEEDBACK      DRY/WET           REVERB
-1 / FEEDBACK        Pitch scale   Random pitch steps  Attacks
-2 / DRY/WET         Frozen feedback  Delay mode      Reverb character
-3 / REVERB          Processor     Synth             Synth start
-4 / FEEDBACK and DRY/WET  LED brightness  SEED latch    Limiter
-5 / FEEDBACK and REVERB  Resonator  Resonator material  Resonator ring time
+Download `<tag>-wav.zip` from the [releases page](https://github.com/insolentconstruct/eurorack/releases).
 
-Changes save about a second after turning stops. Wait before power-off. Hold [M] for three seconds or press another button to close; mix controls catch up smoothly. On page 1 with Scale selected, SEED taps step the scale instead of closing. The exit press does nothing else until the button is released. The page LED flashes on entry, close and a confirmed save. If a save is refused, [A] blinks slowly red and the edits stay active. Beads retries once when power and storage allow. First values are steady green; later values use yellow, red and blinking colours. See [OPTIONS.md](docs/OPTIONS.md) for every value.
+> The update signal is loud and can harm your hearing. Disconnect your speakers first.
 
-Output limiter: REVERB on page 4 selects Stock, Fast release or Off in thirds, indicated by steady green, yellow or red respectively. Off can hard-clip loud peaks.
+If your module is behaving strangely, an update is unlikely to fix it. Make sure it starts normally before you go on.
 
-Pitch scale. Three zones: Off, Chromatic and Scale. The factory bank cycles through Fifths (steady coral), Major (steady amber), Minor (steady blue), Major pentatonic (slow amber), Minor pentatonic (slow blue), Pelog (steady teal), Raag Bhairav (steady violet) and Raag Shri (two pink pulses). Tap SEED in Scale to step; holds do nothing, and taps neither trigger nor latch. Pelog and the raags are microtonal. Pitch scale snaps each new grain's final pitch after combining PITCH, CV and randomness, including Beads wavetable grains. Plaits and Spectral also follow Pitch scale. Grains already playing, the continuous wavetable oscillator and delay pitch keep their pitch. Hygrostat can replace and reorder this bank, including each scale definition, colour and flash pattern. Use the guide generated for your profile.
+1. Power off. Unplug every CV cable. Connect your computer or audio interface to **IN L**, and turn **TIME** to about 12 o'clock.
+2. Turn off notification sounds and any audio effects on the computer.
+3. Power on while holding **FREEZE**.
+4. Play the WAV. Adjust **TIME** or the volume until **[A]** is yellow.
+5. Beads restarts by itself at the end.
 
-Random pitch steps selects Free, Fifths and octaves or Recent notes in thirds (steady green / yellow / red). Fifths and octaves snaps counter-clockwise PITCH randomness relative to the PITCH setting. For a C note, this gives C/G across octaves; G below C is a downward fourth. Recent notes, with PITCH patched, gives each new grain one of the last notes sent to PITCH, relative to the PITCH setting (a negative CV plays below it); turning the attenurandomizer further counter-clockwise chooses from more of them (up to eight); a steady glide of 0.13 semitone per second or faster counts where it stops. Unpatched it plays as Free. Free and clockwise stay continuous before Pitch scale, which applies afterward and can change the interval. This affects granular playback and Beads wavetable grains, not the delay pitch, the continuous oscillator, Plaits or Spectral; in the wavetable synth Recent notes plays as Free.
+If it doesn't restart, start again from step 3. If all the LEDs blink, press **FREEZE** and play the file again, louder. If that doesn't help, try another computer or audio interface.
 
-Attacks selects Off, Snap or Snap and trigger in thirds. Hits are detected relative to the recent input level, before the input gain. Snap uses the last 64 hits recorded: each new grain's start moves back to the nearest earlier hit within a tenth of a second, if there is one. TIME still scans continuously, so Snap does not slice the buffer. Turn Attacks on before freezing; an already frozen recording is not analysed. Snap and trigger also starts a grain on each hit, on top of DENSITY's grains (at noon, hits only) and while frozen too. Only granular playback uses hits: not delay, Spectral or the synths. SEED and its cable work as usual.
+An audio update doesn't touch the bootloader or the calibration. To use an ST-Link instead, download the combo ZIP: the HEX file carries its address, and the BIN file goes at 0x08000000.
 
-Reverb character selects Stock, Clouds-style, Plate or Bloom in quarters. Clouds-style adds diffusion until manually set. Switching fades sound and clears the tail.
+## First steps
 
-Frozen feedback selects Stock or Evolving. Evolving fades in to soften and drift frozen grains, or frozen delay slices in delay mode, controlled by FEEDBACK; it stops with FREEZE off.
+1. Hold **[M]** for three seconds, then release it. The options are open, on page 1.
+2. Turn **REVERB** fully CW: **[A]** turns red. Attacks is now on Snap and trigger.
+3. Hold **[M]** again to close. Play some drums into Beads, with **DENSITY** at 12 o'clock and **DRY/WET** fully CW: each hit plays a grain.
 
-Processor selects Granular (green), Spectral (yellow), Oliverb (red) or Abyss (pulsing red) in quarters. Spectral uses Mutable Instruments Clouds. TIME selects a spectrum, SIZE warps it, SHAPE quantizes it, PITCH shifts it and DENSITY controls renewal and phase scrambling. SEED glitches; FREEZE holds. Random controls update per spectrum. Mixing, quality and assignable CV work normally; the R gate follows the grain clock that DENSITY would set, not the spectrum renewal. Unavailable: diffusion, stereo width, monophonic grains, Evolving, Attacks, Random pitch steps, TIME Scan, delay, buffer trim, FREEZE autosave and the wavetable synth. Switching between Granular and Spectral resets the recording. A saved frozen buffer returns with Granular. Processor changes fade and wait for FREEZE to be released.
+Tap **[M]** while the options are open to see the other pages. Your choices are saved about a second after you stop turning.
 
-With PITCH modulation at zero, Abyss PITCH is off near noon. Either side adds subtle detune in both directions. Farther out, the fifth and octave shift up clockwise and down counterclockwise. PITCH CV follows the same sweep. Upward shimmer rolls off near the quality's upper frequency limit. ASSIGN cycles Gravity, Mix and Tone.
+## Updating and going back
 
-Oliverb is Parasites' Oliverb adapted for Beads, a modulated pitch-shifting reverb. It always runs at Parasites' 32 kHz; the quality sets input clipping and the quality to return to. TIME sets pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls modulation rate and REVERB controls modulation depth. FREEZE holds the loop while pitch shift and modulation continue. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold.
+Your stock settings and calibration carry over. So do Drizzlet options from release candidate 1 or later; older ones start from the defaults.
 
-Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. At DENSITY noon with SEED unpatched, the last voice drones. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
+A frozen recording saved by stock firmware isn't restored after you install Drizzlet. Record it somewhere else first if you want to keep it.
 
-Synth start selects Automatic (Stock), starting after ten seconds with both inputs unpatched, or Manual. With inputs unpatched and FREEZE off, hold [A] about a second and a half and release to start; repeat to stop. Patching an input stops it once FREEZE is off. With an input patched, the same hold restarts automatic gain. The hold acts on release, and not at all if a knob or button was used while [A] was down.
-
-Resonator, on page 5 with FEEDBACK, places Rings' modal resonator: Off (Stock), After the grains, Before the buffer, In the feedback or Chord, in fifths. In the feedback is After the grains whose resonance is also recorded: FEEDBACK sends half its loop through the resonator, so each pass rings the modes again, while the level stays near After the grains'. Where After the grains dies away, so does it. With Bloom at 48 kHz, it rings the signal going into Bloom instead and the recording bypasses it. In Chord, each new grain strikes one of three voices at the grain's pitch. DRY/WET picks its Material in eighths: Wood, String, Glass, Bell, Marimba, Drum, Bowl or Gong (a Drum strike starts sharp and bends down, a Gong strike starts flat and bends up; Bowl and Gong beat between left and right); REVERB its Ring time: Short, Medium, Long or Very long, each about four times longer. String and Medium are the defaults; page 5 saves like the other pages. PITCH tunes it and Pitch scale snaps it. Attacks hits strike it, and so does SEED: each press, and each rising gate; latched, each gate. In delay mode SEED stays the clock. Before the buffer, a strike while frozen is not heard. With the resonator on, tapping [M] after REVERB, width and diffusion makes the CV input move its damping, until power-off (not saved).
-
-## Plaits synth
-
-Drizzlet can play six Mutable Instruments Plaits voices in place of the wavetable synth. Open the options page and tap [M] until the REVERB LED pulses (page 3). Turn DRY/WET until [A] shows steady yellow, then close the page. It plays when the wavetable synth would: with Synth start on Automatic (Stock), ten seconds after both audio inputs are unpatched; on Manual, with both audio inputs unpatched and FREEZE off, hold [A] about a second and a half and release to start or stop it. Patching an audio input stops it once FREEZE is off.
-
-- FEEDBACK selects one of eight models in the current bank.
-- TIME, SIZE and SHAPE are Plaits' HARMONICS, TIMBRE and MORPH.
-- DRY/WET sets decay and FREEZE sustains, through Plaits' low-pass gate. As on Plaits, models with their own envelope bypass it: string, modal, drums, six-operator FM, square-wave chords and speech words.
-- SEED, SEED gates and DENSITY play notes as they play grains; each note takes the next of six voices. At DENSITY noon with SEED unpatched, the last voice drones until SEED plays a note.
-- PITCH, its CV and its attenurandomizer set each note's pitch. Pitch scale applies; Random pitch steps does not.
-- REVERB, quality and stereo width work as usual.
-
-While the Plaits synth plays, hold [A] and press FREEZE to step the bank. The factory banks cycle green, red, yellow, then back to green. [A] flashes the new bank's colour, FREEZE stays as it was and the bank is saved. Factory models from FEEDBACK fully counter-clockwise to fully clockwise:
-
-- Green: virtual analog, waveshaping, FM, granular formant, additive, wavetable, chords, speech.
-- Red: swarm, filtered noise, particle noise, inharmonic string, modal resonator, bass drum, snare drum, hi-hat.
-- Yellow: filtered waveforms, phase distortion, three six-operator FM preset banks, wave terrain, string machine, square-wave chords and arpeggios.
-
-Green and red are Plaits' two original banks, described in the [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/); yellow holds the eight models added in [Plaits 1.2](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/firmware/).
-
-## Delay mode
-
-Delay mode: Auto (Stock) enters delay at SIZE fully clockwise. Disabled keeps granular playback there. Wide/smooth filter retains delay with a neutral middle and no resonant boost at either end. SIZE CV and its attenurandomizer control the filter. DRY/WET on page 2 selects these values in thirds; [A] shows steady green / yellow / red respectively. The saved default is Auto (Stock). This does not affect wavetable synth mode.
-
-## Stereo width
-
-Hold [A] and turn DRY/WET to set grain width; release to save. At the bottom of the knob it is Stock; turn upwards to enable width, reaching full random spread clockwise. Minimum width preserves stereo position and centres mono. Each grain retains its pan, even at maximum DENSITY. The Plaits drone and Rings' stereo spread follow width changes while they sound. [A] meters green through yellow to red; tapping [A] alone changes quality. Once width is enabled, tap [M] past the three stock destinations to WIDTH, with all mix LEDs pulsing; CV input 7 then adds width. Custom assignments work. Stock retains routing and pan rounding.
-
-## Grain diffusion
-
-Hold [A] and turn REVERB; [A] meters the amount. Fully counter-clockwise removes the grains' diffusion. Until set, Stock has none and Clouds-style uses its own amount. Setting a nonzero amount adds DIFFUSION after REVERB and WIDTH in the [M] cycle: tap [M] until REVERB pulses alone, and CV input 7 then drives diffusion. The amount is saved. Diffusion affects the grains and Oliverb. Oliverb keeps some diffusion fully counter-clockwise, and uses a middle amount until one is set.
-
-## Monophonic grains
-
-Hold [A], then press SEED to toggle this saved setting, initially off. [A] dims when enabled; new grains fade earlier grains. Square and decay shapes suit it; slower shapes can become nearly silent. Recover by changing shape, reducing triggers, shortening SIZE or disabling it. Disable before downgrading.
-
-## Buffer trim
-
-In Granular, hold [A] and press FREEZE to restart the recording window at zero length and clear the FREEZE latch. Release both, record, then freeze: the buffer holds only what came after, so TIME scans just that bar or sound. Mutable Instruments included this gesture and monophonic grains, switched off, in the source published in 2026; neither was enabled in the 2021 or 2024 firmware. A FREEZE gate holds the window empty until low. Existing grains finish on old audio; new grains use the new window. Saved buffers keep trimmed lengths; stock loads them full-length. In Spectral, Oliverb and Abyss, FREEZE stays as it was and [A] flashes red twice.
-
-## Recording and switching
-
-Releasing FREEZE resumes recording with a crossfade. Quality changes outside Oliverb, input changes between mono and stereo, leaving wavetable synth, and power-up without a saved buffer start an empty recording. Switching without changing sample rate is pop-free, including synth switching at 48 kHz. Quality changes that switch the codec rate still briefly silence the output and stop synth reverb. Oliverb stays at 32 kHz, so its quality changes keep playing.
-
-SEED starts latched by default. Latching it in stock delay can pop (#183); the factory profile fades it instead, and a Hygrostat profile can switch at once (below). The unresponsive-module report (#112) is unresolved; this release is not a demonstrated cure.
-
-## Frozen-buffer autosave
-
-When enabled, autosave runs outside the synth, Spectral, Oliverb and Abyss. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
-
-Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE has been off for a minute, or after a power cycle.
-
-## Hygrostat
-
-https://hygrostat.insolentconstruct.net/ builds updates and guides locally. Choose features, controls and defaults, using templates or custom Off, Fixed and Adjustable settings. It shows no CPU estimate; not every combination of options has been measured on a module.
-
-A Hygrostat profile can assign these [A] gestures.
-
-- Hold [A] for Synth start.
-- [A]+SEED or [A]+FREEZE can take Synth start, Monophonic grains, Buffer trim, Manual delay, Processor, Reverb character, Frozen feedback or TIME modulation. Manual delay requires Fixed On. Synth uses [A]+SEED only. Synth start can use [A]+FREEZE only if the profile cannot select Plaits or Rings.
-- [A]+FEEDBACK, [A]+DRY/WET and [A]+REVERB can take Manual gain, Stereo width or Diffusion.
-
-The Processor chord switches to Spectral and back to the previous engine, or to Granular after booting into Spectral. The other settings go on options pages.
-
-A custom Hygrostat profile was checked on a module: its audio install and the Spectral shortcut's [A] colours. Custom scales and tail choices are checked by host tests only. Page 4 provides LED brightness and SEED latch with stock starting values. Seven additional options are off in standard firmware:
-
-- Version at boot flashes light-blue, then three times (Beta 3, RC1 and RC2), without delaying startup.
-- Delay indication flashes [A] red entering or leaving delay.
-- Pitch notch indication lights [A] blue at unison and octave knob plateaus, including both ends, independently of CV and randomness. These cues yield to warnings and meters.
-- Live assignment LEDs follow CV magnitude, retaining assignment patterns and stock weighting.
-- FREEZE during saves keeps its LED fully lit.
-- Input attenuation extends [A]+FEEDBACK to silence, with unity near noon, marked green, and gain above. Saved gain immediately uses this range. Automatic gain never attenuates; hold [A] to restart.
-- TIME modulation selects Random below noon or Scan above. With TIME CV unpatched, its attenurandomizer scans backwards or forwards, stopping at noon, taking four seconds per buffer at either end. TIME offsets the wrapping position. Patching CV restores normal control and pauses scanning, as do delay, spectral and synth. Position is not saved.
-
-Page 4 controls:
-
-- LED brightness selects 100%, 66%, 33% or 15%, fixed or adjustable in quarters with preview; warnings dim too. The default is 100%; select it with FEEDBACK on page 4. There is no power-on gesture.
-- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes; delay free-runs outside Off. Snap and trigger hits add grains in every mode.
-
-The factory layout is a starting point. Customize it with Hygrostat and share
-feedback to help shape later releases.
-
-Hygrostat can replace the complete scale bank with up to 14 scales, each with 1–24 notes including its root and a repeat interval from 0.01 to 128 semitones. Edit notes in semitones or cents, import Scala tuning files within these limits, include or remove scales, reorder them and choose RGB colours with steady, slow, fast or two-pulse indications. Factory reset restores the starting bank. Off and Chromatic remain direct choices. Reordering preserves saved identity; removing the selected scale falls back to Off. Shared links and generated guides include the chosen bank. Custom-bank CPU costs still need final module measurements.
-
-Synth reverb tail is a separate profile choice: Keep is the stock default; Fixed Clear clears the tail when leaving either synth by manual stop, input patching or processor changes. It adds no panel gesture or options-page slot. Sample-rate changes still restart the converter and briefly interrupt audio.
-
-Delay SEED latch fade is a separate profile choice: the factory profile fades; Off switches at once, as stock. Fixed Fade briefly dips the delay around a delay-mode SEED latch or unlatch by hand, or SEED plugged or unplugged while latched, instead of popping; a clocked latch switches at once. It adds no panel gesture or options-page slot.
-
-Options page idle timeout is a separate profile choice: Off, the default, keeps the pages open until you close them; 5, 10, 20 or 30 s closes them after that long without a button press, page change or turn of an option knob on the page, keeping your changes.
-
-Two options-page choices keep today's behaviour by default and add no panel gesture or options-page slot. Options page preview: First setting only skips the walk through the stored values when a page opens, so [A] shows the page's first setting at once. Options page on opening: First page always opens on the first page in use instead of the last one used.
-
-Start in quality is a separate profile choice: Keep current, the default, never changes the saved quality. Any other quality is where the module starts after you install the profile, and after a settings reset. Until something is saved, every start-up begins in that quality; once anything is saved, such as a new quality on [A], your choice wins.
-
-Four more profile choices keep stock or Beta 2 behaviour by default and add no panel gesture or options-page slot. Input gain at power-on: Manual starts at unity manual gain when no gain is saved; a saved gain wins. Attack sensitivity: Normal, Low or High. SEED at power-on: Unlatched waits for SEED presses, gates or, with Snap and trigger, detected attacks. PITCH knob: Smooth glides between the intervals without notches; PITCH CV is unchanged.
-
-Two mix choices keep stock behaviour by default and add no panel gesture or options-page slot. Mix law: Gentle brings the grains in more slowly on DRY/WET (7.6 dB under the dry at 9 o'clock instead of 2.5 dB); the dry and both ends of the knob stay stock. Reverb input: Grains sends only the grains to the reverb, before the dry/wet mix as on Clouds, so fully dry has no reverb. Both synths are unchanged.
-
-Grain stealing: by default Drizzlet chooses which playing grain a new one replaces as the 2021 and 2024 firmware did; Betas 1 to 3 used the 2026 source's way. A profile can choose 2026, which changes dense, irregular textures slightly, is a little quieter and uses about 3.5 points less CPU at peak.
-
-Two delay choices keep stock behaviour by default and add no panel gesture or options-page slot. Delay feedback: Unity notch gives FEEDBACK a notch near 3 o'clock where repeats neither fade nor grow, for sound on sound, and keeps the bass in the loop; both ends of the knob stay stock. Delay time: Crossfade keeps the delay time while DENSITY turns, then fades to the new one instead of bending the pitch; very short delays still glide, for flanging. Granular and the synths are unchanged.
-
-A resonator choice keeps stock behaviour by default. Its placement, Material and Ring time are on options page 5. Hygrostat can also set exact structure, brightness, damping, pickup position and amount, which replace the page's values for that control. Spectral and the synths are unchanged.
-
-FEEDBACK selects one of eight models in the current Plaits bank. The factory banks are green (Plaits' first bank), red (noise and drums) and yellow (Plaits 1.2). In Hygrostat, choose eight models per custom bank and pick the starting bank. The [model catalogue](profile-features.json) includes Palette additions such as ZxPulse48k, ZxPhase48k, Virtual Analog Variant, Vowel FOF, Granular Cloud, Natural Speech, Wave Scan and VOSIM.
-
-Hold [A] and press FREEZE while Plaits plays to step banks or while Rings plays to step polyphony. [A] shows the new bank or voice-count colour and FREEZE stays as it was. Otherwise the chord runs the profile's action. With the default Buffer trim action, Granular starts a fresh recording window and clears the FREEZE latch. Spectral, Oliverb and Abyss leave FREEZE as it was and flash [A] red twice.
-
-## Saved data
-
-Stock settings and calibration carry over, and so do RC1's Drizzlet options, except settings the new profile fixes, turns off or doesn't offer; Drizzlet options, width and diffusion from Beta 3 and earlier reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading, even one an earlier Drizzlet restored but never froze again; record it elsewhere first to keep it. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; Beta 3 and earlier read new settings as stock. After a return to stock, two rare cases can roll stock saves back to older values when Drizzlet is reinstalled: saves made after a power cut that Drizzlet hadn't finished handling, and saves after a stock recalibration that measures exactly the old values.
+To go back, install the stock WAV the same way. Turn off [monophonic grains](docs/FEATURES.md#monophonic-grains) first. Stock ignores Drizzlet's options, and loads its frozen recordings. [Feature details](docs/DETAILS.md#saved-data) has the rare exceptions.
 
 ## Reset and recovery
 
-Hold SEED at power-on only to reset settings; valid calibration is kept.
+**Reset the settings:** power on while holding **SEED**. The calibration is kept.
 
-A recalibration more than 25% from the factory values, or one made while an invalid profile keeps settings from being saved, is not saved: all LEDs blink for about a second, as for a rejected step, and the stored calibration stays in use. A rejected or abandoned calibration run leaves the stored calibration in use.
+**All LEDs blink fast for three seconds at power-on:** the calibration is lost. Beads plays with the factory one and saves nothing until it's repaired. Power on holding **SEED**:
 
-Damaged calibration restores automatically from its copy; damaged frozen buffers are skipped. If both calibration copies are lost, all LEDs blink fast for three seconds. It then uses factory calibration and defaults, saves nothing and restores no buffer.
+* **[A]** blinks green: repaired. [Recalibrate](docs/CALIBRATION.md) with accurate voltages.
+* **[A]** blinks fast red: it failed. Try again.
 
-Power on holding SEED to repair. Blinking green [A] with mix LEDs lit means success; recalibrate. Fast red and mix blinking means failure; retry.
+**[A] stays red and no button works:** the firmware crashed. Power on holding **SEED**, then reinstall. If it still crashes, read the page of the [storage recovery tool](https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.10.27).
 
-The updater lights [A] white at power-on and the firmware clears it once its interface starts. If a module stays dead after an update, or [A] stays steady white with every other LED dark for more than a minute after the file ends, the install usually didn't take. Don't just play the file again: reinstall in erase mode. Hold FREEZE and [M] while powering on, and keep holding for two seconds after FREEZE and SEED start alternating. Then release and wait 15 seconds before playing the file; the erase runs with no sign of its own. If [A] still stays white, ST-Link recovery is needed (below).
+**[A] stays white and nothing else lights up** more than a minute after an update: the install usually didn't take. Playing the file again the same way rarely helps. Erase the old firmware first:
 
-Outside the options page, a steady red [A] with every button dead means the firmware crashed; the lit mix LEDs show how far start-up got (none: hardware, one: settings, two: sounds or frozen buffer, three: running). Power on holding SEED, then reinstall.
+1. Power on holding **FREEZE** and **[M]**. Keep holding for two seconds after **FREEZE** and **SEED** start alternating, then release.
+2. Wait 15 seconds. Nothing shows that the erase is running.
+3. Play the WAV.
 
-If reinstalling doesn't clear a crash, consult https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.10.27 and its warnings.
+If **[A]** is still white, Beads needs an ST-Link. Back up the calibration first, and never use a full-chip erase: it wipes the calibration. [RECOVERY.md](docs/RECOVERY.md) has the commands.
 
-Back up calibration before ST-Link recovery. Erase only written sectors; a full-chip or mass erase loses calibration and settings. See [RECOVERY.md](docs/RECOVERY.md) for backup, restore and ST-Link commands. Use backups only on their original module.
+## Help and credits
 
-## Building it yourself
+Report problems as an [issue](https://github.com/insolentconstruct/eurorack/issues), and ask questions in the [discussions](https://github.com/insolentconstruct/eurorack/discussions). Please don't contact Mutable Instruments about Drizzlet. Changes are listed in the [changelog](CHANGELOG.md).
 
-From the repository root on an amd64 host with Docker, using the published build image:
-
-```sh
-git submodule update --init stmlib stm_audio_bootloader
-docker pull ghcr.io/insolentconstruct/mi-toolchain@sha256:06d243bb94bb7d714cd3a5a79f8de48745f0f99c0ce95011cbafdd89041156fd
-docker tag ghcr.io/insolentconstruct/mi-toolchain@sha256:06d243bb94bb7d714cd3a5a79f8de48745f0f99c0ce95011cbafdd89041156fd drizzlet
-bash beads/build/build.sh "$PWD/artifacts" --wav
-```
-
-This repository's CI builds that image from `beads/build/Dockerfile`, with the same pinned toolchain hashes.
-
-To build the image from source instead, replace the pull and tag with:
-
-```sh
-docker build --platform linux/amd64 --target compiler -t drizzlet beads/build
-```
-
-The first image build downloads two pinned compilers, GCC 9 for the firmware and GCC 4.9 to reproduce Mutable Instruments' bootloader exactly, and pinned Debian packages, so it takes a while; later builds reuse the image.
-The build runs entirely in Docker, with Python 3. Running the Python 2 makefiles on the host is not supported; use the commands above.
-Use build.sh. Plain `make` may try to regenerate the resource tables with `python`; if you use it, add `-o beads/resources.cc -o beads/resources.h`.
-
-### Without Docker
-
-These steps were checked on x86-64 Debian 13 (trixie); on other hosts use Docker. They build and check the bootloader and the application only. An update also carries the synth data after the application, so build the update WAV and combo image with build.sh. They replace build.sh and skip the resource-table regeneration, so the Docker-only notes above do not apply. The two pinned Arm compilers are GCC 9-2020-q2 for the firmware and GCC 4.9-2015-q2 for Mutable Instruments' bootloader; the GCC 4.9 build is 32-bit, hence the i386 libraries. Outside the repository:
-
-```sh
-sudo dpkg --add-architecture i386
-sudo apt-get update
-sudo apt-get install --no-install-recommends ca-certificates curl bzip2 git make \
-  python3 python3-numpy libc6:i386 libstdc++6:i386 zlib1g:i386
-curl -fLO https://launchpad.net/gcc-arm-embedded/4.9/4.9-2015-q2-update/+download/gcc-arm-none-eabi-4_9-2015q2-20150609-linux.tar.bz2
-curl -fLO https://developer.arm.com/-/media/Files/downloads/gnu-rm/9-2020q2/gcc-arm-none-eabi-9-2020-q2-update-x86_64-linux.tar.bz2
-printf '%s\n' \
-  '3a574c5becfca496bafe07bbd76e9deae1fd0cc99c5a9de0f8c610750f2f89ac  gcc-arm-none-eabi-4_9-2015q2-20150609-linux.tar.bz2' \
-  '5adc2ee03904571c2de79d5cfc0f7fe2a5c5f54f44da5b645c17ee57b217f11f  gcc-arm-none-eabi-9-2020-q2-update-x86_64-linux.tar.bz2' \
-  | sha256sum -c -
-sudo tar -xjf gcc-arm-none-eabi-4_9-2015q2-20150609-linux.tar.bz2 -C /opt
-sudo tar -xjf gcc-arm-none-eabi-9-2020-q2-update-x86_64-linux.tar.bz2 -C /opt
-```
-
-Then, from the repository root, build the bootloader and the application, and check them:
-
-```sh
-git submodule update --init stmlib stm_audio_bootloader
-export LC_ALL=C
-mkdir -p build/beads_bootloader build/beads
-make -o beads/resources.cc -o beads/resources.h -f beads/build/link-order.mk \
-  KIT_MAKEFILE=beads/bootloader/makefile KIT_GCC9=0 \
-  TOOLCHAIN_PATH=/opt/gcc-arm-none-eabi-4_9-2015q2/ -j"$(nproc)" bin hex
-make -o beads/resources.cc -o beads/resources.h -f beads/build/link-order.mk \
-  KIT_MAKEFILE=beads/makefile KIT_GCC9=1 \
-  TOOLCHAIN_PATH=/opt/gcc-arm-none-eabi-9-2020-q2-update/ -j"$(nproc)" bin hex
-mkdir -p artifacts
-cp build/beads_bootloader/beads_bootloader.bin artifacts/bootloader.bin
-cp build/beads/beads.bin artifacts/app.bin
-(cd artifacts && grep -E ' (bootloader|app)\.bin$' ../beads/build/expected-hashes.sha256 | sha256sum -c -)
-```
-
-Matching the published hashes needs exactly these compilers; other compiler versions may build, but produce different binaries. `app.elf` also records build paths: it matches only when built from `/src` with `BUILD_ROOT=/out/objects/`.
-
-## Licence and credits
-
-Code: MIT, from the Mutable Instruments source, with credits to Frédéric Meslin / Fred's Lab and Oliver Rockstedt; see [LICENSE](LICENSE).
-The manual excerpt and hardware designs are licensed CC-BY-SA 3.0.
-Copyright and permission notices are in `NOTICE.txt`; preserve them when redistributing.
-
-Report problems at https://github.com/insolentconstruct/eurorack/issues and questions at https://github.com/insolentconstruct/eurorack/discussions. Do not contact Mutable Instruments. See CHANGELOG.md for changes, docs/TESTING.md for testing, and the [Beads manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/) for stock controls. See [CALIBRATION.md](docs/CALIBRATION.md) to recalibrate.
+The code is MIT licensed, from the Mutable Instruments source, with credits to Frédéric Meslin / Fred's Lab and Oliver Rockstedt: see [LICENSE](LICENSE). The manual excerpt and hardware designs are CC-BY-SA 3.0. Keep the notices in `NOTICE.txt` when you redistribute it.

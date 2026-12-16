@@ -5,6 +5,7 @@ Everything Drizzlet adds to Beads, in the order you meet it on the panel. Letter
 Features marked **Hygrostat** have no control on the standard release: you choose them in [Hygrostat](https://hygrostat.insolentconstruct.net/) when you make your own firmware file. Unless noted, they start out as on a stock Beads.
 
 - **Looking for a knob or an LED colour?** See the [options guide](OPTIONS.md).
+- **Looking for every limit and exception?** See the [feature details](DETAILS.md).
 - **Looking for exact numbers, saved data or flash use?** See [INTERNALS.md](INTERNALS.md).
 
 | | |
@@ -193,7 +194,19 @@ Replaces the grains with another effect. The change happens when you close the p
 * **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
 * **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
 
-Switching between Granular and Spectral clears the recording. What each knob does is in the [options guide](OPTIONS.md#details).
+Switching between Granular and Spectral clears the recording.
+
+| Control | Spectral | Oliverb |
+|---|---|---|
+| **TIME** | Which stored spectrum plays | Pre-delay |
+| **SIZE** | Warps the spectrum | Size of the space |
+| **PITCH** | Shifts it | Shifts each repeat, up to two octaves either way |
+| **SHAPE** | Quantizes it | Damping, from low-pass to high-pass |
+| **DENSITY** | How often it's renewed | Decay. High settings can ring on by themselves |
+| **FEEDBACK** | Feedback | Modulation rate |
+| **REVERB** | Reverb | Modulation depth |
+| **SEED** | Hold it for glitches | Nothing |
+| **FREEZE** | Holds the spectrum | Holds the reverb |
 
 * * *
 
@@ -211,7 +224,7 @@ With nothing patched in the audio inputs, and the processor on Granular, Beads b
 
 ### Plaits bank
 
-While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and press **FREEZE** for the next bank: green, red, then yellow. The models are listed in the [README](../README.md#plaits-synth).
+While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and press **FREEZE** for the next bank: green, red, then yellow.
 
 | Knob | Controls |
 |---|---|
@@ -220,7 +233,15 @@ While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and pre
 | **SHAPE** | MORPH |
 | **DRY/WET** | Decay |
 
-**FREEZE** sustains the notes. The drums and a few other models keep their own decay. **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
+**FREEZE** sustains the notes. The drums and a few other models keep their own decay. From fully CCW to fully CW, **FEEDBACK** selects:
+
+* **Green:** virtual analog, waveshaping, FM, granular formant, additive, wavetable, chords, speech.
+* **Red:** swarm, filtered noise, particle noise, inharmonic string, modal resonator, bass drum, snare drum, hi-hat.
+* **Yellow:** filtered waveforms, phase distortion, three six-operator FM banks, wave terrain, string machine, square-wave chords and arpeggios.
+
+They are described in the [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/).
+
+**Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
 
 ### Synth and Rings polyphony
 
