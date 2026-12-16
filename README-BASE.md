@@ -155,8 +155,9 @@ completes. That start can replace the calibration: see [Details](#details).
 The firmware isn't starting. Playing the WAV over and over hasn't helped owners
 with this problem. Go down this list and stop as soon as Beads starts:
 
-1. Do step 1 above once more.
-2. Do steps 2 and 3 above.
+1. Do step 1 above once more, until a WAV gets through.
+2. Only if Beads then left the updater by itself and still doesn't start, do
+   steps 2 and 3 above.
 3. [Reset the settings](#resetting-the-settings).
 4. Use the [storage recovery tool](#nothing-helps-but-the-updater-works).
 5. The last resort is an external programmer.
