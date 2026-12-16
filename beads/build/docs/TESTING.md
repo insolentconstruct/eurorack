@@ -1,279 +1,12 @@
 # Testing
 
-The 26 host programs in the table below hold 603 named test sections and
-4,966 assertion sites; the mutation check has 1,307 deliberate fault patterns.
-On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
-the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
-and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
-which detected all 1,269 faults, passed.
-On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
-and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
-passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
-GCC 13) detected all 1,069 faults. Named sections and assertion sites are
-source inventory counts; loops and parameter sweeps execute them repeatedly.
+**TL;DR:** the newest release, RC2, passed all 30 of its checks on one Beads, with no dropped audio blocks and no clicks found. Every change also runs through automatic tests on a computer. One module can't speak for all of them: install at your own risk.
 
-Historical: before Beta 3, on `c9608d0` (20 programs, 299 sections, 2,536
-sites, 484 patterns; Beta 2: 275, 2,199 and 396), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/43678309834)
-passed and [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/43678309848)
-detected all 484 faults across eight shards.
-
-The Beta 2 release build reproduces application `2558dd77…`, timing image
-`8459e0fa…` and WAV `28e28efa…`, and decodes the WAV back to the application.
-The Beta 3 “Smirr” release build reproduces application `e0546edb…`,
-combined image `e8f171f7…` and WAV `664acbf4…`, and decodes the WAV back to
-the application. The RC1 “Rime” release build ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/47514191515))
-reproduces application `43a797da…`, full image `167e5392…`, combo
-`529a03df…` and WAV `1281ec24…`; the RC2 “Haar” release build
-([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
-reproduces application `1586a7dd…`, full image `f939496d…`, combo
-`7b4d073f…` and WAV `21ef58c9…`. The checked-in manifests pin application
-`0f45f28c…` and WAV `6d68cddb…`.
-Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
-generated guides pass their checker. The newest module results are under
-[Release candidate 2](#release-candidate-2).
-
-Tests are separated into desktop/CI checks, STM32H7 development-board checks,
-unattended module measurements and attended module checks. The development
-board supports functional checks and relative cycle measurements; it cannot
-qualify Beads audio/CV, supply behaviour, physical LED colours or final timing.
-Group related module checks by exact firmware/profile image and keep physical
-setup together. No shorter final end-to-end duration is claimed here.
-
-Count named `test_checker.Start` sections and `CHECK` call sites in test
-sources; spectral counts once despite its alternate FFT build. Loop assertions
-execute repeatedly.
-
-## Automated (every push)
-
-Host programs use sanitizers. After README.md edits, run `python3 beads/build/tools/readme_text.py` to rewrite README.txt. After guide-generator edits, run
-`ASAN_OPTIONS=detect_leaks=0 ./build/options_tables | python3 beads/build/tools/options_guide.py`.
-`make -f beads/build/tools/options_tables.mk test` checks both formats,
-72-column text, firmware tables, guides and release packaging, and pins the
-permanent Plaits model and library IDs in `profile-features.json`.
-
-| Check | What it covers |
-|---|---|
-| Reproducible build | App, bootloader, synth-data region, full image, combo and WAV must match pinned SHA-256 hashes. The RC1 proof uses the bootloader decoder and compares the payload against `image.bin` padded with erased bytes to a whole block. |
-| `beads/test/options.mk` | Options page: entry, pages (optional pages 5-7: order, wrap, LED masks), knob zones, one-second save-on-settle, close gestures, the optional page preview and opening page (off by default; walk skipped at once on every page, first used page and knob, held entry, idle timeout, unchanged saves), the optional idle timeout (off by default; restarts, jitter, slow cumulative turns, holds, clock wrap, unchanged and pending saves), settings format. Stock UI: [M] routing, amounts and LEDs, the autosave chord and display, SEED latch gestures, quality cycling, the [A] gain hold (acting on release), manual gain and meter, the input-level blink, the FREEZE LED while saving, recovery mode keeping calibration, input patch detection, the quality lock while frozen, the trigger-output chord, the overwrite indicator, a corrupted calibration rewritten once. Limiter arithmetic and mode switching. Monophonic grain gesture, LED cue and saving; engine setting (zones, LED, applied when the page closes), storage and the [A] hold; pitch and reverb option storage, zones and scale cycling; Random pitch steps' three zones, colours and saving; trim gesture and FREEZE gate. Settings saves until the flash sector fills and rolls over, with power cut at each of the six rewrite steps: options and calibration survive a clean rollover, and the windows where the stock storage loses them are pinned. Settings storage (#149): a stale flash error flag, refused or stuck erases, refused programs and a non-blank free slot never write over old records, and normal saves match stmlib's byte for byte; the Plaits bank gesture: stepping, wrap, saving, the profile's starting bank, its [A] cue, FREEZE kept, buffer trim in granular and the wavetable synth, and custom profiles with Synth start or monophonic grains on [A]+FREEZE |
-| `beads/test/pitch_quantizer.mk` | Major and Minor pentatonic grids and nearest-note boundaries, negative pitches, octave wrapping and ties; randomized pitch on scale notes, including microtonal scales; custom bank boundaries, repeat intervals and finite pitch ratios at the full synth input range; hysteresis for the continuous synths: noise at a midpoint holds the note, which changes 1/16 of a step past it, built-in and custom scales, afresh after a new scale is published; Recent notes: a note counts once the CV settles (stepped after 10 ms; glides from 6.7 down to 0.12 semitone per second, with noise, an RC glide and vibrato add no notes on the way; the bench melody with 0.1 to 1 s glides and 0.02 semitone RMS noise at 4 readings per ms, and 0.143 semitone per second glides under 20 noise seeds), draws stay within the newest one to eight notes, Free when unpatched, the scale applied afterwards, Free and Fifths and octaves unchanged |
-| `beads/test/clouds.mk` | Stock output hashes, Clouds-style output and switching, diffuser impulse energy and stereo channels |
-| `beads/test/gain.mk` | Input gain with sanitizers: the learning window, headroom after a level rise, digital and tape clipping, and gain on quiet inputs; a gain ceiling changed while playing ramps both ways, then returns to the stock path |
-| `beads/test/trigger.mk` | Grain triggering with sanitizers: free-running rates at both ends of DENSITY, silence at noon (free and clocked), clock probability and divisions, SEED and gate enabling, one grain per press or gate at noon, density FM, and SEED latch Sync as a hard sync (a grain per edge, also with a clock faster than DENSITY's rate and at noon); Sync and Add edges as regular as a clock; hours without an edge keep the divider arithmetic in range and still resynchronize |
-| `beads/test/granular.mk` | Grain playback and attenurandomizers with sanitizers: TIME, direction, SIZE, SHAPE, the PITCH notches and the smooth PITCH law, patched and unpatched knob laws, random distributions and the shared random stream; through the processor, parameters fixed at grain start, envelopes, voice stealing and the grain count, PITCH CV response, random pan, and CV channel separation; monophonic grains fading earlier grains; quantized grain pitch and trimmed-window reads; Recent notes grains; the first grain after hours without one steals as after a ten-second pause |
-| `beads/test/delay.mk` | Frozen delay with sanitizers: clocked delay with short and start-up clock intervals, free-running delay with FM from −0.7 to +0.5, slice changes only at slice boundaries, every clock divider ratio, and the clock's idle counter stopping at its limit; every tap reads a valid delay. Also DENSITY and its CV, the secondary tap, SEED clocking and its crossfade, TIME multipliers, SHAPE envelopes (one shape per sample, equal to the stock per-tap envelopes) and TIME's random modulation |
-| `beads/test/abyss.mk` | Impulse delay, tail decay, FREEZE retention, onset shaping, shimmer and dry bypass at 48, 32 and 24 kHz. No DC held while frozen (a chord, and a 30 Hz worst case). PITCH notch, subtle detune, fifth and octave in both directions. |
-| `beads/test/oliverb.mk` | Oliverb at Parasites' 32 kHz: shimmer settings that held at 24 or 48 kHz die away, a setting Parasites holds still self-oscillates, FREEZE holds, and an output hash equal to the earlier 32 kHz path |
-| `beads/test/backup.mk` | Frozen-buffer save format byte by byte; no save before 10 s of FREEZE and a clean cancel; stock saves are not restored; out-of-range headers refused when loading; corrupted audio or header refused on saves carrying the CRC tag; power lost at 428 points (including half-erased sectors) never restores a partial save; flash errors at 103 points abandon cleanly; trimmed and empty buffer saves, older saves, invalid lengths and trim under a FREEZE gate; settings saved during a save; the backoff after finished and cut-short saves and slow FREEZE cycles, its cap and resets, across the clock wrapping and after a restored frozen buffer |
-| `beads/test/wavetable.mk` | Synth mode with sanitizers: last-bank, last-wave reads stay inside the table, and the guard row matches the last wave; the FM bank's four frequency ratios; FEEDBACK's bank selection and its hysteresis; dry/wet, FREEZE, the output resolution of each quality, 1 V/octave and pitch spread, and the dry sine level at octaves from C3 to C9; quantized synth grains; stereo width in rendered grains (Stock, zero, small and full displacement, CV clamped at both ends, grains keep the width they started with); the first grain after hours without one steals as after a ten-second pause |
-| `beads/test/processor.mk` | The whole audio processor with sanitizers: each quality's sample rate, bit depth and buffer length, mono and stereo; FREEZE from the button and the gate; frozen grains keep playing; the crossfade when recording resumes; trim dispatch for every quality, mono and stereo |
-| `beads/test/mix.mk` | Mixing with sanitizers: feedback into the recording, feedback saturation per quality, dry/wet, reverb after dry/wet and its tail when the send is closed, stereo output from a mono recording, feedback echoes in delay mode; the Mix law's stock and gentle gains and rendered grain levels; Reverb input Grains (no reverb fully dry, the dry neither sent nor ducked, delay and spectral); the options block matching the stock block bit for bit with no option on (every quality, mono, Clouds-style, diffusion, delay mode, spectral, gate output) |
-| `beads/test/firmware.mk` | The firmware's own start-up, main loop and audio callback (`beads.cc`, unmodified) with hardware stubs and sanitizers: grain intervals kept in range after hours without a grain, granular and synth; the wavetable synth after 10 s and on a [A] hold, mono/stereo switching, the quality lock while frozen, the overwrite indicator, the trigger output, CV routing, the power-on reset and corrupted-calibration branches, the pitch chain from CV input, and leaving the wavetable synth with a frozen buffer; pitch-scale CV routing and reverb switching; a saved pitch scale reaching wavetable synth grains (Automatic and Manual, random and CV, across a reboot) while the continuous oscillator stays unquantized; switching to and from the spectral engine (fade, cleared recording, frozen buffer kept in flash and restored with granular, no wavetable synth, no flash writes while frozen). A check keeps the test's copy of the main loop identical to `main()`'s; the Plaits banks from a blank sector, [A]+FREEZE to the played model, power cycles and a profile's starting bank; Mix law and Reverb input set at power-on by the profile, Off by default, both synths unchanged; Recent notes from PITCH CV through the main loop to the grains; Snap and trigger with SEED unpatched (a grain per hit on top of DENSITY's, frozen too, no marks while frozen, none at FREEZE changes; delay knob timing and both synths unaffected); a Processor change while frozen playing on until FREEZE is released; slow [A] gestures (width, diffusion, trim, Plaits bank) not pre-empted by the hold; custom layouts with Monophonic or Buffer trim on the [A] hold, or Synth start without a gesture, refused; the Resonator profile choice setting each placement at power-on, Off by default, both synths unchanged; page 5 placing it live and setting Material and Ring time, saved across a power cycle, exact profile values replacing curated ones; [M] reaching resonator damping after REVERB, the CV moving damping and not FEEDBACK, its LEDs, cleared when the resonator turns off, when a synth starts and at power-up; a SEED press striking it through the callback, not the press that unlatches SEED, and a patched latched jack's edge; a calibration run that doesn't complete (a step rejected after the offsets or the pitch, or left by the autosave chord, with a sector rewrite during it) changing nothing in use or in flash; the rejection blink for a recalibration while the profile is refused; the factory test repeating its last step; Oliverb starting the codec at 32 kHz for every quality with the quality's input clipping, and a quality change in Oliverb and back keeping the tail sample for sample, with the clipping change ramped under live input; switching from tape to digital through a non-reset gain initialization clips hard from the first sample; block traces of Oliverb handoffs at each rate and their hold under panel or jack FREEZE; Spectral keeps playing through a one-second flash erase that holds up the main loop; factory calibration saved in the main loop before the serial reply, with restart deferred during the save |
-| `beads/test/codec.mk` | Real codec driver with a fake HAL: reset asserted during old clocks, 2048 old-rate frames before clock removal, new clocks stable before reset release, silent TX and callback detached throughout, unchanged boot start, null callback and SAI initialization failures; the one-frame output delay: output equals input shifted by one frame, the carried frame stored before the callback; a pause letting both queued blocks play out before each half falls silent |
-| `beads/test/spectral.mk` | Spectral engine with sanitizers: CMSIS and ShyFFT conventions (imaginary sign, Nyquist slot, inverse scaling); the 4096-point FFT set-up equal to CMSIS' generic one; the port against Clouds' own phase vocoder fed the same input and parameters: identical with ShyFFT, 94/77/63 dB agreement with CMSIS in plain settings (coarse quantization and glitches turn rounding into whole steps); every quality, mono and stereo, through the whole processor with pinned hashes; diffuser and delay mode off; controls drawn once per frame, freeze, glitch and the pitch scale, with its hysteresis at a midpoint; the recording cleared on engine changes |
-| `beads/test/delay_mode.mk` | Delay mode through the processor with sanitizers: continuous playback with SIZE fully clockwise, the fade when switching modes, the pitch shifter and its bypass at noon, the delay bandwidth control and SIZE CV |
-| `beads/test/attack.mk` | Attacks: hit detection on the input and its three sensitivities, marks in the recording, grain starts moved onto them, Off leaving the grains alone; a hit at noon with no randomness plays centred, latched or not, at every quality |
-| `beads/test/feedback_diffuser.mk` | Evolving frozen feedback: a stable loop, running only while FREEZE is on, cleared after a fade |
-| `beads/test/plaits_synth.mk` | Plaits synth: every model renders, with and without AUX (five engines skip it, as in the firmware), the 6-op banks unpacked once for all voices as each engine unpacks them, with notes switching banks on every voice pinned to per-voice unpacking, voice allocation, the drone ending through the low-pass gate without a step, the eight-model banks on FEEDBACK (detents, both ends and the held detent, including at noon, after a bank change, notes keeping their model), FREEZE sustain, RAM bounds; Speech word banks: the sliced decode matches Mutable Instruments' for every bank and after interrupted loads, at most 32 frames per block, and the word after a bank change is sample-exact to Mutable Instruments' controller with the change made once the bank is loaded; a waiting word is dropped by a Reset or the phonemes; the last consonant reads nothing past the phoneme table; the bit-reversal table matches a computed reversal for all 256 bytes; the banks decoded once for all voices leave each voice's RAM as its own decode does, call for call |
-| `beads/test/profile.mk` | Profile validation, feature modes/control allocation (only Synth start on the [A] hold; Synth start needs a gesture unless Automatic), page slots 1-21, defaults and packed settings; ordered custom scale banks, IDs, UTF-8 names, finite note/repeat limits, reserved bytes, checksums, malformed banks and absent selections; the valid and invalid profiles in `profile_cases.txt`, which Hygrostat's codec must answer alike; the factory profile fades a delay-mode SEED latch, and Off parses |
-| `beads/test/storage.mk` | Damaged settings: an uncorrectable flash error at each calibration and settings record the firmware reads, bad checks, blank sectors with and without the calibration copy, interrupted saves and rewrites; nothing written while damaged; the SEED repair, the calibration it keeps, failed erases and programs, and power lost at each repair step; a calibration copy in one sector after every erase and program of a save; State as stock writes it, with older releases' bytes 10–23 ignored; each saved option's record byte, dormant values and the not-set rule; the optional start quality (#287): once per new profile, over stock and older saves, after a settings reset, never over a frozen recording, and the saved profile identity; a recalibration reported as refused, with nothing written, while writes are locked |
-| `beads/test/record.mk` | The options record in sector 14: appends, record before State, the unsigned checksum, other versions and bad tags, sizes or checksums, torn slots, a full journal; power cut at each compaction step; compaction refused unless the settings sector's calibration is readable, usable and in use; a stale mirror refreshed; the factory-calibration guard; an implausible settings sector with a cut at every recalibration step; SEED resets through append or compaction; low supply; gestures across reboots; Beta 3 downgrades and recalibration; foreign records in either sector (stock's overwrite and boot fault, kept from the design study); a record slot that never programs, compacted once per power-up, with a cut at each step |
-| `beads/test/power_cut.mk` | Power cut at every erase and program of each save that erases a sector (rollover, compaction, recalibration, a recalibration from the copy alone, a boot restore, an RC1 journal with no free slot, a stale copy calibration, a staged restore, restores from factory values and a stock recalibration, a stock sector's rollover), clean or tearing the operation: never the defaults, [A]'s refusal cue exactly when the reboot loses the options, a second boot agrees and leaves nothing pending, a calibration stays in flash, the next save works, and stock reads, appends and recalibrates over the result; stock reads the calibration carrying the snapshot (#447, #453); the save's read-back answering as a boot from flash, staged records included, and only under a usable calibration; a boot with no usable calibration keeping [A] quiet |
-| `beads/test/resonator.mk` | The modal resonator with sanitizers: the bank alone (the fundamental rings, decays, modes at 0.49 of the rate silent, the mono sum equal to both halves); tuning by PITCH and CV (not randomness), Recent notes, Pitch scale and the range clamp at every rate; its level on full-scale noise and strikes; after the grains (recording and dry unchanged) and before the buffer (resonance recorded, dry unchanged); Off and spectral identical to the stock block; strikes from Snap and trigger and Snap hits only; every quality, mono, stereo and delay mode finite and bounded; a full-scale sine at a mode held under its ceiling at every rate; every option played identically through the resonator's instance of the options block; Spectral restarting it from silence; the curated Material and Ring time values (defaults equal to the fixed resonator, bit for bit; each Ring time rings longer; Materials within 4 dB of String), Amount exact, controls kept across a rate change; the strike, SEED's and a hit's alike (level from silence), its edge policy (button and jack as one gate, latched jack edges, no strike when turned on held) and, through the block, none in delay mode, a hit striking as SEED does, one per block with both, and none heard before the buffer while frozen |
-
-| Program | Tests | Assertion sites |
-|---|---:|---:|
-| abyss | 9 | 44 |
-| attack | 5 | 24 |
-| backup | 34 | 247 |
-| clouds | 5 | 17 |
-| codec | 9 | 82 |
-| delay | 14 | 50 |
-| delay_mode | 25 | 169 |
-| feedback_diffuser | 4 | 23 |
-| firmware | 107 | 1,057 |
-| gain | 8 | 40 |
-| granular | 29 | 132 |
-| mix | 14 | 73 |
-| oliverb | 4 | 5 |
-| options | 106 | 1,167 |
-| pitch_quantizer | 9 | 94 |
-| plaits_synth | 18 | 89 |
-| power_cut | 16 | 70 |
-| processor | 13 | 51 |
-| profile | 12 | 154 |
-| record | 34 | 315 |
-| resonator | 36 | 260 |
-| spectral | 14 | 53 |
-| storage | 47 | 621 |
-| trigger | 15 | 51 |
-| wav_target | 1 | 6 |
-| wavetable | 15 | 72 |
-| **Total** | **603** | **4,966** |
-
-Counts cover the programs listed here. They count named test sections
-and `CHECK` sites in each primary test source. Loops and parameter sweeps
-can execute a site many times.
-
-Run `make -f beads/test/<name>.mk test` from the repository root. Tests
-follow firmware where it differs from the manual, including the shortest
-requested grain, reset, [M] LED levels and overload recovery. See
-[MANUAL_ERRATA.md](MANUAL_ERRATA.md).
-
-The mutation check requires each injected fault to fail its test. Use
-`python3 beads/test/mutation_check.py --patterns-only` to count the faults
-and verify shard coverage. GitHub Actions runs 12 cost-balanced shards
-(`--shard K/12`) on firmware and test pull requests, weekly and on demand.
-
-Saves without the CRC tag (every stock save, or a damaged tag) are not restored: stock writes its header first, so one cut short would load as complete. Stock still reads Drizzlet's saves.
-
-
-Plaits blobs (development builds, `beads/blob/ABI.md`), in the build and
-host-test jobs; the release app does not link them:
-- `plaits_blob.mk`: version 1 and 2 header refusals, synth (kind 3) header
-  refusals and fields, services version 2 (contents, the generator's
-  address), `WAVE`/`TERR`/`PLTS`/`RNGS` sections and their faults one at a
-  time (none hides another), the directory's layout, the `PLTS` table, all
-  or none, `RNGS`'s one synth blob (count, size, kind, allowlist, a model or
-  library in it, a synth in `PLTS`), the default layout by digest, and the
-  synth locks. Libraries: their header
-  and export table refusals; a missing library, a wrong digest, a library
-  refused for its own reason (newer services, not listed), a cycle, a later
-  or the same library, no RAM or scratch for it, libraries out of order or
-  more than eight; the synth-entry builder's records, cleared RAM, exports
-  and dependency order. A rebuilt blob's fade-in: its squared ramp on OUT in
-  blocks of any size, nothing changed after it. Model header flags (`TERR`'s
-  record only on version 2); `WAVE`'s rows and `TERR`'s grids as the reader
-  hands them over, and `TERR`'s record after a flagged model's libraries,
-  empty when `TERR` is damaged, refused or hit by an ECC error.
-- `wave_section.mk`: Beads' synth reading a `WAVE` section placed off the
-  table's own alignment renders bit for bit as the compiled-in table (every
-  bank, quality, grains and drone); a changed wave changes the drone and the
-  grains, each on its own.
-- `profile_blobs.mk` and `storage_blobs.mk`: version 3 profiles (bank table,
-  directory, unknown IDs, counts, start bank) and the saved bank's fallback,
-  built with `PLAITS_BLOBS`.
-- `blob_gate_test.sh`: five positive and twenty-seven negative blobs, each
-  refused for its named reason (`R_ARM_REL32` outside the blob, a version 1
-  blob importing the generator or naming services version 2, a state over the
-  slot, its own generator state; a library call outside an import, an import
-  of another shape or loading from another register, a branch into an
-  import, two local imports of one name, imports or a dependency count
-  without libraries, export tables on a model, missing or naming the
-  services, libc beyond `memcpy`, `memmove` and `memset`, a fixed pointer
-  into the blob).
-- `libm_blob_emu/build.sh` and `compare.py`: copied newlib `sinf`/`tanhf`
-  against the pinned toolchain, 84,489 inputs including subnormals, reduction
-  boundaries, infinities and NaNs, at two placements and both FPSCR modes.
-  Every sin/tanh/expm1 output word and per-input exception flag must match;
-  NZCV is incidental. The
-  unchanged gate checks three bases; the errno control must be refused.
-- `blob_emu/run_profiles.py` runs the render suite in overlapping profiles
-  that fit the existing bank-1 placement bounds, including the library gap
-  and terrain fixtures. Each profile keeps every stock model and the original
-  proof models for the fault and control cases. The combined model and switch
-  coverage must equal the full registry; every profile must pass. Compiled-in
-  reference code uses bank 2 so it cannot overwrite bank-1 blob fixtures;
-  the exported service tables retain their fixed bank-1 addresses.
-- `blob_emu/render_compare.py`: every OUT and AUX word and the generator's
-  state of the 24 stock models, Spectral Spiral, Phase Weave and a test sine
-  as blobs against the same classes compiled in (the stock models against
-  Plaits' own engines, built in the voice's order), at two placements and two
-  FPSCR modes; every model that calls a library also with its libraries
-  placed apart (four layouts); every 6-op patch; the libraries built in the emulator
-  as at synth entry; switch sequences with the slot and arena poisoned;
-  writes from blob or library code outside the slot, arena, stack and
-  outputs (a library's shared RAM included); canaries; section and library
-  faults (`RNGS`'s included, with the synth blob served only when `RNGS` is
-  valid) and the lock for every `WAVE`/`PLTS` outcome. A blob's first 48
-  OUT samples after each build must equal the compiled-in samples times the
-  fade-in, bit for bit, and every other OUT and AUX sample must equal them. Differences
-  after a return to a model that kept state compiled in, and Wave terrain's
-  reads past Plaits' wavetable (`KNOWN`), are reported as findings.
-- `build_region.sh` (run by the release build): every blob, the default
-  region (the 24 stock models and their four libraries in `PLTS`, the Rings
-  synth in `RNGS`), and `plaits_catalog.cc` regenerated and compared;
-  `blob_libraries.py` checks every model ID each blob serves lists exactly its
-  catalogue libraries, built there, and `blob_emu/build.sh` checks five wrong
-  catalogues are refused.
-
-The Rings synth blob (development only, `beads/blob/ABI.md` "Synth blobs"):
-- `rings_synth.mk`: the core at block 12 with sanitizers: sizes, a used bank
-  zeroed before `init` renders as fresh RAM, refused targets keep the
-  configuration, Beads' controls (clamps, FREEZE, Rings' chord hysteresis,
-  FEEDBACK's twelve zones), strum precedence for every SEED/PITCH patching
-  (triggers, PITCH steps, the 10 ms inhibit), the pitch bound against the
-  active chord tables read from Rings' source, and the scale's hysteresis at
-  a midpoint.
-- `rings_vanilla.py` (G1): Rings' sources equal Mutable Instruments master
-  except the four allowed edits, also after preprocessing; five faults caught.
-- `rings_emu/build.sh`: the blob at block 12 and 24, refused when built from
-  the unedited sources or with newlib's `errno`; vanilla references at each
-  block size, linked with the toolchain's libm.
-- `rings_emu/rings_compare.py`: every OUT and AUX word of the blob against
-  vanilla Rings (G2 at block 24, G2b at 12), 40 scenarios (six models and six
-  Disastrous peace FX at polyphony 1, 2 and 4, model, FX and core changes,
-  PITCH strums, a held tail), two placements, two FPSCR modes; a nudged
-  model gain must differ; writes outside the synth's RAM, stack, outputs,
-  controls and generator; canaries; no reconfiguration or FX clear inside
-  `render` (and some inside `configure`). Then G3: block 12 against vanilla
-  block 24, difference over RMS per scenario, with WAV pairs.
-- `six_op_blob.mk`: the 6-op blob's indexed algorithms compile every
-  algorithm to Plaits' render calls, and each index runs the renderer
-  Plaits' function pointer names.
-
-Feature checks beyond the table:
-- **Stereo width:** the unchanged Stock calculation and RNG sequence, zero displacement, full spread with zero randomness, CV clamping, stock and enabled [M] cycles, every saved width byte, the [A]+DRY/WET gesture, its meter and saving, unchanged bytes 12/13, WIDTH CV routing, processor and synth propagation, rendered grain pan retention, saved assignments through the stock destination clamp.
-- **Delay mode:** every stored byte value, preview and settled saving, Disabled at SIZE fully clockwise in every quality and channel mode, returning from delay to granular, detent boundaries, and neutral playback within 1e-7 FS with SIZE CV inside the detent.
-
-Expanded feature checks also cover custom scale ID15 through the actual audio
-callback in all four engines; reordered and removed saved selections; the
-permanent pitch extension distinguishing ID15 from legacy unset settings;
-Keep/Clear reverb tails through both synths and actual exit paths; stock
-versus faded delay-mode SEED latching in all four qualities; and the four
-profile choices of IDs 27-30, powered on through the firmware's own profile
-block: unity manual gain for a blank gain (saved gains win), Attacks
-thresholds, SEED unlatched with the latch options and fade, and the smooth
-PITCH law without the notch cue, plus the Off defaults; and the Mix law
-and Reverb input choices (IDs 32-33) from the profile. Recent notes is checked from the CV input to the grains.
-Factory reference output and finite custom-scale pitch conversion have
-focused checks. Module results are under [On a module](#on-a-module).
-
-## Coverage of the manual
-
-Of 117 behaviours in the Beads manual, the module page and the [April 2021 update notes](https://forum.mutable-instruments.net/t/beads-firmware-update-release-candidate/18572), host tests check 110.
-
-| Area | Behaviours | Host tests | Not covered by host tests |
-|---|---:|---:|---|
-| Recording quality, mono/stereo | 9 | 8 | 1 needs a module |
-| Input gain | 10 | 10 | |
-| FREEZE, buffer save, autosave | 9 | 9 | |
-| Grain generation: SEED, DENSITY | 16 | 16 | |
-| Grain playback: TIME, PITCH, SIZE, SHAPE | 13 | 12 | 1 untestable |
-| Attenurandomizers | 9 | 9 | |
-| Mixing, output, CV assignment | 14 | 11 | 2 need a module, 1 untestable |
-| Delay and slicer | 19 | 19 | |
-| Synth mode | 15 | 14 | 1 untestable |
-| Calibration and recovery | 3 | 2 | 1 untestable |
-| **Total** | **117** | **110** | **3 module, 4 untestable** |
-
-- **Only in part (3):** audio-rate FM and 1 V/octave pitch (granular and synth) are checked through the real CV input path with the default calibration. How closely a given module tracks depends on its own stored calibration.
-- **Module:** the left-channel crackle report (checked on a module since, below), and audio and triggers summed into OUT L when OUT R is unpatched.
-- **Untestable:** three compare with the original factory firmware, which the developers do not have; one needs a corrupted-storage sample, and none has been identified.
-
-## Before release
-
-A Drizzlet release requires zero open issues labelled `bug`, except those also labelled `other-module`: bugs in another module's firmware, such as a Peaks tuneup. The `release-gate` job lists every open bug and blocks approval if any Drizzlet bug is open. API pages can shift while read and skip a bug, so the gate reads all rows, pull requests included, twice, most recently updated first, and stops if the reads differ. A skip leaves a row missing or repeated in that read, so a bug open through both reads is missed only if matching changes land mid-read in both. A bug labelled during the reads, like one labelled after them, is left to the check at publication. Configure the owner as the sole required reviewer for the protected `release` environment and disable administrator bypass before pushing a release tag. The owner reviews the gate summary before approving. Publishing checks the open bug list again and requires its digest to match the one recorded before approval.
-
-External checks; scripts and results are not in this repository.
-
-| Check | Result |
-|---|---|
-| Frozen delay with negative FM (#33), host build with AddressSanitizer and UBSan | Previous code: out-of-bounds read. Fixed code: clean; output at FM 0 and +0.5 identical |
-| Wavetable interpolation past the last wave (#35) | Previous code: out-of-bounds read. Fixed code: clean; normal output identical |
-| Emulator comparison, GCC 9 against GCC 4.9.3 builds of the vanilla source (2026.10.16) | 20 of 20 scenarios bit-identical |
-| Emulator comparison against the previous release (2026.10.14) | 44 of 44 scenarios bit-identical: all four qualities, extreme knobs, wavetable synth, freeze, save/restore, clipping, input gain, 16 grain-scheduler cases |
-| Instruction counts | No audio-path function grew |
-| Damaged settings, on a development board with the same processor and caches on | 8 of 8 cases pass with real uncorrectable flash errors: errors reported instead of crashing, no stale data from the cache, clean reads after a failed one, erase and rewrite, and interrupts held off for under 1 µs |
+- [Results on a module](#on-a-module), newest first
+- [What isn't tested](#not-tested)
+- [Automatic tests](#automated-every-push), and [how much of the Beads manual they cover](#coverage-of-the-manual)
+- [Checks before a release](#before-release)
+- For developers: [totals and release builds](#totals-and-release-builds), [options checks](#options-checks), [settings sector tool](#settings-sector-tool), [CI groups](#host-ci-groups), older host measurements for [Beta 4](#beta-4-host-measurements) and [Beta 3](#beta-3-host-measurements)
 
 ## On a module
 
@@ -282,124 +15,6 @@ External checks; scripts and results are not in this repository.
 - an ST-LINK debug probe reads the processor's state without stopping it;
 - an oscilloscope captures both outputs;
 - a laptop plays audio into the inputs.
-
-### 2026.10.14
-
-| # | Check | Result |
-|---|---|---|
-| 1 | Install with the release update file, over the stock 2021 firmware | Decoded first time; new firmware running |
-| 2 | Settings from an earlier Drizzlet survive the update | Yes |
-| 3 | Options page: change the limiter, wait one second, power cycle | Saved and kept |
-| 4 | Frozen-buffer save and restore across a power cycle | Restored audio plays, stereo |
-| 5 | A setting saved while the buffer is being saved | Restore still complete (the recorded tone plays back) |
-| 6 | Frozen delay, FM swept negative with SEED low, held and pulsed | No faults in 1,200 samples of the program counter |
-| 7 | Stock firmware (2021 release) loads a Drizzlet save | Yes: restored audio plays |
-
-### 2026.10.16
-
-Control voltages and gates from the Bela; OUT L on the oscilloscope; flash activity from samples of the program counter.
-
-| # | Check | Result |
-|---|---|---|
-| 1 | Install with the release update file, over the 2021 firmware | Decoded; new firmware running; the settings read back (trigger output, FREEZE, mode) unchanged |
-| 2 | Crackle recipe (#1), below | No clicks in 83 s (2021 firmware: 145 in 21 s) |
-| 3 | 20 s LFO into FREEZE, autosave on (#56) | Flash activity in the first cycle only (11–15 s), none in the next 77 s; the 2021 firmware showed it every cycle |
-| 4 | Frozen-buffer save from the FREEZE gate, then the same image re-flashed by the debug probe while still frozen | Flash activity for 7 s, ending before the restart; after it FREEZE was back on and the restored audio played (1.4 V RMS, inputs silent, grains from a DENSITY CV) |
-| 5 | Monophonic grains (#31): SEED pulsed 10 times a second into long grains | Quality LED [A] at half brightness. Between triggers the envelope dips to 23 % of its peak (81 % with monophonic grains off); 48 % of its power is at 10 Hz and harmonics (5 % off) |
-| 6 | Wavetable synth, Automatic (Stock) (the default): both inputs unplugged, SEED pulsed 10 times a second | Plays (1.4 V RMS); silent without the pulses, since a patched, unlatched SEED jack is the only grain trigger |
-
-Wavetable synth Manual, the delay clock fix (#57) and the frozen-delay slice fix (#33) were checked by host tests only.
-
-**Crackle (#1).** Settings: DENSITY 0.98, PITCH +24 semitones, SIZE 0.92 (just below delay) and SHAPE 0.5, set by CV; DRY/WET fully clockwise, FEEDBACK and REVERB fully counter-clockwise; Bright digital; music into both inputs. OUT L went to a scope with OUT R unplugged, so it carried L+R. A detector counted clicks on the scope captures:
-
-| Firmware | Clicks | Output observed |
-|---|---:|---:|
-| 2021 forum release | 145 | 21 s |
-| 2024 recovery firmware | 164 | 20.6 s |
-| Vanilla source, same GCC 4.9.3 compiler | 0 | 14 s |
-| Drizzlet 2026.10.16 | 0 | 83 s (four runs) |
-
-Reverse, square-envelope, low-pitch and no-grain variants gave no clicks on any firmware. A desktop run of both grain schedulers produced none either, so the DSP logic is not the cause; CPU timing is the working hypothesis (the 2024 scheduler costs more in that range). Drizzlet peaks at 105,346 cycles (87.8%) on the recipe; the 2024 firmware was not timed on the module. The source difference is in CHANGELOG.md.
-
-### Beta 1
-
-Recorded with a Focusrite Scarlett 18i8: both outputs, a copy of the input
-signal and a timecode from the Bela for alignment. CPU load comes from a
-calibration build: the same code with timing counters added.
-
-**Release candidate 3 against the vanilla source** (2026-10-17), same panel
-settings. *Measured* scenarios record values for comparison and have no pass
-threshold.
-
-| Scenarios | Vanilla source | Drizzlet |
-|---|---|---|
-| Dry path; PITCH, TIME, SIZE and SHAPE CV; SEED; FREEZE gate; gated DENSITY; latched clock; monophonic grains; dry and wet output in the qualities checked | 15 pass | 15 pass |
-| Dry crosstalk | Inconclusive (the laptop's playback skipped) | Pass |
-| Dry output, first quality; three delay scenarios | Inconclusive (measurement limits) | Inconclusive, same reasons |
-| Input gain and limiter, delay echoes | Measured | Measured |
-| Random amounts for PITCH, TIME, SIZE and SHAPE | Measured | Measured |
-| Wavetable synth, inputs unplugged | Pass | Pass |
-| Drizzlet only: limiter Fast and Off, three [M] destinations | | Measured |
-| Drizzlet only: Clouds-style switching | | Inconclusive here, pass on release candidate 5 |
-| Drizzlet only: all nine pitch scales | | Measured, see below |
-
-Compared with vanilla source: no firmware differences, dropouts or digital
-clipping. Test errors were corrected. Click candidates came from music, delay
-echoes and synth audio, at similar counts in both builds.
-
-**Pitch scales.** With PITCH randomness turned up, 222 grains were detected
-across the nine scale settings. Every one landed on a note of its scale, the
-worst within 4.6 cents.
-
-**CPU load on the module.** Peak cycles for the whole audio callback, including
-codec and control input handling; the budget is 120,000 cycles per block. The
-shared settings are DENSITY 0.95, SIZE 0.85, PITCH +24 semitones, Bright
-digital, with inputs playing.
-
-| Settings | Peak cycles | Budget |
-|---|---:|---:|
-| Delay mode | 72,472 | 60% |
-| Sunny tape | 76,746 | 64% |
-| Default options (heaviest grain case) | 102,009–103,223 | 85–86% |
-| Crackle recipe, Clouds-style reverb | 105,346 | 87.8% |
-| Clouds-style reverb | 105,720 | 88.1% |
-| Clouds-style reverb and Raag Shri scale | 105,761 | 88.1% |
-| Synth mode, inputs unplugged | 108,590 | 90.5% |
-
-No audio underruns in any capture. The vanilla source has no timing counters,
-so it was not timed the same way.
-
-**Release candidate 5** (2026-10-18, Beta 1). Since candidate 3: Clouds-style
-modulation rate, explicit GCC 9 rounding and tidying. Default-option emulator
-audio remains identical. Module checks:
-
-| Check | Result |
-|---|---|
-| Clouds-style switching, A/B/A | Pass |
-| PITCH CV, gated DENSITY | Pass |
-| Clouds-style CPU | 105,764 cycles (88.1%), no underruns, same as release candidate 3 |
-| Wavetable synth | Inconclusive: the noise rule expects a quiet start, which wavetable synth never has |
-| Dry path | Inconclusive: weak alignment, as before |
-| Delay | Inconclusive at first: the alignment check fell 0.13 s short. Reduced again with the check corrected: loop period pass, pitch shift and echo levels measured |
-| Dropouts, clipping | None |
-| Click candidates | None in Clouds-style, PITCH, DENSITY or CPU recordings; dry path, delay and wavetable synth at the counts seen before |
-
-**Test module totals** (2026-10-11 to 2026-11-17). Firmware installs:
-
-| Firmware | Debug probe | Audio file |
-|---|---:|---:|
-| 2021 forum release (and rebuilds) | 8 | 4 |
-| 2024 recovery firmware (and rebuilds) | 14 | 2 |
-| Vanilla source (and timing builds) | 30 | 2 |
-| Drizzlet (all builds) | 192 | 8 |
-| Beads tuneup | 17 | 2 |
-| Storage recovery tool | 0 | 2 |
-| Reverse-engineered port | 0 | 1 |
-| **Total** | **261** | **21** |
-
-Every probe install verified, as did 112 settings sector writes and 13 calibration copy erases; six probe attempts stopped at a check before writing. Every audio install booted; one quiet audio update stopped partway, and replaying it at full volume worked. No bench write targeted the bootloader sector, and on 2026-11-17 the module was back on the Beta 3 release. The most-written flash sector has used under 3% of its rated 10,000 erases (estimated; erases before 2026-10-30 are partly reconstructed).
-
-To 2026-11-17, about 63 hours of automated runs on the module (about 9.5 before the Beta 1 sessions, 34 more to the Beta 2 release, 14.5 to the Beta 3 release and 5.4 after it), counted from run logs, excluding waits for owner actions; a run recorded by several instruments counts once.
 
 ### Release candidate 2
 
@@ -664,59 +279,444 @@ Not yet checked on the module: a damaged calibration restored from its copy (hos
 
 The factory calibration was restored by debug probe after each saved run. Before calibrating, the Module Tester's 1 V and 3 V read about 2.5 mV low and Scales' 2–4 mV high, against the factory calibration.
 
-## Beta 3 host measurements
+### Beta 1
 
-- Attack sensitivity, synthetic drums: High caught ghost notes 6 dB below the
-  main hit where Normal caught about half; Low kept every main hit and ignored
-  ghosts 3 dB down. Noise jumping by up to 6 dB every 10 ms: High marked 4
-  false attacks in 4 s, Normal none. Steady and tremolo tones: none at any
-  setting.
-- Delay SEED latch fade: the choice is made once per block outside the sample
-  loop; Off runs the stock delay code with no extra instructions per block
-  (GCC 9 disassembly).
-- PITCH knob: read once per audio block; Notches runs the stock law plus one
-  comparison.
-- Mix law: wet against dry at 9 o'clock (20%) is −7.6 dB with Gentle,
-  −2.5 dB stock (Clouds −8.8 dB); at noon Gentle's wet is 3.5 dB under
-  stock. Rendered grain levels follow the law: at 20% the wet energy is
-  0.1296 (stock) and 0.0400 (Gentle) of fully wet, the squared gains.
-- Reverb input: with Grains, fully dry leaves no reverb tail and the dry
-  passes unducked with REVERB up; stock reverbs the dry in all three
-  engines checked (granular, delay, spectral).
-- Both choices: `Processor::Process` makes one test per block and runs the
-  stock block when TIME scan, Mix law and Reverb input are all off; the
-  options run a copy of the block in `processor_options.cc`. Measured on the
-  GCC 9 release ELF in an emulator (instructions, not cycles), nine
-  granular, delay and spectral scenarios: Off output is identical to the
-  previous build and `Process` runs 4-8 fewer instructions per block. The
-  test alone moved register allocation by 1-4 more; computing
-  `sample_rate()` once (same output) more than recovers it. Heavy
-  granular (Bright digital, stereo, Clouds-style, diffusion, 52,126 per
-  block Off): Gentle +85, Grains +94, both +91; TIME scan On costs 77
-  more than before, still the same output. Flash +8.5 KB.
-- Plaits banks: FEEDBACK uses stmlib's hysteresis quantizer over eight equal
-  detents. Against the first Beta 3 build's inset range, detent edges move by
-  at most 0.58% of the knob's travel. A bank change now keeps the knob's
-  side of a detent edge; before, hysteresis worked on the model number, so at
-  noon green to red gave red's fourth model and red to yellow yellow's fifth,
-  whichever side the knob came from. Idle voices start on model 0 on every
-  synth entry (before, re-entry started them on the last selected model).
-- Plaits Speech word banks (#225): stock decodes a whole bank in the block
-  that selects it, up to 164,041 cycles for the largest (926 frames) on the
-  Seed3. At most one voice changes bank per block (host count over drone,
-  notes at every DENSITY, FREEZE, stepped, fast and random TIME), so the
-  module's 169.8% was one decode. The bank now decodes 32 frames per block
-  (at most 8,092 cycles); the voice holds its current frame meanwhile and a
-  word triggered then starts when the bank is loaded: 7, 7, 16, 18 or 28
-  blocks later (1.75 to 7 ms) for banks 1 to 5, each time a voice changes
-  bank. From then on the output is sample-exact to Mutable
-  Instruments' code with the change made at that block. Seed3, six voices
-  (`PlaitsVoice` only), worst block before and after: note on a new bank
-  every block 179,243 and 54,852; all six voices changing bank in one block
-  1,000,112 and 62,409; five String voices beside Speech notes changing bank
-  221,951 and 64,875, against six steady String voices at 65,290. Module
-  estimate (69.8% with String, plus the Seed3 difference x 1.044): about 70%
-  at worst; the stock sweep estimates 169%, as measured.
+Recorded with a Focusrite Scarlett 18i8: both outputs, a copy of the input
+signal and a timecode from the Bela for alignment. CPU load comes from a
+calibration build: the same code with timing counters added.
+
+**Release candidate 3 against the vanilla source** (2026-10-17), same panel
+settings. *Measured* scenarios record values for comparison and have no pass
+threshold.
+
+| Scenarios | Vanilla source | Drizzlet |
+|---|---|---|
+| Dry path; PITCH, TIME, SIZE and SHAPE CV; SEED; FREEZE gate; gated DENSITY; latched clock; monophonic grains; dry and wet output in the qualities checked | 15 pass | 15 pass |
+| Dry crosstalk | Inconclusive (the laptop's playback skipped) | Pass |
+| Dry output, first quality; three delay scenarios | Inconclusive (measurement limits) | Inconclusive, same reasons |
+| Input gain and limiter, delay echoes | Measured | Measured |
+| Random amounts for PITCH, TIME, SIZE and SHAPE | Measured | Measured |
+| Wavetable synth, inputs unplugged | Pass | Pass |
+| Drizzlet only: limiter Fast and Off, three [M] destinations | | Measured |
+| Drizzlet only: Clouds-style switching | | Inconclusive here, pass on release candidate 5 |
+| Drizzlet only: all nine pitch scales | | Measured, see below |
+
+Compared with vanilla source: no firmware differences, dropouts or digital
+clipping. Test errors were corrected. Click candidates came from music, delay
+echoes and synth audio, at similar counts in both builds.
+
+**Pitch scales.** With PITCH randomness turned up, 222 grains were detected
+across the nine scale settings. Every one landed on a note of its scale, the
+worst within 4.6 cents.
+
+**CPU load on the module.** Peak cycles for the whole audio callback, including
+codec and control input handling; the budget is 120,000 cycles per block. The
+shared settings are DENSITY 0.95, SIZE 0.85, PITCH +24 semitones, Bright
+digital, with inputs playing.
+
+| Settings | Peak cycles | Budget |
+|---|---:|---:|
+| Delay mode | 72,472 | 60% |
+| Sunny tape | 76,746 | 64% |
+| Default options (heaviest grain case) | 102,009–103,223 | 85–86% |
+| Crackle recipe, Clouds-style reverb | 105,346 | 87.8% |
+| Clouds-style reverb | 105,720 | 88.1% |
+| Clouds-style reverb and Raag Shri scale | 105,761 | 88.1% |
+| Synth mode, inputs unplugged | 108,590 | 90.5% |
+
+No audio underruns in any capture. The vanilla source has no timing counters,
+so it was not timed the same way.
+
+**Release candidate 5** (2026-10-18, Beta 1). Since candidate 3: Clouds-style
+modulation rate, explicit GCC 9 rounding and tidying. Default-option emulator
+audio remains identical. Module checks:
+
+| Check | Result |
+|---|---|
+| Clouds-style switching, A/B/A | Pass |
+| PITCH CV, gated DENSITY | Pass |
+| Clouds-style CPU | 105,764 cycles (88.1%), no underruns, same as release candidate 3 |
+| Wavetable synth | Inconclusive: the noise rule expects a quiet start, which wavetable synth never has |
+| Dry path | Inconclusive: weak alignment, as before |
+| Delay | Inconclusive at first: the alignment check fell 0.13 s short. Reduced again with the check corrected: loop period pass, pitch shift and echo levels measured |
+| Dropouts, clipping | None |
+| Click candidates | None in Clouds-style, PITCH, DENSITY or CPU recordings; dry path, delay and wavetable synth at the counts seen before |
+
+**Test module totals** (2026-10-11 to 2026-11-17). Firmware installs:
+
+| Firmware | Debug probe | Audio file |
+|---|---:|---:|
+| 2021 forum release (and rebuilds) | 8 | 4 |
+| 2024 recovery firmware (and rebuilds) | 14 | 2 |
+| Vanilla source (and timing builds) | 30 | 2 |
+| Drizzlet (all builds) | 192 | 8 |
+| Beads tuneup | 17 | 2 |
+| Storage recovery tool | 0 | 2 |
+| Reverse-engineered port | 0 | 1 |
+| **Total** | **261** | **21** |
+
+Every probe install verified, as did 112 settings sector writes and 13 calibration copy erases; six probe attempts stopped at a check before writing. Every audio install booted; one quiet audio update stopped partway, and replaying it at full volume worked. No bench write targeted the bootloader sector, and on 2026-11-17 the module was back on the Beta 3 release. The most-written flash sector has used under 3% of its rated 10,000 erases (estimated; erases before 2026-10-30 are partly reconstructed).
+
+To 2026-11-17, about 63 hours of automated runs on the module (about 9.5 before the Beta 1 sessions, 34 more to the Beta 2 release, 14.5 to the Beta 3 release and 5.4 after it), counted from run logs, excluding waits for owner actions; a run recorded by several instruments counts once.
+
+### 2026.10.16
+
+Control voltages and gates from the Bela; OUT L on the oscilloscope; flash activity from samples of the program counter.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Install with the release update file, over the 2021 firmware | Decoded; new firmware running; the settings read back (trigger output, FREEZE, mode) unchanged |
+| 2 | Crackle recipe (#1), below | No clicks in 83 s (2021 firmware: 145 in 21 s) |
+| 3 | 20 s LFO into FREEZE, autosave on (#56) | Flash activity in the first cycle only (11–15 s), none in the next 77 s; the 2021 firmware showed it every cycle |
+| 4 | Frozen-buffer save from the FREEZE gate, then the same image re-flashed by the debug probe while still frozen | Flash activity for 7 s, ending before the restart; after it FREEZE was back on and the restored audio played (1.4 V RMS, inputs silent, grains from a DENSITY CV) |
+| 5 | Monophonic grains (#31): SEED pulsed 10 times a second into long grains | Quality LED [A] at half brightness. Between triggers the envelope dips to 23 % of its peak (81 % with monophonic grains off); 48 % of its power is at 10 Hz and harmonics (5 % off) |
+| 6 | Wavetable synth, Automatic (Stock) (the default): both inputs unplugged, SEED pulsed 10 times a second | Plays (1.4 V RMS); silent without the pulses, since a patched, unlatched SEED jack is the only grain trigger |
+
+Wavetable synth Manual, the delay clock fix (#57) and the frozen-delay slice fix (#33) were checked by host tests only.
+
+**Crackle (#1).** Settings: DENSITY 0.98, PITCH +24 semitones, SIZE 0.92 (just below delay) and SHAPE 0.5, set by CV; DRY/WET fully clockwise, FEEDBACK and REVERB fully counter-clockwise; Bright digital; music into both inputs. OUT L went to a scope with OUT R unplugged, so it carried L+R. A detector counted clicks on the scope captures:
+
+| Firmware | Clicks | Output observed |
+|---|---:|---:|
+| 2021 forum release | 145 | 21 s |
+| 2024 recovery firmware | 164 | 20.6 s |
+| Vanilla source, same GCC 4.9.3 compiler | 0 | 14 s |
+| Drizzlet 2026.10.16 | 0 | 83 s (four runs) |
+
+Reverse, square-envelope, low-pitch and no-grain variants gave no clicks on any firmware. A desktop run of both grain schedulers produced none either, so the DSP logic is not the cause; CPU timing is the working hypothesis (the 2024 scheduler costs more in that range). Drizzlet peaks at 105,346 cycles (87.8%) on the recipe; the 2024 firmware was not timed on the module. The source difference is in CHANGELOG.md.
+
+### 2026.10.14
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Install with the release update file, over the stock 2021 firmware | Decoded first time; new firmware running |
+| 2 | Settings from an earlier Drizzlet survive the update | Yes |
+| 3 | Options page: change the limiter, wait one second, power cycle | Saved and kept |
+| 4 | Frozen-buffer save and restore across a power cycle | Restored audio plays, stereo |
+| 5 | A setting saved while the buffer is being saved | Restore still complete (the recorded tone plays back) |
+| 6 | Frozen delay, FM swept negative with SEED low, held and pulsed | No faults in 1,200 samples of the program counter |
+| 7 | Stock firmware (2021 release) loads a Drizzlet save | Yes: restored audio plays |
+
+## Not tested
+
+Everything above used one module. Also done on it for release candidate 3 (2026-10-17): trim, freeze, power cycle and stock downgrade with a trimmed save. Options page LED colours were checked by eye for all pitch scales, the limiter and a few other settings, not yet for every value.
+
+- More than one module, or different hardware revisions.
+- Long sessions and temperature.
+- Power cuts while the settings memory is rewritten. About once every 4,000 settings saves, Mutable Instruments' storage code erases the settings sector and rewrites calibration and settings. A power cut during that rewrite loses the settings being saved; the calibration copy keeps the calibration. The host tests check this window and that the full rewrite keeps everything.
+- The module's noise floor (hiss, #59), planned for a later release.
+- Attack sensitivity on a module.
+- Listening tests of the limiter modes. Their code is unchanged since the limiter's own measurements.
+- The full bench suite was not rerun on 2026.10.16.
+
+Report problems in [this repository's issues](https://github.com/insolentconstruct/eurorack/issues).
+
+## Automated (every push)
+
+Host programs use sanitizers. After README.md edits, run `python3 beads/build/tools/readme_text.py` to rewrite README.txt. After guide-generator edits, run
+`ASAN_OPTIONS=detect_leaks=0 ./build/options_tables | python3 beads/build/tools/options_guide.py`.
+`make -f beads/build/tools/options_tables.mk test` checks both formats,
+72-column text, firmware tables, guides and release packaging, and pins the
+permanent Plaits model and library IDs in `profile-features.json`.
+
+| Check | What it covers |
+|---|---|
+| Reproducible build | App, bootloader, synth-data region, full image, combo and WAV must match pinned SHA-256 hashes. The RC1 proof uses the bootloader decoder and compares the payload against `image.bin` padded with erased bytes to a whole block. |
+| `beads/test/options.mk` | Options page: entry, pages (optional pages 5-7: order, wrap, LED masks), knob zones, one-second save-on-settle, close gestures, the optional page preview and opening page (off by default; walk skipped at once on every page, first used page and knob, held entry, idle timeout, unchanged saves), the optional idle timeout (off by default; restarts, jitter, slow cumulative turns, holds, clock wrap, unchanged and pending saves), settings format. Stock UI: [M] routing, amounts and LEDs, the autosave chord and display, SEED latch gestures, quality cycling, the [A] gain hold (acting on release), manual gain and meter, the input-level blink, the FREEZE LED while saving, recovery mode keeping calibration, input patch detection, the quality lock while frozen, the trigger-output chord, the overwrite indicator, a corrupted calibration rewritten once. Limiter arithmetic and mode switching. Monophonic grain gesture, LED cue and saving; engine setting (zones, LED, applied when the page closes), storage and the [A] hold; pitch and reverb option storage, zones and scale cycling; Random pitch steps' three zones, colours and saving; trim gesture and FREEZE gate. Settings saves until the flash sector fills and rolls over, with power cut at each of the six rewrite steps: options and calibration survive a clean rollover, and the windows where the stock storage loses them are pinned. Settings storage (#149): a stale flash error flag, refused or stuck erases, refused programs and a non-blank free slot never write over old records, and normal saves match stmlib's byte for byte; the Plaits bank gesture: stepping, wrap, saving, the profile's starting bank, its [A] cue, FREEZE kept, buffer trim in granular and the wavetable synth, and custom profiles with Synth start or monophonic grains on [A]+FREEZE |
+| `beads/test/pitch_quantizer.mk` | Major and Minor pentatonic grids and nearest-note boundaries, negative pitches, octave wrapping and ties; randomized pitch on scale notes, including microtonal scales; custom bank boundaries, repeat intervals and finite pitch ratios at the full synth input range; hysteresis for the continuous synths: noise at a midpoint holds the note, which changes 1/16 of a step past it, built-in and custom scales, afresh after a new scale is published; Recent notes: a note counts once the CV settles (stepped after 10 ms; glides from 6.7 down to 0.12 semitone per second, with noise, an RC glide and vibrato add no notes on the way; the bench melody with 0.1 to 1 s glides and 0.02 semitone RMS noise at 4 readings per ms, and 0.143 semitone per second glides under 20 noise seeds), draws stay within the newest one to eight notes, Free when unpatched, the scale applied afterwards, Free and Fifths and octaves unchanged |
+| `beads/test/clouds.mk` | Stock output hashes, Clouds-style output and switching, diffuser impulse energy and stereo channels |
+| `beads/test/gain.mk` | Input gain with sanitizers: the learning window, headroom after a level rise, digital and tape clipping, and gain on quiet inputs; a gain ceiling changed while playing ramps both ways, then returns to the stock path |
+| `beads/test/trigger.mk` | Grain triggering with sanitizers: free-running rates at both ends of DENSITY, silence at noon (free and clocked), clock probability and divisions, SEED and gate enabling, one grain per press or gate at noon, density FM, and SEED latch Sync as a hard sync (a grain per edge, also with a clock faster than DENSITY's rate and at noon); Sync and Add edges as regular as a clock; hours without an edge keep the divider arithmetic in range and still resynchronize |
+| `beads/test/granular.mk` | Grain playback and attenurandomizers with sanitizers: TIME, direction, SIZE, SHAPE, the PITCH notches and the smooth PITCH law, patched and unpatched knob laws, random distributions and the shared random stream; through the processor, parameters fixed at grain start, envelopes, voice stealing and the grain count, PITCH CV response, random pan, and CV channel separation; monophonic grains fading earlier grains; quantized grain pitch and trimmed-window reads; Recent notes grains; the first grain after hours without one steals as after a ten-second pause |
+| `beads/test/delay.mk` | Frozen delay with sanitizers: clocked delay with short and start-up clock intervals, free-running delay with FM from −0.7 to +0.5, slice changes only at slice boundaries, every clock divider ratio, and the clock's idle counter stopping at its limit; every tap reads a valid delay. Also DENSITY and its CV, the secondary tap, SEED clocking and its crossfade, TIME multipliers, SHAPE envelopes (one shape per sample, equal to the stock per-tap envelopes) and TIME's random modulation |
+| `beads/test/abyss.mk` | Impulse delay, tail decay, FREEZE retention, onset shaping, shimmer and dry bypass at 48, 32 and 24 kHz. No DC held while frozen (a chord, and a 30 Hz worst case). PITCH notch, subtle detune, fifth and octave in both directions. |
+| `beads/test/oliverb.mk` | Oliverb at Parasites' 32 kHz: shimmer settings that held at 24 or 48 kHz die away, a setting Parasites holds still self-oscillates, FREEZE holds, and an output hash equal to the earlier 32 kHz path |
+| `beads/test/backup.mk` | Frozen-buffer save format byte by byte; no save before 10 s of FREEZE and a clean cancel; stock saves are not restored; out-of-range headers refused when loading; corrupted audio or header refused on saves carrying the CRC tag; power lost at 428 points (including half-erased sectors) never restores a partial save; flash errors at 103 points abandon cleanly; trimmed and empty buffer saves, older saves, invalid lengths and trim under a FREEZE gate; settings saved during a save; the backoff after finished and cut-short saves and slow FREEZE cycles, its cap and resets, across the clock wrapping and after a restored frozen buffer |
+| `beads/test/wavetable.mk` | Synth mode with sanitizers: last-bank, last-wave reads stay inside the table, and the guard row matches the last wave; the FM bank's four frequency ratios; FEEDBACK's bank selection and its hysteresis; dry/wet, FREEZE, the output resolution of each quality, 1 V/octave and pitch spread, and the dry sine level at octaves from C3 to C9; quantized synth grains; stereo width in rendered grains (Stock, zero, small and full displacement, CV clamped at both ends, grains keep the width they started with); the first grain after hours without one steals as after a ten-second pause |
+| `beads/test/processor.mk` | The whole audio processor with sanitizers: each quality's sample rate, bit depth and buffer length, mono and stereo; FREEZE from the button and the gate; frozen grains keep playing; the crossfade when recording resumes; trim dispatch for every quality, mono and stereo |
+| `beads/test/mix.mk` | Mixing with sanitizers: feedback into the recording, feedback saturation per quality, dry/wet, reverb after dry/wet and its tail when the send is closed, stereo output from a mono recording, feedback echoes in delay mode; the Mix law's stock and gentle gains and rendered grain levels; Reverb input Grains (no reverb fully dry, the dry neither sent nor ducked, delay and spectral); the options block matching the stock block bit for bit with no option on (every quality, mono, Clouds-style, diffusion, delay mode, spectral, gate output) |
+| `beads/test/firmware.mk` | The firmware's own start-up, main loop and audio callback (`beads.cc`, unmodified) with hardware stubs and sanitizers: grain intervals kept in range after hours without a grain, granular and synth; the wavetable synth after 10 s and on a [A] hold, mono/stereo switching, the quality lock while frozen, the overwrite indicator, the trigger output, CV routing, the power-on reset and corrupted-calibration branches, the pitch chain from CV input, and leaving the wavetable synth with a frozen buffer; pitch-scale CV routing and reverb switching; a saved pitch scale reaching wavetable synth grains (Automatic and Manual, random and CV, across a reboot) while the continuous oscillator stays unquantized; switching to and from the spectral engine (fade, cleared recording, frozen buffer kept in flash and restored with granular, no wavetable synth, no flash writes while frozen). A check keeps the test's copy of the main loop identical to `main()`'s; the Plaits banks from a blank sector, [A]+FREEZE to the played model, power cycles and a profile's starting bank; Mix law and Reverb input set at power-on by the profile, Off by default, both synths unchanged; Recent notes from PITCH CV through the main loop to the grains; Snap and trigger with SEED unpatched (a grain per hit on top of DENSITY's, frozen too, no marks while frozen, none at FREEZE changes; delay knob timing and both synths unaffected); a Processor change while frozen playing on until FREEZE is released; slow [A] gestures (width, diffusion, trim, Plaits bank) not pre-empted by the hold; custom layouts with Monophonic or Buffer trim on the [A] hold, or Synth start without a gesture, refused; the Resonator profile choice setting each placement at power-on, Off by default, both synths unchanged; page 5 placing it live and setting Material and Ring time, saved across a power cycle, exact profile values replacing curated ones; [M] reaching resonator damping after REVERB, the CV moving damping and not FEEDBACK, its LEDs, cleared when the resonator turns off, when a synth starts and at power-up; a SEED press striking it through the callback, not the press that unlatches SEED, and a patched latched jack's edge; a calibration run that doesn't complete (a step rejected after the offsets or the pitch, or left by the autosave chord, with a sector rewrite during it) changing nothing in use or in flash; the rejection blink for a recalibration while the profile is refused; the factory test repeating its last step; Oliverb starting the codec at 32 kHz for every quality with the quality's input clipping, and a quality change in Oliverb and back keeping the tail sample for sample, with the clipping change ramped under live input; switching from tape to digital through a non-reset gain initialization clips hard from the first sample; block traces of Oliverb handoffs at each rate and their hold under panel or jack FREEZE; Spectral keeps playing through a one-second flash erase that holds up the main loop; factory calibration saved in the main loop before the serial reply, with restart deferred during the save |
+| `beads/test/codec.mk` | Real codec driver with a fake HAL: reset asserted during old clocks, 2048 old-rate frames before clock removal, new clocks stable before reset release, silent TX and callback detached throughout, unchanged boot start, null callback and SAI initialization failures; the one-frame output delay: output equals input shifted by one frame, the carried frame stored before the callback; a pause letting both queued blocks play out before each half falls silent |
+| `beads/test/spectral.mk` | Spectral engine with sanitizers: CMSIS and ShyFFT conventions (imaginary sign, Nyquist slot, inverse scaling); the 4096-point FFT set-up equal to CMSIS' generic one; the port against Clouds' own phase vocoder fed the same input and parameters: identical with ShyFFT, 94/77/63 dB agreement with CMSIS in plain settings (coarse quantization and glitches turn rounding into whole steps); every quality, mono and stereo, through the whole processor with pinned hashes; diffuser and delay mode off; controls drawn once per frame, freeze, glitch and the pitch scale, with its hysteresis at a midpoint; the recording cleared on engine changes |
+| `beads/test/delay_mode.mk` | Delay mode through the processor with sanitizers: continuous playback with SIZE fully clockwise, the fade when switching modes, the pitch shifter and its bypass at noon, the delay bandwidth control and SIZE CV |
+| `beads/test/attack.mk` | Attacks: hit detection on the input and its three sensitivities, marks in the recording, grain starts moved onto them, Off leaving the grains alone; a hit at noon with no randomness plays centred, latched or not, at every quality |
+| `beads/test/feedback_diffuser.mk` | Evolving frozen feedback: a stable loop, running only while FREEZE is on, cleared after a fade |
+| `beads/test/plaits_synth.mk` | Plaits synth: every model renders, with and without AUX (five engines skip it, as in the firmware), the 6-op banks unpacked once for all voices as each engine unpacks them, with notes switching banks on every voice pinned to per-voice unpacking, voice allocation, the drone ending through the low-pass gate without a step, the eight-model banks on FEEDBACK (detents, both ends and the held detent, including at noon, after a bank change, notes keeping their model), FREEZE sustain, RAM bounds; Speech word banks: the sliced decode matches Mutable Instruments' for every bank and after interrupted loads, at most 32 frames per block, and the word after a bank change is sample-exact to Mutable Instruments' controller with the change made once the bank is loaded; a waiting word is dropped by a Reset or the phonemes; the last consonant reads nothing past the phoneme table; the bit-reversal table matches a computed reversal for all 256 bytes; the banks decoded once for all voices leave each voice's RAM as its own decode does, call for call |
+| `beads/test/profile.mk` | Profile validation, feature modes/control allocation (only Synth start on the [A] hold; Synth start needs a gesture unless Automatic), page slots 1-21, defaults and packed settings; ordered custom scale banks, IDs, UTF-8 names, finite note/repeat limits, reserved bytes, checksums, malformed banks and absent selections; the valid and invalid profiles in `profile_cases.txt`, which Hygrostat's codec must answer alike; the factory profile fades a delay-mode SEED latch, and Off parses |
+| `beads/test/storage.mk` | Damaged settings: an uncorrectable flash error at each calibration and settings record the firmware reads, bad checks, blank sectors with and without the calibration copy, interrupted saves and rewrites; nothing written while damaged; the SEED repair, the calibration it keeps, failed erases and programs, and power lost at each repair step; a calibration copy in one sector after every erase and program of a save; State as stock writes it, with older releases' bytes 10–23 ignored; each saved option's record byte, dormant values and the not-set rule; the optional start quality (#287): once per new profile, over stock and older saves, after a settings reset, never over a frozen recording, and the saved profile identity; a recalibration reported as refused, with nothing written, while writes are locked |
+| `beads/test/record.mk` | The options record in sector 14: appends, record before State, the unsigned checksum, other versions and bad tags, sizes or checksums, torn slots, a full journal; power cut at each compaction step; compaction refused unless the settings sector's calibration is readable, usable and in use; a stale mirror refreshed; the factory-calibration guard; an implausible settings sector with a cut at every recalibration step; SEED resets through append or compaction; low supply; gestures across reboots; Beta 3 downgrades and recalibration; foreign records in either sector (stock's overwrite and boot fault, kept from the design study); a record slot that never programs, compacted once per power-up, with a cut at each step |
+| `beads/test/power_cut.mk` | Power cut at every erase and program of each save that erases a sector (rollover, compaction, recalibration, a recalibration from the copy alone, a boot restore, an RC1 journal with no free slot, a stale copy calibration, a staged restore, restores from factory values and a stock recalibration, a stock sector's rollover), clean or tearing the operation: never the defaults, [A]'s refusal cue exactly when the reboot loses the options, a second boot agrees and leaves nothing pending, a calibration stays in flash, the next save works, and stock reads, appends and recalibrates over the result; stock reads the calibration carrying the snapshot (#447, #453); the save's read-back answering as a boot from flash, staged records included, and only under a usable calibration; a boot with no usable calibration keeping [A] quiet |
+| `beads/test/resonator.mk` | The modal resonator with sanitizers: the bank alone (the fundamental rings, decays, modes at 0.49 of the rate silent, the mono sum equal to both halves); tuning by PITCH and CV (not randomness), Recent notes, Pitch scale and the range clamp at every rate; its level on full-scale noise and strikes; after the grains (recording and dry unchanged) and before the buffer (resonance recorded, dry unchanged); Off and spectral identical to the stock block; strikes from Snap and trigger and Snap hits only; every quality, mono, stereo and delay mode finite and bounded; a full-scale sine at a mode held under its ceiling at every rate; every option played identically through the resonator's instance of the options block; Spectral restarting it from silence; the curated Material and Ring time values (defaults equal to the fixed resonator, bit for bit; each Ring time rings longer; Materials within 4 dB of String), Amount exact, controls kept across a rate change; the strike, SEED's and a hit's alike (level from silence), its edge policy (button and jack as one gate, latched jack edges, no strike when turned on held) and, through the block, none in delay mode, a hit striking as SEED does, one per block with both, and none heard before the buffer while frozen |
+
+| Program | Tests | Assertion sites |
+|---|---:|---:|
+| abyss | 9 | 44 |
+| attack | 5 | 24 |
+| backup | 34 | 247 |
+| clouds | 5 | 17 |
+| codec | 9 | 82 |
+| delay | 14 | 50 |
+| delay_mode | 25 | 169 |
+| feedback_diffuser | 4 | 23 |
+| firmware | 107 | 1,057 |
+| gain | 8 | 40 |
+| granular | 29 | 132 |
+| mix | 14 | 73 |
+| oliverb | 4 | 5 |
+| options | 106 | 1,167 |
+| pitch_quantizer | 9 | 94 |
+| plaits_synth | 18 | 89 |
+| power_cut | 16 | 70 |
+| processor | 13 | 51 |
+| profile | 12 | 154 |
+| record | 34 | 315 |
+| resonator | 36 | 260 |
+| spectral | 14 | 53 |
+| storage | 47 | 621 |
+| trigger | 15 | 51 |
+| wav_target | 1 | 6 |
+| wavetable | 15 | 72 |
+| **Total** | **603** | **4,966** |
+
+Counts cover the programs listed here. They count named test sections
+and `CHECK` sites in each primary test source. Loops and parameter sweeps
+can execute a site many times.
+
+Run `make -f beads/test/<name>.mk test` from the repository root. Tests
+follow firmware where it differs from the manual, including the shortest
+requested grain, reset, [M] LED levels and overload recovery. See
+[MANUAL_ERRATA.md](MANUAL_ERRATA.md).
+
+The mutation check requires each injected fault to fail its test. Use
+`python3 beads/test/mutation_check.py --patterns-only` to count the faults
+and verify shard coverage. GitHub Actions runs 12 cost-balanced shards
+(`--shard K/12`) on firmware and test pull requests, weekly and on demand.
+
+Saves without the CRC tag (every stock save, or a damaged tag) are not restored: stock writes its header first, so one cut short would load as complete. Stock still reads Drizzlet's saves.
+
+
+Plaits blobs (development builds, `beads/blob/ABI.md`), in the build and
+host-test jobs; the release app does not link them:
+- `plaits_blob.mk`: version 1 and 2 header refusals, synth (kind 3) header
+  refusals and fields, services version 2 (contents, the generator's
+  address), `WAVE`/`TERR`/`PLTS`/`RNGS` sections and their faults one at a
+  time (none hides another), the directory's layout, the `PLTS` table, all
+  or none, `RNGS`'s one synth blob (count, size, kind, allowlist, a model or
+  library in it, a synth in `PLTS`), the default layout by digest, and the
+  synth locks. Libraries: their header
+  and export table refusals; a missing library, a wrong digest, a library
+  refused for its own reason (newer services, not listed), a cycle, a later
+  or the same library, no RAM or scratch for it, libraries out of order or
+  more than eight; the synth-entry builder's records, cleared RAM, exports
+  and dependency order. A rebuilt blob's fade-in: its squared ramp on OUT in
+  blocks of any size, nothing changed after it. Model header flags (`TERR`'s
+  record only on version 2); `WAVE`'s rows and `TERR`'s grids as the reader
+  hands them over, and `TERR`'s record after a flagged model's libraries,
+  empty when `TERR` is damaged, refused or hit by an ECC error.
+- `wave_section.mk`: Beads' synth reading a `WAVE` section placed off the
+  table's own alignment renders bit for bit as the compiled-in table (every
+  bank, quality, grains and drone); a changed wave changes the drone and the
+  grains, each on its own.
+- `profile_blobs.mk` and `storage_blobs.mk`: version 3 profiles (bank table,
+  directory, unknown IDs, counts, start bank) and the saved bank's fallback,
+  built with `PLAITS_BLOBS`.
+- `blob_gate_test.sh`: five positive and twenty-seven negative blobs, each
+  refused for its named reason (`R_ARM_REL32` outside the blob, a version 1
+  blob importing the generator or naming services version 2, a state over the
+  slot, its own generator state; a library call outside an import, an import
+  of another shape or loading from another register, a branch into an
+  import, two local imports of one name, imports or a dependency count
+  without libraries, export tables on a model, missing or naming the
+  services, libc beyond `memcpy`, `memmove` and `memset`, a fixed pointer
+  into the blob).
+- `libm_blob_emu/build.sh` and `compare.py`: copied newlib `sinf`/`tanhf`
+  against the pinned toolchain, 84,489 inputs including subnormals, reduction
+  boundaries, infinities and NaNs, at two placements and both FPSCR modes.
+  Every sin/tanh/expm1 output word and per-input exception flag must match;
+  NZCV is incidental. The
+  unchanged gate checks three bases; the errno control must be refused.
+- `blob_emu/run_profiles.py` runs the render suite in overlapping profiles
+  that fit the existing bank-1 placement bounds, including the library gap
+  and terrain fixtures. Each profile keeps every stock model and the original
+  proof models for the fault and control cases. The combined model and switch
+  coverage must equal the full registry; every profile must pass. Compiled-in
+  reference code uses bank 2 so it cannot overwrite bank-1 blob fixtures;
+  the exported service tables retain their fixed bank-1 addresses.
+- `blob_emu/render_compare.py`: every OUT and AUX word and the generator's
+  state of the 24 stock models, Spectral Spiral, Phase Weave and a test sine
+  as blobs against the same classes compiled in (the stock models against
+  Plaits' own engines, built in the voice's order), at two placements and two
+  FPSCR modes; every model that calls a library also with its libraries
+  placed apart (four layouts); every 6-op patch; the libraries built in the emulator
+  as at synth entry; switch sequences with the slot and arena poisoned;
+  writes from blob or library code outside the slot, arena, stack and
+  outputs (a library's shared RAM included); canaries; section and library
+  faults (`RNGS`'s included, with the synth blob served only when `RNGS` is
+  valid) and the lock for every `WAVE`/`PLTS` outcome. A blob's first 48
+  OUT samples after each build must equal the compiled-in samples times the
+  fade-in, bit for bit, and every other OUT and AUX sample must equal them. Differences
+  after a return to a model that kept state compiled in, and Wave terrain's
+  reads past Plaits' wavetable (`KNOWN`), are reported as findings.
+- `build_region.sh` (run by the release build): every blob, the default
+  region (the 24 stock models and their four libraries in `PLTS`, the Rings
+  synth in `RNGS`), and `plaits_catalog.cc` regenerated and compared;
+  `blob_libraries.py` checks every model ID each blob serves lists exactly its
+  catalogue libraries, built there, and `blob_emu/build.sh` checks five wrong
+  catalogues are refused.
+
+The Rings synth blob (development only, `beads/blob/ABI.md` "Synth blobs"):
+- `rings_synth.mk`: the core at block 12 with sanitizers: sizes, a used bank
+  zeroed before `init` renders as fresh RAM, refused targets keep the
+  configuration, Beads' controls (clamps, FREEZE, Rings' chord hysteresis,
+  FEEDBACK's twelve zones), strum precedence for every SEED/PITCH patching
+  (triggers, PITCH steps, the 10 ms inhibit), the pitch bound against the
+  active chord tables read from Rings' source, and the scale's hysteresis at
+  a midpoint.
+- `rings_vanilla.py` (G1): Rings' sources equal Mutable Instruments master
+  except the four allowed edits, also after preprocessing; five faults caught.
+- `rings_emu/build.sh`: the blob at block 12 and 24, refused when built from
+  the unedited sources or with newlib's `errno`; vanilla references at each
+  block size, linked with the toolchain's libm.
+- `rings_emu/rings_compare.py`: every OUT and AUX word of the blob against
+  vanilla Rings (G2 at block 24, G2b at 12), 40 scenarios (six models and six
+  Disastrous peace FX at polyphony 1, 2 and 4, model, FX and core changes,
+  PITCH strums, a held tail), two placements, two FPSCR modes; a nudged
+  model gain must differ; writes outside the synth's RAM, stack, outputs,
+  controls and generator; canaries; no reconfiguration or FX clear inside
+  `render` (and some inside `configure`). Then G3: block 12 against vanilla
+  block 24, difference over RMS per scenario, with WAV pairs.
+- `six_op_blob.mk`: the 6-op blob's indexed algorithms compile every
+  algorithm to Plaits' render calls, and each index runs the renderer
+  Plaits' function pointer names.
+
+Feature checks beyond the table:
+- **Stereo width:** the unchanged Stock calculation and RNG sequence, zero displacement, full spread with zero randomness, CV clamping, stock and enabled [M] cycles, every saved width byte, the [A]+DRY/WET gesture, its meter and saving, unchanged bytes 12/13, WIDTH CV routing, processor and synth propagation, rendered grain pan retention, saved assignments through the stock destination clamp.
+- **Delay mode:** every stored byte value, preview and settled saving, Disabled at SIZE fully clockwise in every quality and channel mode, returning from delay to granular, detent boundaries, and neutral playback within 1e-7 FS with SIZE CV inside the detent.
+
+Expanded feature checks also cover custom scale ID15 through the actual audio
+callback in all four engines; reordered and removed saved selections; the
+permanent pitch extension distinguishing ID15 from legacy unset settings;
+Keep/Clear reverb tails through both synths and actual exit paths; stock
+versus faded delay-mode SEED latching in all four qualities; and the four
+profile choices of IDs 27-30, powered on through the firmware's own profile
+block: unity manual gain for a blank gain (saved gains win), Attacks
+thresholds, SEED unlatched with the latch options and fade, and the smooth
+PITCH law without the notch cue, plus the Off defaults; and the Mix law
+and Reverb input choices (IDs 32-33) from the profile. Recent notes is checked from the CV input to the grains.
+Factory reference output and finite custom-scale pitch conversion have
+focused checks. Module results are under [On a module](#on-a-module).
+
+## Coverage of the manual
+
+Of 117 behaviours in the Beads manual, the module page and the [April 2021 update notes](https://forum.mutable-instruments.net/t/beads-firmware-update-release-candidate/18572), host tests check 110.
+
+| Area | Behaviours | Host tests | Not covered by host tests |
+|---|---:|---:|---|
+| Recording quality, mono/stereo | 9 | 8 | 1 needs a module |
+| Input gain | 10 | 10 | |
+| FREEZE, buffer save, autosave | 9 | 9 | |
+| Grain generation: SEED, DENSITY | 16 | 16 | |
+| Grain playback: TIME, PITCH, SIZE, SHAPE | 13 | 12 | 1 untestable |
+| Attenurandomizers | 9 | 9 | |
+| Mixing, output, CV assignment | 14 | 11 | 2 need a module, 1 untestable |
+| Delay and slicer | 19 | 19 | |
+| Synth mode | 15 | 14 | 1 untestable |
+| Calibration and recovery | 3 | 2 | 1 untestable |
+| **Total** | **117** | **110** | **3 module, 4 untestable** |
+
+- **Only in part (3):** audio-rate FM and 1 V/octave pitch (granular and synth) are checked through the real CV input path with the default calibration. How closely a given module tracks depends on its own stored calibration.
+- **Module:** the left-channel crackle report (checked on a module since, below), and audio and triggers summed into OUT L when OUT R is unpatched.
+- **Untestable:** three compare with the original factory firmware, which the developers do not have; one needs a corrupted-storage sample, and none has been identified.
+
+## Before release
+
+A Drizzlet release requires zero open issues labelled `bug`, except those also labelled `other-module`: bugs in another module's firmware, such as a Peaks tuneup. The `release-gate` job lists every open bug and blocks approval if any Drizzlet bug is open. API pages can shift while read and skip a bug, so the gate reads all rows, pull requests included, twice, most recently updated first, and stops if the reads differ. A skip leaves a row missing or repeated in that read, so a bug open through both reads is missed only if matching changes land mid-read in both. A bug labelled during the reads, like one labelled after them, is left to the check at publication. Configure the owner as the sole required reviewer for the protected `release` environment and disable administrator bypass before pushing a release tag. The owner reviews the gate summary before approving. Publishing checks the open bug list again and requires its digest to match the one recorded before approval.
+
+External checks; scripts and results are not in this repository.
+
+| Check | Result |
+|---|---|
+| Frozen delay with negative FM (#33), host build with AddressSanitizer and UBSan | Previous code: out-of-bounds read. Fixed code: clean; output at FM 0 and +0.5 identical |
+| Wavetable interpolation past the last wave (#35) | Previous code: out-of-bounds read. Fixed code: clean; normal output identical |
+| Emulator comparison, GCC 9 against GCC 4.9.3 builds of the vanilla source (2026.10.16) | 20 of 20 scenarios bit-identical |
+| Emulator comparison against the previous release (2026.10.14) | 44 of 44 scenarios bit-identical: all four qualities, extreme knobs, wavetable synth, freeze, save/restore, clipping, input gain, 16 grain-scheduler cases |
+| Instruction counts | No audio-path function grew |
+| Damaged settings, on a development board with the same processor and caches on | 8 of 8 cases pass with real uncorrectable flash errors: errors reported instead of crashing, no stale data from the cache, clean reads after a failed one, erase and rewrite, and interrupts held off for under 1 µs |
+
+## Totals and release builds
+
+The 26 host programs in the table below hold 603 named test sections and
+4,966 assertion sites; the mutation check has 1,307 deliberate fault patterns.
+On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
+the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
+and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
+which detected all 1,269 faults, passed.
+On the RC1 firmware commit `8bfec8ec` (23 programs, 502 sections, 4,230 sites, 1,069 patterns), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799147200)
+and the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/46799146999)
+passed, and a local run of all 12 mutation shards on it (Ubuntu 24.04,
+GCC 13) detected all 1,069 faults. Named sections and assertion sites are
+source inventory counts; loops and parameter sweeps execute them repeatedly.
+
+Historical: before Beta 3, on `c9608d0` (20 programs, 299 sections, 2,536
+sites, 484 patterns; Beta 2: 275, 2,199 and 396), [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/43678309834)
+passed and [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/43678309848)
+detected all 484 faults across eight shards.
+
+The Beta 2 release build reproduces application `2558dd77…`, timing image
+`8459e0fa…` and WAV `28e28efa…`, and decodes the WAV back to the application.
+The Beta 3 “Smirr” release build reproduces application `e0546edb…`,
+combined image `e8f171f7…` and WAV `664acbf4…`, and decodes the WAV back to
+the application. The RC1 “Rime” release build ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/47514191515))
+reproduces application `43a797da…`, full image `167e5392…`, combo
+`529a03df…` and WAV `1281ec24…`; the RC2 “Haar” release build
+([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
+reproduces application `1586a7dd…`, full image `f939496d…`, combo
+`7b4d073f…` and WAV `21ef58c9…`. The checked-in manifests pin application
+`0f45f28c…` and WAV `6d68cddb…`.
+Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
+generated guides pass their checker. The newest module results are under
+[Release candidate 2](#release-candidate-2).
+
+Tests are separated into desktop/CI checks, STM32H7 development-board checks,
+unattended module measurements and attended module checks. The development
+board supports functional checks and relative cycle measurements; it cannot
+qualify Beads audio/CV, supply behaviour, physical LED colours or final timing.
+Group related module checks by exact firmware/profile image and keep physical
+setup together. No shorter final end-to-end duration is claimed here.
+
+Count named `test_checker.Start` sections and `CHECK` call sites in test
+sources; spectral counts once despite its alternate FFT build. Loop assertions
+execute repeatedly.
+
+## Options checks
+
+- `make -f beads/build/tools/options_tables.mk test` builds the TSV exporter and compares [options.tsv](options.tsv) with the firmware tables, and README.txt with README.md. `./build/options_tables` prints page, LED, knob, setting, value, colour and pulse.
+- The UI host checks all 21 page/knob slots, cycling and wrap over sparse pages, the page LED masks, RAM page memory, inert Not-used knobs, the stored-value preview when a page opens, takeover, a sweep with one settled save, idle pages, close gestures, pending saves after closing, SEED scale cycling, steady-green stock values, and distinct colour/pattern combinations within each setting.
+- Renderer checks cover the full 2.048 s pattern, and every width byte on [A]+DRY/WET against Beads' meter. Entry, close and save confirmations last 100 ms; idle controls do not repeat the save flash.
+- Regressions: width hysteresis at the bottom of [A]+DRY/WET; short SEED taps and long holds during a pending save; volatile commit publication; a second FREEZE press before the pending save settles. Closing restores the normal [A] indication immediately.
+- The delay mode test compares the maximum wet-output step when switching Auto (Stock) to Wide with an identical no-switch render at the clockwise filter endpoint.
+- Physical LED colour separation and audio during flash writes still need module checks.
+
+Generate the options guides (Python 3, standard library only):
+
+```sh
+make -f beads/build/tools/options_tables.mk build/options_tables
+./build/options_tables | python3 beads/build/tools/options_guide.py
+make -f beads/build/tools/options_tables.mk test
+```
+
+The test regenerates all three guide files in a temporary directory and compares bytes, checks the Markdown values against the firmware TSV, mutates each exported zone boundary to check that both SVGs change, and exercises release ZIP packaging with placeholder assets. The printable SVG is 190 mm wide, within A4 and Letter; print at actual size, centred, without browser headers and footers.
+
+## Settings sector tool
+
+`make -f beads/build/tools/settings_sector.mk test` builds images with `settings_sector.py` (calibration only, settings only, both, a full sector) and loads each with stmlib's own storage code, as the firmware does at boot; dumps the firmware would not read are refused.
+
+## Host CI groups
+
+- The [CI manifest](../../test/ci-jobs.json) lists the host jobs and their commands. The workflow's `list-host-tests` job reads it into the matrix.
+- Each make call uses `-j$(nproc)` and keeps its sanitizer flags. Native tests use `-O1` rather than `-Os`, which made sanitized DSP renders slow on the Ubuntu 24.04 compiler. Firmware flags are unchanged.
+- The quantizer delay comparison warms each quality/channel processor once and restores that state, keeping all eight quality/channel cases, the 16000-block warmup and 1200 comparison blocks per output.
+- Selection and local commands: [host test README](../../test/README.md).
 
 ## Beta 4 host measurements
 
@@ -799,46 +799,56 @@ The factory calibration was restored by debug probe after each saved run. Before
   modes measured 78.6% (an estimated 90.4%) and would cost a grain, so the
   bank has 24 modes. Not measured on a module.
 
-## Not tested
+## Beta 3 host measurements
 
-Everything above used one module. Also done on it for release candidate 3 (2026-10-17): trim, freeze, power cycle and stock downgrade with a trimmed save. Options page LED colours were checked by eye for all pitch scales, the limiter and a few other settings, not yet for every value.
-
-- More than one module, or different hardware revisions.
-- Long sessions and temperature.
-- Power cuts while the settings memory is rewritten. About once every 4,000 settings saves, Mutable Instruments' storage code erases the settings sector and rewrites calibration and settings. A power cut during that rewrite loses the settings being saved; the calibration copy keeps the calibration. The host tests check this window and that the full rewrite keeps everything.
-- The module's noise floor (hiss, #59), planned for a later release.
-- Attack sensitivity on a module.
-- Listening tests of the limiter modes. Their code is unchanged since the limiter's own measurements.
-- The full bench suite was not rerun on 2026.10.16.
-
-Report problems in [this repository's issues](https://github.com/insolentconstruct/eurorack/issues).
-
-## Settings sector tool
-
-`make -f beads/build/tools/settings_sector.mk test` builds images with `settings_sector.py` (calibration only, settings only, both, a full sector) and loads each with stmlib's own storage code, as the firmware does at boot; dumps the firmware would not read are refused.
-
-## Options checks
-
-- `make -f beads/build/tools/options_tables.mk test` builds the TSV exporter and compares [options.tsv](options.tsv) with the firmware tables, and README.txt with README.md. `./build/options_tables` prints page, LED, knob, setting, value, colour and pulse.
-- The UI host checks all 21 page/knob slots, cycling and wrap over sparse pages, the page LED masks, RAM page memory, inert Not-used knobs, the stored-value preview when a page opens, takeover, a sweep with one settled save, idle pages, close gestures, pending saves after closing, SEED scale cycling, steady-green stock values, and distinct colour/pattern combinations within each setting.
-- Renderer checks cover the full 2.048 s pattern, and every width byte on [A]+DRY/WET against Beads' meter. Entry, close and save confirmations last 100 ms; idle controls do not repeat the save flash.
-- Regressions: width hysteresis at the bottom of [A]+DRY/WET; short SEED taps and long holds during a pending save; volatile commit publication; a second FREEZE press before the pending save settles. Closing restores the normal [A] indication immediately.
-- The delay mode test compares the maximum wet-output step when switching Auto (Stock) to Wide with an identical no-switch render at the clockwise filter endpoint.
-- Physical LED colour separation and audio during flash writes still need module checks.
-
-Generate the options guides (Python 3, standard library only):
-
-```sh
-make -f beads/build/tools/options_tables.mk build/options_tables
-./build/options_tables | python3 beads/build/tools/options_guide.py
-make -f beads/build/tools/options_tables.mk test
-```
-
-The test regenerates all three guide files in a temporary directory and compares bytes, checks the Markdown values against the firmware TSV, mutates each exported zone boundary to check that both SVGs change, and exercises release ZIP packaging with placeholder assets. The printable SVG is 190 mm wide, within A4 and Letter; print at actual size, centred, without browser headers and footers.
-
-## Host CI groups
-
-- The [CI manifest](../../test/ci-jobs.json) lists the host jobs and their commands. The workflow's `list-host-tests` job reads it into the matrix.
-- Each make call uses `-j$(nproc)` and keeps its sanitizer flags. Native tests use `-O1` rather than `-Os`, which made sanitized DSP renders slow on the Ubuntu 24.04 compiler. Firmware flags are unchanged.
-- The quantizer delay comparison warms each quality/channel processor once and restores that state, keeping all eight quality/channel cases, the 16000-block warmup and 1200 comparison blocks per output.
-- Selection and local commands: [host test README](../../test/README.md).
+- Attack sensitivity, synthetic drums: High caught ghost notes 6 dB below the
+  main hit where Normal caught about half; Low kept every main hit and ignored
+  ghosts 3 dB down. Noise jumping by up to 6 dB every 10 ms: High marked 4
+  false attacks in 4 s, Normal none. Steady and tremolo tones: none at any
+  setting.
+- Delay SEED latch fade: the choice is made once per block outside the sample
+  loop; Off runs the stock delay code with no extra instructions per block
+  (GCC 9 disassembly).
+- PITCH knob: read once per audio block; Notches runs the stock law plus one
+  comparison.
+- Mix law: wet against dry at 9 o'clock (20%) is −7.6 dB with Gentle,
+  −2.5 dB stock (Clouds −8.8 dB); at noon Gentle's wet is 3.5 dB under
+  stock. Rendered grain levels follow the law: at 20% the wet energy is
+  0.1296 (stock) and 0.0400 (Gentle) of fully wet, the squared gains.
+- Reverb input: with Grains, fully dry leaves no reverb tail and the dry
+  passes unducked with REVERB up; stock reverbs the dry in all three
+  engines checked (granular, delay, spectral).
+- Both choices: `Processor::Process` makes one test per block and runs the
+  stock block when TIME scan, Mix law and Reverb input are all off; the
+  options run a copy of the block in `processor_options.cc`. Measured on the
+  GCC 9 release ELF in an emulator (instructions, not cycles), nine
+  granular, delay and spectral scenarios: Off output is identical to the
+  previous build and `Process` runs 4-8 fewer instructions per block. The
+  test alone moved register allocation by 1-4 more; computing
+  `sample_rate()` once (same output) more than recovers it. Heavy
+  granular (Bright digital, stereo, Clouds-style, diffusion, 52,126 per
+  block Off): Gentle +85, Grains +94, both +91; TIME scan On costs 77
+  more than before, still the same output. Flash +8.5 KB.
+- Plaits banks: FEEDBACK uses stmlib's hysteresis quantizer over eight equal
+  detents. Against the first Beta 3 build's inset range, detent edges move by
+  at most 0.58% of the knob's travel. A bank change now keeps the knob's
+  side of a detent edge; before, hysteresis worked on the model number, so at
+  noon green to red gave red's fourth model and red to yellow yellow's fifth,
+  whichever side the knob came from. Idle voices start on model 0 on every
+  synth entry (before, re-entry started them on the last selected model).
+- Plaits Speech word banks (#225): stock decodes a whole bank in the block
+  that selects it, up to 164,041 cycles for the largest (926 frames) on the
+  Seed3. At most one voice changes bank per block (host count over drone,
+  notes at every DENSITY, FREEZE, stepped, fast and random TIME), so the
+  module's 169.8% was one decode. The bank now decodes 32 frames per block
+  (at most 8,092 cycles); the voice holds its current frame meanwhile and a
+  word triggered then starts when the bank is loaded: 7, 7, 16, 18 or 28
+  blocks later (1.75 to 7 ms) for banks 1 to 5, each time a voice changes
+  bank. From then on the output is sample-exact to Mutable
+  Instruments' code with the change made at that block. Seed3, six voices
+  (`PlaitsVoice` only), worst block before and after: note on a new bank
+  every block 179,243 and 54,852; all six voices changing bank in one block
+  1,000,112 and 62,409; five String voices beside Speech notes changing bank
+  221,951 and 64,875, against six steady String voices at 65,290. Module
+  estimate (69.8% with String, plus the Seed3 difference x 1.044): about 70%
+  at worst; the stock sweep estimates 169%, as measured.

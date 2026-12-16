@@ -19,6 +19,7 @@ This is not a Mutable Instruments product, and you install it at your own risk. 
 | read every limit and exception | [Feature details](docs/DETAILS.md) |
 | recalibrate | [Calibration](docs/CALIBRATION.md) |
 | build the firmware | [Building](docs/BUILDING.md) |
+| see every guide | [All guides](docs/README.md) |
 
 In these guides, **[A]** is the quality button and **[M]** the CV assign button, as in the [Beads manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/).
 
