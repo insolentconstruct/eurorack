@@ -33,7 +33,7 @@ When a page opens, **[A]** shows the stored value of each knob in turn. **Hygros
 
 ### Options page on opening
 
-The pages reopen on the last one you used. **Hygrostat** can make them always open on the first.
+Until you power off, the pages reopen on the last one you used. **Hygrostat** can make them always open on the first.
 
 ### Options page idle timeout
 
@@ -70,7 +70,7 @@ Turned CW, the attenurandomizer works as usual.
 
 Beads listens for hits while it records.
 
-* **Snap** moves the start of each new grain back to the nearest hit just before it, so grains start on a drum stroke rather than in the middle of one.
+* **Snap** moves the start of each new grain back to the hit just before it, if there is one, so grains start on a drum stroke rather than in the middle of one.
 * **Snap and trigger** also plays a grain at each hit.
 
 Turn it on before you engage **FREEZE**: Snap can only use hits heard while recording.
@@ -132,7 +132,7 @@ What a cable in the **SEED** input does while **SEED** is latched.
 
 ### SEED at power-on
 
-**Hygrostat.** **Unlatched** starts without grains, until a **SEED** press or gate.
+**Hygrostat.** **Unlatched** starts with **SEED** off, so grains wait for a press, a gate or a hit (see [Attacks](#attacks)).
 
 ### TIME modulation
 
@@ -148,7 +148,7 @@ What a cable in the **SEED** input does while **SEED** is latched.
 
 ### Grain trigger output
 
-**Hygrostat.** When the R output carries grain triggers, let through only every 2nd, 4th, 8th or 16th.
+**Hygrostat.** When the R output carries grain triggers, let through only every 2nd, 4th, 8th or 16th. Granular only.
 
 * * *
 
@@ -240,14 +240,14 @@ While Rings plays, hold **[A]** and press **FREEZE** to choose one, two or four 
 
 *Page 5*
 
-Adds the resonator from Rings to the grains or the delay. **PITCH** tunes it, and each press or pulse on **SEED** strikes it (except in delay mode, where **SEED** is the clock).
+Adds the resonator from Rings to the grains or the delay. **PITCH** tunes it, and each pulse in the **SEED** input strikes it. So does the button, once **SEED** is unlatched. In delay mode **SEED** is the clock and doesn't strike it.
 
 **FEEDBACK** chooses where it goes:
 
 * **After the grains:** the grains ring it. The recording stays dry.
 * **Before the buffer:** the input rings it, and the result is recorded.
 * **In the feedback:** the grains ring it, and part of the feedback passes through it again.
-* **Chord:** each grain strikes one of three voices, at its own pitch.
+* **Chord:** grains play it as three voices, each tuned to a grain's pitch. A voice takes a new pitch once it has nearly died away.
 
 **DRY/WET** chooses the material: **Wood**, **String**, **Glass**, **Bell**, **Marimba**, **Drum**, **Bowl** or **Gong**.
 
@@ -315,7 +315,7 @@ Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads.
 
 ### [A] gestures in profiles
 
-**Hygrostat.** Choose what the gestures on **[A]** do. **[A]**+**SEED** and **[A]**+**FREEZE** can switch things such as the processor, the synth or the delay. **[A]** with a mix knob can set the manual gain, stereo width or diffusion.
+**Hygrostat.** Choose what the gestures on **[A]** do. **[A]**+**SEED** and **[A]**+**FREEZE** can switch things such as the processor, the reverb or the delay. **[A]** with a mix knob can set the manual gain, stereo width or diffusion.
 
 ### Start in quality
 
