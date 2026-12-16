@@ -52,10 +52,10 @@ sure it starts normally before you go on.
 If the file stops early, all the LEDs blink or Beads doesn't restart, don't
 just play it again: power off, then start again from step 3. If all the LEDs
 blinked, play it louder. If that doesn't help, try another computer or audio
-interface.
+interface. If only [A] lights up, steady white, see Reset and recovery.
 
-An audio update doesn't touch the bootloader or the calibration. Replaying an
-interrupted one without powering off can, rarely, erase the calibration's
+A complete audio update doesn't touch the bootloader or the calibration.
+Replaying an interrupted one without powering off can erase the calibration's
 backup copy and Drizzlet's options (#547). To use an ST-Link instead, download
 the combo ZIP: the HEX file carries its address, and the BIN file goes at
 0x08000000.
@@ -154,6 +154,8 @@ Beads manual:
   https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/
 Releases page:
   https://github.com/insolentconstruct/eurorack/releases
+Reset and recovery:
+  https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/#reset-and-recovery
 #547:
   https://github.com/insolentconstruct/eurorack/issues/547
 Monophonic grains:
