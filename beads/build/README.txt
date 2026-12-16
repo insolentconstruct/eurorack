@@ -49,10 +49,10 @@ sure it starts normally before you go on.
 4. Play the WAV. Adjust TIME or the volume until [A] is yellow.
 5. Beads restarts by itself at the end.
 
-If the file stops early or Beads doesn't restart, don't just play it again:
-power off, then start again from step 3. If all the LEDs blink, press FREEZE
-and play the file again, louder. If that doesn't help, try another computer or
-audio interface.
+If the file stops early, all the LEDs blink or Beads doesn't restart, don't
+just play it again: power off, then start again from step 3. If all the LEDs
+blinked, play it louder. If that doesn't help, try another computer or audio
+interface.
 
 An audio update doesn't touch the bootloader or the calibration. Replaying an
 interrupted one without powering off can, rarely, erase the calibration's
