@@ -120,18 +120,19 @@ and make sure it works normally. If it doesn't, don't update yet: read
 3. Play the complete WAV. Adjust TIME for a yellow recording-quality LED, which
    indicates the right input level. A consumer line output may need maximum gain.
 4. Beads restarts automatically at the end. If it does not, the file stops
-   early or all LEDs blink, don't just play it again
-   ([#547](https://github.com/insolentconstruct/eurorack/issues/547)): power
-   off, power on holding FREEZE and play it from the start, with higher
-   playback gain if the LEDs blinked. If that fails, try another computer or
+   early or all LEDs blink, don't just play it again: power off, power on
+   holding FREEZE and play it from the start, with higher playback gain if the
+   LEDs blinked. If that fails, try another computer or
    audio interface with no effects in the signal path.
 
 The combo ZIP is for an external programmer and includes the bootloader. Its
 HEX carries the load address; its BIN goes at 0x08000000. Erase only sectors
 being written: a full-chip erase also removes calibration and settings.
 
-The updater writes only the firmware: the bootloader, the calibration, the
-settings and the backed-up recording aren't touched. The first start afterwards
+A complete update writes only the firmware: the bootloader, the calibration, the
+settings and the backed-up recording aren't touched. Replaying an interrupted
+one without powering off can write past the firmware and erase the recording and
+the calibration's second copy ([#547](https://github.com/insolentconstruct/eurorack/issues/547)). The first start afterwards
 can replace the calibration with its second copy: see [Details](#details).
 
 ## Recovery
@@ -140,10 +141,10 @@ can replace the calibration with its second copy: see [Details](#details).
 
 **An update failed, or Beads doesn't start after it**
 
-1. Power on holding FREEZE and play the WAV again from the beginning. If all LEDs
-   blink, or FREEZE and SEED still alternate after the WAV ends, Beads didn't
-   receive it: fix the playback as in [Install by audio](#install-by-audio) and
-   repeat. Don't erase the firmware until a WAV gets through.
+1. Power off, power on holding FREEZE and play the WAV again from the beginning.
+   If all LEDs blink, or FREEZE and SEED still alternate after the WAV ends, Beads
+   didn't receive it: fix the playback as in [Install by audio](#install-by-audio)
+   and repeat this step, powering off each time. Don't erase the firmware until a WAV gets through.
 2. If Beads left the updater by itself when the WAV ended but still doesn't start,
    erase the firmware: power on holding FREEZE and [M], and let go two seconds
    after FREEZE and SEED start alternating. Don't switch off before step 3.
