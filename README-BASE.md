@@ -160,13 +160,13 @@ then write the combo ZIP's firmware with it, erasing only the sectors it uses.
 
 Without one, stop as soon as Beads starts:
 
-1. Do step 1 above once more. If no WAV gets through, Beads needs a repair with
-   an external programmer.
+1. Do step 1 above once more. If no WAV gets through even after fixing the
+   playback, go straight to step 4.
 2. Do steps 2 and 3 above.
 3. [Reset the settings](#resetting-the-settings), then try the
    [storage recovery tool](#nothing-helps-but-the-updater-works). Both lose the
    settings and the backed-up recording, and can replace the calibration.
-4. If that fails too, Beads needs a repair with an external programmer.
+4. Beads needs a repair with an external programmer.
 
 **All LEDs blink fast for three seconds at power-on**
 
