@@ -148,9 +148,11 @@ completes. That start can replace the calibration: see [Details](#details).
 
 If only [A] lights up, steady white, the firmware isn't starting. Playing the WAV
 over and over hasn't helped owners with this problem: try step 1 once, then do
-steps 2 and 3. [A] can also stay white after the erase, until the WAV has been
-installed. If it is still white after step 3, see "Nothing helps" below; the last
-resort is an external programmer.
+steps 2 and 3 without switching off in between. If [A] is still white, try
+[resetting the settings](#resetting-the-settings), then the
+[storage recovery tool](#nothing-helps-but-the-updater-works). Both lose the
+settings and the backed-up recording, and the tool can also replace the
+calibration. The last resort is an external programmer.
 
 **All LEDs blink fast for three seconds at power-on**
 
@@ -168,13 +170,13 @@ calibration and loses the settings and the backed-up recording.**
 The firmware crashed; it may restart and crash again every two seconds. Install
 it again. If it still crashes, reset the settings.
 
-**Resetting the settings**
+### Resetting the settings
 
 Power on holding SEED. You lose the settings and the backed-up recording; the
 calibration is kept, unless all LEDs blinked fast at power-on or the second copy
 replaces it (see [Details](#details)).
 
-**Nothing helps, but the updater works**
+### Nothing helps, but the updater works
 
 Use the [storage recovery tool](https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.11.24).
 It erases the settings and the backed-up recording, and can replace the
@@ -187,7 +189,7 @@ current recording elsewhere first: these steps can clear it.
 
 1. Start this firmware without holding a button. If all LEDs blink fast, see
    [Recovery](#recovery). If a backed-up recording should have come back and
-   didn't, [reset the settings](#recovery): stock can crash on a damaged one
+   didn't, [reset the settings](#resetting-the-settings): stock can crash on a damaged one
    ([#537](https://github.com/insolentconstruct/eurorack/issues/537)).
 2. Press [A] briefly four times to save the settings and return to the same
    quality. Keep the power on during this step: a cut can reset the settings.
