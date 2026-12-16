@@ -153,17 +153,20 @@ completes. That start can replace the calibration: see [Details](#details).
 **Only [A] lights up, steady white**
 
 The firmware isn't starting. Playing the WAV over and over hasn't helped owners
-with this problem. Go down this list and stop as soon as Beads starts:
+with this problem.
 
-1. Do step 1 above once more.
-2. If you have an ST-Link or can borrow one, [back up both sectors](#back-up-the-settings-sector),
-   then write the combo ZIP's firmware with it, erasing only the sectors it uses.
-3. Without one, and only if the WAV got through in step 1, do steps 2 and 3 above.
-4. [Reset the settings](#resetting-the-settings), then try the
+If you have an ST-Link or can borrow one, [back up both sectors](#back-up-the-settings-sector),
+then write the combo ZIP's firmware with it, erasing only the sectors it uses.
+
+Without one, stop as soon as Beads starts:
+
+1. Do step 1 above once more. If no WAV gets through, Beads needs a repair with
+   an external programmer.
+2. Do steps 2 and 3 above.
+3. [Reset the settings](#resetting-the-settings), then try the
    [storage recovery tool](#nothing-helps-but-the-updater-works). Both lose the
    settings and the backed-up recording, and can replace the calibration.
-
-If none of this works, Beads needs a repair with an external programmer.
+4. If that fails too, Beads needs a repair with an external programmer.
 
 **All LEDs blink fast for three seconds at power-on**
 
