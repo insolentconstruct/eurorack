@@ -147,8 +147,9 @@ The erase itself loses nothing saved, but Beads won't start until an update
 completes. That start can replace the calibration: see [Details](#details).
 
 If only [A] lights up, steady white, the firmware isn't starting. Playing the WAV
-over and over hasn't helped owners with this problem: try step 1 once, then do
-steps 2 and 3 without switching off in between. If [A] is still white, try
+over and over hasn't helped owners with this problem: try step 1 once. Only if
+that fails, do steps 2 and 3 without switching off in between. If [A] is still
+white, try
 [resetting the settings](#resetting-the-settings), then the
 [storage recovery tool](#nothing-helps-but-the-updater-works). Both lose the
 settings and the backed-up recording, and the tool can also replace the
