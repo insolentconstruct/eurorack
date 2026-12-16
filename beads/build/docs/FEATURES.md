@@ -220,7 +220,7 @@ While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and pre
 | **SHAPE** | MORPH |
 | **DRY/WET** | Decay |
 
-**FREEZE** sustains the notes. Models with their own envelope, such as the drums, ignore both. **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
+**FREEZE** sustains the notes. The drums and a few other models keep their own decay. **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
 
 ### Synth and Rings polyphony
 
