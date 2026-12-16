@@ -119,10 +119,12 @@ and make sure it works normally. If it doesn't, don't update yet: read
    Power on while holding FREEZE.
 3. Play the complete WAV. Adjust TIME for a yellow recording-quality LED, which
    indicates the right input level. A consumer line output may need maximum gain.
-4. Beads restarts automatically at the end. If it does not, repeat from the
-   beginning. If all LEDs blink, press FREEZE and retry with higher playback
-   gain. If that fails, try another computer or audio interface with no effects
-   in the signal path.
+4. Beads restarts automatically at the end. If it does not, the file stops
+   early or all LEDs blink, don't just play it again
+   ([#547](https://github.com/insolentconstruct/eurorack/issues/547)): power
+   off, power on holding FREEZE and play it from the start, with higher
+   playback gain if the LEDs blinked. If that fails, try another computer or
+   audio interface with no effects in the signal path.
 
 The combo ZIP is for an external programmer and includes the bootloader. Its
 HEX carries the load address; its BIN goes at 0x08000000. Erase only sectors
