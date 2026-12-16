@@ -1,0 +1,334 @@
+# Drizzlet features
+
+Everything Drizzlet adds to Beads, in the order you meet it on the panel. Letters in brackets are those of the [Beads manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/).
+
+Features marked **Hygrostat** have no control on the standard release: you choose them in [Hygrostat](https://hygrostat.insolentconstruct.net/) when you make your own firmware file. Unless noted, they start out as on a stock Beads.
+
+- **Looking for a knob or an LED colour?** See the [options guide](OPTIONS.md).
+- **Looking for exact numbers, saved data or flash use?** See [INTERNALS.md](INTERNALS.md).
+
+| | |
+|---|---|
+| **Grains** | [Pitch scale](#pitch-scale) · [Random pitch steps](#random-pitch-steps) · [Attacks](#attacks) · [Stereo width](#stereo-width) · [Diffusion](#diffusion) · [Monophonic grains](#monophonic-grains) · [Buffer trim](#buffer-trim) · [Frozen feedback](#frozen-feedback) |
+| **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
+| **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
+| **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#synth-and-rings-polyphony) |
+| **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb input](#reverb-input) |
+| **Levels** | [Mix law](#mix-law) · [Limiter](#limiter) · [Input gain](#input-gain) · [Synth output level](#synth-output-level) |
+| **Panel** | [Options pages](#options-pages) · [[A] gestures](#a-gestures-in-profiles) · [Start in quality](#start-in-quality) · [LEDs](#leds) |
+
+* * *
+
+<a name="drizzlet-options"></a><a name="buttons-and-startup"></a>
+
+## Options pages
+
+Hold **[M]** for three seconds, then release it. The three mix knobs **[J]**, **[K]** and **[L]** now set options, and **[A]** shows the value of the last one you turned. Tap **[M]** for the next page. Hold **[M]** again, or press another button, to close (with a scale selected on page 1, **SEED** steps through the scales instead).
+
+Your choices are saved about a second after you stop turning.
+
+### Options page preview
+
+When a page opens, **[A]** shows the stored value of each knob in turn. **Hygrostat** can skip this and show only the first one.
+
+### Options page on opening
+
+The pages reopen on the last one you used. **Hygrostat** can make them always open on the first.
+
+### Options page idle timeout
+
+The pages stay open until you close them. **Hygrostat** can close them after 5, 10, 20 or 30 seconds without a button press or a knob turn.
+
+* * *
+
+## Grains
+
+### Pitch scale
+
+*Page 1, FEEDBACK*
+
+Snaps the pitch of each new grain to a scale, after **PITCH**, its CV and any randomness have been added up. Choose **Chromatic**, or **Scale** and tap **SEED** to step through eight of them.
+
+Plaits, Rings, Spectral and the resonator follow the scale too. The wavetable synth's continuous oscillator and the delay don't. **Hygrostat** lets you write your own scales.
+
+### Random pitch steps
+
+*Page 1, DRY/WET*
+
+Changes what the **PITCH** attenurandomizer does when turned CCW.
+
+* **Fifths and octaves** picks random pitches from the fifths and octaves around the **PITCH** setting.
+* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW.
+
+> Patch a slow sequence into **PITCH** and choose Recent notes: the grains play chords made of the notes you've just heard.
+
+Turned CW, the attenurandomizer works as usual.
+
+### Attacks
+
+*Page 1, REVERB*
+
+Beads listens for hits while it records.
+
+* **Snap** moves the start of each new grain back to the nearest hit just before it, so grains start on a drum stroke rather than in the middle of one.
+* **Snap and trigger** also plays a grain at each hit.
+
+Turn it on before you engage **FREEZE**: Snap can only use hits heard while recording.
+
+### Attack sensitivity
+
+**Hygrostat.** How strong a hit must be for Attacks. **Low** ignores softer notes. **High** catches ghost notes, along with more false hits on noisy material.
+
+### Stereo width
+
+*Hold [A] and turn DRY/WET*
+
+Spreads the grains at random between left and right. Fully CCW is stock. Once width is on, the assignable CV input can control it: tap **[M]** until all three mix LEDs pulse.
+
+### Diffusion
+
+*Hold [A] and turn REVERB*
+
+Smears the grains into a softer cloud before they reach the reverb, like the top of the TEXTURE knob on Clouds. Fully CCW is none. Once you've set an amount, the assignable CV input can control it too: tap **[M]** until the REVERB LED pulses.
+
+### Monophonic grains
+
+*Hold [A] and press SEED*
+
+Plays one grain at a time. It works best with the sharp envelopes on the left of **SHAPE**. **[A]** is dimmed while it's on.
+
+### Buffer trim
+
+*Hold [A] and press FREEZE*
+
+Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. Granular only.
+
+### Frozen feedback
+
+*Page 2, FEEDBACK*
+
+While **FREEZE** is engaged, stock Beads has nothing to feed back into. **Evolving** sends the frozen grains through a slowly moving loop instead, and **FEEDBACK** sets how far they drift. The recording itself isn't changed.
+
+### Grain stealing
+
+**Hygrostat.** When all the grains are busy, a new one has to take the place of an old one. **2021/2024** does this as on the modules Mutable Instruments shipped. **2026** follows the source code published later. It's a small difference, heard only in dense, random patches.
+
+* * *
+
+<a name="small-beta-2-profile-options"></a>
+
+## Triggers and CV
+
+### SEED latch
+
+*Page 4, DRY/WET*
+
+What a cable in the **SEED** input does while **SEED** is latched.
+
+* **Off** works as on a stock Beads: **DENSITY** divides the clock when turned CCW, or sets the chance of a grain at each pulse when turned CW.
+* **Ignore** lets **DENSITY** run freely and ignores the cable.
+* **Sync** plays a grain at each pulse, and restarts the grain clock from there.
+* **Add** runs freely, plus one extra grain at each pulse.
+
+### SEED at power-on
+
+**Hygrostat.** **Unlatched** starts without grains, until a **SEED** press or gate.
+
+### TIME modulation
+
+**Hygrostat.** With nothing patched in the **TIME** CV input, **Scan** turns its attenurandomizer into a speed control that moves the grains through the recording. 12 o'clock stands still, CW moves forwards, CCW backwards. At full speed it crosses the whole buffer in four seconds. Granular only.
+
+### TIME CV range
+
+**Hygrostat.** **Fine** makes the **TIME** CV input eight times less sensitive, for small, precise moves.
+
+### PITCH knob
+
+**Hygrostat.** **Smooth** removes the notches from the **PITCH** knob. The intervals stay in the same places.
+
+### Grain trigger output
+
+**Hygrostat.** When the R output carries grain triggers, let through only every 2nd, 4th, 8th or 16th.
+
+* * *
+
+## Delay
+
+### Delay mode
+
+*Page 2, DRY/WET*
+
+* **Auto** turns Beads into a delay when **SIZE** is fully CW, as on a stock Beads.
+* **Disabled** keeps playing grains there.
+* **Wide/smooth filter** is Auto with a gentler delay filter, and a wide neutral zone around 12 o'clock on the **SIZE** attenurandomizer.
+
+### Manual delay toggle
+
+**Hygrostat.** Switches between grains and delay with a button gesture instead of the **SIZE** knob, which then only sets the grain size. Beads always starts with grains.
+
+### Delay time
+
+**Hygrostat.** Moving **DENSITY** normally bends the pitch of the repeats, like changing the speed of a tape. **Crossfade** waits for the knob to stop, then fades to the new delay time with no change of pitch. It applies when the delay time is set by the knob, not by a clock or by tapping.
+
+### Delay feedback
+
+**Hygrostat.** **Unity notch** adds a spot near 3 o'clock on **FEEDBACK** where each repeat comes back as loud as it went in. Use it to layer sound on sound, like a looper. Below it the repeats fade; above it they build up. Keep **DENSITY** below 12 o'clock: the extra tap on the other side makes the layers slowly fade.
+
+### Delay SEED latch fade
+
+With no clock patched, latching or unlatching **SEED** in delay mode makes a quick fade instead of a pop. **Hygrostat** can bring back the stock switch.
+
+* * *
+
+<a name="decisions"></a><a name="exact-option-values"></a>
+
+## Processor
+
+*Page 3, FEEDBACK*
+
+Replaces the grains with another effect. The change happens when you close the page, with **FREEZE** released.
+
+* **Granular** is Beads.
+* **Spectral** is the spectral mode of Clouds: **FREEZE** holds a spectrum, and **SIZE**, **SHAPE** and **PITCH** bend it.
+* **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
+* **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
+
+Switching between Granular and Spectral clears the recording. What each knob does is in the [options guide](OPTIONS.md#details).
+
+* * *
+
+## Synth
+
+*Page 3, DRY/WET and REVERB*
+
+With nothing patched in the audio inputs, and the processor on Granular, Beads becomes a synth. Drizzlet adds two more to choose from:
+
+* **Beads**, the stock granular wavetable synth.
+* **Plaits**, with eight of its models at a time.
+* **Rings**, the resonator.
+
+**Synth start** decides when it plays. **Automatic** starts after ten seconds, as on a stock Beads. With **Manual**, and **FREEZE** released, hold **[A]** for a second and a half and release it to start or stop.
+
+### Plaits bank
+
+While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and press **FREEZE** for the next bank: green, red, then yellow. The models are listed in the [README](../README.md#plaits-synth).
+
+| Knob | Controls |
+|---|---|
+| **TIME** | HARMONICS |
+| **SIZE** | TIMBRE |
+| **SHAPE** | MORPH |
+| **DRY/WET** | Decay |
+
+**FREEZE** sustains the notes. **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
+
+### Synth and Rings polyphony
+
+While Rings plays, hold **[A]** and press **FREEZE** to choose one, two or four voices: green, yellow or red.
+
+### Synth reverb tail
+
+**Hygrostat.** When you leave the synth, its reverb tail rings on. **Clear** cuts it.
+
+### Synth output level
+
+**Hygrostat.** Turns the synths down to a half, a quarter or an eighth, to match the rest of your patch.
+
+* * *
+
+## Resonator
+
+*Page 5*
+
+Adds the resonator from Rings to the grains or the delay. **PITCH** tunes it, and each press or pulse on **SEED** strikes it (except in delay mode, where **SEED** is the clock).
+
+**FEEDBACK** chooses where it goes:
+
+* **After the grains:** the grains ring it. The recording stays dry.
+* **Before the buffer:** the input rings it, and the result is recorded.
+* **In the feedback:** the grains ring it, and part of the feedback passes through it again.
+* **Chord:** each grain strikes one of three voices, at its own pitch.
+
+**DRY/WET** chooses the material: **Wood**, **String**, **Glass**, **Bell**, **Marimba**, **Drum**, **Bowl** or **Gong**.
+
+**REVERB** sets how long it rings, from about half a second to over half a minute.
+
+The assignable CV input can control the ring time: tap **[M]** until the FEEDBACK and REVERB LEDs pulse together. **Hygrostat** can also set the resonator's structure, brightness, damping, position and amount to exact values.
+
+* * *
+
+## Reverb
+
+### Reverb character
+
+*Page 2, REVERB*
+
+* **Stock** is the Beads reverb.
+* **Clouds-style** has the delays and movement of the Clouds reverb, and softens the grains a little before it.
+* **Plate** is a dense plate reverb.
+* **Bloom** swells after each new sound.
+
+Changing it clears the reverb tail.
+
+### Reverb decay
+
+**Hygrostat.** **REVERB** normally sets both the amount and the length of the reverb. **Short**, **Medium** and **Long** fix the length, so you can have a long tail at a low level, or the reverse.
+
+### Reverb input
+
+**Hygrostat.** The reverb normally gets the whole mix. With **Grains**, only the grains go through it, as on Clouds, and the dry signal stays dry. With **DRY/WET** fully dry there's no reverb at all.
+
+* * *
+
+## Levels
+
+### Mix law
+
+**Hygrostat.** On a stock Beads, the grains are already almost as loud as the dry signal with **DRY/WET** at 9 o'clock.
+
+* **Gentle** brings them in more slowly.
+* **Send** leaves the dry signal at full level, and **DRY/WET** sets how loud each new grain is. Granular only.
+
+### Limiter
+
+*Page 4, REVERB*
+
+**Fast release** recovers faster after a loud peak. **Off** lets loud peaks clip.
+
+### Input gain
+
+Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads. With a cable in an audio input, hold **[A]** alone to go back to automatic.
+
+**Hygrostat** can let the manual gain go below unity, down to silence. **[A]** is green at unity.
+
+### Input gain at power-on
+
+**Hygrostat.** **Manual** starts with the gain at unity instead of setting it automatically. A gain you've saved always wins.
+
+### Gain ceiling
+
+**Hygrostat.** Automatic gain can add up to 32 dB, which also brings up the noise of a quiet input. Limit it to 24, 18 or 12 dB. This setting can also go on an options page.
+
+* * *
+
+## Panel
+
+### [A] gestures in profiles
+
+**Hygrostat.** Choose what the gestures on **[A]** do. **[A]**+**SEED** and **[A]**+**FREEZE** can switch things such as the processor, the synth or the delay. **[A]** with a mix knob can set the manual gain, stereo width or diffusion.
+
+### Start in quality
+
+**Hygrostat.** The recording quality Beads starts in after you install your firmware. Once you change and save anything on the module, it remembers its own quality as usual.
+
+### LEDs
+
+**LED brightness** (*page 4, FEEDBACK*) dims the whole panel to 66%, 33% or 15%.
+
+**Hygrostat** can also:
+
+* flash **[A]** when Beads enters or leaves delay mode;
+* light **[A]** blue when **PITCH** is at unison or an octave;
+* show the strength of the assignable CV on the mix LEDs;
+* keep **FREEZE** fully lit while the recording is backed up;
+* flash **[A]** light blue at start-up, so you can tell Drizzlet is installed.
