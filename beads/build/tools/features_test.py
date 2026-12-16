@@ -46,7 +46,7 @@ FILES = [features.MANIFEST, features.FROZEN, features.CATALOGUE,
     'beads/profile.h', 'beads/profile.cc', 'beads/options.h',
     'beads/options.cc', 'beads/build/tools/options_tables.cc',
     'beads/settings.h', 'beads/settings.cc', 'beads/settings_storage.h',
-    features.FEATURES_DOC]
+    features.INTERNALS_DOC]
 
 
 def outcome(directory, path, before, after):
@@ -221,20 +221,20 @@ faults = [
   ('stale', features.CATALOGUE, DIGEST, DIGEST[:-1] + 'x'),
   ('stale', features.CATALOGUE, '"saved": 23', '"saved": 24'),
   ('stale', features.MANIFEST, '"record_version": 1,', '"record_version":  1,'),
-  # FEATURES.md's saved data table follows the record layout.
-  ('Saved data: ID 2', features.FEATURES_DOC,
+  # INTERNALS.md's saved data table follows the record layout.
+  ('Saved data: ID 2', features.INTERNALS_DOC,
       '| 2 | Reverb character | 9 |', '| 2 | Reverb character | 10 |'),
-  ('Saved data: ID 11', features.FEATURES_DOC,
+  ('Saved data: ID 11', features.INTERNALS_DOC,
       '| 11 | Stereo width | 18, full byte |', '| 11 | Stereo width | 18 |'),
-  ('Saved data: ID 23', features.FEATURES_DOC,
+  ('Saved data: ID 23', features.INTERNALS_DOC,
       '| 23 | TIME modulation (#141) | 22 |\n', ''),
-  ('Saved data: ID 13 is not in the record', features.FEATURES_DOC,
+  ('Saved data: ID 13 is not in the record', features.INTERNALS_DOC,
       '| 13 | Monophonic grains | State byte 9 |',
       '| 13 | Monophonic grains | 24 |'),
-  ('Saved data: ID 2 twice', features.FEATURES_DOC,
+  ('Saved data: ID 2 twice', features.INTERNALS_DOC,
       '| 2 | Reverb character | 9 |',
       '| 2 | Reverb character | 8 |\n| 2 | Reverb character | 9 |'),
-  ('Saved data: ID 5 name', features.FEATURES_DOC,
+  ('Saved data: ID 5 name', features.INTERNALS_DOC,
       '| 5 | Limiter |', '| 5 | Soft clip |'),
   # Values may be appended after the frozen ones.
   ('stale', features.MANIFEST,

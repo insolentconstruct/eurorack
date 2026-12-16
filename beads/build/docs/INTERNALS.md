@@ -1,4 +1,6 @@
-# Feature allocation
+# Drizzlet internals
+
+For developers. The user guide is [FEATURES.md](FEATURES.md).
 
 **TL;DR:** which buttons, gestures, settings bytes, flash and CPU Drizzlet already uses (TAKEN) and what is still free (FREE), with the rules for adding options.
 
