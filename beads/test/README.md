@@ -99,7 +99,7 @@ reference checks, including the optimization comparison.
 CI builds the shared kit, then runs one host-tests job and two independent
 release builds in parallel. A final job waits for both release builds and
 diffs their `SHA256SUMS` manifests. The host-tests job also checks
-`settings_sector.py` against stmlib's loader. All host suites together take about 40 seconds
+`settings_sector.py` against stmlib's loader. All host suites together take a few minutes
 in Docker; sharding costs more in per-job image downloads than it saves.
 
 `TestMainLoopMatchesHarness` in `firmware_test.cc` compares the source text of

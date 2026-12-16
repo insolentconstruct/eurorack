@@ -108,6 +108,10 @@ Use the WAV from the release's WAV ZIP. Keep the file at its supplied level;
 do not normalize it or add EQ, effects or automatic gain control. These steps
 follow the [Mutable Instruments manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/#firmware).
 
+**First check that Beads starts.** With nothing patched, power it off and on
+and make sure it works normally. If it doesn't, don't update yet: read
+[Recovery](#recovery) first.
+
 1. Power off. Disconnect every CV input/output and disconnect speakers or
    monitors from the playback interface. Disable notification sounds and other
    audio playback: the update signal is loud and can damage hearing.
@@ -141,6 +145,11 @@ can replace the calibration with its second copy: see [Details](#details).
 
 The erase itself loses nothing saved, but Beads won't start until an update
 completes. That start can replace the calibration: see [Details](#details).
+
+If only [A] lights up, steady white, the firmware isn't starting. Playing the WAV
+over and over hasn't helped owners with this problem: try step 1 once, then erase
+the firmware. If [A] is still white after that, Beads probably needs an
+external programmer.
 
 **All LEDs blink fast for three seconds at power-on**
 
@@ -288,10 +297,10 @@ Give `--calibration` or `--settings` a dump of the sector as it is now to
 restore only the other one. Supply a full-sized sector dump for each input.
 The settings input needs a valid settings record. Without
 `--calibration-copy`, the utility warns about calibration outside Tuneup’s range.
-For a settings-only restore, use the live settings sector as `--calibration`. You can also pass its live mirror dump from
-`0x081C0000` (128 KB) as `--calibration-copy` to use measured calibration when
-the live primary is damaged or contains factory values. The image holds just
-the two records, so later saves land on erased flash; don't write the
+For a settings-only restore, use the live settings sector as `--calibration`. You
+can also pass its live mirror dump from `0x081C0000` (128 KB) as
+`--calibration-copy` to use measured calibration when the live primary is
+damaged or contains factory values. The image holds just the two records, so later saves land on erased flash; don't write the
 128 KB dump back. Restoring this way also repairs a module showing the
 damaged-settings warning, if the calibration restored is in range, or is usable
 and the mirror holds no valid record or a matching one. With `--calibration-copy`
