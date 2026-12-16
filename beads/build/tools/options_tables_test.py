@@ -42,7 +42,7 @@ import release_package
 from release_package import package
 from options_guide import SHORT, WIDTH_ROWS, indication, generate, read_tsv, zone_bands
 
-# Words and units that belong in FEATURES.md, not in text a musician reads.
+# Words and units that belong in INTERNALS.md, not in text a musician reads.
 STYLE_BANNED = ("%", " Hz", " ms", "dead band", "threshold", "qualified")
 
 
@@ -281,7 +281,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
                 f"| {knob} | {setting} | {' / '.join(names)} | "
                 f"{' / '.join(indications)} |"
             ) in page_text
-    # User-facing prose carries no exact numbers; those live in FEATURES.md.
+    # User-facing prose carries no exact numbers; those live in INTERNALS.md.
     prose = re.sub(r"(?<![0-9])(100|66|33|15)%", "", markdown)
     for banned in STYLE_BANNED:
         assert banned not in prose, ("OPTIONS.md", banned)
@@ -365,7 +365,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
         for index, (low, high) in enumerate(bands, 1):
             assert abs((low + high) / 2 - index / count) < 1e-6
             assert abs((high - low) / 2 - 0.025) < 1e-6
-    # The exact constants belong in FEATURES.md, built from the same export.
+    # The exact constants belong in INTERNALS.md, built from the same export.
     constants = {}
     for line in export.split("\nconstant\tname\tvalue\n")[1].splitlines():
         _, name, number = line.split("\t")
@@ -373,7 +373,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
     pct = lambda name: format(round(constants[name] * 100, 6), "g")
     seconds = lambda name: format(constants[name] / 1000, "g")
     band = pct("kOptionsZoneBand")
-    features = Path("beads/build/docs/FEATURES.md").read_text()
+    features = Path("beads/build/docs/INTERNALS.md").read_text()
     features = features.split("## Exact option values", 1)[1]
     flat_features = " ".join(features.split())
     for phrase in (

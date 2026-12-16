@@ -42,7 +42,7 @@ import zlib
 MANIFEST = 'beads/resources/features.json'
 FROZEN = 'beads/resources/features-frozen.json'
 CATALOGUE = 'beads/build/profile-features.json'
-FEATURES_DOC = 'beads/build/docs/FEATURES.md'
+INTERNALS_DOC = 'beads/build/docs/INTERNALS.md'
 SAVED_TABLE = '| Feature ID | Feature | Saved in |'
 
 STATES = ['Off', 'Fixed', 'Adjustable']
@@ -165,7 +165,7 @@ def check_record(manifest, frozen, carried):
 
 
 def check_docs(features, doc):
-  # FEATURES.md's "Saved data" table gives each saved feature its record byte.
+  # INTERNALS.md's "Saved data" table gives each saved feature its record byte.
   lines = doc.split('\n')
   begin = lines.index(SAVED_TABLE) + 2
   end = lines.index('', begin)
@@ -432,7 +432,7 @@ def outputs(root):
   storage = (root / 'beads/settings_storage.h').read_text()
   check_record(manifest, frozen,
       header_constant(storage, 'CARRIED_RECORD_SIZE'))
-  check_docs(features, (root / FEATURES_DOC).read_text())
+  check_docs(features, (root / INTERNALS_DOC).read_text())
   header = (root / 'beads/profile.h').read_text()
   magic = header_constant(header, 'kProfileMagic')
   profile_format = header_constant(header, 'kProfileFormat')
