@@ -1,9 +1,10 @@
 # CV calibration
 
-Beads is factory-calibrated. Recalibrate only for clearly wrong PITCH CV
-tracking, with reliable 1 V and 3 V references. Poor references worsen tracking
-and replace factory calibration. Back up settings first. This undocumented
-Mutable Instruments mode works the same in stock firmware and Drizzlet.
+Beads is calibrated at the factory, and most modules never need this. Recalibrate only if **PITCH** CV is clearly out of tune.
+
+You need accurate voltages of 1 V and 3 V. With poor ones the tracking gets worse, and the factory calibration is replaced. Back it up first.
+
+Mutable Instruments' manual doesn't mention this mode. It works the same in stock firmware and Drizzlet.
 
 ## What you need
 
@@ -31,16 +32,16 @@ DC-coupled audio interfaces (Expert Sleepers ES-8, ES-9) are not calibrated sour
 | 4 | 1 V into DENSITY | Press [A] | [A] yellow |
 | 5 | 3 V into DENSITY | Press [A] | Normal display if the save succeeds |
 
-The final valid press attempts the save. A scale more than 10% from nominal
-(the 1–3 V step measures outside about 1.8–2.2 V) is rejected before saving.
-This catches gross errors such as unplugged cables. References of 2 V and
-4 V or slightly wrong voltages can still pass. Leaving with [M]+FREEZE
-discards the readings and toggles autosave.
+The last press saves. Then play a few octaves to check the tuning.
 
-All LEDs blink for about a second if a step is rejected or the save fails.
-A result more than 25% from the factory values, an invalid profile or a
-flash write failure can prevent a save. After a failed save, the module
-uses the calibration it can read from flash, including after a partial
-write. If it cannot read a calibration, it keeps the previous one in memory.
+To leave without saving, hold [M] and press FREEZE. This also toggles autosave, so do it once more to set autosave back.
+
+## If all the LEDs blink
+
+A step was rejected, or the save failed. After a rejected step, Beads keeps the calibration it had. After a failed save, check the tuning: it may already use the new one.
+
+- **Check the cables and voltages.** The step from 1 V to 3 V must measure between about 1.8 and 2.2 V: a scale more than 10% from nominal is rejected. Beads can't catch smaller errors, or references of 2 V and 4 V.
+- **A result more than 25% from the factory values isn't saved.** Neither is any result while the Hygrostat profile is invalid, or if writing to flash fails.
+- **After a failed write,** Beads uses the calibration it can read from flash, even after a partial write. If it can't read one, it keeps the previous one until you power off.
 
 To undo a calibration, restore only the calibration from the backup ([RECOVERY.md](RECOVERY.md)); your settings stay as they are.

@@ -26,6 +26,7 @@ I want to...
 * read every limit and exception: Feature details
 * recalibrate: Calibration
 * build the firmware: Building
+* see every guide: All guides
 
 In these guides, [A] is the quality button and [M] the CV assign button, as in
 the Beads manual.
@@ -144,6 +145,8 @@ Calibration:
   https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/CALIBRATION.md
 Building:
   https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/BUILDING.md
+All guides:
+  https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/README.md
 Beads manual:
   https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/
 Releases page:

@@ -239,3 +239,16 @@ Synth start Manual: the synth never starts by itself. It needs both audio inputs
 Limiter Off lets loud peaks clip.
 
 Stereo width is not on the pages: hold [A] and turn DRY/WET, then release [A] to save. Fully CCW is Stock; turn clockwise to spread the grains wider, up to a full random spread fully CW. New grains take the new width; the Plaits drone and Rings follow it while they sound. When width is on, short presses of [M] add WIDTH after the three mix destinations of the assignable CV input (7); all three mix LEDs pulse together for WIDTH.
+
+## Reporting an options problem
+
+Report the pulsing page LED, knob moved, [A] colour and pulse, and expected
+setting. Use the [guide](OPTIONS.md).
+Wait about a second after the last change before closing or powering off.
+A slow red [A] blink after a save attempt means the edit is only in memory
+(15% LED brightness also blinks slow red). The module can retry
+once when the supply and storage allow. Unused knobs do nothing.
+
+Check green/yellow/red on your module. Listen for interruptions during saves,
+including when settings memory fills and is rewritten. Desktop tests cannot
+check perceived colour or physical flash timing.

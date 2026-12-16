@@ -1,9 +1,15 @@
 # Beads manual errata
 
-Differences between the [Mutable Instruments Beads manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/)
-and vanilla firmware. Drizzlet keeps these unless noted; its additions are in
-[README](../README.md).
+What the stock module does that the [Beads manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/beads/manual/) leaves out or gets wrong. All of it applies to Drizzlet too, unless noted. What Drizzlet adds is in [FEATURES.md](FEATURES.md).
 
+The most useful to know:
+
+- Hold [M] and press FREEZE to turn the saving of frozen recordings on or off.
+- Wavetable synth has 12 banks, not 8.
+- In delay mode, the SIZE attenurandomizer is a filter.
+- Automatic gain can make quiet sources hiss. Hold [A] and turn FEEDBACK to set the gain yourself.
+
+Jump to: [Corrections](#corrections) · [Changed in April 2021](#changed-by-the-april-2021-update) · [Not in the manual](#not-in-the-manual) · [Clarifications](#clarifications)
 
 ## Corrections
 
@@ -49,8 +55,7 @@ and vanilla firmware. Drizzlet keeps these unless noted; its additions are in
 
 - **Scorched cassette resolution:** the 8-bit recording uses µ-law compression, which preserves quiet sounds better than linear 8-bit recording.
 - **Automatic gain** waits about 1 s, then listens for 5 s, and keeps adapting afterwards; silence postpones it. Restarting with [A] skips the wait.
-- **Hiss:** automatic gain raises the input by up to 40 times (about +32 dB), and the input's own noise with it. For quiet sources set the gain by hand ([A]+FEEDBACK). Silent desktop input gave silence; Clouds-style carried 2–7 dB more input
-  noise than stock. Module noise is unmeasured.
+- **Hiss:** automatic gain raises the input by up to 40 times (about +32 dB), and the input's own noise with it. For quiet sources set the gain by hand ([A]+FEEDBACK). Silent desktop input gave silence; Clouds-style carried 2–7 dB more input noise than stock. Module noise is unmeasured.
 - **Input limiter:** the limiter for big level changes is the automatic gain itself. A sudden jump can briefly pass above full scale; the gain then falls in about 0.2 s (0.1 s while still listening).
 - **mix LEDs** (Mixing and audio output): the LEDs under FEEDBACK, DRY/WET and REVERB show the [M] setting: half lit for a single destination, each LED's brightness for individual amounts. They do not follow the incoming CV.
 - **DENSITY extremes:** fully counterclockwise gives a steady C3 rate (about 131 grains/s); fully clockwise is random with a lower average, not a steady C3.

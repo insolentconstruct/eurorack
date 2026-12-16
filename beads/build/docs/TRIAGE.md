@@ -23,6 +23,8 @@ THE SOFTWARE.
 
 # RC1 request triage
 
+**An archive,** kept for the reasoning. For current plans see the [roadmap][roadmap].
+
 The [request tracker][tracker] counts requesters. The [roadmap][roadmap]
 and vote guided the original selection. The verdicts below record that
 planning, with requests shipped since marked.
