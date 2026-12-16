@@ -2,7 +2,7 @@
 
 For developers: how Drizzlet makes room for new features without changing the stock sound. Measure audio-path changes by worst-case cycles and sound identity.
 
-**In short:** Beads must finish each block of audio before the next one is due. Mutable Instruments' source used 91% of that time at worst on a module; Beta 2 used 79% in the same heavy patches. The gain comes from a newer compiler and four code changes, and the stock sound is bit-identical. Newer releases are in [TESTING.md](TESTING.md#on-a-module).
+**In short:** Beads must finish each block of audio before the next one is due. In the same heavy granular patches on a module, stock firmware used 91% of that time at its peak, and Beta 2 used 79%. The gain comes from a newer compiler and four code changes, and the stock sound is bit-identical. Newer releases are in [TESTING.md](TESTING.md#on-a-module).
 
 ## TL;DR
 

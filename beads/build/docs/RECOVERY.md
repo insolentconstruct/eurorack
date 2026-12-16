@@ -23,9 +23,9 @@ Check that the first two files are 131072 bytes and the staging file 16384. Labe
 
 ## ST-Link recovery
 
-Back up first. Then flash the combo image from `<tag>-combo.zip`.
+Back up first. Then flash the combo image from `<tag>-combo.zip`. Whatever programmer you use, erase only the sectors being written.
 
-With OpenOCD, use your downloaded filename in place of `drizzlet-YYYY.MM.DD-combo.bin`. It erases only the sectors it writes:
+With OpenOCD, use your downloaded filename in place of `drizzlet-YYYY.MM.DD-combo.bin`. `write_image erase` erases only the sectors it writes:
 
 ```sh
 openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
