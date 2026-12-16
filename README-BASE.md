@@ -155,13 +155,11 @@ completes. That start can replace the calibration: see [Details](#details).
 The firmware isn't starting. Playing the WAV over and over hasn't helped owners
 with this problem. Go down this list and stop as soon as Beads starts:
 
-1. Do step 1 above once more. If no WAV gets through even with another computer
-   or audio interface, go to step 3.
-2. Only if Beads then left the updater by itself and still doesn't start, do
-   steps 2 and 3 above.
-3. If you have an ST-Link or can borrow one, [back up both sectors](#back-up-the-settings-sector),
-   then write the combo ZIP's firmware with it. This keeps everything saved.
-4. Without one, [reset the settings](#resetting-the-settings), then try the
+1. Do step 1 above once more.
+2. If you have an ST-Link or can borrow one, [back up both sectors](#back-up-the-settings-sector),
+   then write the combo ZIP's firmware with it, erasing only the sectors it uses.
+3. Without one, and only if the WAV got through in step 1, do steps 2 and 3 above.
+4. [Reset the settings](#resetting-the-settings), then try the
    [storage recovery tool](#nothing-helps-but-the-updater-works). Both lose the
    settings and the backed-up recording, and can replace the calibration.
 
