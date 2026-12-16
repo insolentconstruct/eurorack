@@ -90,64 +90,20 @@ Scale (tap SEED to step through):
 
 ## Details
 
-Hold the CV-assign button [M] for three seconds, with the mix knobs still, then release; all three mix LEDs pulse while held. Tap [M] to move between the pages; Beads remembers the last page until it is powered off. Hold [M] again, or press another button, to close. That press does nothing else until the button is released.
+What each setting does to the sound is in the [feature guide](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md). Every limit and exception is in the [feature details](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/DETAILS.md).
 
-When a page opens, the quality LED [A] shows each stored value in turn, left to right, for about two seconds each, with that knob's mix LED lit. Turning a knob, or tapping SEED to step the scale, ends this.
+**Opening a page.** [A] shows each stored value in turn, for about two seconds each, with that knob's mix LED lit. Turn a knob to skip this. Beads opens on the last page you used, until you power it off.
 
-A Hygrostat profile can skip the stored values, so [A] shows the page's first setting at once ([preview](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#options-page-preview)), and always open on the first page instead of the last one used ([opening page](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#options-page-on-opening)).
+**Turning a knob.** Small bumps are ignored: a knob takes over once it has moved more than a tenth of its travel. Its values are spread evenly from left to right. Near the border between two values, turn a little past it. The first value is always steady green.
 
-Move a knob more than a tenth of its travel to take it over; smaller bumps are ignored. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters; Resonator uses fifths and Resonator material eighths. Synth uses thirds with three playable synths, halves with two, and any position with one, in Beads, Plaits, Rings order. The remaining settings use two halves. Near a boundary, turn a little past it to switch.
+**Saving.** Settings save by themselves about a second after you stop turning, and the page LED flashes.
 
-Settings save by themselves about a second after you stop turning. Closing also attempts a save. A Hygrostat profile can also close the pages after a chosen time without interaction ([idle timeout](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#options-page-idle-timeout)). By default the pages stay open. The page LED flashes on open and close, even if a save fails when closing. A successful save also flashes the page LED.
+**Scales.** On page 1, with Pitch scale on Scale, tap SEED [C] to step through the bank; the taps don't play grains. Major scales are in warm colours and minor ones in cool colours. Pelog, Raag Bhairav and Raag Shri are microtonal. If you changed the scales in Hygrostat, use the guide it made for you.
 
-After the stored values, [A] shows the page's first setting, then the last knob you took over. The first value of every setting is steady green. Other values use yellow and red, with a slow red blink for 15% brightness. The factory scale bank uses warm major and cool minor colours, with slow blinks for pentatonics. Raag Shri is two pink pulses and a pause. Unused knobs leave the LED alone.
+**Delay mode.** Wide/smooth filter is Auto with a gentler filter and a wide neutral zone in the middle.
 
-Scale: on page 1, tap SEED [C] to step through the eight scales instead of closing; a long press does not step, and the taps do not play grains. Pitch scale snaps each new grain's final pitch after combining PITCH, CV and randomness, including Beads wavetable grains. Plaits and Spectral also follow Pitch scale. Grains already playing, the continuous wavetable oscillator and delay pitch keep their pitch. The root is the unshifted pitch, and +1 V is still one octave. Pelog and the raags are microtonal.
+**Processor.** The new engine takes over once the page is closed and FREEZE is off.
 
-Hygrostat can replace the factory scale bank, change its order and choose each scale's colour and blink pattern. Use the guide made with that profile; this guide lists the factory bank.
+**Synth start.** On Manual, unplug both audio inputs, release FREEZE, then hold [A] for about a second and a half and release it to start or stop the synth.
 
-Random pitch steps: Fifths and octaves snaps counter-clockwise PITCH randomness relative to the PITCH setting. For a C note, this gives C/G across octaves; G below C is a downward fourth. Recent notes, with PITCH patched, gives each new grain one of the last notes sent to PITCH, relative to the PITCH setting (a negative CV plays below it); turn further counter-clockwise to choose from more of them (up to eight). Unpatched it plays as Free. Free and clockwise stay continuous before Pitch scale, which applies afterward and can change the interval. This affects granular playback and Beads wavetable grains, not the delay pitch, the continuous oscillator, Plaits or Spectral; in the wavetable synth Recent notes plays as Free.
-
-Attacks: Snap moves each new grain's start back to the nearest earlier recorded hit within a tenth of a second, if there is one; TIME still scans, so it does not slice the buffer. Hits are found while recording, so turn Attacks on before freezing. Snap and trigger also starts a grain on each hit, on top of DENSITY's grains, frozen or not. Granular playback only.
-
-Delay mode: Auto (Stock) switches to delay with SIZE fully CW; Disabled stays granular. Wide/smooth filter keeps the switch and adds a neutral, unfiltered zone around the middle of the delay filter (SIZE attenurandomizer plus SIZE CV), with no resonant boost. The wavetable synth is unaffected.
-
-Clouds-style changes the reverb character and, until a diffusion amount is set with [A]+REVERB, adds grain diffusion. Switching briefly fades the sound and clears the tail.
-
-A Hygrostat profile can make DRY/WET bring the grains in more gently ([Mix law](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#mix-law)) and reverb only the grains, before DRY/WET, as on Clouds ([Reverb input](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#reverb-input)); fully dry then has no reverb.
-
-Hygrostat can divide OUT R's grain gates by 2, 4, 8 or 16, keeping the first gate and the original pulse width ([Grain trigger output](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#grain-trigger-output)). Grain timing and audio stay unchanged; delay, spectral and synths keep their stock output.
-
-Hygrostat's Mix law Send keeps dry at its fully dry level. DRY/WET sets each new grain's level; at zero no new grains start, while existing grains and reverb finish. Recording continues. Granular only ([Mix law](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#mix-law)).
-
-A Hygrostat profile can trim synth audio to half, quarter or eighth level, keeping input gain and OUT R triggers unchanged ([Synth output level](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#synth-output-level)). There is no panel gesture.
-
-Grain stealing follows the 2021 and 2024 firmware by default; a Hygrostat profile can choose the 2026 source's instead ([Grain stealing](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#grain-stealing)).
-
-In delay, a Hygrostat profile can give FEEDBACK a unity notch for sound on sound ([Delay feedback](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#delay-feedback)) and make DENSITY crossfade to a new delay time instead of bending the pitch ([Delay time](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#delay-time)).
-
-On page 5, choose where the resonator sits in the signal path. Material and Ring time can be set with the resonator Off or in an engine without one; they take effect once a resonator plays. In Chord, each new grain strikes one of three voices at its own pitch ([Resonator](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#resonator)).
-
-Frozen feedback Evolving runs frozen grains, or frozen delay slices in delay mode, through a slowly moving all-pass loop; FEEDBACK sets how far they drift. Its timing is set in samples for 48 kHz, so at 32 and 24 kHz the drift, the fade-in and the loop's echoes are 1.5 and 2 times slower.
-
-Processor Spectral: Clouds' spectral processing replaces the grains. TIME picks the stored spectrum, SIZE warps it, SHAPE quantizes it and PITCH shifts it (following the pitch scale). DENSITY sets how quickly the spectrum is renewed, and scrambles its phases towards either end. Holding SEED glitches it; FREEZE holds it. There is no grain diffusion, stereo width, monophonic grains, Evolving, Attacks, Random pitch steps, TIME Scan, delay mode, buffer trim, FREEZE autosave or wavetable synth; the R gate follows the grain clock DENSITY would set. The new processor takes over when the page closes and FREEZE is off. A frozen buffer saved to flash comes back with Granular.
-
-Processor Oliverb is Parasites' Oliverb adapted for Beads, a pitch-shifting reverb. As in Parasites, high DENSITY can self-oscillate; FREEZE is the hold. TIME sets pre-delay, SIZE sets tank size, PITCH shifts the feedback by up to two octaves each way. DENSITY and DENSITY CV set decay. SHAPE sweeps from low-pass to high-pass through noon. The Diffusion setting and assigned Diffusion CV set diffusion, with noon as the default. TIME, SIZE, PITCH and SHAPE attenuverters set signed CV depth. Unpatched, the controls stay steady.
-
-In Oliverb, DRY/WET crossfades, FEEDBACK sets modulation rate and REVERB sets modulation depth. Assign CV can still reach those knobs. FREEZE mutes the reverb input, sets loop gain to one and opens the damping filters. Pitch shift and modulation continue. SEED has no audio effect, and OUT R is silent in gate mode.
-
-Oliverb and Abyss keep the Granular settings for when Granular returns: Reverb character, Pitch scale, Synth and Synth start, Frozen feedback, Delay mode, Random pitch steps, Attacks, SEED latch and the page-5 resonator settings can still be edited there but have no effect in them. The resonator settings also do nothing in Spectral and the synths.
-
-Oliverb always runs at Parasites' 32 kHz. In Oliverb the quality sets input clipping and the quality to return to, and its LED shows the selected quality; changing it keeps the tail. Release FREEZE to change Processor or quality. The shared reverb tail resets at handoff. Returning from Oliverb keeps a suspended recording when its engine, quality and input channel count still match. See [Abyss](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/ABYSS.md) for its controls.
-
-If a Hygrostat profile assigns Processor to [A]+SEED or [A]+FREEZE, hold [A] and press the assigned button to switch to Spectral. Repeat to return to the previous engine. After booting into Spectral, the shortcut returns to Granular. Each selection saves. Once the new engine is ready, [A] shows its Processor colour, then returns to quality. Two red flashes signal a refused switch, for example while FREEZE is held or an engine is switching. During Plaits or Rings play, [A]+FREEZE still steps the bank or polyphony.
-
-Synth Plaits plays six Plaits voices instead of the wavetable synth: FEEDBACK picks one of the eight models in the current bank, TIME, SIZE and SHAPE set HARMONICS, TIMBRE and MORPH, DRY/WET sets the decay and FREEZE sustains, except for models with their own envelope. With DENSITY at noon and SEED unpatched the last voice drones until SEED plays a note. The models in each bank are listed in the README's "Plaits synth" section.
-
-Synth Rings, with the Rings synth installed, plays Rings' resonator. While it plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
-
-Synth start Manual: the synth never starts by itself. It needs both audio inputs unpatched and FREEZE off: hold the quality button [A] for about a second and a half and release it to start or stop it. Patching an input stops it once FREEZE is off.
-
-Limiter Off lets loud peaks clip.
-
-Stereo width is not on the pages: hold [A] and turn DRY/WET, then release [A] to save. Fully CCW is Stock; turn clockwise to spread the grains wider, up to a full random spread fully CW. New grains take the new width; the Plaits drone and Rings follow it while they sound. When width is on, short presses of [M] add WIDTH after the three mix destinations of the assignable CV input (7); all three mix LEDs pulse together for WIDTH.
+**Stereo width** isn't on the pages: hold [A] and turn DRY/WET.
