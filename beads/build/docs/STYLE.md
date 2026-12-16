@@ -74,7 +74,7 @@ Observed upstream DSP conventions and design principles:
 - Spend spare CPU on audio-rate quality; measure the worst-case block cost and leave deadline headroom.
 - Keep DSP portable and test it on the desktop. (Drizzlet) Code in `dsp/` never includes driver or chip headers; pass what it needs as arguments. Upstream almost always does this; its exceptions are `debug_pin.h` in Clouds, Elements and Warps, and `arm_math.h` in `clouds/dsp/pvoc/stft.h`, for an FFT that is switched off. Drizzlet's exceptions, not to be added to:
   - `dsp/processor_resonator.cc` includes `stm32h7xx_hal.h` outside host tests, to mask interrupts while the main loop publishes the resonator's settings.
-  - `dsp/pvoc/stft.h` keeps Clouds' switched-off `arm_math.h`.
+  - `dsp/pvoc/stft.h` and `stft.cc` include CMSIS' `arm_math.h` and `arm_const_structs.h` with `USE_ARM_FFT`, which the firmware build defines. Without it they use stmlib's `ShyFFT`.
 - (Drizzlet) An audio-path change needs a measured cycle count and the sound check in [OPTIMIZATIONS.md](OPTIMIZATIONS.md) (bit-identical, or a flagged difference below -90 dBFS).
 
 ## Comments
