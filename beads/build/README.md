@@ -37,7 +37,7 @@ If your module is behaving strangely, an update is unlikely to fix it. Make sure
 4. Play the WAV. Adjust **TIME** or the volume until **[A]** is yellow.
 5. Beads restarts by itself at the end.
 
-If the file stops early, all the LEDs blink or Beads doesn't restart, don't just play it again: power off, then start again from step 3. If all the LEDs blinked, play it louder. If that doesn't help, try another computer or audio interface. If only **[A]** lights up, steady white, see [Reset and recovery](#reset-and-recovery).
+If the file stops early, all the LEDs blink or Beads doesn't restart, don't just play it again: power off, then start again from step 3. If all the LEDs blinked, play it louder. If that doesn't help, try another computer or audio interface. If only **[A]** stays lit, white, for more than a minute after the file ends, follow the erase steps under Reset and recovery.
 
 A complete audio update doesn't touch the bootloader or the calibration. Replaying an interrupted one without powering off can erase the calibration's backup copy and Drizzlet's options ([#547](https://github.com/insolentconstruct/eurorack/issues/547)). To use an ST-Link instead, download the combo ZIP: the HEX file carries its address, and the BIN file goes at 0x08000000.
 
