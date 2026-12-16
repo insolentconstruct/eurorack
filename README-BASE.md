@@ -122,7 +122,7 @@ and make sure it works normally. If it doesn't, don't update yet: read
 4. Beads restarts automatically at the end. If it does not, the file stops
    early or all LEDs blink, don't just play it again: power off, power on
    holding FREEZE and play it from the start, with higher playback gain if the
-   LEDs blinked. If that fails, try another computer or
+   LEDs blinked. Power off before every new try. If it still fails, try another computer or
    audio interface with no effects in the signal path.
 
 The combo ZIP is for an external programmer and includes the bootloader. Its
@@ -216,7 +216,7 @@ settings (you lose them and the backed-up recording) and repeat step 3.
   changes can last only until power-off. An update can also seem to finish after
   a flash error.
 - **From Drizzlet and back:** Drizzlet's options are kept unless the calibration
-  changes in between or an interrupted update is replayed (see
+  changes in between or an interrupted update is replayed without powering off (see
   [Install by audio](#install-by-audio)). Rare exceptions are in the change list above
   ([#532](https://github.com/insolentconstruct/eurorack/issues/532)).
 - **Calibration limits:** a new calibration more than 25% from the factory values
