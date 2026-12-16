@@ -40,7 +40,7 @@ To leave without saving, hold [M] and press FREEZE. This also toggles autosave, 
 
 A step was rejected, or the save failed. After a rejected step, Beads keeps the calibration it had. After a failed save, check the tuning: it may already use the new one.
 
-- **Check the cables and voltages.** The step from 1 V to 3 V must measure between about 1.8 and 2.2 V. Beads can't catch smaller errors, or references of 2 V and 4 V.
+- **Check the cables and voltages.** The step from 1 V to 3 V must measure between about 1.8 and 2.2 V: a scale more than 10% from nominal is rejected. Beads can't catch smaller errors, or references of 2 V and 4 V.
 - **A result more than 25% from the factory values isn't saved.** Neither is any result while the Hygrostat profile is invalid, or if writing to flash fails.
 - **After a failed write,** Beads uses the calibration it can read from flash, even after a partial write. If it can't read one, it keeps the previous one until you power off.
 
