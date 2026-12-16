@@ -111,7 +111,7 @@ While **FREEZE** is engaged, stock Beads has nothing to feed back into. **Evolvi
 
 ### Grain stealing
 
-**Hygrostat.** When all the grains are busy, a new one has to take the place of an old one. **2021/2024** does this as on the modules Mutable Instruments shipped. **2026** follows the source code published later. It's a small difference, heard only in dense, random patches.
+**Hygrostat.** When all the grains are busy, a new one has to take the place of an old one. **2021/2024** does this as on the modules Mutable Instruments shipped. **2026** follows the source code published later. The difference is small, and only there in very dense patches.
 
 * * *
 
