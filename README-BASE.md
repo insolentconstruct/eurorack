@@ -152,9 +152,10 @@ The firmware isn't starting. Playing the WAV over and over hasn't helped owners
 with this problem. Go down this list and stop as soon as Beads starts:
 
 1. Install once more, with [A] mostly yellow during playback. If all LEDs blink,
-   it failed: fix the level as in [Install by audio](#install-by-audio) first.
-2. If the whole WAV played without that error, do steps 2 and 3 above, without
-   switching off in between.
+   or FREEZE and SEED still alternate after the WAV ends, Beads didn't receive it:
+   fix the playback as in [Install by audio](#install-by-audio) first.
+2. If Beads left the updater by itself when the WAV ended and [A] is steady white
+   again, do steps 2 and 3 above, without switching off in between.
 3. [Reset the settings](#resetting-the-settings).
 4. Use the [storage recovery tool](#nothing-helps-but-the-updater-works).
 5. The last resort is an external programmer.
