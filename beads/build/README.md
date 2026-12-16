@@ -43,7 +43,7 @@ An audio update doesn't touch the bootloader or the calibration. To use an ST-Li
 ## First steps
 
 1. Hold **[M]** for three seconds, then release it. The options are open, on page 1.
-2. Turn **REVERB** fully CW: **[A]** turns red. Attacks is now on Snap and trigger.
+2. Turn **REVERB** down to 12 o'clock, then fully CW: **[A]** turns red. Attacks is now on Snap and trigger.
 3. Hold **[M]** again to close. Play some drums into Beads, with **DENSITY** at 12 o'clock and **DRY/WET** fully CW: each hit plays a grain.
 
 Tap **[M]** while the options are open to see the other pages. Your choices are saved about a second after you stop turning.

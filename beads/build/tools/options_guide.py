@@ -253,8 +253,8 @@ DETAILS = [
     "past it. The first value is always steady green.",
     "**Saving.** Settings save by themselves about a second after you stop "
     "turning, and the page LED flashes.",
-    "**Scales.** With Pitch scale on Scale, tap SEED [C] to step through the "
-    "bank; the taps don't play grains. Major scales are in warm colours and "
+    "**Scales.** On page 1, with Pitch scale on Scale, tap SEED [C] to step "
+    "through the bank; the taps don't play grains. Major scales are in warm colours and "
     "minor ones in cool colours. Pelog, Raag Bhairav and Raag Shri are "
     "microtonal. If you changed the scales in Hygrostat, use the guide it "
     "made for you.",

@@ -239,7 +239,7 @@ While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and pre
 * **Red:** swarm, filtered noise, particle noise, inharmonic string, modal resonator, bass drum, snare drum, hi-hat.
 * **Yellow:** filtered waveforms, phase distortion, three six-operator FM banks, wave terrain, string machine, square-wave chords and arpeggios.
 
-They are described in the [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/).
+The [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/) describes the green and red banks, and the [Plaits 1.2 notes](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/firmware/) the yellow one.
 
 **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
 

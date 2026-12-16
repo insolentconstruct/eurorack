@@ -98,7 +98,7 @@ What each setting does to the sound is in the [feature guide](https://github.com
 
 **Saving.** Settings save by themselves about a second after you stop turning, and the page LED flashes.
 
-**Scales.** With Pitch scale on Scale, tap SEED [C] to step through the bank; the taps don't play grains. Major scales are in warm colours and minor ones in cool colours. Pelog, Raag Bhairav and Raag Shri are microtonal. If you changed the scales in Hygrostat, use the guide it made for you.
+**Scales.** On page 1, with Pitch scale on Scale, tap SEED [C] to step through the bank; the taps don't play grains. Major scales are in warm colours and minor ones in cool colours. Pelog, Raag Bhairav and Raag Shri are microtonal. If you changed the scales in Hygrostat, use the guide it made for you.
 
 **Delay mode.** Wide/smooth filter is Auto with a gentler filter and a wide neutral zone in the middle.
 
