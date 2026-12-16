@@ -165,8 +165,9 @@ Without one, stop as soon as Beads starts:
 2. Do steps 2 and 3 above.
 3. [Reset the settings](#resetting-the-settings), then try the
    [storage recovery tool](#nothing-helps-but-the-updater-works). Both lose the
-   settings and the backed-up recording, and can replace the calibration.
-4. Beads needs a repair with an external programmer.
+   settings and the backed-up recording, and can replace the calibration. After
+   the tool, install the firmware WAV again.
+4. If Beads still doesn't start, it needs a repair with an external programmer.
 
 **All LEDs blink fast for three seconds at power-on**
 
@@ -194,7 +195,8 @@ replaces it (see [Details](#details)).
 
 Use the [storage recovery tool](https://github.com/insolentconstruct/eurorack/releases/tag/storage-recovery-2026.11.24).
 It erases the settings and the backed-up recording, and can replace the
-calibration with the factory one. Read its page first.
+calibration with the factory one. Read its page first, and install the firmware
+WAV again afterwards.
 
 ## Going back to stock
 
