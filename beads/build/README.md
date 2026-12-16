@@ -54,7 +54,7 @@ Your stock settings and calibration carry over. So do Drizzlet options from rele
 
 A frozen recording saved by stock firmware isn't restored after you install Drizzlet. Record it somewhere else first if you want to keep it.
 
-To go back, install the stock WAV the same way. Turn off [monophonic grains](docs/FEATURES.md#monophonic-grains) first. Stock ignores Drizzlet's options, and loads its frozen recordings. [Feature details](docs/DETAILS.md#saved-data) has the rare exceptions.
+To go back, install the stock WAV the same way. Turn off [monophonic grains](docs/FEATURES.md#monophonic-grains) first. Stock ignores Drizzlet's options, and loads its frozen recordings. [Saved data](docs/DETAILS.md#saved-data) has the rare exceptions.
 
 ## Reset and recovery
 

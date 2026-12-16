@@ -80,7 +80,7 @@ Drizzlet. Record it somewhere else first if you want to keep it.
 
 To go back, install the stock WAV the same way. Turn off monophonic grains
 first. Stock ignores Drizzlet's options, and loads its frozen recordings.
-Feature details has the rare exceptions.
+Saved data has the rare exceptions.
 
 Reset and recovery
 ------------------
@@ -150,7 +150,7 @@ Releases page:
   https://github.com/insolentconstruct/eurorack/releases
 Monophonic grains:
   https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#monophonic-grains
-Feature details:
+Saved data:
   https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/DETAILS.md#saved-data
 Recalibrate:
   https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/CALIBRATION.md
