@@ -131,8 +131,8 @@ being written: a full-chip erase also removes calibration and settings.
 
 A complete update writes only the firmware: the bootloader, the calibration, the
 settings and the backed-up recording aren't touched. Replaying an interrupted
-one without powering off can write past the firmware and erase the recording and
-the calibration's second copy ([#547](https://github.com/insolentconstruct/eurorack/issues/547)). The first start afterwards
+one without powering off can write past the firmware and erase the recording, the
+calibration's second copy and any Drizzlet options ([#547](https://github.com/insolentconstruct/eurorack/issues/547)). The first start afterwards
 can replace the calibration with its second copy: see [Details](#details).
 
 ## Recovery
@@ -142,8 +142,8 @@ can replace the calibration with its second copy: see [Details](#details).
 **An update failed, or Beads doesn't start after it**
 
 1. Power off, power on holding FREEZE and play the WAV again from the beginning.
-   If all LEDs blink, or FREEZE and SEED still alternate after the WAV ends, Beads
-   didn't receive it: fix the playback as in [Install by audio](#install-by-audio)
+   If all LEDs blink, or FREEZE and SEED still alternate after the WAV ends, the
+   update didn't complete: fix the playback as in [Install by audio](#install-by-audio)
    and repeat this step, powering off each time. Don't erase the firmware until a WAV gets through.
 2. If Beads left the updater by itself when the WAV ended but still doesn't start,
    erase the firmware: power on holding FREEZE and [M], and let go two seconds
@@ -216,7 +216,8 @@ settings (you lose them and the backed-up recording) and repeat step 3.
   changes can last only until power-off. An update can also seem to finish after
   a flash error.
 - **From Drizzlet and back:** Drizzlet's options are kept unless the calibration
-  changes in between. Rare exceptions are in the change list above
+  changes in between or an interrupted update is replayed (see
+  [Install by audio](#install-by-audio)). Rare exceptions are in the change list above
   ([#532](https://github.com/insolentconstruct/eurorack/issues/532)).
 - **Calibration limits:** a new calibration more than 25% from the factory values
   is refused. A stored one that is that far out, or exactly the factory values, can be
