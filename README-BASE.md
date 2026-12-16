@@ -146,14 +146,21 @@ can replace the calibration with its second copy: see [Details](#details).
 The erase itself loses nothing saved, but Beads won't start until an update
 completes. That start can replace the calibration: see [Details](#details).
 
-If only [A] lights up, steady white, the firmware isn't starting. Playing the WAV
-over and over hasn't helped owners with this problem. Try step 1 once more, with
-[A] yellow while it plays and no error (all LEDs blinking). Only if the WAV plays
-through like that and [A] is still white, do steps 2 and 3 without switching off
-in between. After that, try [resetting the settings](#resetting-the-settings),
-then the [storage recovery tool](#nothing-helps-but-the-updater-works). Both lose
-the settings and the backed-up recording, and can replace the calibration. The
-last resort is an external programmer.
+**Only [A] lights up, steady white**
+
+The firmware isn't starting. Playing the WAV over and over hasn't helped owners
+with this problem. Go down this list and stop as soon as Beads starts:
+
+1. Install once more, with [A] mostly yellow during playback. If all LEDs blink,
+   it failed: fix the level as in [Install by audio](#install-by-audio) first.
+2. If the whole WAV played without that error, do steps 2 and 3 above, without
+   switching off in between.
+3. [Reset the settings](#resetting-the-settings).
+4. Use the [storage recovery tool](#nothing-helps-but-the-updater-works).
+5. The last resort is an external programmer.
+
+Steps 3 and 4 lose the settings and the backed-up recording, and can replace the
+calibration.
 
 **All LEDs blink fast for three seconds at power-on**
 
