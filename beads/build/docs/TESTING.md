@@ -45,7 +45,7 @@ execute repeatedly.
 
 ## Automated (every push)
 
-Host programs use sanitizers. After README edits, keep README.md and README.txt in step. After guide-generator edits, run
+Host programs use sanitizers. After README.md edits, run `python3 beads/build/tools/readme_text.py` to rewrite README.txt. After guide-generator edits, run
 `ASAN_OPTIONS=detect_leaks=0 ./build/options_tables | python3 beads/build/tools/options_guide.py`.
 `make -f beads/build/tools/options_tables.mk test` checks both formats,
 72-column text, firmware tables, guides and release packaging, and pins the
@@ -819,7 +819,7 @@ Report problems in [this repository's issues](https://github.com/insolentconstru
 
 ## Options checks
 
-- `make -f beads/build/tools/options_tables.mk test` builds the TSV exporter and compares README.txt's Options reference with the firmware tables. `./build/options_tables` prints page, LED, knob, setting, value, colour and pulse.
+- `make -f beads/build/tools/options_tables.mk test` builds the TSV exporter and compares [options.tsv](options.tsv) with the firmware tables, and README.txt with README.md. `./build/options_tables` prints page, LED, knob, setting, value, colour and pulse.
 - The UI host checks all 21 page/knob slots, cycling and wrap over sparse pages, the page LED masks, RAM page memory, inert Not-used knobs, the stored-value preview when a page opens, takeover, a sweep with one settled save, idle pages, close gestures, pending saves after closing, SEED scale cycling, steady-green stock values, and distinct colour/pattern combinations within each setting.
 - Renderer checks cover the full 2.048 s pattern, and every width byte on [A]+DRY/WET against Beads' meter. Entry, close and save confirmations last 100 ms; idle controls do not repeat the save flash.
 - Regressions: width hysteresis at the bottom of [A]+DRY/WET; short SEED taps and long holds during a pending save; volatile commit publication; a second FREEZE press before the pending save settles. Closing restores the normal [A] indication immediately.
@@ -834,7 +834,7 @@ make -f beads/build/tools/options_tables.mk build/options_tables
 make -f beads/build/tools/options_tables.mk test
 ```
 
-The test regenerates all three guide files in a temporary directory and compares bytes, checks the Markdown values against the firmware TSV and README.txt, mutates each exported zone boundary to check that both SVGs change, and exercises release ZIP packaging with placeholder assets. The printable SVG is 190 mm wide, within A4 and Letter; print at actual size, centred, without browser headers and footers.
+The test regenerates all three guide files in a temporary directory and compares bytes, checks the Markdown values against the firmware TSV, mutates each exported zone boundary to check that both SVGs change, and exercises release ZIP packaging with placeholder assets. The printable SVG is 190 mm wide, within A4 and Letter; print at actual size, centred, without browser headers and footers.
 
 ## Host CI groups
 

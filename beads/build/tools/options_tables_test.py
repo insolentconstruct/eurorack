@@ -38,6 +38,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 sys.path.insert(0, str(Path("beads/build/tools").resolve()))
+from readme_text import convert
 import release_package
 from release_package import package
 from options_guide import SHORT, WIDTH_ROWS, indication, generate, read_tsv, zone_bands
@@ -84,18 +85,21 @@ print("Main loop matches harness; three drift controls detected: PASS")
 
 export = subprocess.check_output(["./build/options_tables"], text=True)
 actual = export.split("\nconstant\tname\tvalue\n")[0]
-readme = Path("beads/build/README.txt").read_text()
-section = readme.split("Options page\n------------\n", 1)[1].split(
-    "Saved data\n", 1
-)[0]
-expected = section.split("Options reference (TSV)\n", 1)[1].split(
-    "End options reference", 1
-)[0]
-assert (
-    actual == expected
-), "README.txt Options page differs from firmware tables"
+readme = Path("beads/build/README.md").read_text()
+assert convert(readme) == Path("beads/build/README.txt").read_text(), (
+    "README.txt differs from README.md: run readme_text.py")
+assert actual == Path("beads/build/docs/options.tsv").read_text(), (
+    "options.tsv differs from firmware tables")
+details_doc = Path("beads/build/docs/DETAILS.md").read_text()
 
-# Also check the short map above the detailed reference, where readers start.
+
+def details_section(name):
+    return details_doc.split(f"## {name}\n", 1)[1].split("\n## ", 1)[0]
+
+
+section = details_section("Options page")
+
+# Also check the page map in DETAILS.md.
 rows = actual.splitlines()[1:]
 pages = {}
 for row in rows:
@@ -110,57 +114,28 @@ for (page, led), knobs in pages.items():
         for line in section.splitlines()
     ), summary
 
-markdown_readme = Path("beads/build/docs/DETAILS.md").read_text()
-plain_options = section.split("Options reference (TSV)", 1)[0]
-rich_options = markdown_readme.split("## Options page\n", 1)[1]
-rich_options = rich_options.split("\n## ", 1)[0]
-# Markdown keeps delay in its own section instead of repeating it under
-# Options. Width is set with [A]+DRY/WET, outside the pages, in both files.
-plain_width = re.split(
-    r"\n\n[^\n]+\n-+\n", readme.split("Stereo width\n------------\n", 1)[1], 1
-)[0]
-delay_start = plain_options.index("Delay mode: Auto (Stock)")
-limiter_start = plain_options.index("Output limiter:", delay_start)
 user_sections = [
-    markdown_readme.split(f"## {name}\n", 1)[1].split("\n## ", 1)[0]
+    details_section(name)
     for name in ("Delay mode", "Stereo width", "Monophonic grains",
-                 "Buffer trim", "Frozen-buffer autosave", "Options page")
-]
-user_sections.append(
-    readme.split("Buffer trim\n-----------\n", 1)[1].split(
-        "Options reference (TSV)", 1
-    )[0]
-)
+                 "Buffer trim", "Frozen-buffer autosave", "Options page",
+                 "Plaits synth")
+] + [readme]
 # Brightness percentages are the owner-selected public level names.
 for text in user_sections:
     text = re.sub(r"(?<![0-9])(100|66|33|15)%", "", text)
     for banned in STYLE_BANNED:
         assert banned not in text, banned
-rich_width = markdown_readme.split("## Stereo width\n", 1)[1].split("\n## ", 1)[0]
-assert " ".join(plain_width.split()) == " ".join(
-    rich_width.split()
-), "DETAILS.md and README.txt Stereo width prose differ"
-for text in (plain_width, rich_width):
-    flat = " ".join(text.split())
-    assert flat.startswith("Hold [A] and turn DRY/WET"), flat[:40]
-    assert "At the bottom of the knob it is Stock" in flat
-    assert "page" not in flat.lower(), "Stereo width is not on a page"
-assert "Stereo width" not in plain_options + rich_options
-plain_delay = plain_options[delay_start:limiter_start]
-rich_delay = markdown_readme.split("## Delay mode\n", 1)[1].split("\n## ", 1)[0]
+# Width is set with [A]+DRY/WET, outside the pages.
+width = " ".join(details_section("Stereo width").split())
+assert width.startswith("Hold [A] and turn DRY/WET"), width[:40]
+assert "At the bottom of the knob it is Stock" in width
+assert "page" not in width.lower(), "Stereo width is not on a page"
+assert "Stereo width" not in section
+delay = " ".join(details_section("Delay mode").split())
 for fact in ("Auto (Stock)", "Disabled", "Wide/smooth filter", "middle", "SIZE CV",
              "green / yellow / red", "does not affect wavetable synth mode"):
-    assert fact in " ".join(plain_delay.split()), fact
-    assert fact in " ".join(rich_delay.split()), fact
-plain_options = plain_options[:delay_start] + plain_options[limiter_start:]
-plain_reference = "See below for every value."
-rich_reference = "See [OPTIONS.md](OPTIONS.md) for every value."
-assert plain_reference in plain_options
-assert rich_reference in rich_options
-plain_options = plain_options.replace(plain_reference, rich_reference)
-assert " ".join(plain_options.split()) == " ".join(
-    rich_options.split()
-), "DETAILS.md and README.txt Options prose differ"
+    assert fact in delay, fact
+assert "See [OPTIONS.md](OPTIONS.md) for every value." in section
 
 # Validate the exported indication vocabulary as well as matching the prose.
 values = {}
@@ -406,7 +381,7 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
     assert constants["kOptionsHoldTime"] == 3000
     assert abs(constants["kOptionsPreviewTime"] - 2000) < 100
     assert constants["kWidthRange"] == 1 - constants["kWidthEnabledThreshold"]
-print("Generated SVG/Markdown match live tables and README: PASS")
+print("Generated SVG/Markdown match live tables: PASS")
 
 # Mutate a temporary TSV, independently checking every exported boundary.
 with tempfile.TemporaryDirectory(prefix="options-boundary-") as directory:

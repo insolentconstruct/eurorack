@@ -1,0 +1,63 @@
+page	LED	knob	setting	value	colour	pulse
+1	FEEDBACK	FEEDBACK	Pitch scale	Off	green	steady
+1	FEEDBACK	FEEDBACK	Pitch scale	Chromatic	yellow	steady
+1	FEEDBACK	FEEDBACK	Pitch scale	Fifths	coral	steady
+1	FEEDBACK	FEEDBACK	Pitch scale	Major	amber	steady
+1	FEEDBACK	FEEDBACK	Pitch scale	Minor	blue	steady
+1	FEEDBACK	FEEDBACK	Pitch scale	Pentatonic major	amber	slow (0.98 Hz)
+1	FEEDBACK	FEEDBACK	Pitch scale	Pentatonic minor	blue	slow (0.98 Hz)
+1	FEEDBACK	FEEDBACK	Pitch scale	Pelog	teal	steady
+1	FEEDBACK	FEEDBACK	Pitch scale	Raag Bhairav	violet	steady
+1	FEEDBACK	FEEDBACK	Pitch scale	Raag Shri	pink	2 pulses / 2.048 s
+1	FEEDBACK	DRY/WET	Random pitch steps	Free (Stock)	green	steady
+1	FEEDBACK	DRY/WET	Random pitch steps	Fifths and octaves	yellow	steady
+1	FEEDBACK	DRY/WET	Random pitch steps	Recent notes	red	steady
+1	FEEDBACK	REVERB	Attacks	Off	green	steady
+1	FEEDBACK	REVERB	Attacks	Snap	yellow	steady
+1	FEEDBACK	REVERB	Attacks	Snap and trigger	red	steady
+2	DRY/WET	FEEDBACK	Frozen feedback	Stock	green	steady
+2	DRY/WET	FEEDBACK	Frozen feedback	Evolving	yellow	steady
+2	DRY/WET	DRY/WET	Delay mode	Auto (Stock)	green	steady
+2	DRY/WET	DRY/WET	Delay mode	Disabled	yellow	steady
+2	DRY/WET	DRY/WET	Delay mode	Wide/smooth filter	red	steady
+2	DRY/WET	REVERB	Reverb character	Stock	green	steady
+2	DRY/WET	REVERB	Reverb character	Clouds-style	yellow	steady
+2	DRY/WET	REVERB	Reverb character	Plate	red	steady
+2	DRY/WET	REVERB	Reverb character	Bloom	green	slow (0.98 Hz)
+3	REVERB	FEEDBACK	Processor	Granular (Stock)	green	steady
+3	REVERB	FEEDBACK	Processor	Spectral	yellow	steady
+3	REVERB	FEEDBACK	Processor	Oliverb	red	steady
+3	REVERB	FEEDBACK	Processor	Abyss	red	slow (0.98 Hz)
+3	REVERB	DRY/WET	Synth	Beads (Stock)	green	steady
+3	REVERB	DRY/WET	Synth	Plaits	yellow	steady
+3	REVERB	DRY/WET	Synth	Rings	red	steady
+3	REVERB	REVERB	Synth start	Automatic (Stock)	green	steady
+3	REVERB	REVERB	Synth start	Manual	yellow	steady
+4	FEEDBACK and DRY/WET	FEEDBACK	LED brightness	100%	green	steady
+4	FEEDBACK and DRY/WET	FEEDBACK	LED brightness	66%	yellow	steady
+4	FEEDBACK and DRY/WET	FEEDBACK	LED brightness	33%	red	steady
+4	FEEDBACK and DRY/WET	FEEDBACK	LED brightness	15%	red	slow (0.98 Hz)
+4	FEEDBACK and DRY/WET	DRY/WET	SEED latch	Off	green	steady
+4	FEEDBACK and DRY/WET	DRY/WET	SEED latch	Ignore	yellow	steady
+4	FEEDBACK and DRY/WET	DRY/WET	SEED latch	Sync	red	steady
+4	FEEDBACK and DRY/WET	DRY/WET	SEED latch	Add	green	slow (0.98 Hz)
+4	FEEDBACK and DRY/WET	REVERB	Limiter	Stock	green	steady
+4	FEEDBACK and DRY/WET	REVERB	Limiter	Fast release	yellow	steady
+4	FEEDBACK and DRY/WET	REVERB	Limiter	Off	red	steady
+5	FEEDBACK and REVERB	FEEDBACK	Resonator	Off (stock)	green	steady
+5	FEEDBACK and REVERB	FEEDBACK	Resonator	After the grains	yellow	steady
+5	FEEDBACK and REVERB	FEEDBACK	Resonator	Before the buffer	red	steady
+5	FEEDBACK and REVERB	FEEDBACK	Resonator	In the feedback	yellow	slow (0.98 Hz)
+5	FEEDBACK and REVERB	FEEDBACK	Resonator	Chord	green	slow (0.98 Hz)
+5	FEEDBACK and REVERB	DRY/WET	Resonator material	Wood	green	steady
+5	FEEDBACK and REVERB	DRY/WET	Resonator material	String	yellow	steady
+5	FEEDBACK and REVERB	DRY/WET	Resonator material	Glass	red	steady
+5	FEEDBACK and REVERB	DRY/WET	Resonator material	Bell	green	slow (0.98 Hz)
+5	FEEDBACK and REVERB	DRY/WET	Resonator material	Marimba	yellow	slow (0.98 Hz)
+5	FEEDBACK and REVERB	DRY/WET	Resonator material	Drum	red	slow (0.98 Hz)
+5	FEEDBACK and REVERB	DRY/WET	Resonator material	Bowl	green	fast (3.91 Hz)
+5	FEEDBACK and REVERB	DRY/WET	Resonator material	Gong	yellow	fast (3.91 Hz)
+5	FEEDBACK and REVERB	REVERB	Resonator ring time	Short	green	steady
+5	FEEDBACK and REVERB	REVERB	Resonator ring time	Medium	yellow	steady
+5	FEEDBACK and REVERB	REVERB	Resonator ring time	Long	red	steady
+5	FEEDBACK and REVERB	REVERB	Resonator ring time	Very long	green	slow (0.98 Hz)
