@@ -148,7 +148,7 @@ What a cable in the **SEED** input does while **SEED** is latched.
 
 ### Grain trigger output
 
-**Hygrostat.** When the R output carries grain triggers, let through only every 2nd, 4th, 8th or 16th. Granular only.
+**Hygrostat.** When the R output carries grain triggers, let through the first, then one in every 2, 4, 8 or 16. Granular only.
 
 * * *
 
@@ -220,7 +220,7 @@ While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and pre
 | **SHAPE** | MORPH |
 | **DRY/WET** | Decay |
 
-**FREEZE** sustains the notes. **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
+**FREEZE** sustains the notes. Models with their own envelope, such as the drums, ignore both. **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
 
 ### Synth and Rings polyphony
 
@@ -315,7 +315,7 @@ Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads.
 
 ### [A] gestures in profiles
 
-**Hygrostat.** Choose what the gestures on **[A]** do. **[A]**+**SEED** and **[A]**+**FREEZE** can switch things such as the processor, the reverb or the delay. **[A]** with a mix knob can set the manual gain, stereo width or diffusion.
+**Hygrostat.** Choose what the gestures on **[A]** do. **[A]**+**SEED** and **[A]**+**FREEZE** can switch things such as the processor, the reverb or the delay. **[A]** with a mix knob can set the manual gain, stereo width, diffusion or nothing.
 
 ### Start in quality
 
