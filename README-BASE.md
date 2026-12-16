@@ -147,9 +147,10 @@ The erase itself loses nothing saved, but Beads won't start until an update
 completes. That start can replace the calibration: see [Details](#details).
 
 If only [A] lights up, steady white, the firmware isn't starting. Playing the WAV
-over and over hasn't helped owners with this problem: try step 1 once, then erase
-the firmware. If [A] is still white after that, Beads probably needs an
-external programmer.
+over and over hasn't helped owners with this problem: try step 1 once, then do
+steps 2 and 3. [A] can also stay white after the erase, until the WAV has been
+installed. If it is still white after step 3, see "Nothing helps" below; the last
+resort is an external programmer.
 
 **All LEDs blink fast for three seconds at power-on**
 
