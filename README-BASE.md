@@ -132,9 +132,9 @@ being written: a full-chip erase also removes calibration and settings.
 
 A complete update writes only the firmware: the bootloader, the calibration, the
 settings and the backed-up recording aren't touched. Replaying an interrupted
-one without powering off can write past the firmware and erase the recording, the
-calibration's second copy and any Drizzlet options ([#547](https://github.com/insolentconstruct/eurorack/issues/547)). The first start afterwards
-can replace the calibration with its second copy: see [Details](#details).
+one without powering off can write firmware to the wrong place. In the worst case
+simulated, with the longer Drizzlet RC2 WAV, that erased the calibration's second
+copy and the Drizzlet options ([#547](https://github.com/insolentconstruct/eurorack/issues/547)).
 
 ## Recovery
 
