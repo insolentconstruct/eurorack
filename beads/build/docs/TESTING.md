@@ -50,11 +50,14 @@ All on one module. Each result comes from a run on the exact release build, or o
 | Quality LED colours, mono and stereo, at two of the four qualities | Passed: they follow stock's pattern |
 | CPU load, granular and wavetable synth | Passed: at most 81.3% of the time available granular and 84.4% in the synth, both at 48 kHz, where the limit is 95.5% |
 | CPU load and clicks in the historical crackle patch, with the 2021/2024 grain stealing | Passed: at most 80.8% of the time available, at 48 kHz; no clicks found at any of the four qualities; an added test click was found at each |
-| Clicks at quality changes | Passed: no clicks found in 132 recordings. In 120 of them, compared with 120 of 2026.11.09, no measure was significantly worse |
+| Clicks at quality changes | Passed: no clicks found in 132 recordings; in a few places the noise was too high to tell. In 120 of them, compared with 120 of 2026.11.09, no measure was significantly worse. The changes between qualities 0 and 1 weren't among those 120, and the test couldn't settle them fully on either build |
 | FREEZE backup restored after a power cycle | **Not yet run** |
 | Inputs unplugged and replugged | Passed |
 | SEED clock stopped | **Not yet run** |
+| Going to Drizzlet 2026.12.12 from this build | Passed, written with a programmer: it started normally, with the calibration and its second copy unchanged |
 | Going back to stock and returning | **Not yet run** |
+
+One open observation: during testing on the timing build, the processor's flash read-error flag was set once. Every later read, on both builds, was clear. The cause is unknown.
 
 Covered by host tests only, with no module check listed here: power cuts during a save, low supply, damaged flash or flash that won't erase, going from Drizzlet to Tuneup and back, the knob converters' three-attempt limit, the 0 V fallback of a CV converter that never calibrated (its own retry limit has no test), the crash cue, a calibration more than 25% from the factory values, and the counters after hours without a grain or a clock.
 
