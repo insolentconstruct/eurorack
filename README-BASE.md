@@ -158,11 +158,14 @@ completes. That start can replace the calibration: see [Details](#details).
 
 **All LEDs blink fast for three seconds at power-on**
 
-Beads found no calibration it can safely use, and saves nothing until repaired. **The repair overwrites the
-calibration and loses the settings and the backed-up recording.**
+Beads found no calibration it can safely use, and saves nothing until repaired.
+Either both copies are damaged, or they hold different calibrations and the
+first is more than 25% from the factory values: yours may still be intact.
+**The repair puts the factory calibration over both copies and loses the
+settings and the backed-up recording.**
 
 1. If you have an ST-Link, [back up both sectors](#back-up-the-settings-sector)
-   first: your calibration may still be there.
+   first: this is the only way to keep that calibration.
 2. Power on holding SEED. A slow green [A] means repaired, a fast red one failed:
    try again.
 3. When the blinking ends, recalibrate with accurate 1 V and 3 V references.
