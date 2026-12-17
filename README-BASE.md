@@ -14,9 +14,9 @@ block, no clicks in the historical crackle patch, rate-change clicks about as
 frequent as in beads-tuneup-2026.11.09). Input-patching checks reuse the
 previous build's results for unchanged code. Storage repair is covered by host
 tests, not a module test of this build. beads-tuneup-2026.11.24 was installed by
-audio and read back on a module. No build since then has been released or
-qualified on a module; [TESTING.md](beads/build/docs/TESTING.md) lists what has
-and hasn't been run.
+audio and read back on a module. beads-tuneup-2026.12.17 passed its module
+checks except three that have not been run;
+[TESTING.md](beads/build/docs/TESTING.md) lists them all.
 
 CPU, peak audio-callback load on that module (timing builds, heavy test
 patches):

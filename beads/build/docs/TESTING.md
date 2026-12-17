@@ -49,7 +49,7 @@ All on one module. Each result comes from a run on the exact release build, or o
 | Saved settings and the calibration's second copy read back | Passed |
 | Quality LED colours, mono and stereo, at two of the four qualities | Passed: they follow stock's pattern |
 | CPU load, granular and wavetable synth | Passed: at most 81.3% of the time available granular and 84.4% in the synth; the limit is 95.5% |
-| CPU load and clicks in the historical crackle patch, with the 2021/2024 grain stealing | Passed: no clicks found at any of the four qualities; an added test click was found at each |
+| CPU load and clicks in the historical crackle patch, with the 2021/2024 grain stealing | Passed: at most 80.8% of the time available; no clicks found at any of the four qualities; an added test click was found at each |
 | Clicks at quality changes | Passed: no clicks found in 132 recordings. In 120 of them, compared with 120 of 2026.11.09, no measure was significantly worse |
 | FREEZE backup restored after a power cycle | **Not yet run** |
 | Inputs unplugged and replugged | Passed |
