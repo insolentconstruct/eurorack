@@ -159,8 +159,7 @@ completes. That start can replace the calibration: see [Details](#details).
 **All LEDs blink fast for three seconds at power-on**
 
 Beads found no calibration it can safely use, and saves nothing until repaired.
-Either both copies are damaged, or they hold different calibrations and the
-first is more than 25% from the factory values: yours may still be intact.
+Yours may still be intact in one of the two copies.
 **The repair puts the factory calibration over both copies and loses the
 settings and the backed-up recording.**
 
