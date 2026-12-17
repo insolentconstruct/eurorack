@@ -1,6 +1,6 @@
 # Testing
 
-**TL;DR:** the host tests, audio references, fault checks and reproducible builds pass in CI. The module checks for the next release have not been run.
+**TL;DR:** the host tests, audio references, fault checks and reproducible builds pass in CI. On one module, the checks below passed, except three that have not been run.
 
 The application under test is `2e98bf1e…` (300,212 bytes), built at commit `5b117d22`.
 
@@ -40,18 +40,20 @@ To run them, see [the host test README](../../test/README.md) and [Build and ver
 
 ## Module checks
 
-None of these has been run on the application above. Each result is filled in only from a run on the exact release build, or on a timing build of the same source for CPU load.
+All on one module. Each result comes from a run on the exact release build, or on a timing build of the same source for CPU load and the four-quality crackle check.
 
 | Check | Result |
 |---|---|
-| Install by audio; application read back; calibration unchanged | **Not yet run** |
-| Stereo playback, delay mode and the quality button | **Not yet run** |
-| Saved settings and the calibration's second copy read back | **Not yet run** |
-| CPU load, granular and wavetable synth | **Not yet run** |
-| CPU load and clicks in the historical crackle patch, with the 2021/2024 grain stealing | **Not yet run** |
-| Clicks at quality changes | **Not yet run** |
+| Install by audio; application read back; calibration unchanged | Passed |
+| Stereo playback, delay mode and the quality button | Passed |
+| Saved settings and the calibration's second copy read back | Passed |
+| Quality LED colours, mono and stereo, at two of the four qualities | Passed: they follow stock's pattern |
+| CPU load, granular and wavetable synth | Passed: at most 81.3% of the time available granular and 84.4% in the synth; the limit is 95.5% |
+| CPU load and clicks in the historical crackle patch, with the 2021/2024 grain stealing | Passed: no clicks found at any of the four qualities; an added test click was found at each |
+| Clicks at quality changes | Passed: no clicks found in 132 recordings. In 120 of them, compared with 120 of 2026.11.09, no measure was significantly worse |
 | FREEZE backup restored after a power cycle | **Not yet run** |
-| SEED clock stopped; cable replugged | **Not yet run** |
+| Inputs unplugged and replugged | Passed |
+| SEED clock stopped | **Not yet run** |
 | Going back to stock and returning | **Not yet run** |
 
 Covered by host tests only, with no module check listed here: power cuts during a save, low supply, damaged flash or flash that won't erase, going from Drizzlet to Tuneup and back, the knob converters' three-attempt limit, the 0 V fallback of a CV converter that never calibrated (its own retry limit has no test), the crash cue, a calibration more than 25% from the factory values, and the counters after hours without a grain or a clock.
