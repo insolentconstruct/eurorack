@@ -199,7 +199,9 @@ current recording elsewhere first: these steps can clear it.
    [beads-2026.10.11](https://github.com/insolentconstruct/eurorack/releases/tag/beads-2026.10.11),
    built from the unmodified vanilla source.
 
-If stock then crashes at every start, install this firmware again, reset the
+If stock then crashes at every start, install this firmware again from the
+numbered steps in [Install by audio](#install-by-audio): powering on with FREEZE
+held opens the updater before the crashing firmware starts. Then reset the
 settings (you lose them and the backed-up recording) and repeat step 3.
 
 ### Details
