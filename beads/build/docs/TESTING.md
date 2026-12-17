@@ -59,7 +59,7 @@ All on one module. Each result comes from a run on the exact release build, or o
 
 One open observation: during testing on the timing build, the processor's flash read-error flag was set once. Every later read, on both builds, was clear. The cause is unknown.
 
-Covered by host tests only, with no module check listed here: power cuts during a save, low supply, damaged flash or flash that won't erase, settings and recordings carried from Drizzlet to Tuneup and back, the knob converters' three-attempt limit, the 0 V fallback of a CV converter that never calibrated (its own retry limit has no test), the crash cue, a calibration more than 25% from the factory values, and the counters after hours without a grain or a clock.
+Covered by host tests only, with no module check listed here: power cuts during a save, low supply, damaged flash or flash that won't erase, how Tuneup handles calibration and options records in Drizzlet's format (simulated; no test runs Drizzlet itself), the knob converters' three-attempt limit, the 0 V fallback of a CV converter that never calibrated (its own retry limit has no test), the crash cue, a calibration more than 25% from the factory values, and the counters after hours without a grain or a clock.
 
 ## Earlier builds
 

@@ -121,9 +121,10 @@ and make sure it works normally. If it doesn't, don't update yet: read
    indicates the right input level. A consumer line output may need maximum gain.
 4. Beads restarts automatically at the end. If it does not, the file stops
    early or all LEDs blink, don't just play it again: power off, power on
-   holding FREEZE and play it from the start, with higher playback gain if the
-   LEDs blinked. Power off before every new try. If it still fails, try another computer or
-   audio interface with no effects in the signal path.
+   holding FREEZE and play it from the start, setting the level again by the
+   recording-quality LED as in step 3. Power off before every new try. If it
+   still fails, try another computer or audio interface with no effects in the
+   signal path.
 
 The combo ZIP is for an external programmer and includes the bootloader. Its
 HEX carries the load address; its BIN goes at 0x08000000. Erase only sectors
