@@ -142,7 +142,9 @@ can replace the calibration with its second copy: see [Details](#details).
 
 **An update failed, or Beads doesn't start after it**
 
-1. Power off, power on holding FREEZE and play the WAV again from the beginning.
+1. Power off and follow the numbered steps in [Install by audio](#install-by-audio),
+   which connect the playback interface and set the level. Beads needn't start
+   normally: powering on with FREEZE held opens the updater.
    If all LEDs keep blinking, or FREEZE and SEED still alternate after the WAV ends, the
    update didn't complete: fix the playback as in [Install by audio](#install-by-audio)
    and repeat this step, powering off each time. Don't erase the firmware until a WAV gets through.
