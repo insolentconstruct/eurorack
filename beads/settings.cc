@@ -179,14 +179,22 @@ bool Settings::SavePersistentData() {
       &persistent_data_.padding[sizeof(persistent_data_.padding)],
       0);
   if (!chunk_storage_.Usable(persistent_data_)) {
-    PersistentData durable;
-    if (ReadPersistentData(&durable)) {
-      persistent_data_ = durable;
-      chunk_storage_.SavePersistentData();
-    }
+    RestorePersistentData();
     return false;
   }
   return chunk_storage_.SavePersistentData();
+}
+
+void Settings::RestorePersistentData() {
+  PersistentData durable;
+  if (ReadPersistentData(&durable)) {
+    // Masked, so no audio block reads half of one calibration.
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    persistent_data_ = durable;
+    __set_PRIMASK(primask);
+    chunk_storage_.SavePersistentData();
+  }
 }
 
 bool Settings::SaveState() {

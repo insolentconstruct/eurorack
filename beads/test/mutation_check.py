@@ -69,7 +69,7 @@ cases = [
   ('TestPowerLoss', 'backup',
     ('beads/background_buffer_backup.cc', 'beads/background_buffer_backup.cc'),
     ('const uint32_t sector = kNumSectors - remaining_sectors_;',
-     'SaveState(false);  // Stale: its backup was not loaded at boot.'),
+     'SaveThaw();  // Stale: its backup was not loaded at boot.'),
     ('const uint32_t sector = remaining_sectors_ - 1;',
      '(void)0;  // Stale: its backup was not loaded at boot.')),
   ('TestSettingsSaves', 'backup', 'beads/background_buffer_backup.cc',
@@ -196,12 +196,13 @@ cases = [
     '    return READ_BIT(PWR->CSR1, PWR_CSR1_PVDO);',
     '    return false;'),
   ('TestLowSupply', 'storage', 'beads/settings_storage.h',
-    '    if (Flash::SupplyLow()) {\n'
+    '    if (supply_refused_) {\n'
     '      return false;  // Kept in RAM; the next save writes it.\n'
     '    }\n',
     ''),
   ('TestSupplyDrop', 'storage', 'beads/settings_storage.h',
     '      if (Flash::SupplyLow()) {\n'
+    '        supply_refused_ = true;\n'
     '        return false;\n'
     '      }\n'
     '      ClearErrors();\n'
@@ -210,6 +211,7 @@ cases = [
     '      FLASH_EraseInitTypeDef'),
   ('TestSupplyDrop', 'storage', 'beads/settings_storage.h',
     '      if (Flash::SupplyLow()) {\n'
+    '        supply_refused_ = true;\n'
     '        return false;\n'
     '      }\n'
     '      ClearErrors();\n'
@@ -338,8 +340,8 @@ cases = [
     '  return chunk_storage_.SavePersistentData();',
     '  chunk_storage_.SavePersistentData();\n  return true;'),
   ('TestCalibrationSavePrecedence', 'storage', 'beads/calibrator.h',
-    '    if (!settings_->ReadPersistentData(data)) {',
-    '    if (true) {'),
+    '    Publish(settings_->ReadPersistentData(&durable)',
+    '    Publish(false'),
   ('TestCalibrationSavePrecedence', 'storage', 'beads/settings.cc',
     '  return ReadPreferredMirror(valid, data) ||',
     '  return (!valid && ReadPreferredMirror(valid, data)) ||'),
@@ -529,7 +531,7 @@ cases = [
     '    std::copy(&c[0], &c[CV_ADC_CHANNEL_LAST], &calibration_data_[0]);\n',
     '    (void)c;\n'),
   ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
-    '    std::copy(\n        &calibration_data_[0],\n        &calibration_data_[CV_ADC_CHANNEL_LAST],\n        data->adc_calibration);\n',
+    '    std::copy(&data[0], &data[CV_ADC_CHANNEL_LAST], candidate.adc_calibration);\n',
     ''),
   ('TestUnfinishedCalibrationKept', 'firmware', 'beads/calibrator.h',
     '        calibration_data_[i].offset = -calibration_data_[i].scale * \\',
@@ -539,7 +541,8 @@ cases = [
     '      calibration_data_[channel].scale = c->scale();',
     '      settings_->mutable_persistent_data()->adc_calibration[channel].scale '
     '= c->scale();'),
-  ('TestRejectedCalibrationCue', 'firmware', 'beads/settings.cc',
+  # The calibrator checks first (#481); the settings' own refusal stays.
+  ('TestOutOfRangeRecalibration', 'storage', 'beads/settings.cc',
     '    return false;\n  }\n  return chunk_storage_.SavePersistentData();',
     '    return true;\n  }\n  return chunk_storage_.SavePersistentData();'),
   ('TestRejectedCalibrationCue', 'firmware', 'beads/ui.cc',
@@ -717,6 +720,90 @@ cases = [
      '      if (commit_pending_) {\n        CommitSave();'),
     ('',
      '      if (commit_pending_) {\n        retry_pending_ = false;\n        CommitSave();')),
+  # #481: a refused calibration never reaches the CVs.
+  ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
+    '    if (!settings_->CalibrationPlausible(candidate)) {',
+    '    Publish(candidate.adc_calibration);\n    if (!settings_->CalibrationPlausible(candidate)) {'),
+  ('TestRejectedCalibrationCue', 'firmware', 'beads/calibrator.h',
+    '    if (!settings_->CalibrationPlausible(candidate)) {',
+    '    if (false) {'),
+  # #464: the factory test's save runs in the main loop, after its reply
+  # is held; the accepted run is saved, not the calibrator's latest.
+  ('TestFactoryCalibrationRepeat', 'firmware', 'beads/factory_test.cc',
+    '          save_pending_ = true;\n',
+    '          calibrator_->Save(accepted_);\n'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.h',
+    '        if (!save_pending_) {\n          debug_port_.Write(response);\n        }',
+    '        debug_port_.Write(response);'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.h',
+    '    if (running() && !save_pending_) {',
+    '    if (running()) {'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.cc',
+    '    debug_port_.Write(calibrator_->Save(accepted_));',
+    '    debug_port_.Write(calibrator_->Save());'),
+  ('TestFactoryCalibrationRestart', 'firmware', 'beads/factory_test.cc',
+    '    debug_port_.Write(calibrator_->Save(accepted_));',
+    '    calibrator_->Save(accepted_);\n    debug_port_.Write(1);'),
+  ('TestMainLoopMatchesHarness', 'firmware', 'beads/beads.cc',
+    '    ui.DoEvents();\n    factory_test.DoEvents();\n',
+    '    ui.DoEvents();\n'),
+  # #432, #467: FREEZE since the last block holds a handoff, not the first
+  # codec start.
+  ('TestFreezeAtHandoff', 'firmware', 'beads/beads.cc',
+    '      (ui.freeze_button_state() || freeze_input.Read())) {',
+    '      (freeze_input.Read())) {'),
+  ('TestFreezeAtHandoff', 'firmware', 'beads/beads.cc',
+    '      (ui.freeze_button_state() || freeze_input.Read())) {',
+    '      (ui.freeze_button_state())) {'),
+  # A FREEZE seen only live holds the handoff, not the synth entry timer.
+  ('TestLiveFreezeKeepsSynthTimer', 'firmware', 'beads/beads.cc',
+    '    codec_fade = false;\n    synth_fade = false;\n    return;',
+    '    codec_fade = false;\n    synth_fade = false;\n    synth_mode_start_time = 0;\n    return;'),
+  ('TestFreezeAtBoot', 'firmware', 'beads/beads.cc',
+    '  if (codec_sample_rate &&\n      (ui.freeze_button_state()',
+    '  if (true &&\n      (ui.freeze_button_state()'),
+  # #483: a thaw refused for a low supply is saved once it recovers, once.
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '  thaw_pending_ = !SaveState(false) && settings_->supply_refused();',
+    '  SaveState(false);\n  thaw_pending_ = false;'),
+  # Inferring the refusal from the supply before and after the save.
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '  thaw_pending_ = !SaveState(false) && settings_->supply_refused();',
+    '  const bool low = Flash::SupplyLow();\n'
+    '  thaw_pending_ = !SaveState(false) && (low || Flash::SupplyLow());'),
+  ('TestLowSupplyThaw', 'backup', 'beads/settings_storage.h',
+    '        supply_refused_ = true;\n        return false;\n      }\n      ClearErrors();\n      if (HAL_FLASH_Program(',
+    '        return false;\n      }\n      ClearErrors();\n      if (HAL_FLASH_Program('),
+  ('TestLowSupplyThaw', 'backup', 'beads/settings_storage.h',
+    '        supply_refused_ = true;\n        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef',
+    '        return false;\n      }\n      ClearErrors();\n      FLASH_EraseInitTypeDef'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '  if (thaw_pending_ && !Flash::SupplyLow() &&',
+    '  if (false &&'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '      thaw_retries_ < kMaxBackupRetries &&',
+    '      thaw_retries_ <= kMaxBackupRetries &&'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '          (kBackupDelay << thaw_retries_)) {',
+    '          0) {'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '          (kBackupDelay << thaw_retries_)) {',
+    '          kBackupDelay) {'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '  if (!freeze_state && !previous_freeze_state_) {\n    RetryThaw();',
+    '  if (!previous_freeze_state_) {\n    RetryThaw();'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '  if (!freeze_state && !previous_freeze_state_) {\n    RetryThaw();',
+    '  if (!freeze_state) {\n    RetryThaw();'),
+  ('TestMainLoopMatchesHarness', 'firmware', 'beads/beads.cc',
+    '    } else if (!ui.freeze_led_state()) {\n      background_buffer_backup.RetryThaw();\n    }',
+    '    }'),
+  ('TestMainLoopMatchesHarness', 'firmware', 'beads/beads.cc',
+    '    } else if (!ui.freeze_led_state()) {\n      background_buffer_backup.RetryThaw();',
+    '    } else {\n      background_buffer_backup.RetryThaw();'),
+  ('TestLowSupplyThaw', 'backup', 'beads/background_buffer_backup.cc',
+    '      thaw_retries_ = 0;\n      SaveThaw();\n    }',
+    '      thaw_retries_ = 0;\n      SaveState(false);\n    }'),
 
 
 ]

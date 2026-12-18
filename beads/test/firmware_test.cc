@@ -105,9 +105,12 @@ void RigBlock(Rig* r);
 // Only the cache warming/timing call WasteCPUCycles is skipped.
 void MainLoopStep() {
   ui.DoEvents();
+  factory_test.DoEvents();
   MonitorStateChange();
   if (!synth_mode) {
     background_buffer_backup.Process(ui.freeze_led_state());
+  } else if (!ui.freeze_led_state()) {
+    background_buffer_backup.RetryThaw();
   }
 }
 
@@ -1245,6 +1248,18 @@ bool SameCalibration(const PersistentData& a, const PersistentData& b) {
 // A recalibration out of range is not saved: the stored calibration stays,
 // in use, in flash and in the mirror, and all LEDs blink as for a rejected
 // step. One in range is saved.
+// No flash read, the main loop's longest wait, sees a refused calibration
+// in use (#481).
+const PersistentData* refused_check = NULL;
+int refused_in_use = 0;
+
+void CheckRefusedNotInUse() {
+  if (refused_check &&
+      !SameCalibration(settings.persistent_data(), *refused_check)) {
+    ++refused_in_use;
+  }
+}
+
 void TestRejectedCalibrationCue() {
   test_checker.Start("TestRejectedCalibrationCue");
   for (int failure = 0; failure < 3; ++failure) {
@@ -1280,7 +1295,13 @@ void TestRejectedCalibrationCue() {
     CHECK(ui.queue_.idle_time() > 1500);
     ui.mode_ = Ui::MODE_CALIBRATION_4;
     TestFlash().supply_low = low_supply;
+    refused_check = wild ? &stored : NULL;
+    refused_in_use = 0;
+    TestFlash().on_read = &CheckRefusedNotInUse;
     ui.NextCalibrationStep();
+    TestFlash().on_read = NULL;
+    refused_check = NULL;
+    CHECK(refused_in_use == 0);
     TestFlash().supply_low = false;
     CHECK(ui.mode_ == (rejected ? Ui::MODE_PANIC : Ui::MODE_NORMAL));
     CHECK(SameCalibration(settings.persistent_data(), rejected ? stored : attempt));
@@ -1382,6 +1403,223 @@ void TestUnfinishedCalibrationKept() {
   }
 }
 
+// FREEZE after the fade but before the next block still holds the handoff
+// (#432).
+void TestFreezeAtHandoff() {
+  test_checker.Start("TestFreezeAtHandoff");
+  Rig r(false);
+  for (int gate = 0; gate < 2; ++gate) {
+    r.Settle();
+    const Processor::Media before = processor.media();
+    settings.mutable_state()->media = (before + 1) % 4;
+    MainLoopStep();
+    CHECK(codec_fade);
+    for (int i = 0; i < 200 && codec_fade_gain > 0.0f; ++i) {
+      r.Block();
+    }
+    CHECK(codec_fade_gain == 0.0f && !ui.freeze_led_state());
+    if (gate) {
+      test_freeze_input = true;
+    } else {
+      ui.freeze_button_state_ = true;
+    }
+    MainLoopStep();
+    CHECK(processor.media() == before && !codec_fade);
+    for (int i = 0; i < 100; ++i) {
+      r.Block();
+      MainLoopStep();
+    }
+    CHECK(processor.media() == before && codec_fade_gain == 1.0f);
+    test_freeze_input = false;
+    ui.freeze_button_state_ = false;
+    for (int i = 0; i < 400 && processor.media() == before; ++i) {
+      r.Block();
+      MainLoopStep();
+    }
+    CHECK(processor.media() != before);
+  }
+  r.Settle();
+}
+
+// A FREEZE pulse that only the main loop saw, before any block did, leaves
+// the synth's start timer alone (#432).
+void TestLiveFreezeKeepsSynthTimer() {
+  test_checker.Start("TestLiveFreezeKeepsSynthTimer");
+  Rig r(false);
+  r.Settle();
+  r.left = r.right = false;
+  r.Settle();
+  CHECK(normalization_detector.no_input() && !synth_mode);
+  CHECK(synth_mode_start_time != 0);
+  while (system_clock.milliseconds() - synth_mode_start_time < 9900) {
+    r.Advance(1);
+  }
+  test_freeze_input = true;
+  MainLoopStep();
+  test_freeze_input = false;
+  r.Advance(300);
+  CHECK(synth_mode);
+  r.Settle();
+}
+
+// FREEZE gated or held from power-up, with no frozen recording, still starts
+// the audio (#467).
+void TestFreezeAtBoot() {
+  test_checker.Start("TestFreezeAtBoot");
+  Rig r(false);
+  for (int button = 0; button < 2; ++button) {
+    r.Reboot();
+    // Init never reads the gate pin; it is high from the first main pass.
+    test_freeze_input = !button;
+    test_down[SWITCH_FREEZE] = button;
+    CHECK(!codec.running_);
+    std::vector<int32_t> peaks;
+    r.peaks = &peaks;
+    for (int ms = 0; ms < 600; ++ms) {
+      r.audio = ms & 1 ? 0x20000000 : -0x20000000;
+      r.Tick(1, true);
+    }
+    r.peaks = NULL;
+    CHECK(codec.running_ && codec.callback_ == &Process);
+    CHECK(peaks.size() > 2000 && peaks.back() > 0x08000000);
+    CHECK(ui.freeze_led_state());
+    test_freeze_input = false;
+    test_down[SWITCH_FREEZE] = false;
+    r.Settle();
+  }
+}
+
+// A thaw refused for a low supply is saved in synth mode too, once the
+// supply recovers (#483).
+void TestLowSupplyThawInSynthMode() {
+  test_checker.Start("TestLowSupplyThawInSynthMode");
+  Rig r(false);
+  r.Settle();
+  settings.mutable_state()->frozen = 1;
+  settings.SaveState();
+  background_buffer_backup.previous_freeze_state_ = true;
+  TestFlash().supply_low = true;
+  MainLoopStep();
+  CHECK(background_buffer_backup.thaw_pending_);
+  r.left = r.right = false;
+  r.StartAutomatic();
+  CHECK(synth_mode && background_buffer_backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  // Not while FREEZE holds the synth.
+  ui.freeze_button_state_ = true;
+  r.Tick(1, false);  // The blocks see it first.
+  r.Tick(100);
+  CHECK(ui.freeze_led_state() && background_buffer_backup.thaw_pending_);
+  CHECK(background_buffer_backup.thaw_retries_ == 0);
+  ui.freeze_button_state_ = false;
+  r.Tick(10);
+  CHECK(!background_buffer_backup.thaw_pending_);
+  Settings loaded;
+  CHECK(loaded.Init(false) && !loaded.state().frozen);
+}
+
+// Runs the factory test's steps up to the last, left to the caller.
+void FactoryCalibrationSteps(Rig* r) {
+  // Readings that give a calibration within 25% of the factory one.
+  for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
+    r->cv_patched[i] = true;
+    r->cv[i] = 30000;
+  }
+  r->cv[CV_ADC_CHANNEL_PITCH] = 28000;
+  r->cv[CV_ADC_CHANNEL_DENSITY] = 22938;
+  r->Settle();
+  CHECK(factory_test.Calibrate(3) && factory_test.Calibrate(4));
+  r->cv[CV_ADC_CHANNEL_PITCH] -= 13107;
+  r->Settle();
+  CHECK(factory_test.Calibrate(5) && factory_test.Calibrate(6));
+  r->cv[CV_ADC_CHANNEL_DENSITY] -= 13107;
+  r->Settle();
+}
+
+// A repeated last step saves the same run again. Requests arrive in SysTick;
+// the main loop saves (#464).
+void TestFactoryCalibrationRepeat() {
+  test_checker.Start("TestFactoryCalibrationRepeat");
+  Rig r(false);
+  const PersistentData stored = settings.persistent_data();
+  FactoryCalibrationSteps(&r);
+  // The request, handled in SysTick, writes nothing: the main loop saves.
+  const uint32_t operations = test_writes + TestFlashErases();
+  CHECK(factory_test.Calibrate(7));
+  CHECK(test_writes + TestFlashErases() == operations);
+  CHECK(SameCalibration(settings.persistent_data(), stored));
+  MainLoopStep();
+  CHECK(test_writes + TestFlashErases() > operations);
+  const PersistentData measured = settings.persistent_data();
+  CHECK(!SameCalibration(measured, stored));
+  CHECK(factory_test.Calibrate(7));
+  const uint32_t repeated = test_writes + TestFlashErases();
+  MainLoopStep();
+  CHECK(test_writes + TestFlashErases() > repeated);
+  CHECK(SameCalibration(settings.persistent_data(), measured));
+  Settings loaded;
+  CHECK(loaded.Init(false));
+  CHECK(SameCalibration(loaded.persistent_data(), measured));
+}
+
+PersistentData factory_accepted;
+bool factory_reply_durable = false;
+
+void CheckFactoryReply() {
+  PersistentData durable;
+  factory_reply_durable = settings.ReadPersistentData(&durable) && \
+      SameCalibration(durable, factory_accepted);
+}
+
+// Over the serial port: the last step replies once the main loop has saved
+// what it accepted; a queued or panel restart meanwhile changes nothing. A
+// refused save replies 0 (#464).
+void TestFactoryCalibrationRestart() {
+  test_checker.Start("TestFactoryCalibrationRestart");
+  Rig r(false);
+  const PersistentData stored = settings.persistent_data();
+  FactoryCalibrationSteps(&r);
+  factory_test.Start();
+  TestDebugPortState& port = TestDebugPort();
+  memset(&port, 0, sizeof(port));
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 7;
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 3;
+  factory_test.Poll();
+  PersistentData& accepted = factory_accepted;
+  accepted = stored;
+  std::copy(calibrator.calibration_data(),
+      calibrator.calibration_data() + CV_ADC_CHANNEL_LAST,
+      accepted.adc_calibration);
+  CHECK(!SameCalibration(accepted, stored));
+  factory_reply_durable = false;
+  port.on_reply = &CheckFactoryReply;
+  factory_test.Poll();
+  CHECK(port.read == 1 && port.replied == 0);
+  calibrator.Start();  // The panel's calibration chord.
+  MainLoopStep();
+  port.on_reply = NULL;
+  CHECK(port.replied == 1 && port.replies[0] == 1);
+  CHECK(factory_reply_durable);
+  CHECK(SameCalibration(settings.persistent_data(), accepted));
+  factory_test.Poll();
+  CHECK(port.read == 2 && port.replied == 2 && port.replies[1] == 1);
+  MainLoopStep();
+  Settings loaded;
+  CHECK(loaded.Init(false));
+  CHECK(SameCalibration(loaded.persistent_data(), accepted));
+  // A refused save replies 0, and the calibration in flash stays.
+  port.requests[port.queued++] = (FACTORY_TEST_CALIBRATE << 5) | 7;
+  factory_test.Poll();
+  TestFlash().supply_low = true;
+  MainLoopStep();
+  TestFlash().supply_low = false;
+  CHECK(port.replied == 3 && port.replies[2] == 0);
+  Settings kept;
+  CHECK(kept.Init(false));
+  CHECK(SameCalibration(kept.persistent_data(), accepted));
+  memset(&port, 0, sizeof(port));
+}
+
 // A gate delayed before SEED was unpatched starts no grain on a replug (#475).
 void TestSeedReplugDiscardsDelayedGate() {
   test_checker.Start("TestSeedReplugDiscardsDelayedGate");
@@ -1469,5 +1707,11 @@ int main() {
   TestFaultCue();
   TestUncalibratedCvs();
   TestSeedReplugDiscardsDelayedGate();
+  TestFactoryCalibrationRepeat();
+  TestFactoryCalibrationRestart();
+  TestFreezeAtHandoff();
+  TestFreezeAtBoot();
+  TestLiveFreezeKeepsSynthTimer();
+  TestLowSupplyThawInSynthMode();
   return test_checker.failures() ? 1 : 0;
 }

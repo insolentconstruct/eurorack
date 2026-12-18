@@ -69,6 +69,9 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   previous_freeze_state_ = false;
   retry_count_ = 0;
   retry_pending_ = false;
+  thaw_pending_ = false;
+  thaw_retries_ = 0;
+  thaw_time_ = 0;
   commit_pending_ = false;
   remaining_sectors_ = 0;
   remaining_bytes_ = 0;
@@ -151,10 +154,29 @@ bool BackgroundBufferBackup::SaveState(bool frozen) {
   return settings_->SaveState();
 }
 
+void BackgroundBufferBackup::RetryThaw() {
+  // After 10, 20 and 40 s, as backups: a supply that keeps dipping mid-save
+  // can't erase on every pass, nor a brief one use up the retries.
+  if (thaw_pending_ && !Flash::SupplyLow() &&
+      thaw_retries_ < kMaxBackupRetries &&
+      system_clock.milliseconds() - thaw_time_ >=
+          (kBackupDelay << thaw_retries_)) {
+    ++thaw_retries_;
+    SaveThaw();
+  }
+}
+
+// One refused for a low supply is retried once it recovers (#483).
+void BackgroundBufferBackup::SaveThaw() {
+  thaw_pending_ = !SaveState(false) && settings_->supply_refused();
+  thaw_time_ = system_clock.milliseconds();
+}
+
 void BackgroundBufferBackup::CommitSave() {
   retry_pending_ = true;  // Keep the save indicator active during the write.
   if (SaveState(true)) {
     retry_pending_ = false;
+    thaw_pending_ = false;
     commit_pending_ = false;
   } else {
     settings_->mutable_state()->frozen = false;
@@ -256,6 +278,11 @@ void BackgroundBufferBackup::WriteBlock() {
 
 void BackgroundBufferBackup::Process(bool freeze_state) {
   const uint32_t now = system_clock.milliseconds();
+  // Not while frozen, where a backup may be under way: its first erase
+  // removes the old recording. A thaw in this pass saves it below, once.
+  if (!freeze_state && !previous_freeze_state_) {
+    RetryThaw();
+  }
   if (!freeze_state) {
     if (freeze_state_) {
       thaw_start_time_ = now;
@@ -271,7 +298,8 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
     if (previous_freeze_state_) {
       // Abort current save op.
       remaining_sectors_ = remaining_bytes_ = 0;
-      SaveState(false);
+      thaw_retries_ = 0;
+      SaveThaw();
     }
     retry_count_ = 0;
     retry_pending_ = false;
@@ -284,7 +312,8 @@ void BackgroundBufferBackup::Process(bool freeze_state) {
       previous_freeze_state_ = true;
       remaining_sectors_ = kNumSectors;
       if (settings_->state().frozen) {
-        SaveState(false);  // Stale: its backup was not loaded at boot.
+        thaw_retries_ = 0;
+        SaveThaw();  // Stale: its backup was not loaded at boot.
       }
     } else if (retry_pending_ && !settings_->state().disable_autosave &&
         now - retry_start_time_ >= (kBackupDelay << retry_count_)) {

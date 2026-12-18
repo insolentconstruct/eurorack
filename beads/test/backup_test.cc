@@ -1019,6 +1019,155 @@ void OnUnmaskedRead(int) {
   _exit(1);
 }
 
+int flash_operations = 0;
+
+void CountFlashOperation() {
+  ++flash_operations;
+}
+
+// A thaw refused for a low supply is saved once the supply is back, so the
+// discarded recording doesn't return at power-up (#483).
+void TestLowSupplyThaw() {
+  test_checker.Start("TestLowSupplyThaw");
+  TestFlashPowerUp();
+  Wipe();
+  Rig r;
+  r.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(r.Freeze(0) && r.settings.state().frozen);
+  TestFlash().supply_low = true;
+  for (int i = 0; i < 100; ++i) {
+    r.backup.Process(false);
+  }
+  CHECK(r.backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  // Retries wait 10 s: dips at the save's own check meanwhile use none.
+  for (int i = 0; i < 5; ++i) {
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 2;
+    system_clock.Tick();
+    r.backup.Process(false);
+  }
+  TestFlash().supply_dips = 0;
+  CHECK(r.backup.thaw_pending_ && r.backup.thaw_retries_ == 0);
+  // No retry while frozen again, where a backup may be under way.
+  Run(r, true, 15000);
+  CHECK(r.backup.thaw_pending_ && r.backup.thaw_retries_ == 0);
+  CHECK(!r.backup.previous_freeze_state_);
+  Run(r, false, 10000);
+  CHECK(!r.backup.thaw_pending_);
+  CHECK(TestFlash().low_supply_writes == 0);
+  Rig after;
+  CHECK(!after.Boot());
+  // Pending, then frozen again with a backup refused: one thaw saves once.
+  Wipe();
+  Rig twice;
+  twice.Boot();
+  processor.Configure(Processor::MEDIA_DIGITAL, false);
+  Fill(5);
+  CHECK(twice.Freeze(0));
+  TestFlash().supply_low = true;
+  twice.backup.Process(false);
+  Run(twice, true, 20001);  // The finished backup doubled the wait.
+  CHECK(twice.backup.thaw_pending_ && twice.backup.previous_freeze_state_);
+  TestFlash().supply_low = false;
+  const uint16_t index =
+      twice.settings.chunk_storage_.next_state_chunk_index_;
+  twice.backup.Process(false);
+  CHECK(!twice.backup.thaw_pending_);
+  CHECK(twice.settings.chunk_storage_.next_state_chunk_index_ == index + 1);
+  Rig later;
+  CHECK(!later.Boot());
+  // A brief dip at any one supply check of the thaw's save, even one only
+  // the storage sees, a compaction's included: saved once the supply is back.
+  for (int read = 1; read <= 8; ++read) {
+    for (int full = 0; full < 2; ++full) {
+      Wipe();
+      Rig dip;
+      dip.Boot();
+      processor.Configure(Processor::MEDIA_DIGITAL, false);
+      Fill(5);
+      CHECK(dip.Freeze(0) && dip.settings.state().frozen);
+      if (full) {
+        dip.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+      }
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dips = 1u << (read - 1);
+      dip.backup.Process(false);
+      TestFlash().supply_dips = 0;
+      Run(dip, false, 10000);
+      CHECK(!dip.backup.thaw_pending_);
+      Rig dipped;
+      CHECK(!dipped.Boot());
+    }
+  }
+  // Two dips in a compaction while an older frozen State copy is still live
+  // in the mirror: the thaw stays pending until it is saved.
+  for (int first = 1; first <= 12; ++first) {
+    for (int second = first + 1; second <= 12; ++second) {
+      Wipe();
+      Rig two;
+      two.Boot();
+      processor.Configure(Processor::MEDIA_DIGITAL, false);
+      Fill(5);
+      CHECK(two.Freeze(0) && two.settings.state().frozen);
+      beads::ChunkStorage<15, 14, PersistentData, State>& storage =
+          two.settings.chunk_storage_;
+      State copy;
+      uint16_t slot;
+      storage.ReadMirrorState(&copy, &slot);
+      HAL_FLASH_Unlock();
+      CHECK(storage.WriteChunk(
+          storage.mirror_address(slot), &two.settings.state()));
+      HAL_FLASH_Lock();
+      storage.next_state_chunk_index_ = 0xffff;
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dips = (1u << (first - 1)) | (1u << (second - 1));
+      two.backup.Process(false);
+      TestFlash().supply_dips = 0;
+      Run(two, false, 10000);
+      CHECK(!two.backup.thaw_pending_);
+      Rig rebooted;
+      CHECK(!rebooted.Boot());
+    }
+  }
+  // A supply that dips at the same check of every attempt: the retries, and
+  // their erases, stop after three.
+  TestFlash().on_write = &CountFlashOperation;
+  for (int read = 1; read <= 12; ++read) {
+    Wipe();
+    Rig flutter;
+    flutter.Boot();
+    processor.Configure(Processor::MEDIA_DIGITAL, false);
+    Fill(5);
+    CHECK(flutter.Freeze(0));
+    flutter.settings.chunk_storage_.next_state_chunk_index_ = 0xffff;
+    // Retries at 10, 30 and 70 s; none after, up to 175 s.
+    for (int ms = 0; ms < 175000; ++ms) {
+      if (ms == 75000) {
+        flash_operations = 0;
+      }
+      // Due at 10, 30 and 70 s while the attempts keep failing.
+      const int due = ms > 70000 ? 3 : ms > 30000 ? 2 : ms > 10000 ? 1 : 0;
+      if (ms == 9000 || ms == 11000 || ms == 29000 || ms == 31000 ||
+          ms == 69000 || ms == 71000) {
+        const BackgroundBufferBackup& b = flutter.backup;
+        CHECK(b.thaw_retries_ <= due);
+        CHECK(read == 1 || !b.thaw_pending_ || b.thaw_retries_ == due);
+      }
+      TestFlash().pvd_reads = 0;
+      TestFlash().supply_dips = 1u << (read - 1);
+      system_clock.Tick();
+      flutter.backup.Process(false);
+    }
+    TestFlash().supply_dips = 0;
+    CHECK(flutter.backup.thaw_retries_ <= 3);
+    CHECK(flash_operations == 0);
+  }
+  TestFlash().on_write = NULL;
+}
+
 int main() {
   InitTestFpu();
   setvbuf(stdout, NULL, _IONBF, 0);
@@ -1058,5 +1207,6 @@ int main() {
   TestStuckBufferErase();
   TestLowSupplyBackup();
   TestSupplyDropBackup();
+  TestLowSupplyThaw();
   return test_checker.failures() ? 1 : 0;
 }

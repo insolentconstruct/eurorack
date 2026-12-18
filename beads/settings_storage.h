@@ -132,6 +132,7 @@ class ChunkStorage {
     persistent_data_ = persistent_data;
     state_data_ = state_data;
     locked_ = false;
+    supply_refused_ = false;
 
     const StorageStatus status = Load(
         persistent_data, state_data, &next_state_chunk_index_);
@@ -176,7 +177,8 @@ class ChunkStorage {
   }
 
   bool SaveState() {
-    if (Flash::SupplyLow()) {
+    supply_refused_ = Flash::SupplyLow();
+    if (supply_refused_) {
       return false;  // Kept in RAM; the next save writes it.
     }
     const uint32_t address = chunk_address(next_state_chunk_index_);
@@ -223,6 +225,9 @@ class ChunkStorage {
   }
 
   inline bool locked() const { return locked_; }
+
+  // The last State save was refused, in part, for a low supply.
+  inline bool supply_refused() const { return supply_refused_; }
 
   // Once the sector holds the State, a live copy in the mirror is retired
   // with a cleared word, so another firmware's later cut can't revive it.
@@ -374,6 +379,7 @@ class ChunkStorage {
     }
     for (int attempt = 0; attempt < kFlashAttempts; ++attempt) {
       if (Flash::SupplyLow()) {
+        supply_refused_ = true;
         return false;
       }
       ClearErrors();
@@ -495,6 +501,7 @@ class ChunkStorage {
         return false;
       }
       if (Flash::SupplyLow()) {
+        supply_refused_ = true;
         return false;
       }
       ClearErrors();
@@ -555,6 +562,7 @@ class ChunkStorage {
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.
   bool locked_;
+  bool supply_refused_;
   CalibrationCheck check_;
   const PersistentData* reference_;
 

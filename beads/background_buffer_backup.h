@@ -44,6 +44,8 @@ class BackgroundBufferBackup {
   void Init(Processor* processor, Settings* settings);
   bool Load();
   void Process(bool freeze_state);
+  // Main loop in synth mode, where Process doesn't run.
+  void RetryThaw();
   
   void EraseSector();
   void WriteBlock();
@@ -68,6 +70,7 @@ class BackgroundBufferBackup {
   };
 
  private:
+  void SaveThaw();
   void CommitSave();
   void ScheduleRetry();
   bool Valid(const BufferBackupHeader& header) const;
@@ -90,6 +93,11 @@ class BackgroundBufferBackup {
   bool save_started_;
   bool previous_freeze_state_;
   volatile bool retry_pending_;
+  // A thaw save refused for a low supply, retried once it recovers, up to
+  // kMaxBackupRetries times, as backups are.
+  bool thaw_pending_;
+  int thaw_retries_;
+  uint32_t thaw_time_;
   bool commit_pending_;
   
   DISALLOW_COPY_AND_ASSIGN(BackgroundBufferBackup);

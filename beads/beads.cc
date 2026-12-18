@@ -511,6 +511,14 @@ void MonitorStateChange() {
     codec_fade = false;
     return;
   }
+  // FREEZE pressed or gated since the last block holds a handoff before it
+  // shows; the first codec start is no handoff (#432, #467).
+  if (codec_sample_rate &&
+      (ui.freeze_button_state() || freeze_input.Read())) {
+    codec_fade = false;
+    synth_fade = false;
+    return;
+  }
   
   if (normalization_detector.no_input()) {
     if (!synth_mode) {
@@ -568,9 +576,12 @@ int main(void) {
 
   while (1) {
     ui.DoEvents();
+    factory_test.DoEvents();
     MonitorStateChange();
     if (!synth_mode) {
       background_buffer_backup.Process(ui.freeze_led_state());
+    } else if (!ui.freeze_led_state()) {
+      background_buffer_backup.RetryThaw();
     }
     processor.WasteCPUCycles(16);
   }

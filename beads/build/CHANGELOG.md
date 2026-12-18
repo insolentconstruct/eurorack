@@ -6,11 +6,16 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- DWT tool: `dwt.py openocd sai` reads the SAI status registers (0x40015818, 0x40015838) instead of the write-only clear-flag registers, which always read 0 (#229).
+- A FREEZE press or gate that arrives as a quality, mono/stereo or synth change finishes fading out now holds the change, instead of letting it clear the recording under FREEZE; audio still starts at power-up with the FREEZE gate high (#432, #467).
+- A thaw whose save was refused for a low supply is saved once the supply recovers, retried up to three times 10, 20 and 40 s apart, so the discarded recording no longer returns at the next power-up (#483).
+- The factory test's calibration is saved by the main loop rather than the interrupt that receives the request, so it can't cut into another save; the reply waits for the save and is 0 when it is refused (#464).
+- A refused calibration no longer reaches the CVs for a moment before the stored one returns; an accepted one is copied in with interrupts masked (#481).
 - The SEED clock divider keeps its counters in range after hours without an edge; shorter gaps are unchanged (#451).
 - Grains stop shortly after a SEED clock faster than about 48 Hz stops, instead of firing at the divided rate indefinitely (#469).
 - Plugging a cable into SEED no longer fires a grain from a gate seen before the jack was last unplugged (#475).
 - A quality, mono/stereo or synth change at the same sample rate plays the last two blocks of its fade out instead of cutting them (#456).
-- **Behaviour fix:** a completed frozen-buffer backup also doubles the wait before the next one, so a slow LFO on FREEZE no longer erases the backup sectors every cycle. A minute unfrozen or a reboot still resets the wait to 10 s (#476).
+- **Behaviour fix:** a completed frozen-buffer backup also doubles the wait before the next one, so a slow LFO on FREEZE no longer erases the backup sectors every cycle. A minute unfrozen or a reboot still resets the wait to 10 s, so this flash-wear protection changes stock timing only when FREEZE is re-engaged within a minute of a release (#476).
 - A power cut while the settings sector is erased no longer resets the settings: they are copied beside the calibration's copy first, which stock firmware doesn't read (#453).
 - Power-up rewrites a settings sector whose saved settings end at an unreadable word, which stock firmware would crash on after a downgrade (#482).
 - The CV converter calibration gives up after three failures instead of hanging start-up, and a crash shows red [A] with the start-up stage reached (#112).
