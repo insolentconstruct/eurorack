@@ -1,7 +1,7 @@
 # Base tests
 
 Run `beads/test/run.sh OUTPUT_DIR` from the repository root. It wraps the
-build kit Docker image and runs twelve suites, bidirectional stock storage
+build kit Docker image and runs thirteen suites, bidirectional stock storage
 compatibility, a golden audio hash and the optimization comparison.
 Most suites use address and undefined-behaviour sanitizers. Backup and storage
 use mapped flash models with injected failures. No module is needed.
@@ -76,7 +76,7 @@ Every suite calls `InitTestFpu()` at startup. For a new suite, copy a short
 suite list. `SANITIZERS =` disables sanitizers only for mapped flash tests.
 Object/dependency files live under each target's own build directory.
 
-`codec.mk` builds the real driver against its own fake HAL. Its five tests
+`codec.mk` builds the real driver against its own fake HAL. Its tests
 check reset held for 2048 old-rate frames, new clocks stable before reset
 release, silent TX and detached callback throughout, unchanged boot start,
 null callbacks, SAI initialization failures and the one-frame output delay.
@@ -99,7 +99,7 @@ reference checks, including the optimization comparison.
 CI builds the shared kit, then runs one host-tests job and two independent
 release builds in parallel. A final job waits for both release builds and
 diffs their `SHA256SUMS` manifests. The host-tests job also checks
-`settings_sector.py` against stmlib's loader. All host suites together take about 40 seconds
+`settings_sector.py` against stmlib's loader. All host suites together take a few minutes
 in Docker; sharding costs more in per-job image downloads than it saves.
 
 `TestMainLoopMatchesHarness` in `firmware_test.cc` compares the source text of
@@ -131,7 +131,7 @@ the same in-container runner. `JOBS` controls parallel compilation (default min(
 the named test, which must fail (`ERROR: TEST:` or a sanitizer report; a
 mutation that does not compile is an error). Survivors are listed and fail
 the run. `--patterns-only` checks, without building, that every replaced text
-occurs exactly once. The 112 cases cover #33, #57, #36, #56, #35, #149, #148,
+occurs exactly once. The 300 cases include #33, #57, #36, #56, #35, #149, #148,
 #317, flash record reads, the low-supply guard (#175), the #53 fades, reset/clock sequencing and synth
 reverb tail, the integer Hermite read, synth grain pairs and the local grain
 sum. Run it inside the image, from the repository root:
