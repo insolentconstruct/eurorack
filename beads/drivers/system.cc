@@ -191,19 +191,20 @@ void NMI_Handler() {
   while (1);
 }
 
-void HardFault_Handler() {
+// Weak: the application shows a fault cue instead.
+void __attribute__((weak)) HardFault_Handler() {
   while (1);
 }
 
-void MemManage_Handler() {
+void __attribute__((weak)) MemManage_Handler() {
   while (1);
 }
 
-void BusFault_Handler() {
+void __attribute__((weak)) BusFault_Handler() {
   while (1);
 }
 
-void UsageFault_Handler() {
+void __attribute__((weak)) UsageFault_Handler() {
   while (1);
 }
 

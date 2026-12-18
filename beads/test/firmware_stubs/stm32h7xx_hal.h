@@ -30,4 +30,10 @@
 
 #include "beads/test/stubs/stm32h7xx_hal.h"
 
+struct TIM_TypeDef { uint32_t CCR1, CCR2, CCR3, CCR4; };
+extern TIM_TypeDef test_tim[3];
+#define TIM1 (&test_tim[0])
+#define TIM3 (&test_tim[1])
+#define TIM4 (&test_tim[2])
+
 #endif  // BEADS_TEST_FIRMWARE_STUBS_STM32H7XX_HAL_H_

@@ -6,6 +6,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- The CV converter calibration gives up after three failures instead of hanging start-up, and a crash shows red [A] with the start-up stage reached (#112).
 - The settings recovery tool can keep measured calibration from the live mirror.
 - A press that starts during the storage warning stays suppressed until release.
 - The codec resets its DMA handles on a stopped retry so it can recover from an abort timeout.
