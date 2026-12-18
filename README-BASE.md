@@ -14,9 +14,9 @@ block, no clicks in the historical crackle patch, rate-change clicks about as
 frequent as in beads-tuneup-2026.11.09). Input-patching checks reuse the
 previous build's results for unchanged code. Storage repair is covered by host
 tests, not a module test of this build. beads-tuneup-2026.11.24 was installed by
-audio and read back on a module. beads-tuneup-2026.12.17 passed its module
+audio and read back on a module. beads-tuneup-2026.12.18 passed its module
 checks, except one that could only partly decide and three that have not been run;
-[TESTING.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.17/beads/build/docs/TESTING.md) lists them all.
+[TESTING.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.18/beads/build/docs/TESTING.md) lists them all.
 
 CPU, peak audio-callback load on that module (timing builds, heavy test
 patches):
@@ -98,7 +98,7 @@ Changes from master, one line per change:
 - Compute the synth's playing grains in pairs, mixed in index order: 5.7 points of headroom in its busiest case; audio stays bit-identical.
 - Load the reverb's delay-line reads before its writes: 1.0 point of headroom in the synth's busiest case and in the stock granular peak; audio stays bit-identical.
 - Compute the delay taps' SHAPE envelope (pulse width and both slopes) once per sample, not once per tap; audio stays bit-identical.
-- **Behaviour fix:** audio output is one frame later (21 µs at 48 kHz, 31 µs at 32 kHz, 42 µs at 24 kHz) than in the vanilla source. It addresses the likely cause of the historical left-channel click, a first left word stored after the output DMA has read it ([#1](https://github.com/insolentconstruct/eurorack/issues/1)): the audio callback can now run to about the full block instead of stopping a frame short. About 0.1% of the CPU. In uninterrupted playback it is otherwise identical; a quality, mono/stereo or synth change drops the one pending frame, inside the fade. Feedback loops through OUT and IN gain one frame of delay, and audio moves one frame against gates or triggers. The bootloader is unchanged. On one module the audio stays clean up to 96.9%, 97.3% and 97.7% of the block at 48, 32 and 24 kHz (90.8%, 86.6% and 82.7% without the delay); see [OPTIMIZATIONS.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.17/beads/build/docs/OPTIMIZATIONS.md#one-frame-output-delay).
+- **Behaviour fix:** audio output is one frame later (21 µs at 48 kHz, 31 µs at 32 kHz, 42 µs at 24 kHz) than in the vanilla source. It addresses the likely cause of the historical left-channel click, a first left word stored after the output DMA has read it ([#1](https://github.com/insolentconstruct/eurorack/issues/1)): the audio callback can now run to about the full block instead of stopping a frame short. About 0.1% of the CPU. In uninterrupted playback it is otherwise identical; a quality, mono/stereo or synth change drops the one pending frame, inside the fade. Feedback loops through OUT and IN gain one frame of delay, and audio moves one frame against gates or triggers. The bootloader is unchanged. On one module the audio stays clean up to 96.9%, 97.3% and 97.7% of the block at 48, 32 and 24 kHz (90.8%, 86.6% and 82.7% without the delay); see [OPTIMIZATIONS.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.18/beads/build/docs/OPTIMIZATIONS.md#one-frame-output-delay).
 - Add pinned firmware/WAV hashes, deterministic WAV encoding, licence collection, host tests and build/test CI.
 - Pin the Python 3 audio encoder; the DSP support library remains at master's revision.
 
@@ -329,10 +329,10 @@ beads/test/run.sh "$PWD/beads-base-tests"
 
 Most suites use address and undefined-behaviour sanitizers. The backup suite
 uses a mapped flash model with injected failures. No module is needed.
-See [Adding or changing a test](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.17/beads/test/README.md#adding-or-changing-a-test)
+See [Adding or changing a test](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.18/beads/test/README.md#adding-or-changing-a-test)
 for suite registration, stubs and audio re-baselining.
-See [OPTIMIZATIONS.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.17/beads/build/docs/OPTIMIZATIONS.md) and [PORTING.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.17/beads/build/docs/PORTING.md) for DSP notes, and [STYLE.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.17/beads/build/docs/STYLE.md) for code style.
-[MANUAL_ERRATA.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.17/beads/build/docs/MANUAL_ERRATA.md) lists where the Beads manual differs from the firmware.
+See [OPTIMIZATIONS.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.18/beads/build/docs/OPTIMIZATIONS.md) and [PORTING.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.18/beads/build/docs/PORTING.md) for DSP notes, and [STYLE.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.18/beads/build/docs/STYLE.md) for code style.
+[MANUAL_ERRATA.md](https://github.com/insolentconstruct/eurorack/blob/beads-tuneup-2026.12.18/beads/build/docs/MANUAL_ERRATA.md) lists where the Beads manual differs from the firmware.
 
 ### Without Docker
 
