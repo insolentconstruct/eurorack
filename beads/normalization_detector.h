@@ -55,7 +55,8 @@ class NormalizationDetector {
   ~NormalizationDetector() { }
 
   void Init(int prescaler);
-  void Process(
+  // Returns true when SEED becomes normalized.
+  bool Process(
       const Codec::Event& codec_event,
       const Codec::Frame& codec_in,
       const uint16_t* cv_values);

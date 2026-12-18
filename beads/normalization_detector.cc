@@ -48,15 +48,16 @@ void NormalizationDetector::Init(int prescaler) {
   normalization_probe_.Init();
 }
 
-void NormalizationDetector::Process(
+bool NormalizationDetector::Process(
     const Codec::Event& codec_event,
     const Codec::Frame& codec_in,
     const uint16_t* cv_values) {
   --prescaler_count_;
   if (prescaler_count_) {
-    return;
+    return false;
   }
   prescaler_count_ = prescaler_;
+  bool seed_became_normalized = false;
   
   // A decision is made every kProbeSequenceDuration calls. A channel is
   // considered normalized if the number of mismatches with the random sequence
@@ -67,6 +68,8 @@ void NormalizationDetector::Process(
   ++decision_count_;
   if (decision_count_ >= kProbeSequenceDuration) {
     decision_count_ = 0;
+    const bool seed_was_normalized =
+        normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED);
     for (size_t i = 0; i < NORMALIZATION_DETECTOR_CHANNEL_LAST; ++i) {
       bool normalized = mismatch_count_[i] <= 2;
       mismatch_count_[i] = 0;
@@ -80,6 +83,8 @@ void NormalizationDetector::Process(
       }
       normalized_[i] = mismatch_streak_count_[i] < kMismatchStreakCount;
     }
+    seed_became_normalized = !seed_was_normalized &&
+        normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED);
   }
   
   bool expected_value = (rng_state_ >> 31) != 0;
@@ -108,6 +113,7 @@ void NormalizationDetector::Process(
   
   rng_state_ = 1103515245 * rng_state_ + 12345;
   normalization_probe_.Set(rng_state_ >> 31);
+  return seed_became_normalized;
 }
 
 }  // namespace beads

@@ -253,6 +253,36 @@ void TestUnfreezeCrossfade() {
   }
 }
 
+// A fast SEED clock tracked in granular mode stops being tracked in delay
+// mode, so one that stopped there fires no grain on return (#469).
+void TestDelayModeEndsClockTracking() {
+  test_checker.Start("TestDelayModeEndsClockTracking");
+  rig.Init();
+  rig.density.base = 1.0f;
+  FloatFrame input[12] = { };
+  bool freeze[12] = { };
+  const int size = int(rig.processor.sample_rate()) / 4000;
+  for (int block = 0; block < 400; ++block) {
+    stmlib::GateFlags seed[12];
+    for (int i = 0; i < size; ++i) {
+      const int phase = (block * size + i) % 480;
+      seed[i] = phase == 0 ? stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING
+          : phase < 240 ? stmlib::GATE_FLAG_HIGH : stmlib::GATE_FLAG_LOW;
+    }
+    rig.processor.Process(SEED_BUTTON_STATE_LOCKED, seed, freeze, rig.density,
+        rig.parameters, rig.mix, input, rig.output, size);
+  }
+  CHECK(rig.processor.trigger_generator_.audio_rate_);
+  rig.parameters.size.base = 1.0f;
+  stmlib::GateFlags low[12];
+  std::fill(&low[0], &low[12], stmlib::GATE_FLAG_LOW);
+  // Delay mode at once, well within the clock's timeout.
+  rig.processor.delay_mode_transition_ = 0.001f;
+  rig.processor.Process(SEED_BUTTON_STATE_LOCKED, low, freeze, rig.density,
+      rig.parameters, rig.mix, input, rig.output, size);
+  CHECK(!rig.processor.trigger_generator_.audio_rate_);
+}
+
 int main() {
   InitTestFpu();
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
@@ -269,5 +299,6 @@ int main() {
   TestSunnyRecording();
   TestCassetteRecording();
   TestUnfreezeCrossfade();
+  TestDelayModeEndsClockTracking();
   return test_checker.failures() ? 1 : 0;
 }

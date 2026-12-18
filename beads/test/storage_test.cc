@@ -57,6 +57,17 @@ uint32_t StateChunk(int index) {
   return kSector + kCalibrationChunk + kStateChunk * (index - 1);
 }
 
+uint32_t MirrorStateChunk(int index) {
+  return kMirror + kCalibrationChunk + kStateChunk * (index - 1);
+}
+
+int FreeMirrorSlot(Settings* s) {
+  State unused;
+  uint16_t slot;
+  s->chunk_storage_.ReadMirrorState(&unused, &slot);
+  return slot;
+}
+
 // Plain copies of bank 2, made with the damaged pages readable.
 void Peek(void* destination, uint32_t address, size_t size) {
   TestFlashExpose(true);
@@ -362,7 +373,7 @@ void TestRestoredCalibrationChoice() {
     CHECK(SameState(s, defaults));
     static uint8_t now[kSectorSize];
     Peek(now, kMirror, kSectorSize);
-    CHECK(!memcmp(now, mirror, kSectorSize));
+    CHECK(!memcmp(now, mirror, kCalibrationChunk));
     Peek(chunk, kSector, sizeof(chunk));
     CHECK(!memcmp(chunk, mirror, sizeof(chunk)));
     CHECK(StockLoads(calibration, defaults));
@@ -394,7 +405,7 @@ void TestFactoryCalibrationGuard() {
     CHECK(SameState(s, states ? saved : defaults));
     static uint8_t now[kSectorSize];
     Peek(now, kMirror, kSectorSize);
-    CHECK(!memcmp(now, mirror, kSectorSize));
+    CHECK(!memcmp(now, mirror, kCalibrationChunk));
     CHECK(StockLoads(calibration, states ? saved : defaults));
   }
   // Factory values in both, as on a new or repaired module, or with no
@@ -492,7 +503,7 @@ void TestFactoryPrimaryInterruptedRecalibration() {
   Peek(factory, kSector, sizeof(factory));
   const PersistentData old_calibration = Calibration(0.1f);
   const PersistentData new_calibration = Calibration(-0.1f);
-  for (int cut = 0; cut <= 16; ++cut) {
+  for (int cut = 0; cut <= 17; ++cut) {
     Setup(old_calibration, 5);
     Poke(kSector, factory, sizeof(factory));
     TestFlashBudget() = 0;
@@ -518,7 +529,7 @@ void TestFactoryPrimaryInterruptedRecalibration() {
     }
     CHECK(loaded.Init(false) && !loaded.write_locked());
     CHECK(SameCalibration(
-        loaded, cut <= 10 ? old_calibration : new_calibration));
+        loaded, cut <= 11 ? old_calibration : new_calibration));
   }
 }
 
@@ -575,14 +586,13 @@ void TestStateTerminator() {
     CHECK(!s.write_locked());
     CHECK(SameCalibration(s, calibration));
     CHECK(SameState(s, damaged[i] == 1 ? defaults : last));
-    // The next save finds the chunk isn't blank and rewrites the sector.
+    // Boot rewrote the sector (#482): the next save appends.
+    CHECK(TestFlash().num_damaged == 0);
     const uint32_t erases = TestFlashErases();
     s.mutable_state()->gain = 99;
     s.SaveState();
-    CHECK(TestFlashErases() == erases + (damaged[i] == 1 ? 0 : 1));
-    CHECK(TestFlash().num_damaged == 0);
-    CHECK(s.chunk_storage_.next_state_chunk_index_ ==
-        (damaged[i] == 1 ? 3 : 2));
+    CHECK(TestFlashErases() == erases);
+    CHECK(s.chunk_storage_.next_state_chunk_index_ == 3);
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
     CHECK(SameState(loaded, s.state()));
@@ -610,6 +620,269 @@ void TestStateTerminator() {
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
     CHECK(SameState(loaded, s.state()));
+  }
+}
+
+// #482: States that end at an unreadable word, as a cut append leaves them,
+// are rewritten at power-up: stock reads that word and faults. Not on a low
+// supply, and a cut during that rewrite keeps the State.
+void TestUnreadableTerminatorRewritten() {
+  test_checker.Start("TestUnreadableTerminatorRewritten");
+  const PersistentData calibration = Calibration(-0.1f);
+  const int damaged[] = { 2, 6, 12 };
+  for (int i = 0; i < 3; ++i) {
+    Setup(calibration, 10);
+    State last;
+    Peek(&last, StateChunk(damaged[i] - 1) + 8, sizeof(last));
+    TestFlashDamage(StateChunk(damaged[i]));
+    // A low supply defers it to a later power-up.
+    Take(&snapshot);
+    TestFlash().supply_low = true;
+    Settings low;
+    CHECK(low.Init(false) && !low.write_locked());
+    TestFlash().supply_low = false;
+    CHECK(Unchanged(snapshot) && TestFlash().num_damaged == 1);
+    const uint32_t erases = TestFlashErases();
+    Settings s;
+    CHECK(s.Init(false) && !s.write_locked());
+    CHECK(TestFlashErases() == erases + 1);
+    CHECK(TestFlash().num_damaged == 0);
+    CHECK(SameState(s, last) && SameCalibration(s, calibration));
+    CHECK(StockLoads(calibration, s.state()));
+    // Once rewritten, power-ups write nothing.
+    Take(&snapshot);
+    Settings again;
+    CHECK(again.Init(false) && SameState(again, last));
+    CHECK(Unchanged(snapshot));
+  }
+  // A cut at any step of the boot rewrite: the next power-up finishes it.
+  int steps = -1;
+  for (int cut = -1; cut <= steps; ++cut) {
+    Setup(calibration, 10);
+    State last;
+    Peek(&last, StateChunk(6) + 8, sizeof(last));
+    TestFlashDamage(StateChunk(7));
+    const uint32_t operations = test_writes + TestFlashErases();
+    TestFlashBudget() = cut;
+    Settings s;
+    s.Init(false);
+    TestFlashBudget() = -1;
+    if (cut < 0) {
+      steps = int(test_writes + TestFlashErases() - operations);
+    }
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    if (!CHECK(SameState(loaded, last) &&
+        SameCalibration(loaded, calibration) &&
+        TestFlash().num_damaged == 0 &&
+        StockLoads(calibration, loaded.state()))) {
+      printf("  cut %d of %d\n", cut, steps);
+    }
+  }
+  CHECK(steps >= 3);
+  // With no room for a copy in the mirror, boot leaves the readable States
+  // to the next save rather than erase them unprotected.
+  for (int cut = 0; cut < 2; ++cut) {
+    Setup(calibration, 10);
+    State last;
+    Peek(&last, StateChunk(6) + 8, sizeof(last));
+    TestFlashDamage(StateChunk(7));
+    static uint8_t used[kSectorSize];
+    memset(used, 0, sizeof(used));
+    Poke(MirrorStateChunk(1), used, kSectorSize - kCalibrationChunk);
+    Take(&snapshot);
+    TestFlashBudget() = cut ? 1 : -1;
+    Settings s;
+    CHECK(s.Init(false) && SameState(s, last));
+    TestFlashBudget() = -1;
+    CHECK(Unchanged(snapshot));
+    Settings loaded;
+    CHECK(loaded.Init(false) && SameState(loaded, last));
+  }
+}
+
+
+// #453: a cut at any step of a full sector's rewrite keeps the old or the
+// new State, never the defaults: the mirror takes a copy first. Also with
+// the mirror's next slot unreadable, as a cut copy leaves it. With no room
+// left in the mirror there is no copy, and a cut loses the State as stock.
+void TestRolloverKeepsState() {
+  test_checker.Start("TestRolloverKeepsState");
+  const State defaults = Defaults();
+  const PersistentData calibration = Calibration(0.07f);
+  for (int mirror = 0; mirror < 3; ++mirror) {
+    int steps = -1;
+    for (int cut = -1; cut <= steps; ++cut) {
+      const State old_state = Setup(calibration, kStateChunks - 1);
+      Settings s;
+      CHECK(s.Init(false) && !s.write_locked());
+      CHECK(s.chunk_storage_.next_state_chunk_index_ == kStateChunks + 1);
+      if (mirror == 1) {
+        TestFlashDamage(MirrorStateChunk(FreeMirrorSlot(&s)));
+      } else if (mirror == 2) {
+        static uint8_t used[kSectorSize];
+        memset(used, 0, sizeof(used));
+        Poke(MirrorStateChunk(1), used, kSectorSize - kCalibrationChunk);
+      }
+      s.mutable_state()->gain = 201;
+      s.mutable_state()->frozen = 1;
+      const State new_state = s.state();
+      const uint32_t operations = test_writes + TestFlashErases();
+      TestFlashBudget() = cut;
+      s.SaveState();
+      TestFlashBudget() = -1;
+      if (cut < 0) {
+        steps = int(test_writes + TestFlashErases() - operations);
+      }
+      Settings loaded;
+      CHECK(loaded.Init(false) && !loaded.write_locked());
+      CHECK(SameCalibration(loaded, calibration));
+      // The sector is erased at the second step, or the first with no copy.
+      const int erase_step = mirror == 2 ? 0 : 1;
+      const State& expected = cut >= 0 && cut <= erase_step ? old_state
+          : cut < 0 || cut >= 6 || mirror < 2 ? new_state : defaults;
+      if (!CHECK(SameState(loaded, expected))) {
+        printf("  mirror %d, cut %d of %d\n", mirror, cut, steps);
+      }
+      Settings again;
+      CHECK(again.Init(false) && SameState(again, loaded.state()));
+      CHECK(StockLoads(calibration, again.state()));
+    }
+    // The copy, the erase, four calibration words, the State and the word
+    // that retires the copy.
+    CHECK(steps == (mirror == 2 ? 6 : 8));
+  }
+}
+
+// Refuses the erase that follows the next write.
+void RefuseErase() {
+  TestFlashFailures() = kFlashAttempts;
+  TestFlash().on_write = NULL;
+}
+
+// A stock rewrite cut short after this firmware's last rollover: the copy
+// was retired, or never made with one slot left, so it is not used and the
+// State resets as before #453. After a stock recalibration, not even a copy
+// a failed erase left unretired is used. A refused retiring word is written
+// at the next power-up. With two slots left there is no copy, which a torn
+// retiring word in the last slot would leave live.
+void TestStaleMirrorCopy() {
+  test_checker.Start("TestStaleMirrorCopy");
+  const State defaults = Defaults();
+  const PersistentData calibration = Calibration(0.07f);
+  // Stock's erase, its four calibration words, or a new calibration.
+  const int budgets[] = { 1, 5, 5 };
+  for (int i = 0; i < 7; ++i) {
+    Setup(calibration, kStateChunks - 1);
+    if (i == 3 || i == 6) {
+      static uint8_t used[kSectorSize];
+      memset(used, 0, sizeof(used));
+      Poke(MirrorStateChunk(1), used,
+          kSectorSize - kCalibrationChunk - (i == 3 ? 1 : 2) * kStateChunk);
+    }
+    Settings s;
+    CHECK(s.Init(false));
+    s.mutable_state()->gain = 201;
+    TestFlash().on_write = i == 4 ? &RefuseErase : NULL;
+    // The copy, the erase, four calibration words and the State.
+    TestFlashBudget() = i >= 5 ? 7 : -1;
+    s.SaveState();
+    TestFlashBudget() = -1;
+    CHECK(s.chunk_storage_.next_state_chunk_index_ == (i == 4 ? 0xffff : 2));
+    if (i == 6) {
+      TestFlashDamage(MirrorStateChunk(kStateChunks));
+    }
+    if (i >= 5) {
+      Settings boot;
+      CHECK(boot.Init(false) && SameState(boot, s.state()));
+    }
+    PersistentData data;
+    State state;
+    const int wide = TestFlash().wide_sectors;
+    stmlib::ChunkStorage<15, PersistentData, State> stock;
+    CHECK(stock.Init(&data, &state));
+    state.gain = 202;
+    stock.SaveState();
+    if (i == 2 || i == 4) {
+      data = Calibration(-0.07f);
+    }
+    TestFlashBudget() = budgets[i == 4 ? 2 : i % 3];
+    stock.SavePersistentData();
+    TestFlashBudget() = -1;
+    TestFlash().wide_sectors = wide;  // stmlib names the sector 15.
+    Settings loaded;
+    CHECK(loaded.Init(false) && !loaded.write_locked());
+    CHECK(SameCalibration(loaded,
+        i == 2 || i == 4 ? Calibration(-0.07f) : calibration));
+    if (!CHECK(SameState(loaded, defaults))) {
+      printf("  case %d\n", i);
+    }
+  }
+}
+
+// The boot after a cut restores the State from the mirror and rewrites the
+// sector. A torn copy in that rewrite doesn't hide the State, and with no
+// room for a new copy the old one is still retired, in the last slot past a
+// torn one.
+void TestMirrorRecovery() {
+  test_checker.Start("TestMirrorRecovery");
+  const State defaults = Defaults();
+  const PersistentData calibration = Calibration(0.07f);
+  // A torn copy unreadable, or readable with a bad checksum; then no room.
+  for (int c = 0; c < 3; ++c) {
+    const bool room = c == 2;
+    Setup(calibration, kStateChunks - 1);
+    Settings s;
+    CHECK(s.Init(false));
+    if (room) {
+      // Three free slots: the copy and two to retire it.
+      static uint8_t used[kSectorSize];
+      memset(used, 0, sizeof(used));
+      Poke(MirrorStateChunk(1), used,
+          kSectorSize - kCalibrationChunk - 3 * kStateChunk);
+    }
+    s.mutable_state()->gain = 201;
+    const State saved = s.state();
+    TestFlashBudget() = 2;  // The copy and the erase.
+    s.SaveState();
+    TestFlashBudget() = -1;
+    if (!room) {
+      // The boot's rewrite tears its copy before erasing.
+      Settings torn;
+      const int slot = FreeMirrorSlot(&torn);
+      TestFlashBudget() = 0;
+      CHECK(torn.Init(false) && SameState(torn, saved));
+      TestFlashBudget() = -1;
+      if (c == 0) {
+        TestFlashDamage(MirrorStateChunk(slot));
+      } else {
+        uint8_t chunk[kStateChunk];
+        Peek(chunk, MirrorStateChunk(slot - 1), sizeof(chunk));
+        chunk[12] ^= 0x5a;
+        Poke(MirrorStateChunk(slot), chunk, sizeof(chunk));
+      }
+      Settings loaded;
+      CHECK(loaded.Init(false) && SameState(loaded, saved));
+      CHECK(StockLoads(calibration, saved));
+    } else {
+      TestFlashDamage(MirrorStateChunk(kStateChunks - 1));
+      Settings loaded;
+      CHECK(loaded.Init(false) && SameState(loaded, saved));
+      // A stock rewrite cut short later can't bring that copy back.
+      PersistentData data;
+      State state;
+      const int wide = TestFlash().wide_sectors;
+      stmlib::ChunkStorage<15, PersistentData, State> stock;
+      CHECK(stock.Init(&data, &state));
+      state.gain = 202;
+      stock.SaveState();
+      TestFlashBudget() = 1;
+      stock.SavePersistentData();
+      TestFlashBudget() = -1;
+      TestFlash().wide_sectors = wide;  // stmlib names the sector 15.
+      Settings after;
+      CHECK(after.Init(false) && SameState(after, defaults));
+    }
   }
 }
 
@@ -652,12 +925,11 @@ void TestInterruptedAppend() {
 
 void TestInterruptedRewrite() {
   test_checker.Start("TestInterruptedRewrite");
-  const State defaults = Defaults();
   const PersistentData old_calibration = Calibration(0.1f);
   const PersistentData new_calibration = Calibration(-0.1f);
-  // A calibration save: mirror erase, four mirror words, sector erase, four
-  // calibration words, the state.
-  for (int cut = 0; cut <= 11; ++cut) {
+  // A calibration save: mirror erase, four mirror words, the State's copy
+  // (#453), sector erase, four calibration words, the state.
+  for (int cut = 0; cut <= 12; ++cut) {
     const State saved = Setup(old_calibration, 6);
     Settings s;
     CHECK(s.Init(false));
@@ -671,18 +943,10 @@ void TestInterruptedRewrite() {
     Settings loaded;
     CHECK(loaded.Init(false));  // Never the factory test.
     CHECK(!loaded.write_locked());
-    if (cut <= 5) {
-      // The settings sector wasn't touched.
-      CHECK(SameState(loaded, saved));
-      CHECK(SameCalibration(loaded, old_calibration));
-    } else if (cut <= 10) {
-      // Erased, the calibration partly or wholly written: from the mirror.
-      CHECK(SameState(loaded, defaults));
-      CHECK(SameCalibration(loaded, new_calibration));
-    } else {
-      CHECK(SameState(loaded, saved));
-      CHECK(SameCalibration(loaded, new_calibration));
-    }
+    // Erased, the calibration and State come back from the mirror.
+    CHECK(SameState(loaded, saved));
+    CHECK(SameCalibration(
+        loaded, cut <= 6 ? old_calibration : new_calibration));
     // Whatever came back is stable.
     Settings again;
     CHECK(again.Init(false) && !again.write_locked());
@@ -698,9 +962,9 @@ void TestMirrorOnlyCopy() {
   test_checker.Start("TestMirrorOnlyCopy");
   const PersistentData old_calibration = Calibration(0.1f);
   const PersistentData new_calibration = Calibration(-0.1f);
-  // Sector erase, four copied words, mirror erase, four mirror words, sector
-  // erase, four calibration words, the state.
-  for (int cut = 0; cut <= 16; ++cut) {
+  // Sector erase, four copied words, mirror erase, four mirror words, the
+  // State's copy, sector erase, four calibration words, the state.
+  for (int cut = 0; cut <= 17; ++cut) {
     Setup(old_calibration, 6);
     static uint8_t blank[kSectorSize];
     memset(blank, 255, sizeof(blank));
@@ -722,7 +986,7 @@ void TestMirrorOnlyCopy() {
     CHECK(loaded.Init(false));
     CHECK(!loaded.write_locked());
     CHECK(SameCalibration(
-        loaded, cut <= 10 ? old_calibration : new_calibration));
+        loaded, cut <= 11 ? old_calibration : new_calibration));
     Settings again;
     CHECK(again.Init(false) && !again.write_locked());
     CHECK(SameCalibration(again, loaded.persistent_data()));
@@ -947,25 +1211,25 @@ void TestRepairPowerLoss() {
   test_checker.Start("TestRepairPowerLoss");
   const State defaults = Defaults();
   const PersistentData calibration = Calibration(0.1f);
-  // Mirror erase, four mirror words, sector erase, four calibration words,
-  // the state. Once the mirror holds the factory values, every boot
-  // restores them (with the states, while the sector is unerased); before
-  // that the module stays guarded.
-  for (int cut = 0; cut <= 11; ++cut) {
+  // Mirror erase, four mirror words, the State's copy, sector erase, four
+  // calibration words, the state. Once the mirror holds the factory values,
+  // every boot restores them (with the states, while the sector is
+  // unerased); before that the module stays guarded.
+  for (int cut = 0; cut <= 12; ++cut) {
     const State saved = Setup(calibration, 5);
     LoseCalibration(0);
     TestFlashBudget() = cut;
     Settings s;
     CHECK(s.Init(true));
     TestFlashBudget() = -1;
-    CHECK(s.repair() == (cut == 11
+    CHECK(s.repair() == (cut == 12
         ? STORAGE_REPAIR_CALIBRATION_RESET
         : STORAGE_REPAIR_FAILED));
     Settings loaded;
     CHECK(loaded.Init(false));  // Never the factory test.
     CHECK(loaded.write_locked() == (cut < 5));
     CHECK(SameCalibration(loaded, Factory()));
-    CHECK(SameState(loaded, cut == 5 ? saved : defaults));
+    CHECK(SameState(loaded, cut == 5 || cut == 6 ? saved : defaults));
     // Another try always succeeds.
     Settings again;
     CHECK(again.Init(true));
@@ -1007,7 +1271,7 @@ void TestMirrorWrites() {
   CHECK(TestFlashErases() == erases + 1);
   static uint8_t now[kSectorSize];
   Peek(now, kMirror, kSectorSize);
-  CHECK(!memcmp(now, mirror, kSectorSize));
+  CHECK(!memcmp(now, mirror, kCalibrationChunk));
   // A failed mirror write leaves the settings sector alone; the save is
   // held in RAM, retried at the next save, and nothing locks.
   const PersistentData recalibrated = Calibration(-0.05f);
@@ -1077,7 +1341,7 @@ void TestOutOfRangeRecalibration() {
     CHECK(TestFlashErases() == erases + 1);
     static uint8_t now[kSectorSize];
     Peek(now, kMirror, kSectorSize);
-    CHECK(!memcmp(now, mirror, kSectorSize));
+    CHECK(!memcmp(now, mirror, kCalibrationChunk));
     Settings loaded;
     CHECK(loaded.Init(false) && !loaded.write_locked());
     CHECK(SameCalibration(loaded, recalibrated));
@@ -1160,14 +1424,13 @@ void TestLowSupply() {
 
 void TestSupplyDrop() {
   test_checker.Start("TestSupplyDrop");
-  const State defaults = Defaults();
   const PersistentData old_calibration = Calibration(0.1f);
   const PersistentData new_calibration = Calibration(-0.1f);
   TestFlashPowerUp();
   // The supply drops after each operation of a calibration save: the save
   // stops there, and the boot guard reads what is left as it reads a power
   // cut at the same point.
-  for (int drop = 1; drop <= 10; ++drop) {
+  for (int drop = 1; drop <= 11; ++drop) {
     const State saved = Setup(old_calibration, 6);
     Settings s;
     CHECK(s.Init(false));
@@ -1184,13 +1447,10 @@ void TestSupplyDrop() {
     Settings loaded;
     CHECK(loaded.Init(false));  // Never the factory test.
     CHECK(!loaded.write_locked());
-    if (drop <= 5) {
-      CHECK(SameState(loaded, saved));
-      CHECK(SameCalibration(loaded, old_calibration));
-    } else {
-      CHECK(SameState(loaded, defaults));
-      CHECK(SameCalibration(loaded, new_calibration));
-    }
+    // The State's copy in the mirror outlives the sector's erase (#453).
+    CHECK(SameState(loaded, saved));
+    CHECK(SameCalibration(
+        loaded, drop <= 6 ? old_calibration : new_calibration));
     // The interrupted save completes on the next one.
     s.SaveState();
     CHECK(s.chunk_storage_.next_state_chunk_index_ == 2);
@@ -1261,13 +1521,13 @@ void TestCalibrationSavePrecedence() {
   test_checker.Start("TestCalibrationSavePrecedence");
   const PersistentData old = Calibration(0.1f);
   const PersistentData requested = Calibration(-0.1f);
-  for (int drop = 1; drop <= 11; ++drop) {
+  for (int drop = 1; drop <= 12; ++drop) {
     Setup(old, 6);
     Settings live;
     CHECK(live.Init(false));
     TestFlash().supply_budget = drop;
-    CHECK(SaveCalibration(&live, requested) == (drop == 11));
-    CHECK(SameCalibration(live, drop <= 5 ? old : requested));
+    CHECK(SaveCalibration(&live, requested) == (drop == 12));
+    CHECK(SameCalibration(live, drop <= 6 ? old : requested));
     TestFlash().supply_low = false;
     TestFlash().supply_budget = 0;
     Settings rebooted;
@@ -1313,6 +1573,12 @@ void TestCalibrationSavePrecedence() {
 }
 
 const uint32_t kStaleFlag = 0x00040000;  // PGSERR
+
+// Raises the flag again once the next write starts, for the one after it.
+void StaleFlagAfterWrite() {
+  TestFlashErrors() = kStaleFlag;
+  TestFlash().on_write = NULL;
+}
 
 typedef ChunkStorage<15, 14, PersistentData, State> Storage;
 
@@ -1393,8 +1659,11 @@ void TestStaleErrorFlag() {
   const uint32_t overwrites = TestFlashOverwrites();
   const uint32_t erases = TestFlashErases();
   const uint32_t refusals = TestFlashRefusals();
+  // Before the mirror's State copy, and again before the erase.
   TestFlashErrors() = kStaleFlag;
+  TestFlash().on_write = &StaleFlagAfterWrite;
   storage.SaveState();
+  CHECK(TestFlash().on_write == NULL);
   CHECK(TestFlashErrors() == 0);
   CHECK(TestFlashRefusals() == refusals);
   CHECK(TestFlashOverwrites() == overwrites);
@@ -1565,6 +1834,10 @@ int main() {
   TestAppendAfterBlankGap();
   TestAppendBeforeUnreadableState();
   TestStateTerminator();
+  TestUnreadableTerminatorRewritten();
+  TestRolloverKeepsState();
+  TestStaleMirrorCopy();
+  TestMirrorRecovery();
   TestInterruptedAppend();
   TestInterruptedRewrite();
   TestMirrorOnlyCopy();
