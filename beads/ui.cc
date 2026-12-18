@@ -117,13 +117,18 @@ void Ui::Poll() {
   for (int i = 0; i < SWITCH_LAST; ++i) {
     Switch s = Switch(i);
     
+    if (!accept_switch_events && !switches_.up(s)) {
+      suppressed_press_[i] = true;
+    } else if (switches_.released(s) || switches_.up(s)) {
+      suppressed_press_[i] = false;
+    }
+
     if (switches_.just_pressed(s)) {
-      if (accept_switch_events) {
+      ignore_release_[i] = !accept_switch_events || suppressed_press_[i];
+      if (!ignore_release_[i]) {
         queue_.AddEvent(CONTROL_SWITCH, i, 0);
       }
       press_time_[i] = system_clock.milliseconds();
-      ignore_release_[i] = !accept_switch_events;
-      suppressed_press_[i] = !accept_switch_events;
     }
     
     if (switches_.pressed(s) && !ignore_release_[i]) {
@@ -152,11 +157,11 @@ void Ui::Poll() {
     p->ProcessUIRate();
     if (p->editing_hidden_parameter()) {
       State* state = settings_->mutable_state();
-      if (switches_.pressed(SWITCH_MEDIA)) {
+      if (chord_modifier(SWITCH_MEDIA)) {
         // Big hack to prevent the long press detection to fire!
         press_time_[SWITCH_MEDIA] = system_clock.milliseconds();
         state->gain = 1.0f + p->hidden_parameter() * 255.0f;
-      } else if (switches_.pressed(SWITCH_ASSIGN)) {
+      } else if (chord_modifier(SWITCH_ASSIGN)) {
         state->assignable_cv_destination = 3;
         state->assignable_cv_amount[i] = p->hidden_parameter() * 256.0f;
       }
@@ -180,7 +185,7 @@ void Ui::UpdateLeds() {
   int triangle = (system_clock.milliseconds() & 2047) >> 2;
   triangle = triangle >= 256 ? 511 - triangle : triangle;
 
-  bool adjusting_manual_gain = switches_.pressed(SWITCH_MEDIA) && \
+  bool adjusting_manual_gain = chord_modifier(SWITCH_MEDIA) && \
       assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].editing_hidden_parameter();
   
   switch (mode_) {

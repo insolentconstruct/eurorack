@@ -606,6 +606,43 @@ void TestSuppressedStorageChord() {
   CHECK(!settings.state().disable_autosave);
 }
 
+void TestSuppressedMediaPotGesture() {
+  test_checker.Start("TestSuppressedMediaPotGesture");
+  Rig r(false);
+  LoseCalibration();
+  r.Reboot();
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(3010);
+  CHECK(ui.mode_ == Ui::MODE_NORMAL);
+  const State before = settings.state();
+  test_down[SWITCH_ASSIGN] = true;
+  r.Tick(20);
+  PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 32768;
+  r.Tick(50);
+  CHECK(settings.state().gain == before.gain);
+  CHECK(settings.state().assignable_cv_destination == 3);
+  CHECK(settings.state().assignable_cv_amount[Ui::MIX_PARAMETER_FEEDBACK] !=
+      before.assignable_cv_amount[Ui::MIX_PARAMETER_FEEDBACK]);
+}
+
+void TestWarningChordDebounceBoundary() {
+  test_checker.Start("TestWarningChordDebounceBoundary");
+  Rig r(false);
+  LoseCalibration();
+  r.Reboot();
+  while (system_clock.milliseconds() - ui.storage_status_time_ < 2998) {
+    r.Advance(1);
+  }
+  CHECK(ui.mode_ == Ui::MODE_STORAGE_WARNING);
+  test_down[SWITCH_ASSIGN] = true;
+  r.Tick(20);
+  CHECK(ui.mode_ == Ui::MODE_NORMAL);
+  test_down[SWITCH_FREEZE] = true;
+  r.Tick(20);
+  CHECK(ui.freeze_button_state_);
+  CHECK(!settings.state().disable_autosave);
+}
+
 void TestStorageRepair() {
   test_checker.Start("TestStorageRepair");
   // A torn calibration with its mirror intact: restored without a word,
@@ -1271,6 +1308,8 @@ int main() {
   TestStartupBranches();
   TestStorageWarning();
   TestSuppressedStorageChord();
+  TestSuppressedMediaPotGesture();
+  TestWarningChordDebounceBoundary();
   TestStorageRepair();
   TestFailedBufferLoad();
   TestCallbackCvRouting();

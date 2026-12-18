@@ -64,7 +64,7 @@ def load(image, directory):
             bytes.fromhex(fields["settings"]))
 
 
-def run(directory, cali_dump, settings_dump):
+def run(directory, cali_dump, settings_dump, live_mirror=None):
     paths = []
     for name, data in (("cal.bin", cali_dump), ("set.bin", settings_dump)):
         path = Path(directory) / name
@@ -73,10 +73,13 @@ def run(directory, cali_dump, settings_dump):
     out = Path(directory) / "out.bin"
     if out.exists():
         out.unlink()
-    result = subprocess.run(
-        [sys.executable, str(Path(__file__).parent / "settings_sector.py"),
-         "--calibration", paths[0], "--settings", paths[1], str(out)],
-        capture_output=True, text=True)
+    command = [sys.executable, str(Path(__file__).parent / "settings_sector.py"),
+               "--calibration", paths[0], "--settings", paths[1]]
+    if live_mirror is not None:
+        path = Path(directory) / "mirror.bin"
+        path.write_bytes(live_mirror)
+        command.extend(("--calibration-copy", str(path)))
+    result = subprocess.run(command + [str(out)], capture_output=True, text=True)
     return result, out
 
 
@@ -128,6 +131,30 @@ with tempfile.TemporaryDirectory() as directory:
         result, out = run(directory, dump(wild, []), now)
         assert result.returncode == 0 and "outside the Tuneup range" in result.stderr
         assert load(ss.erased(out.read_bytes()), directory) == (True, bytes(wild), state(4))
+
+    # A settings-only restore keeps the measured calibration from the live mirror.
+    live_mirror = dump(calibration(0.25), [])
+    factory = dump(calibration(0), [])
+    implausible = dump(calibration(0.5), [])
+    for primary in (factory, bytes(bad_checksum), implausible):
+        result, out = run(directory, primary, backup, live_mirror)
+        assert result.returncode == 0 and "mirror.bin" in result.stdout, result
+        assert load(ss.erased(out.read_bytes()), directory) == (
+            True, calibration(0.25), state(3))
+
+    result, out = run(directory, now, backup, dump(calibration(0.125), []))
+    assert result.returncode == 0, result.stderr
+    assert load(ss.erased(out.read_bytes()), directory) == (
+        True, calibration(0.25), state(3))
+
+    for primary in (bytes(bad_checksum), implausible):
+        result, out = run(directory, primary, backup, factory)
+        assert result.returncode == 0 and "mirror.bin" in result.stdout, result
+        assert load(ss.erased(out.read_bytes()), directory) == (
+            True, calibration(0), state(3))
+
+    result, out = run(directory, bytes(bad_checksum), backup, blank)
+    assert result.returncode == 1 and not out.exists(), result
 
     # An existing output is never overwritten.
     result, out = run(directory, backup, now)

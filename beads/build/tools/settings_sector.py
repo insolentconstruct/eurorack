@@ -26,12 +26,16 @@
 """Build a settings sector image from the calibration of one dump and the settings of another.
 
     settings_sector.py --calibration CALIBRATION.bin --settings SETTINGS.bin OUT.bin
+    settings_sector.py --calibration LIVE.bin --calibration-copy LIVE_COPY.bin
+                       --settings SETTINGS.bin OUT.bin
 
 Each input is a dump of the settings sector (0x081E0000, 128 KB) from the same module, as the
 README's backup command makes. OUT holds the calibration record of the first and the latest settings
 record of the second, laid out as stmlib's ChunkStorage writes them after erasing the sector. OUT is
 only those two records (160 bytes): the README's restore command erases the whole sector and programs
 just them, so the firmware's later saves land on erased flash, as after its own rewrite.
+With --calibration-copy, supply the live primary and its mirror (0x081C0000) from the same module.
+A measured mirror supplies calibration when the live primary is damaged or holds factory values.
 """
 
 import argparse
@@ -45,6 +49,8 @@ CALI_SIZE = 120  # PersistentData: 6 calibration pairs, 72 bytes padding.
 STATE_SIZE = 24  # State.
 CALI_CHUNK = 128  # Header + data, rounded up to the 32-byte flash word.
 STATE_CHUNK = 32
+FACTORY_BYTES = struct.pack(
+    "<12f", -2, 1, -2, 1, -120, 60, -3.2, 1.6, -3.2, 1.6, -3.2, 1.6)
 
 
 def checksum(data):
@@ -97,8 +103,7 @@ def parse(sector):
 
 
 def plausible_for_tuneup(calibration):
-    factory = struct.unpack("<12f", struct.pack(
-        "<12f", -2, 1, -2, 1, -120, 60, -3.2, 1.6, -3.2, 1.6, -3.2, 1.6))
+    factory = struct.unpack("<12f", FACTORY_BYTES)
     values = struct.unpack_from("<12f", calibration)
     for value, reference in zip(values, factory):
         ratio = value / reference
@@ -122,11 +127,31 @@ def erased(image):
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--calibration", required=True, help="dump to take the calibration from")
+    parser.add_argument("--calibration-copy", help="live mirror dump paired with the live primary")
     parser.add_argument("--settings", required=True, help="dump to take the settings from")
     parser.add_argument("out", help="image to write (must not exist)")
     args = parser.parse_args(argv)
-    with open(args.calibration, "rb") as f:
-        calibration = read_calibration(f.read())
+    calibration_source = args.calibration
+    with open(calibration_source, "rb") as f:
+        primary = f.read()
+    calibration = None
+    if args.calibration_copy:
+        check_size(primary)
+        calibration = read_chunk(primary, 0, CALI, CALI_SIZE)
+        primary_factory = (calibration is not None
+                           and calibration.startswith(FACTORY_BYTES))
+        if (calibration is None or not plausible_for_tuneup(calibration)
+                or primary_factory):
+            with open(args.calibration_copy, "rb") as f:
+                mirror = f.read()
+            check_size(mirror)
+            copy = read_chunk(mirror, 0, CALI, CALI_SIZE)
+            if (copy and plausible_for_tuneup(copy)
+                    and (not primary_factory or not copy.startswith(FACTORY_BYTES))):
+                calibration = copy
+                calibration_source = args.calibration_copy
+    if calibration is None:
+        calibration = read_calibration(primary)
     with open(args.settings, "rb") as f:
         state = read_state(f.read())
     image = build(calibration, state)
@@ -136,7 +161,7 @@ def main(argv):
         f.write(image)
     pitch_scale, pitch_offset = struct.unpack_from("<ff", calibration, 2 * 8)  # CV_ADC_CHANNEL_PITCH
     print("calibration from %s (PITCH scale %.4f, offset %.4f)" % (
-            args.calibration, pitch_scale, pitch_offset))
+            calibration_source, pitch_scale, pitch_offset))
     print("settings from %s" % args.settings)
     if not plausible_for_tuneup(calibration):
         print("settings_sector.py: calibration is outside the Tuneup range. "
