@@ -41,6 +41,7 @@
 
 #include <signal.h>
 #include <stdint.h>
+#include <string.h>
 #include <sys/mman.h>
 
 #define FLASH_SR_SNECCERR 0x02000000U
@@ -113,6 +114,13 @@ struct TestFlashState {
   // Erases given a sector number the HAL's three-bit field can't hold, or
   // outside bank 2.
   int wide_sectors;
+  // A sector of bank 2 whose erases fail, by its address, and how; 0: none.
+  uint32_t bad_sector;
+  int bad_erase;
+  // Erases tried since the test cleared it, by sector of bank 2.
+  int sector_erases[8];
+  // A word that never programs; 0: none.
+  uint32_t stuck_word;
   PWR_TypeDef pwr;
   bool supply_low;
   // Erases and programs left before the supply goes low; 0: never.
@@ -147,6 +155,13 @@ inline uint32_t& TestFlashErrors() {
   return TestFlash().errors;
 }
 
+enum TestBadErase {
+  BAD_ERASE_REFUSED,  // By the HAL, nothing erased.
+  BAD_ERASE_UNCHANGED,  // Reported done, nothing erased.
+  BAD_ERASE_HALF,  // Reported done, the first half erased, the end not.
+  BAD_ERASE_LAST
+};
+
 #define SCB (&TestFlash().scb)
 #define PWR (&TestFlash().pwr)
 
@@ -178,6 +193,19 @@ inline void TestFlashExpose(bool exposed) {
     mprotect(reinterpret_cast<void*>(uintptr_t(f.damaged[i] & ~4095U)), 4096,
         exposed ? PROT_READ | PROT_WRITE : PROT_NONE);
   }
+}
+
+// The pages holding damage are lifted one read at a time, so only for a read
+// whose invalidated range touches one: each lift costs two system calls.
+inline bool TestFlashReadsDamagedPage() {
+  const TestFlashState& f = TestFlash();
+  for (int i = 0; i < f.num_damaged; ++i) {
+    const uint32_t page = f.damaged[i] & ~4095U;
+    if (page < f.range_end && page + 4096 > f.range_start) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Makes the flash word at address uncorrectable, as a program over unerased
@@ -240,6 +268,24 @@ inline void TestFlashEndOperation() {
   }
 }
 
+// Counts an erase, and does the bad sector's. True if it was that one.
+inline bool TestFlashBadErase(uint32_t start, int* result) {
+  TestFlashState& f = TestFlash();
+  ++f.sector_erases[(start >> 17) & 7];
+  if (start != f.bad_sector) {
+    return false;
+  }
+  if (f.bad_erase == BAD_ERASE_HALF) {
+    TestFlashBeginOperation();
+    memset(reinterpret_cast<void*>(uintptr_t(start)), 255, 0x10000);
+    memset(reinterpret_cast<void*>(uintptr_t(start + 0x1ffe0)), 0, 32);
+    TestFlashErased(start, 0x10000);
+    TestFlashEndOperation();
+  }
+  *result = f.bad_erase == BAD_ERASE_REFUSED;
+  return true;
+}
+
 inline uint32_t __get_FAULTMASK() {
   return TestFlash().faultmask;
 }
@@ -258,7 +304,7 @@ inline void __set_FAULTMASK(uint32_t faultmask) {
       (SCB_CFSR_PRECISERR_Msk | SCB_CFSR_BFARVALID_Msk)) {
     ++f.stale_fault_status;
   }
-  TestFlashExpose(masked);
+  TestFlashExpose(masked && TestFlashReadsDamagedPage());
 }
 
 inline void __DSB() { }

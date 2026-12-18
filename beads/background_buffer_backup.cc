@@ -104,6 +104,14 @@ bool BackgroundBufferBackup::Load() {
       }
 
       if (readable) {
+        // Stock backups leave stack bytes there.
+        if (header.crc_tag == kCrcTag) {
+          copy(
+              &header.overhang[0],
+              &header.overhang[sizeof(header.overhang)],
+              processor_->delay_buffer_raw_bytes(kDelayBufferSizeBits / 8));
+        }
+        processor_->RebuildDelayTail();
         *processor_->mutable_delay_write_ptr() = header.write_ptr;
       } else {
         // An unreadable word: start unfrozen, without the partial copy.
@@ -255,6 +263,10 @@ void BackgroundBufferBackup::WriteBlock() {
       header.crc = 0;
       header.crc_tag = kCrcTag;
       fill(&header.reserved[0], &header.reserved[sizeof(header.reserved)], 0);
+      const uint8_t* overhang = processor_->delay_buffer_raw_bytes(
+          kDelayBufferSizeBits / 8);
+      copy(&overhang[0], &overhang[sizeof(header.overhang)],
+          &header.overhang[0]);
       header.crc = crc32(crc_, &header, sizeof(header));
       if (Flash::SupplyLow()) {
         ScheduleRetry();

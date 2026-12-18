@@ -95,6 +95,14 @@ class GranularProcessor {
     }
   }
   
+  inline void RebuildDelayTail(bool mono) {
+    if (mono) {
+      mono_delay_line_.RebuildTail();
+    } else {
+      stereo_delay_line_.RebuildTail();
+    }
+  }
+
   inline int* mutable_delay_write_ptr(bool mono) {
     return mono
         ? mono_delay_line_.mutable_write_ptr()
@@ -208,6 +216,10 @@ class GranularProcessor {
         }
       }
     }
+  }
+
+  inline void LimitGrainInterval() {
+    granular_player_.LimitInterval();
   }
   
  private:

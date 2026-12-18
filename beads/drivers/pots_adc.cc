@@ -38,6 +38,11 @@ using namespace std;
 
 const uint32_t kMaximumScanFrequency = 5000;
 
+#ifdef APPLICATION
+// Each failed attempt can take seconds (the HAL's loop timeout).
+const int kCalibrationAttempts = 3;
+#endif  // APPLICATION
+
 const uint32_t kPinResetMask = (POT_MUX_S0_GPIO_PIN | POT_MUX_S1_GPIO_PIN | POT_MUX_S2_GPIO_PIN) << 16;
 
 /* static */
@@ -150,13 +155,38 @@ bool PotsAdc::InitializeADC2() {
 
   __HAL_LINKDMA(&adc2_, DMA_Handle, dma_adc2_);
 
+#ifdef APPLICATION
+  // Calibrate the ADC; one that never calibrates must not stop the start-up.
+  if (!Calibrate(&adc2_)) {
+    // It is never started: hold its pots at mid-scale.
+    fill(
+        &values_[POTS_ADC_CHANNEL_FIRST_DIRECT_CHANNEL],
+        &values_[POTS_ADC_CHANNEL_LAST],
+        32768);
+  }
+#else
   // Calibrate the ADC
   while (HAL_ADCEx_Calibration_Start(&adc2_,
                                     ADC_CALIB_OFFSET_LINEARITY,
                                     ADC_SINGLE_ENDED) != HAL_OK);
+#endif  // APPLICATION
 
   return true;
 }
+
+#ifdef APPLICATION
+bool PotsAdc::Calibrate(ADC_HandleTypeDef* adc) {
+  for (int i = 0; i < kCalibrationAttempts; ++i) {
+    if (HAL_ADCEx_Calibration_Start(
+            adc, ADC_CALIB_OFFSET_LINEARITY, ADC_SINGLE_ENDED) == HAL_OK) {
+      return true;
+    }
+  }
+  // Locked, it refuses every conversion start, and its enable wait.
+  adc->Lock = HAL_LOCKED;
+  return false;
+}
+#endif  // APPLICATION
 
 bool PotsAdc::InitializeADC3() {
   HAL_SYSCFG_AnalogSwitchConfig(SYSCFG_SWITCH_PC3, SYSCFG_SWITCH_PC3_OPEN);
@@ -215,9 +245,15 @@ bool PotsAdc::InitializeADC3() {
 
   __HAL_LINKDMA(&adc3_,DMA_Handle,dma_adc3_);
 
+#ifdef APPLICATION
+  if (!Calibrate(&adc3_)) {
+    fill(&values_[0], &values_[POTS_ADC_CHANNEL_FIRST_DIRECT_CHANNEL], 32768);
+  }
+#else
   while (HAL_ADCEx_Calibration_Start(&adc3_,
                                      ADC_CALIB_OFFSET_LINEARITY,
                                      ADC_SINGLE_ENDED) != HAL_OK);
+#endif  // APPLICATION
 
   return true;
 }

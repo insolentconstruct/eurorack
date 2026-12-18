@@ -67,6 +67,11 @@ class Synth {
       const Processor::MixParameters& mix_parameters,
       FloatFrame* out,
       size_t size);
+
+  // Once per block, so hours without a grain never overflow its interval.
+  inline void LimitGrainInterval() {
+    wavetable_granular_player_.LimitInterval();
+  }
   
  private:
   TriggerGenerator trigger_generator_;

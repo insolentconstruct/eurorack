@@ -153,6 +153,67 @@ with tempfile.TemporaryDirectory() as directory:
         assert load(ss.erased(out.read_bytes()), directory) == (
             True, calibration(0), state(3))
 
+    # Out of range, the mirror's is taken only for a lost primary.
+    result, out = run(directory, bytes(bad_checksum), backup, implausible)
+    assert result.returncode == 0 and "mirror.bin" in result.stdout, result
+    assert not result.stderr, result
+    assert load(ss.erased(out.read_bytes()), directory) == (
+        True, calibration(0.5), state(3))
+    # A primary out of range is restored beside no valid record or the same one.
+    for mirror in (blank, bytes(bad_checksum), implausible):
+        result, out = run(directory, implausible, backup, mirror)
+        assert result.returncode == 0 and "cal.bin" in result.stdout, result
+        assert not result.stderr and out.exists(), result
+    result, out = run(directory, implausible, backup)
+    assert result.returncode == 0 and "--calibration-copy to check" in result.stderr, result
+    # A checksummed Drizzlet mirror with the same calibration is safe to keep.
+    marked = bytearray(calibration(0.5))
+    marked[48:] = b"\xff" * 72
+    struct.pack_into("<I", marked, 108, 2)
+    marked[112:114] = b"MB"
+    result, out = run(directory, implausible, backup, dump(marked, []))
+    assert result.returncode == 0 and "cal.bin" in result.stdout, result
+    assert load(ss.erased(out.read_bytes()), directory) == (
+        True, calibration(0.5), state(3))
+    for offset in (0, 112, 114):
+        different = bytearray(marked)
+        different[offset] ^= 1
+        result, out = run(directory, implausible, backup, dump(different, []))
+        assert result.returncode == 1 and not out.exists(), result
+    result, out = run(directory, implausible, backup, dump(marked, [])[:-1])
+    assert result.returncode == 1 and "a dump is" in result.stderr and not out.exists(), result
+
+    # Refused where Tuneup would lock: another record, if only its padding
+    # differs, or a primary no CV can use.
+    padded = bytearray(calibration(0.5))
+    padded[-1] ^= 0x5a
+    zero_scale = bytearray(calibration(0.25))
+    struct.pack_into("<f", zero_scale, 0, 0.0)
+    for primary, message in ((calibration(0.75), "a different record"),
+                             (padded, "a different record"), (zero_scale, "needs a mirror in range")):
+        result, out = run(directory, dump(bytes(primary), []), backup, implausible)
+        assert result.returncode == 1 and not out.exists(), result
+        assert "would lock storage" in result.stderr and message in result.stderr, result
+
+    result, out = run(directory, dump(bytes(zero_scale), []), backup)
+    assert result.returncode == 0 and "needs a mirror in range" in result.stderr, result
+    # The same record is usable in the mirror, but only for a lost primary.
+    assert ss.usable_for_tuneup(calibration(0.5)) and not ss.plausible_for_tuneup(calibration(0.5))
+    # The same bits as TestStoredCalibrationBits in storage_test.cc.
+    for bits, scale_ok, offset_ok in (
+            (0x00000000, False, True), (0x00000001, False, True),
+            (0x007fffff, False, True), (0x00800000, True, True),
+            (0x7f7fffff, True, True), (0x7f800000, False, False),
+            (0x7f800001, False, False), (0x7fc00000, False, False)):
+        for sign in (0, 0x80000000):
+            for field, usable in ((0, scale_ok), (4, offset_ok)):
+                record = bytearray(calibration(0.25))
+                struct.pack_into("<I", record, field, bits | sign)
+                assert ss.usable_for_tuneup(record) == usable, (hex(bits | sign), field)
+                result, out = run(directory, dump(bytes(record), []), backup, blank)
+                assert result.returncode == (not usable) and out.exists() == usable, result
+                assert usable or "not usable" in result.stderr, result
+
     result, out = run(directory, bytes(bad_checksum), backup, blank)
     assert result.returncode == 1 and not out.exists(), result
 

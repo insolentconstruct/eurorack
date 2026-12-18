@@ -328,6 +328,7 @@ void Process(
     codec_fade_gain = min(1.0f, codec_fade_gain + kCodecFadeStep);
   }
   if (synth_mode) {
+    synth.LimitGrainInterval();
 #ifdef DWT_CALIBRATION
     const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
@@ -342,6 +343,7 @@ void Process(
     dwt_calibration::Record(1, dwt_calibration::Read() - calibration_start);
 #endif  // DWT_CALIBRATION
   } else {
+    processor.LimitGrainInterval();
 #ifdef DWT_CALIBRATION
     const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION

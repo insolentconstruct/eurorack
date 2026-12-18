@@ -409,6 +409,46 @@ void TestDelayShapeEnvelope() {
   }
 }
 
+// A slice's envelope never inverts, however long.
+void TestLongSliceEnvelope() {
+  test_checker.Start("TestLongSliceEnvelope");
+  const int durations[] = { 4800, 48000, 96000, 144000 };
+  const float shapes[] = { 0.5f, 0.6f, 0.999f };
+  for (size_t d = 0; d < sizeof(durations) / sizeof(durations[0]); ++d) {
+    for (size_t s = 0; s < sizeof(shapes) / sizeof(shapes[0]); ++s) {
+      for (int slave = 0; slave < 2; ++slave) {
+        PlayHead head;
+        head.Init();
+        head.Start(0, durations[d], 1.0f);
+        DelayTap tap;
+        float lowest = 1.0f;
+        while (!head.done()) {
+          head.Render(&tap, shapes[s], slave);
+          lowest = std::min(lowest, tap.gain);
+        }
+        CHECK(lowest > -1.0e-6f);
+        CHECK(head.phase() <= 1.0f);
+      }
+    }
+  }
+}
+
+// A long slice ends at zero gain at the panel's full SHAPE (#520).
+void TestLongSliceEndsAtZero() {
+  test_checker.Start("TestLongSliceEndsAtZero");
+  for (int i = 0; i <= 144; ++i) {
+    const int duration = i < 144 ? 48000 + 997 * i : 191900;
+    PlayHead head;
+    head.Init();
+    head.Start(0, duration, 1.0f);
+    DelayTap tap;
+    while (!head.done()) {
+      head.Render(&tap, 0.995f, false);
+    }
+    CHECK(tap.gain < 0.005f);
+  }
+}
+
 // The stock per-tap envelope, which divided its slopes for every tap.
 float StockTapEnvelope(float phase, float shape) {
   const float pw[6] = {
@@ -554,6 +594,8 @@ int main() {
   TestSeedClockIntervalsAndCrossfade();
   TestTimeMultipliersAndCrossfade();
   TestDelayShapeEnvelope();
+  TestLongSliceEnvelope();
+  TestLongSliceEndsAtZero();
   TestTapShapeMatchesStock();
   TestDelayRandomModulation();
   TestHermiteRawMatchesScaled();

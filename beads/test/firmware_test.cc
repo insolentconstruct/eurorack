@@ -28,6 +28,7 @@
 #include "beads/test/test_fpu.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -805,6 +806,67 @@ void TestStorageRepair() {
     CHECK(TestFlash().num_damaged == 3);
     TestFlashRepairAll();
   }
+}
+
+// Hermite reads crossing the end of the buffer, with its last item.
+template<typename Line>
+void ReadBufferEnd(const Line& line, FloatFrame* frames, int count) {
+  const int n = Line::MAX_DELAY;
+  const int write_ptr = line.write_ptr_;
+  for (int k = 0; k < count; ++k) {
+    const int delay = ((1 - (k + 1) - write_ptr) % n + n) % n;
+    frames[k] = line.template Read<INTERPOLATION_HERMITE>(delay, 0.25f);
+  }
+}
+
+template<typename Line>
+void CheckRestoredBufferEnd(Line* line, bool mono) {
+  typedef BackgroundBufferBackup::BufferBackupHeader Header;
+  Header* header = reinterpret_cast<Header*>(0x08100000);
+  Rig r(false);
+  // A stock backup (no CRC) puts the processor in Vintage digital.
+  memset(header, 0, sizeof(*header));
+  header->tag = 0x5a5a5246;
+  header->media = Processor::MEDIA_VINTAGE_DIGITAL;
+  header->mono = mono;
+  settings.mutable_state()->frozen = true;
+  CHECK(settings.SaveState());
+  r.Reboot();
+  CHECK(ui.freeze_button_state() && processor.mono() == mono);
+  background_buffer_backup.Process(false);
+  for (int i = 0; i < Line::MAX_DELAY + 7; ++i) {
+    FloatFrame frame;
+    frame.l = float(i * 37 % 4001 - 2000) / 4096.0f;
+    frame.r = float(i * 53 % 3989 - 1994) / 4096.0f;
+    line->Write(frame);
+  }
+  const int kReads = 8;
+  FloatFrame expected[kReads];
+  ReadBufferEnd(*line, expected, kReads);
+  for (int i = 0; i < 10000; ++i) {
+    system_clock.Tick();
+  }
+  background_buffer_backup.Process(true);
+  for (int i = 0; background_buffer_backup.busy() && i < 30000; ++i) {
+    background_buffer_backup.Process(true);
+  }
+  CHECK(!background_buffer_backup.busy() && settings.state().frozen);
+  r.Reboot();
+  CHECK(ui.freeze_button_state());
+  FloatFrame restored[kReads];
+  ReadBufferEnd(*line, restored, kReads);
+  for (int k = 0; k < kReads; ++k) {
+    CHECK(restored[k].l == expected[k].l && restored[k].r == expected[k].r);
+  }
+}
+
+// A restored 12-bit buffer keeps its last item and the copy past its end.
+void TestRestoredBufferEnd() {
+  test_checker.Start("TestRestoredBufferEnd");
+  CheckRestoredBufferEnd(
+      &processor.processor_vintage_digital_.stereo_delay_line_, false);
+  CheckRestoredBufferEnd(
+      &processor.processor_vintage_digital_.mono_delay_line_, true);
 }
 
 // A frozen buffer whose audio can't be read: the module starts unfrozen,
@@ -1672,6 +1734,46 @@ void TestSeedReplugDiscardsDelayedGate() {
   CHECK(processor.trigger_generator_.pulse_count_ == (pulses + 1) % 48);
 }
 
+// Hours without a grain: each audio block keeps every grain interval in range.
+void TestGrainIntervalLimit() {
+  test_checker.Start("TestGrainIntervalLimit");
+  Rig r(false);
+  r.Settle();
+  CHECK(!synth_mode);
+  // DENSITY at noon starts no grain.
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  r.Tick(100);
+  DelayGranularPlayer* players[] = {
+    &processor.processor_digital_.granular_player_,
+    &processor.processor_vintage_digital_.granular_player_,
+    &processor.processor_clean_tape_.granular_player_,
+    &processor.processor_dirty_tape_.granular_player_
+  };
+  for (int i = 0; i < 4; ++i) {
+    players[i]->grain_interval_ = INT_MAX - 64;
+  }
+  r.Tick(10);
+  int longest = 0;
+  for (int i = 0; i < 4; ++i) {
+    CHECK(players[i]->grain_interval_ <= kMaxGrainInterval +
+        int(kMaxCodecBlockSize));
+    longest = std::max(longest, players[i]->grain_interval_);
+  }
+  CHECK(longest > kMaxGrainInterval);
+
+  Rig s;
+  s.StartAutomatic();
+  CHECK(synth_mode);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
+  s.Tick(100);
+  WavetableGranularPlayer* player = &synth.wavetable_granular_player_;
+  player->grain_interval_ = INT_MAX - 64;
+  s.Tick(10);
+  CHECK(player->grain_interval_ > kMaxGrainInterval);
+  CHECK(player->grain_interval_ <= kMaxGrainInterval +
+      int(kMaxCodecBlockSize));
+}
+
 int main() {
   InitTestFpu();
   setbuf(stdout, NULL);
@@ -1680,6 +1782,7 @@ int main() {
   if (flash == MAP_FAILED) return 2;
   TestMainLoopMatchesHarness();
   TestAutomaticSelfPlay();
+  TestGrainIntervalLimit();
   TestMonoStereo();
   TestFrozenQualityLock();
   TestOverwriteIndicator();
@@ -1691,6 +1794,7 @@ int main() {
   TestWarningChordDebounceBoundary();
   TestStorageRepair();
   TestFailedBufferLoad();
+  TestRestoredBufferEnd();
   TestCallbackCvRouting();
   TestPitchChain();
   TestCodecKeepsClocks();

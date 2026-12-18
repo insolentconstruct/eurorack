@@ -84,6 +84,20 @@ inline int& TestFlashStuckErases() {
   static int stuck = 0;
   return stuck;
 }
+// The last word programmed, even to all ones, which leaves it as it was.
+inline uint32_t& TestFlashProgrammed() {
+  static uint32_t address = 0;
+  return address;
+}
+// A word that never programs; 0 for none.
+inline uint32_t& TestFlashStuckWord() {
+  return TestFlash().stuck_word;
+}
+// A word whose program works but reports an error; 0 for none.
+inline uint32_t& TestFlashLateError() {
+  static uint32_t address = 0;
+  return address;
+}
 // Programs onto flash that isn't blank: an uncorrectable ECC error on the
 // chip.
 inline uint32_t& TestFlashOverwrites() {
@@ -117,6 +131,10 @@ inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
     return 0;
   }
   const uint32_t start = TestFlashSectorStart(e->Banks, e->Sector);
+  int result;
+  if (TestFlashBadErase(start, &result)) {
+    return result;
+  }
   TestFlashBeginOperation();
   memset(reinterpret_cast<void*>(start), 255, 0x20000 * e->NbSectors);
   TestFlashErased(start, 0x20000 * e->NbSectors);
@@ -124,10 +142,12 @@ inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
   return 0;
 }
 inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
-  if (TestFlashRefused() || !TestFlashOperation()) {
+  if (address == TestFlashStuckWord() || \
+      TestFlashRefused() || !TestFlashOperation()) {
     return 1;
   }
   ++test_writes;
+  TestFlashProgrammed() = address;
   uint8_t* dst = reinterpret_cast<uint8_t*>(uintptr_t(address));
   uint8_t* src = reinterpret_cast<uint8_t*>(uintptr_t(source));
   bool blank = true;
@@ -140,7 +160,7 @@ inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
   if (!blank) {
     ++TestFlashOverwrites();
   }
-  return 0;
+  return address == TestFlashLateError();
 }
 inline void HAL_IncTick() { }
 #define HAL_OK 0

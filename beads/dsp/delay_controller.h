@@ -110,7 +110,8 @@ class PlayHead {
     tap->delay = int32_t(start_ + remaining_) << 10;
     tap->gain = gain_ * envelope;
     --remaining_;
-    phase_ += phase_increment_;
+    // From the count, as a float sum drifts over a long slice.
+    phase_ = 1.0f - float(remaining_) * phase_increment_;
   }
 
  private:

@@ -16,10 +16,12 @@ a smaller header.
 `audio_reference.sh OUTPUT_DIR` hashes every captured float byte against
 `audio_reference.sha256`. Use the pinned image for stable compiler output.
 `--optimizations` additionally compares against the four preserved DSP headers
-in `reference/`, built with the same flags. Twenty scenarios cover four media
-and stereo grains, mono grains, delay, synth and unpatched synth. Each uses
-2,400 warm-up blocks and 2,000 capture blocks, checks finite/nonzero output,
-and exercises feedback, reverb, modulation and freeze at stock defaults.
+in `reference/`, built with the same flags; they also carry the restore-only
+`RebuildTail`, which renders no audio, and the per-block `LimitGrainInterval`,
+which changes nothing before hours without a grain. Twenty scenarios cover
+four media and stereo grains, mono grains, delay, synth and unpatched synth.
+Each uses 2,400 warm-up blocks and 2,000 capture blocks, checks finite/nonzero
+output, and exercises feedback, reverb, modulation and freeze at stock defaults.
 Host floating point comparisons do not establish ARM equivalence.
 
 CI runs these checks and two pinned firmware/WAV release builds, checks release
@@ -39,6 +41,7 @@ Keep overrides limited to the hardware or dependencies a suite touches.
 | `delay_mode_stubs/` | Codec handle declarations |
 | `gain_stubs/` | Codec gain writes |
 | `codec_stubs/` | Ordered fake HAL for the real C++98 codec driver: reset, clocks, DMA, silence and callback attachment |
+| `pots_adc_stubs/` | Fake HAL for the real knob-converter driver: ADC, DMA, timer and GPIO handles |
 
 Backup flash globals are declared `extern` in its HAL header; each executable
 owns its initial state. Shared LED methods live in `stubs/leds.cc`.
@@ -77,6 +80,11 @@ Object/dependency files live under each target's own build directory.
 check reset held for 2048 old-rate frames, new clocks stable before reset
 release, silent TX and detached callback throughout, unchanged boot start,
 null callbacks, SAI initialization failures and the one-frame output delay.
+
+`pots_adc.mk` builds the real knob-converter driver against its own fake HAL.
+A converter whose calibration never succeeds gives up after three attempts,
+its knobs read mid-scale and it starts no conversion; the other converter
+calibrates once and converts.
 
 List host suites without Docker or builds:
 
