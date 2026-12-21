@@ -156,7 +156,7 @@ Known limits:
 
 - If power is cut, or a save is refused for low voltage, while an ASSIGN destination change is being saved, ASSIGN can come back routed to FEEDBACK at full amount. Reselect the destination with steady power ([#511](https://github.com/insolentconstruct/eurorack/issues/511)).
 - After running stock or Tuneup firmware, the ASSIGN destination can revert to Width or Diffusion. Reselect it in Drizzlet ([#512](https://github.com/insolentconstruct/eurorack/issues/512)).
-- Drizzlet's options can reset to the profile's defaults after a recalibration, or after a power cut during a settings rewrite. Calibration is not at risk ([#532](https://github.com/insolentconstruct/eurorack/issues/532)).
+- Drizzlet's options can reset to the profile's defaults on returning to Drizzlet, after recalibrating under Tuneup firmware or a power cut while Tuneup is rewriting its settings. Calibration is not at risk ([#532](https://github.com/insolentconstruct/eurorack/issues/532)).
 
 ## Reset and recovery
 

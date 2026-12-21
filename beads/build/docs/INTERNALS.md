@@ -171,10 +171,10 @@ new profile. Either sector is erased only while the other holds a usable
 calibration (valid and within 25% of the factory values), read back from flash;
 the one exception is a store with none (a new module, or a repair with SEED).
 
-Apart from the [known limits](DETAILS.md#saved-data) (#511, #532), a power cut
-never resets the settings or the options (#447, #453): it leaves the values from
-before the save or the ones it was writing. Before the settings
-sector is erased, sector 14 gets a copy of the State, filling its slots down
+Apart from the [known limits](DETAILS.md#saved-data) (#511, and #532 under
+Tuneup), a power cut never resets the settings or the options (#447, #453): it
+leaves the values from before the save or the ones it was writing. Before the
+settings sector is erased, sector 14 gets a copy of the State, filling its slots down
 from the last (64-byte `SCPY` slots: State, generation, CRC-32 of the
 calibration chunk being replaced). Before sector 14 is erased, the settings
 sector is rewritten first: its calibration chunk's padding (bytes 48–119 of
