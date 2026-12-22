@@ -90,7 +90,7 @@ Spreads the grains at random between left and right. Fully CCW is stock. Once wi
 
 *Hold [A] and turn REVERB*
 
-Smears the grains into a softer cloud before they reach the reverb, like the top of the TEXTURE knob on Clouds. Fully CCW is none. Once you've set an amount, the assignable CV input can control it too: tap **[M]** until the REVERB LED pulses. Once you have set an amount, Clouds-style stops adding its own; only a settings reset brings that back.
+Smears the grains into a softer cloud before they reach the reverb, like the top of the TEXTURE knob on Clouds. Fully CCW is none. Once you've set an amount, the assignable CV input can control it too: tap **[M]** until the REVERB LED pulses.
 
 ### Monophonic grains
 
