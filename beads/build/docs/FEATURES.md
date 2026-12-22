@@ -260,7 +260,7 @@ While Rings plays, **FEEDBACK** picks the model and the knobs are those of Rings
 
 **SEED**, its gates and **DENSITY** strum notes as they play grains. With a cable in **PITCH** CV and none in **SEED**, a quick change of more than 0.4 semitone also strums. **FREEZE** holds the longest decay, and strums still play.
 
-The **PITCH** attenurandomizer has no effect in Rings. Those of **TIME**, **SIZE** and **SHAPE**, with no CV patched, keep the setting jittering rather than changing it once per note.
+The attenurandomizers of **PITCH**, **TIME**, **SIZE** and **SHAPE** draw new random values with each strum. Every voice keeps its own pitch. The voices share **TIME**, **SIZE** and **SHAPE**, so notes still ringing take the new values. Knobs and CV still move the sound between strums.
 
 From fully CCW to fully CW, **FEEDBACK** selects, in twelve equal steps:
 

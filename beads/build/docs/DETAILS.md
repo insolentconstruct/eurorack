@@ -69,8 +69,8 @@ Drizzlet can play Mutable Instruments Rings in place of the wavetable synth. Ope
 - In Disastrous peace, SIZE mixes the harmonics, SHAPE sets the effect amount and DRY/WET the envelope: decay below noon, attack too above it, and a drone fully clockwise.
 - SEED, SEED gates and DENSITY strum notes as they play grains. At DENSITY noon with SEED latched and unpatched, nothing strums by itself.
 - With PITCH CV patched and SEED unpatched, a quick change of more than 0.4 semitone also strums, as Rings does with no STRUM cable. With Pitch scale on, the change is between the snapped notes. Strums are at least 10 ms apart.
-- PITCH and its CV set the note, 1 V/octave; PITCH at noon with 0 V is C3. Pitch scale applies; Random pitch steps does not. The PITCH attenurandomizer has no effect.
-- TIME, SIZE and SHAPE follow their CV and attenurandomizers continuously, so a random amount changes every 0.25 ms, not once per note.
+- PITCH and its CV set the note, 1 V/octave; PITCH at noon with 0 V is C3. Pitch scale applies; Random pitch steps does not.
+- Each strum draws new random amounts for the PITCH, TIME, SIZE and SHAPE attenurandomizers, held until the next strum. PITCH's applies whether or not CV is patched; TIME's, SIZE's and SHAPE's follow the usual rule: unpatched on either side, patched only counter-clockwise, where the CV sets how far. Every voice keeps its own pitch; the voices share TIME, SIZE and SHAPE, so notes still ringing take the new values. Knobs and CV still move the sound between strums.
 - FREEZE holds the longest damping; strums still play.
 - Rings excites itself: the synth plays only with both audio inputs unpatched.
 - REVERB, quality and stereo width work as usual. Until width is enabled, L and R carry Rings' two outputs; minimum width mixes them to mono.
