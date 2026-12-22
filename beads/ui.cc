@@ -550,10 +550,8 @@ void Ui::UpdateLeds() {
           const bool saving = state.disable_autosave
               ? background_buffer_backup_->busy()
               : background_buffer_backup_->saving();
-          // Stays dim after a backup that read back wrong.
           leds_.set(LED_FREEZE,
-              background_buffer_backup_->failed() ||
-                  (saving && !settings_->FeatureValue(FEATURE_SAVE_FREEZE))
+              saving && !settings_->FeatureValue(FEATURE_SAVE_FREEZE)
                   ? 128 : 255);
         } else {
           leds_.set(LED_FREEZE, 0);

@@ -33,12 +33,10 @@ namespace beads {
 
 class BackgroundBufferBackup {
  public:
-  BackgroundBufferBackup() : busy_(false), failed_(false) { }
+  BackgroundBufferBackup() : busy_(false) { }
   bool busy_;
-  bool failed_;
   bool busy() const { return busy_; }
   bool saving() const { return busy_; }
-  bool failed() const { return failed_; }
 };
 
 }  // namespace beads

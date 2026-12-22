@@ -6,7 +6,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 - A frozen-buffer backup is read back and checked before it is marked
   saved. One that reads back wrong is not marked saved and is written again
-  at the next freeze. FREEZE stays dim until you release it. The check is
+  at the next freeze; the LEDs do not show this. The check is
   one more CRC pass in the main loop, about 15 to 40 ms per backup
   (estimated).
 - The grain interval stays in range after hours without a grain, so the

@@ -958,8 +958,7 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
   const Processor::Media media = oliverb_mode ? oliverb_media : processor.media();
   const int sr = new_synth_mode ? 48000
       : oliverb_mode ? kOliverbSampleRate : int(processor.sample_rate());
-  if (new_synth_mode && (background_buffer_backup.saving() ||
-      background_buffer_backup.failed())) {
+  if (new_synth_mode && background_buffer_backup.saving()) {
     background_buffer_backup.Process(false);
   }
   if (new_synth_mode != synth_mode) {
@@ -1252,9 +1251,7 @@ void MonitorStateChange() {
     transition.EndClockTracking();
     oliverb_mode = wants_oliverb;
     if (oliverb_mode) {
-      // A FREEZE gate can rise again before the codec pauses.
-      if (background_buffer_backup.saving() ||
-          background_buffer_backup.failed()) {
+      if (background_buffer_backup.saving()) {
         background_buffer_backup.Process(false);
       }
       if (active_processor_mode == PROCESSOR_ABYSS) {
