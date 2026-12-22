@@ -59,6 +59,8 @@ static const float chords[3][18] = {
 
 const float kPlateau = 2.0f;
 const float kBasePitch = 261.626f;
+const float kMinBurst = 0.1f;
+const float kMaxBurst = 0.85f;
 
 inline float InterpolatePlateau(const float* table, float index, float size) {
   index *= size;
@@ -116,6 +118,7 @@ void Resonestor::Init(float* buffer, float sample_rate) {
       bp_[p][v].Init();
       hp_[p][v] = 0.0f;
       comb_period_[p][v] = 0.0f;
+      comb_delay_[p][v] = 0.0f;
       comb_feedback_[p][v] = 0.0f;
     }
   }
@@ -128,7 +131,9 @@ void Resonestor::SetControls(const Controls& controls) {
   pitch_[voice_] = pitch;
   chord_[voice_] = controls.chord;
 
-  const float burst = controls.burst;
+  // Parasites' position: darker and longer to brighter and shorter. Its ends
+  // are silent (low-pass shut, no length), so TIME stops short of them.
+  const float burst = kMinBurst + controls.burst * (kMaxBurst - kMinBurst);
   burst_lp_.set_f_q<FREQUENCY_FAST>(burst * burst * 0.5f, 0.8f);
   burst_comb_ = 1.0f - burst;
   burst_duration_ = 1.0f - burst;
@@ -233,6 +238,11 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
     float lp_freq = (2.0f * freq + 1.0f) * damp_[voice_];
     CONSTRAIN(lp_freq, 0.0f, 1.0f);
     lp_[p][voice_].set_f_q<FREQUENCY_FAST>(lp_freq, 0.4f);
+    // Shorten the line by the low-pass's delay well under its cutoff, r / 2g
+    // samples, so a damped comb stays in tune.
+    float lag = 0.5f * lp_[p][voice_].r() / lp_[p][voice_].g();
+    CONSTRAIN(lag, 0.0f, 0.25f * comb_period_[p][voice_]);
+    comb_delay_[p][voice_] = comb_period_[p][voice_] - lag;
     comb_feedback_[p][voice_] = feedback_[voice_] > 0.0f
         ? Exp2Safe(log2_feedback * comb_period_[p][voice_] / sample_rate_)
         : 0.0f;
@@ -299,7 +309,7 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
     { \
       c.Load(0.0f); \
       c.Read(bd ## voice, pre * spread_amount_, vol); \
-      float tap = comb_period_[part][voice] * (1.0f + random); \
+      float tap = comb_delay_[part][voice] * (1.0f + random); \
       c.InterpolateHermite(c ## part ## voice, tap, \
           comb_feedback_[part][voice] * 0.7f); \
       c.InterpolateHermite(c ## part ## voice, tap * harmonicity_[voice], \

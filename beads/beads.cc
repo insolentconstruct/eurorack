@@ -791,16 +791,9 @@ void RenderResonestor(
     bool trigger, bool freeze, const FloatFrame* input, FloatFrame* output,
     size_t size);
 
-// The callback of a dedicated processor: Abyss or the Resonestor.
-template<bool resonestor_mode>
-inline void ProcessDedicated(
-    const Codec::Event* events,
-    const Codec::Frame* in,
-    Codec::Frame* codec_out,
-    size_t size) __attribute__((always_inline));
-
-template<bool resonestor_mode>
-inline void ProcessDedicated(
+// The callback of a dedicated processor: Abyss or the Resonestor. The mode
+// changes only while the codec is paused.
+void ProcessDedicated(
     const Codec::Event* events,
     const Codec::Frame* in,
     Codec::Frame* codec_out,
@@ -852,7 +845,7 @@ inline void ProcessDedicated(
     return;
   }
 
-  if (resonestor_mode) {
+  if (active_processor_mode == PROCESSOR_RESONESTOR) {
     const bool gate = seeded && !normalization_detector.normalized(
         NORMALIZATION_DETECTOR_CHANNEL_SEED);
     RenderResonestor(gate || ui.seed_button_state(), freeze[size - 1],
@@ -968,22 +961,6 @@ void RenderResonestor(
 #endif  // DWT_CALIBRATION
 }
 
-void ProcessAbyss(
-    const Codec::Event* events,
-    const Codec::Frame* in,
-    Codec::Frame* out,
-    size_t size) {
-  ProcessDedicated<false>(events, in, out, size);
-}
-
-void ProcessResonestor(
-    const Codec::Event* events,
-    const Codec::Frame* in,
-    Codec::Frame* out,
-    size_t size) {
-  ProcessDedicated<true>(events, in, out, size);
-}
-
 void ProcessExtendedReverb(
     const Codec::Event* events, const Codec::Frame* in,
     Codec::Frame* out, size_t size) {
@@ -1000,9 +977,7 @@ void ProcessExtendedReverb(
 
 void ProcessOliverb(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
-void ProcessAbyss(
-    const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
-void ProcessResonestor(
+void ProcessDedicated(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 void ProcessExtendedReverb(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
@@ -1024,11 +999,8 @@ void ProcessSynthLevel(
 }
 
 Codec::FillBufferCallback AudioCallback(bool synth) {
-  if (active_processor_mode == PROCESSOR_ABYSS) {
-    return &ProcessAbyss;
-  }
-  if (active_processor_mode == PROCESSOR_RESONESTOR) {
-    return &ProcessResonestor;
+  if (DedicatedProcessor(active_processor_mode)) {
+    return &ProcessDedicated;
   }
   if (oliverb_mode) {
     return &ProcessOliverb;

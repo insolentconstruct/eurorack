@@ -96,6 +96,7 @@ class Resonestor {
   // Internal state.
   float spread_delay_[3];
   float comb_period_[4][2];
+  float comb_delay_[4][2];
   float comb_feedback_[4][2];
 
   float hp_[4][2];

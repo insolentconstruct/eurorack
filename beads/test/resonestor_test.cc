@@ -177,8 +177,8 @@ double CentsError(const std::vector<FloatFrame>& x, int rate, double from,
 void TestPitch() {
   test_checker.Start("TestPitch");
   const float pitches[] = { -24.0f, -12.0f, 0.0f, 7.0f, 12.0f, 24.0f };
-  const float dampings[] = { 0.3f, 0.5f, 0.75f };
-  for (size_t d = 0; d < 3; ++d) {
+  const float dampings[] = { 0.0f, 0.15f, 0.3f, 0.5f, 0.75f };
+  for (size_t d = 0; d < 5; ++d) {
     for (size_t i = 0; i < 3; ++i) {
       printf("pitch SHAPE %.2f, %d Hz, cents:", dampings[d], kRates[i]);
       for (size_t p = 0; p < 6; ++p) {
@@ -191,8 +191,8 @@ void TestPitch() {
         const double target = kBase * pow(2.0, pitches[p] / 12.0);
         const double cents = CentsError(x, kRates[i], 0.1, target);
         printf(" %+.0f:%+.1f", pitches[p], cents);
-        if (d == 1) {
-          CHECK(fabs(cents) < 30.0);
+        if (d >= 2) {
+          CHECK(fabs(cents) < 15.0);
         }
       }
       printf("\n");
@@ -237,32 +237,31 @@ void TestDecay() {
   }
 }
 
+// The burst is heard across the whole TIME knob, at low and high notes.
 void TestBurst() {
   test_checker.Start("TestBurst");
   const float times[] = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
+  const float pitches[] = { -24.0f, 0.0f, 24.0f };
   for (size_t i = 0; i < 3; ++i) {
     Scene quiet = DefaultScene();
     quiet.first_trigger = -1.0;
     const double silent = Peak(Render(kRates[i], quiet));
-    printf("burst %d Hz, no trigger peak %g; TIME:peak/rms dB:",
-        kRates[i], silent);
+    printf("burst %d Hz, no trigger peak %g\n", kRates[i], silent);
     CHECK(silent < 1e-4);
-    for (size_t t = 0; t < 5; ++t) {
-      Scene s = DefaultScene();
-      s.controls.burst = times[t];
-      const std::vector<FloatFrame> x = Render(kRates[i], s);
-      const double peak = Peak(x);
-      const double rms = Rms(x, kRates[i], 0.01, 0.51);
-      printf(" %.2f:%.1f/%.1f", times[t], Db(peak), Db(rms));
-      // Parasites' mapping: the low-pass is shut fully CCW, and the
-      // burst has no length fully CW.
-      if (t > 0 && t < 4) {
-        CHECK(peak > 0.02);
-      } else {
-        CHECK(peak < 1e-4);
+    for (size_t p = 0; p < 3; ++p) {
+      printf("burst %d Hz, pitch %+.0f, TIME:peak/rms dB:", kRates[i],
+          pitches[p]);
+      for (size_t t = 0; t < 5; ++t) {
+        Scene s = DefaultScene();
+        s.controls.burst = times[t];
+        s.controls.pitch = pitches[p];
+        const std::vector<FloatFrame> x = Render(kRates[i], s);
+        const double rms = Db(Rms(x, kRates[i], 0.01, 0.51));
+        printf(" %.2f:%.1f/%.1f", times[t], Db(Peak(x)), rms);
+        CHECK(rms > -40.0);
       }
+      printf("\n");
     }
-    printf("\n");
   }
 }
 
