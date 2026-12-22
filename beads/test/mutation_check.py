@@ -3251,13 +3251,17 @@ cases = [
   ('TestMediaChordRepeat', 'options', 'beads/ui.cc',
     'media_chord_ != SWITCH_LAST && switches_.released(media_chord_)',
     'media_chord_ != SWITCH_LAST && switches_.up(media_chord_)'),
-  ('TestMediaChordKeepsWarning', 'options', 'beads/gesture_controller.cc',
-    'ShowCue(cue.color, cue.pulses);\n    return true;',
-    'cue_.color = cue.color;\n    cue_.pulses = cue.pulses;\n'
-    '    cue_time_ = system_clock.milliseconds();\n    return true;'),
-  ('TestMediaChordKeepsWarning', 'options', 'beads/gesture_controller.cc',
-    'return cue_time_ && cue_.pulses == PULSE_DOUBLE &&',
-    'return false && cue_.pulses == PULSE_DOUBLE &&'),
+  # A step's cue replaces a running warning.
+  ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
+    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];',
+    '  if (cue_.pulses != PULSE_DOUBLE)\n'
+    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];'),
+  ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
+    '  cue_.color = kOptionColors[polyphony];\n'
+    '  cue_.pulses = PULSE_STEADY;',
+    '  if (cue_.pulses == PULSE_DOUBLE) return;\n'
+    '  cue_.color = kOptionColors[polyphony];\n'
+    '  cue_.pulses = PULSE_STEADY;'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
     '  options_refused_ = false;\n  ++options_save_generation_;\n  return true;',
     '  options_refused_ = false;\n  return true;'),
@@ -3467,8 +3471,8 @@ cases = [
     '    if (false) {\n'
     '      StepRingsPolyphony();'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
-    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);',
-    '  ShowCue(kOptionColors[0], PULSE_STEADY);'),
+    '  cue_.color = kOptionColors[polyphony];',
+    '  cue_.color = kOptionColors[0];'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);\n'
     '  SaveOptions();',
@@ -3727,8 +3731,8 @@ cases = [
     'if (ui_->mode_ != Ui::MODE_NORMAL ||',
     'if ('),
   ('TestSpectralRefusals', 'firmware', 'beads/gesture_controller.cc',
-    'uint32_t(system_clock.milliseconds() - cue_time_) <\n          kOptionsSecondFlashEnd',
-    'uint32_t(system_clock.milliseconds() - cue_time_) < 1'),
+    'uint32_t(now - cue_time_) < kOptionsSecondFlashEnd',
+    'uint32_t(now - cue_time_) < 1'),
   ('TestAssignEditDuringSave', 'options', 'beads/settings.cc',
     '  __disable_irq();\n  // One store, so',
     '  // One store, so'),

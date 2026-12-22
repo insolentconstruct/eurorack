@@ -4117,9 +4117,9 @@ void TestMediaChordRepeat() {
   CHECK(r.settings.state().media == media);
 }
 
-// A step chorded during a refusal warning lets both red flashes finish.
-void TestMediaChordKeepsWarning() {
-  test_checker.Start("TestMediaChordKeepsWarning");
+// A step chorded during a refusal warning shows its own confirmation.
+void TestMediaChordStepDuringWarning() {
+  test_checker.Start("TestMediaChordStepDuringWarning");
   const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
   const ProfileFeature steps[] = {
     FEATURE_PLAITS_BANK, FEATURE_RINGS_POLYPHONY
@@ -4128,39 +4128,21 @@ void TestMediaChordKeepsWarning() {
     Rig r(false);
     r.ui.set_synth_mode(true);
     r.ui.set_playing_synth(synths[i]);
-    const int from = r.settings.FeatureValue(steps[i]);
+    const int next = r.settings.FeatureValue(steps[i]) + 1;
     r.Down(SWITCH_MEDIA);
     r.Down(SWITCH_SEED);  // Monophonic grains are refused in these synths.
-    const uint32_t warning_time = r.ui.gestures_.cue_time_;
     CHECK(r.ui.gestures_.cue_.pulses == PULSE_DOUBLE);
     r.Up(SWITCH_SEED);
     r.Down(SWITCH_FREEZE);
-    CHECK(r.settings.FeatureValue(steps[i]) == from + 1);
-    CHECK(r.ui.gestures_.cue_.pulses == PULSE_DOUBLE);
-    CHECK(r.ui.gestures_.cue_time_ == warning_time);
-    r.Up(SWITCH_FREEZE);
-    r.Tick(kOptionsSecondFlashEnd, true);
-    r.Down(SWITCH_FREEZE);
+    CHECK(r.settings.FeatureValue(steps[i]) == next);
+    const Leds::Color color = synths[i] == SYNTH_PLAITS
+        ? r.ui.gestures_.plaits_bank_cues_[next].color
+        : kOptionColors[next];
     CHECK(r.ui.gestures_.cue_.pulses == PULSE_STEADY);
-    CHECK(r.ui.gestures_.cue_time_ != warning_time);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == color.r);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == color.g);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] == color.b);
   }
-  // Nor does an option toggle's cue cut it off.
-  Rig r(false);
-  uint8_t b[kProfileSize];
-  CustomProfile(b, FEATURE_FROZEN, 0, 0, ACTION_SEED);
-  ApplyCustomProfile(&r, b);
-  r.ui.gestures_.WarnProcessor();
-  const uint32_t warning_time = r.ui.gestures_.cue_time_;
-  const uint8_t frozen = r.settings.FeatureValue(FEATURE_FROZEN);
-  r.Down(SWITCH_MEDIA);
-  r.Down(SWITCH_SEED);
-  CHECK(r.settings.FeatureValue(FEATURE_FROZEN) != frozen);
-  CHECK(r.ui.gestures_.cue_.pulses == PULSE_DOUBLE);
-  CHECK(r.ui.gestures_.cue_time_ == warning_time);
-  r.Up(SWITCH_SEED);
-  r.Tick(kOptionsSecondFlashEnd, true);
-  r.Down(SWITCH_SEED);
-  CHECK(r.ui.gestures_.cue_time_ != warning_time);
 }
 
 void TestSpectralSynthPrecedence() {
@@ -6125,7 +6107,7 @@ int main() {
   TestSimultaneousMediaSeed();
   TestSimultaneousMediaFreeze();
   TestMediaChordRepeat();
-  TestMediaChordKeepsWarning();
+  TestMediaChordStepDuringWarning();
   TestAmountSavedByAction();
   TestAudioPatchDetection();
   TestFrozenStateChangeGuard();

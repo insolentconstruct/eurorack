@@ -81,8 +81,6 @@ class GestureController {
   void SaveOptions();
   void ToggleSpectral();
   void WarnProcessor();
-  bool double_flash_running() const;
-  void ShowCue(const Leds::Color& color, PulsePattern pulses);
 
   Ui* ui_;
   Settings* settings_;
