@@ -569,12 +569,16 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   // After the diffuser, outside the feedback loop. Delay mode has its own
   // filter, and is reached where the wet side is silent.
   if (options_ & OPTION_FLAG_GRAIN_BANDWIDTH) {
+    // A new quality or mono starts it afresh, here: Configure is stock code.
+    const uint8_t format = uint8_t(media_ * 2 + mono_);
+    if (!filtering || format != bandwidth_format_) {
+      bandwidth_filter_.Reset();
+      bandwidth_format_ = format;
+    }
     if (filtering) {
       const float target = filter_knob ? DelayFilterDetent(
           0.5f * (1.0f + input_parameters.size.attenuverter)) - 0.5f : 0.0f;
       bandwidth_filter_.Process(target, sr, out, size);
-    } else {
-      bandwidth_filter_.Reset();
     }
   }
 

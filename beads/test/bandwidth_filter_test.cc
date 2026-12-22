@@ -300,6 +300,35 @@ void TestBandwidthBypass() {
   CHECK(filter.offset_ == 0.5f);
 }
 
+// The first sample of a block in which the high-pass moves one step, against
+// the same block with the knob still.
+void TestBandwidthCutoffRamp() {
+  test_checker.Start("TestBandwidthCutoffRamp");
+  float worst = 0.0f;
+  for (int phase = 0; phase < 16; ++phase) {
+    BandwidthFilter still;
+    BandwidthFilter moved;
+    still.Reset();
+    moved.Reset();
+    FloatFrame a[12];
+    FloatFrame b[12];
+    int sample = phase;
+    for (int block = 0; block <= 400; ++block) {
+      for (int i = 0; i < 12; ++i) {
+        a[i].l = a[i].r = sin(kTwoPi * 2940.0 * sample++ / 48000.0);
+        b[i] = a[i];
+      }
+      still.Process(0.49f, 48000.0f, a, 12);
+      moved.Process(block == 400 ? 0.5f : 0.49f, 48000.0f, b, 12);
+    }
+    CHECK(moved.offset_ > still.offset_);
+    worst = std::max(worst, fabsf(b[0].l - a[0].l));
+  }
+  printf("first sample step %.5f\n", worst);
+  // Taken at once, the new cutoff moves it by about 0.007.
+  CHECK(worst < 0.0015f);
+}
+
 // Largest step between samples, either channel, including from the last.
 float MaxStep(const std::vector<FloatFrame>& audio, size_t from) {
   float step = 0.0f;
@@ -350,6 +379,38 @@ Rig* BandwidthRig(float attenuverter) {
   r->parameters.size.attenuverter = attenuverter;
   r->Run(4000);
   return r;
+}
+
+// The first block after a quality or mono change starts the filter afresh.
+void TestBandwidthConfigure() {
+  test_checker.Start("TestBandwidthConfigure");
+  for (int mono = 0; mono < 2; ++mono) {
+    for (int media = 0; media < 4; ++media) {
+      // The rig already runs in stereo at this quality.
+      if (!mono && media == Processor::MEDIA_DIGITAL) {
+        continue;
+      }
+      Rig* r = BandwidthRig(-0.6f);
+      CHECK(!r->processor.bandwidth_filter_.bypassed());
+      r->processor.Configure(Processor::Media(media), mono);
+      // No grain input: Configure ends the grains and none start.
+      r->seed = SEED_BUTTON_STATE_OFF;
+      r->density.base = 0.5f;
+      r->amplitude = 0.0f;
+      std::vector<FloatFrame> audio = r->Capture(1);
+      // One step of the ramp from bypass.
+      CHECK(fabsf(r->processor.bandwidth_filter_.offset_) < 0.006f);
+      const std::vector<FloatFrame> rest = r->Capture(400);
+      audio.insert(audio.end(), rest.begin(), rest.end());
+      float peak = 0.0f;
+      for (size_t i = 0; i < audio.size(); ++i) {
+        peak = std::max(peak, std::max(fabsf(audio[i].l), fabsf(audio[i].r)));
+      }
+      printf("residual after Configure %d %d: %g\n", media, mono, peak);
+      CHECK(peak < 1.0e-6f);
+      delete r;
+    }
+  }
 }
 
 void CheckSteps(const char* name, float event, float reference) {
@@ -575,6 +636,8 @@ int main(int argc, char** argv) {
     { "TestBandwidthResponse", TestBandwidthResponse },
     { "TestBandwidthNoResonance", TestBandwidthNoResonance },
     { "TestBandwidthBypass", TestBandwidthBypass },
+    { "TestBandwidthCutoffRamp", TestBandwidthCutoffRamp },
+    { "TestBandwidthConfigure", TestBandwidthConfigure },
     { "TestBandwidthClicks", TestBandwidthClicks },
     { "TestBandwidthHandoffs", TestBandwidthHandoffs },
     { "TestBandwidthKnob", TestBandwidthKnob },

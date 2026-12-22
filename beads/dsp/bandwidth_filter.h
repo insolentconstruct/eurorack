@@ -57,7 +57,7 @@ class BandwidthFilter {
   }
 
   // The target is the control's distance from its centre, -0.5 to 0.5:
-  // low-pass below, high-pass above. Coefficients are set once per block.
+  // low-pass below, high-pass above.
   void Process(float target, float sample_rate, FloatFrame* out, size_t size) {
     // The other side is reached through the centre.
     if (target * offset_ < 0.0f) {
@@ -83,15 +83,22 @@ class BandwidthFilter {
     const float octave = (low_pass ? -2.0f : -8.0f) + offset_ * 10.0f;
     const float f = 0.49f * stmlib::SemitonesToRatio(12.0f * octave) *
         (48000.0f / sample_rate);
+    // The cutoff is computed once per block and ramped to from the last one.
+    float g = filter_[0].g();
+    float h = filter_[0].h();
     filter_[0].set_f_q<stmlib::FREQUENCY_FAST>(f, kWideDetentQOffset);
-    filter_[1].set(filter_[0]);
+    // Coming out of bypass there is no last one.
+    if (wet_ == 0.0f) {
+      g = filter_[0].g();
+      h = filter_[0].h();
+    }
     const float amount = fabsf(2.0f * offset_);
     const float wet_sqrt = amount * (2.0f - amount);
     const float wet = wet_sqrt * (2.0f - wet_sqrt);
     if (low_pass) {
-      Render<stmlib::FILTER_MODE_LOW_PASS>(wet, out, size);
+      Render<stmlib::FILTER_MODE_LOW_PASS>(wet, g, h, out, size);
     } else {
-      Render<stmlib::FILTER_MODE_HIGH_PASS>(wet, out, size);
+      Render<stmlib::FILTER_MODE_HIGH_PASS>(wet, g, h, out, size);
     }
     // Stored exactly: an accumulated value need not reach zero.
     wet_ = wet;
@@ -103,12 +110,22 @@ class BandwidthFilter {
   }
 
  private:
+  // From the wet amount and coefficients given to the new ones.
   template<stmlib::FilterMode mode>
-  inline void Render(float target, FloatFrame* out, size_t size) {
+  inline void Render(
+      float target, float g, float h, FloatFrame* out, size_t size) {
+    const float r = filter_[0].r();
     float wet = wet_;
-    const float increment = (target - wet) / float(size);
+    const float scale = 1.0f / float(size);
+    const float increment = (target - wet) * scale;
+    const float g_increment = (filter_[0].g() - g) * scale;
+    const float h_increment = (filter_[0].h() - h) * scale;
     while (size--) {
       wet += increment;
+      g += g_increment;
+      h += h_increment;
+      filter_[0].set_g_r_h(g, r, h);
+      filter_[1].set(filter_[0]);
       out->l += (filter_[0].Process<mode>(out->l) - out->l) * wet;
       out->r += (filter_[1].Process<mode>(out->r) - out->r) * wet;
       ++out;

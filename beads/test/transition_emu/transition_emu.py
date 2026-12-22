@@ -64,6 +64,7 @@ REGIONS = (
 STOP = 0x0FF00000
 FLASH = 0x08000000
 PROFILE_ADDRESS = FLASH + 0x20400
+PROFILE_SIZE = 0x1000
 GPIOA_IDR = 0x58020010
 GPIOB_IDR = 0x58020410
 GPIOE_IDR = 0x58021010
@@ -1025,6 +1026,11 @@ def main(argv):
     i = argv.index('--profile')
     profile = open(argv[i + 1], 'rb').read()
     del argv[i:i + 2]
+    # Any more would overwrite the code after the section.
+    if len(profile) != PROFILE_SIZE:
+      sys.stderr.write('The profile must be %d bytes, not %d\n' % (
+          PROFILE_SIZE, len(profile)))
+      return 2
   if len(argv) < 3:
     sys.stderr.write(USAGE)
     return 2

@@ -147,7 +147,7 @@ What a cable in the **SEED** input does while **SEED** is latched.
 
 ### Bandwidth
 
-**Hygrostat.** Granular only, also while frozen ([#413](https://github.com/insolentconstruct/eurorack/issues/413)). **Grains too** brings delay mode's bandwidth control to the grains: with nothing patched into **SIZE** CV, the **SIZE** attenurandomizer is a filter on them: a low-pass to the left (down to 184 Hz), a high-pass to the right (up to 2.9 kHz), off in the middle fifth. There is no resonance. With it, the knob no longer randomizes SIZE, nor the pan that goes with it. Delay mode keeps its own filter. The stock choice is **Delay only**.
+**Hygrostat.** Granular only, also while frozen ([#413](https://github.com/insolentconstruct/eurorack/issues/413)). **Grains too** brings delay mode's bandwidth control to the grains: with nothing patched into **SIZE** CV, the **SIZE** attenurandomizer is a filter on them: a low-pass to the left (down to 184 Hz), a high-pass to the right (up to 2.9 kHz), off from about 27% to 73% of the knob's travel. There is no resonance. With it, the knob no longer randomizes SIZE, nor the pan that goes with it. Delay mode keeps its own filter. The stock choice is **Delay only**.
 
 ### PITCH knob
 
