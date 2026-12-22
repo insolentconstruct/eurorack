@@ -60,6 +60,7 @@
 #include "stmlib/system/storage.h"
 
 #include "beads/drivers/flash.h"
+#include "beads/profile.h"
 
 namespace beads {
 
@@ -755,15 +756,8 @@ class ChunkStorage {
     if (!Flash::Read(FLASH_STORAGE_BASE, words, sizeof(words))) {
       return 0;
     }
-    uint32_t crc = 0xffffffff;
-    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(words);
-    for (size_t i = 0; i < sizeof(words); ++i) {
-      crc ^= bytes[i];
-      for (int bit = 0; bit < 8; ++bit) {
-        crc = (crc >> 1) ^ (0xedb88320 & (0 - (crc & 1)));
-      }
-    }
-    return ~crc;
+    return Profile::Crc32(
+        reinterpret_cast<const uint8_t*>(words), sizeof(words));
   }
 
   // Above every generation in flash, so none is ever reused.
