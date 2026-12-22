@@ -102,7 +102,7 @@ Plays one grain at a time. It works best with the sharp envelopes on the left of
 
 *Hold [A] and press FREEZE*
 
-Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. Works in Granular and the wavetable synth.
+Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer.
 
 ### Frozen feedback
 
@@ -194,7 +194,7 @@ Replaces the grains with another effect. The change happens when you close the p
 * **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
 * **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
 
-Switching to Abyss, or between Granular and Spectral, clears the recording. Switching to Oliverb and back keeps it, unless you change the quality, or switch the inputs between mono and stereo, in between.
+Switching to Abyss, or between Granular and Spectral, clears the recording. Returning from Oliverb with a different quality or channel count can clear the recording.
 
 | Control | Spectral | Oliverb |
 |---|---|---|
@@ -245,7 +245,7 @@ The [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentat
 
 ### Rings
 
-While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. With nothing patched in **SEED** and a cable in the **PITCH** CV input, a change of the resulting pitch strums it too; with Pitch scale on, CV values that snap to the same note give no new strum.
+While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. With nothing patched in **SEED** and a cable in the **PITCH** CV input, pitch steps strum it too. Small pitch steps and very fast triggers may not strum.
 
 | Knob | Controls |
 |---|---|
