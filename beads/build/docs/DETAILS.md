@@ -238,7 +238,7 @@ If a Hygrostat profile assigns Processor to [A]+SEED or [A]+FREEZE, hold [A] and
 
 Synth Plaits plays six Plaits voices instead of the wavetable synth: FEEDBACK picks one of the eight models in the current bank, TIME, SIZE and SHAPE set HARMONICS, TIMBRE and MORPH, DRY/WET sets the decay and FREEZE sustains, except for models with their own envelope. With DENSITY at noon and SEED unpatched the last voice drones until SEED plays a note. The models in each bank are listed in "Plaits synth" above.
 
-Synth Rings, with the Rings synth installed, plays Rings' resonator. While it plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red). Its knobs and twelve models are listed under [Rings](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#rings).
+Synth Rings, with the Rings synth installed, plays Rings' resonator. While it plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red). Its knobs and twelve models are listed under [Rings](FEATURES.md#rings).
 
 Synth start Manual: the synth never starts by itself. It needs both audio inputs unpatched and FREEZE off: hold the quality button [A] for about a second and a half and release it to start or stop it. Patching an input stops it once FREEZE is off.
 

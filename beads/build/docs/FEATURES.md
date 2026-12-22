@@ -194,7 +194,7 @@ Replaces the grains with another effect. The change happens when you close the p
 * **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
 * **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
 
-Switching to Abyss, or between Granular and Spectral, clears the recording. Returning from Oliverb with a different quality or channel count can clear the recording.
+Switching to Abyss, or between Granular and Spectral, clears the recording. Returning from Oliverb with a different quality or channel count can clear the recording, and so can leaving Oliverb for a different processor than the one you entered it from.
 
 | Control | Spectral | Oliverb |
 |---|---|---|
@@ -254,7 +254,7 @@ While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. W
 | **SHAPE** | POSITION |
 | **DRY/WET** | DAMPING |
 
-**FREEZE** holds the longest decay, and in the string synth the notes keep sounding until you release it. You can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
+**FREEZE** holds the longest decay. In the string synth, notes keep sounding while FREEZE is held, and after release they keep sounding if **DRY/WET** is near fully CW. You can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
 
 * **Resonator:** modal, sympathetic strings, inharmonic string, FM voice, quantized sympathetic strings, string and reverb.
 * **String synth,** with its effect: formant, chorus, reverb, second formant, ensemble, second reverb.
