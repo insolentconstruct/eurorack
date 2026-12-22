@@ -8,6 +8,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
+- Plaits synth: TIME, SIZE and SHAPE and their CVs now change every note
+  while it sounds, and PITCH and its CV the newest note; earlier notes keep
+  their pitch and every note keeps its random offsets (#572). Patches that
+  relied on a note holding its settings sound different. As on Plaits,
+  6-op FM notes keep the patch TIME picked when they were triggered;
+  Speech and LPC Words notes keep TIME too.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

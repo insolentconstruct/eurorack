@@ -145,15 +145,28 @@ cases = [
     '    note = resonator_quantizer_.Process(note, scale);',
     '    note = QuantizePitch(note, scale);'),
   ('TestPlaitsScaleReset', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
-    '  float pitch = p.pitch.value(NULL, 0, 24.0f, false);\n'
-    '  if (pitch_scale_ != PITCH_SCALE_OFF) {\n'
     '    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);',
-    '  float pitch = p.pitch.value(NULL, 0, 24.0f, false);\n'
-    '  if (pitch_scale_ != PITCH_SCALE_OFF) {\n'
     '    pitch = QuantizePitch(pitch, pitch_scale_);'),
-  ('TestPlaitsScaleReset', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
-    '      pitch = pitch_quantizer_.Process(pitch, pitch_scale_);',
-    '      pitch = QuantizePitch(pitch, pitch_scale_);'),
+  ('TestLiveTimbre', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    'const float timbre = Steady(p.size);', 'const float timbre = 0.5f;'),
+  ('TestNoteSpread', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    'patch.timbre = timbre + offset_[i].timbre;',
+    'patch.timbre = timbre;'),
+  ('TestNewestFollowsPitch', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    '  patch_[active_voice_].note = Note(p.pitch.base + pitch_offset_);',
+    '  for (int i = 0; i < kNumPlaitsVoices; ++i) {\n'
+    '    patch_[i].note = Note(p.pitch.base + pitch_offset_);\n'
+    '  }'),
+  ('TestSustainedNoteHearsSize', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    '  UpdatePatches(p, trigger || drone_);',
+    '  if (trigger || drone_) {\n    UpdatePatches(p, true);\n  }'),
+  ('TestSpeechKeepsHarmonics', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    'return model == kPlaitsSpeechModel ||', 'return false &&'),
+  ('TestClippedDrawKept', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    'return x.value(NULL, 0, 1.0f, !x.has_cv);', 'return x.value();'),
+  ('TestClippedDrawKept', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    '&timbre_modulation_, size, 1.0f, false)',
+    '&timbre_modulation_, size, 1.0f, true)'),
   ('TestSpectralPitchHysteresis', 'spectral', 'beads/dsp/spectral_processor.cc',
     '    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);',
     '    pitch = QuantizePitch(pitch, pitch_scale_);'),

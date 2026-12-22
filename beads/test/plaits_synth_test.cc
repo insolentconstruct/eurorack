@@ -114,6 +114,14 @@ void Block(const Controls& c, FloatFrame* out) {
       c.p, c.mix, out, kBlockSize);
 }
 
+inline uint32_t Fnv(const void* data, size_t size, uint32_t hash) {
+  const uint8_t* bytes = static_cast<const uint8_t*>(data);
+  while (size--) {
+    hash = (hash ^ *bytes++) * 16777619U;
+  }
+  return hash;
+}
+
 // Banks in Plaits' order: green, red, yellow.
 const int kBankFirst[kNumPlaitsBanks] = { 8, 16, 0 };
 
@@ -239,8 +247,8 @@ void TestFmBanksShared() {
 }
 
 // Every 6-op patch and bank on all six voices, and another model every fourth
-// note; pinned from the tree where each voice unpacked its own bank.
-const uint32_t kFmBankSwitchHash = 0x22fe3f1d;
+// note. Earlier notes follow TIME, so they change patch too.
+const uint32_t kFmBankSwitchHash = 0x65f66c09;
 
 void TestFmBankSwitches() {
   test_checker.Start("TestFmBankSwitches");
@@ -284,8 +292,8 @@ void TestAuxSkipped() {
   }
 }
 
-// Each trigger starts the next voice, which keeps the settings it started
-// with; the seventh note reuses the first voice.
+// Each trigger starts the next voice, which keeps the model and pitch it
+// started with; the seventh note reuses the first voice.
 void TestVoiceAllocation() {
   test_checker.Start("TestVoiceAllocation");
   Reset();
@@ -344,6 +352,267 @@ void TestVoiceAllocation() {
   synth.Render(c.seed, seed, freeze, Synth::RESOLUTION_16_BIT, c.density,
       c.p, c.mix, out, kBlockSize);
   CHECK(!synth.drone_);
+}
+
+inline bool Near(float a, float b) {
+  return fabsf(a - b) < 1e-5f;
+}
+
+// Plays a note and releases SEED.
+void Play(Controls* c) {
+  FloatFrame out[kBlockSize];
+  c->seed = SEED_BUTTON_STATE_ON;
+  Block(*c, out);
+  c->seed = SEED_BUTTON_STATE_OFF;
+  Block(*c, out);
+}
+
+// HARMONICS, TIMBRE and MORPH follow knob and CV on every voice (#572).
+void TestLiveTimbre() {
+  test_checker.Start("TestLiveTimbre");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  for (int note = 0; note < kNumPlaitsVoices; ++note) {
+    Play(&c);
+  }
+  c.p.time.base = 0.2f;
+  c.p.size.base = 0.8f;
+  c.p.shape.base = 0.3f;
+  c.p.size.has_cv = true;
+  c.p.size.attenuverter = 0.5f;
+  c.p.size.cv = -0.4f;
+  FloatFrame out[kBlockSize];
+  Block(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(Near(synth.patch_[v].harmonics, 0.2f));
+    CHECK(Near(synth.patch_[v].timbre, 0.6f));
+    CHECK(Near(synth.patch_[v].morph, 0.3f));
+  }
+}
+
+// Each note keeps its own random offsets while the knobs move.
+void TestNoteSpread() {
+  test_checker.Start("TestNoteSpread");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.size.attenuverter = 0.2f;
+  c.p.pitch.attenuverter = 0.3f;
+  float timbre[kNumPlaitsVoices];
+  float note[kNumPlaitsVoices];
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Play(&c);
+    timbre[synth.active_voice_] = synth.patch_[synth.active_voice_].timbre;
+    note[synth.active_voice_] = synth.patch_[synth.active_voice_].note;
+  }
+  // Noon plus up to a fifth of the way to a random value.
+  float low = 1.0f;
+  float high = 0.0f;
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(fabsf(timbre[v] - 0.5f) <= 0.1f);
+    low = std::min(low, timbre[v]);
+    high = std::max(high, timbre[v]);
+  }
+  CHECK(high - low > 0.02f);
+  c.p.size.base = 0.7f;
+  c.p.pitch.base = 3.0f;
+  FloatFrame out[kBlockSize];
+  Block(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(Near(synth.patch_[v].timbre - timbre[v], 0.2f));
+    CHECK(Near(synth.patch_[v].note - note[v],
+        v == synth.active_voice_ ? 3.0f : 0.0f));
+  }
+}
+
+// The newest note follows PITCH and its CV, on the scale; earlier notes keep
+// their pitch.
+void TestNewestFollowsPitch() {
+  test_checker.Start("TestNewestFollowsPitch");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.pitch.base = 2.0f;
+  Play(&c);
+  const int first = synth.active_voice_;
+  c.p.pitch.base = 7.0f;
+  Play(&c);
+  const int second = synth.active_voice_;
+  CHECK(first != second);
+  CHECK(Near(synth.patch_[first].note, kPlaitsRootNote + 2.0f));
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 7.0f));
+  c.p.pitch.has_cv = true;
+  c.p.pitch.cv = 0.5f;
+  FloatFrame out[kBlockSize];
+  Block(c, out);
+  CHECK(Near(synth.patch_[first].note, kPlaitsRootNote + 2.0f));
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 7.5f));
+  synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  c.p.pitch.cv = 2.2f;
+  Block(c, out);
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
+  synth.set_pitch_scale(PITCH_SCALE_OFF);
+}
+
+// The knobs reach the sound of a held note: SIZE moved on a frozen one.
+void TestSustainedNoteHearsSize() {
+  test_checker.Start("TestSustainedNoteHearsSize");
+  uint32_t hash[2];
+  for (int moved = 0; moved < 2; ++moved) {
+    Reset();
+    Controls c;
+    c.mix.feedback = ModelCentre(8);
+    c.mix.reverb_amount = 0.0f;
+    c.density.base = 0.3f;
+    c.seed = SEED_BUTTON_STATE_OFF;
+    Play(&c);
+    c.freeze = true;
+    c.p.size.base = moved ? 0.9f : 0.5f;
+    hash[moved] = 2166136261U;
+    for (int block = 0; block < 1000; ++block) {
+      FloatFrame out[kBlockSize];
+      Block(c, out);
+      hash[moved] = Fnv(out, sizeof(out), hash[moved]);
+    }
+  }
+  CHECK(hash[0] != hash[1]);
+}
+
+// Six frozen notes of model, TIME swept over its range or left alone, then
+// the hash of what they play.
+uint32_t HeldNotes(int model, bool sweep) {
+  Reset();
+  Controls c;
+  c.mix.feedback = ModelCentre(model);
+  c.mix.reverb_amount = 0.0f;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.time.base = 0.8f;
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Play(&c);
+  }
+  c.freeze = true;
+  uint32_t hash = 2166136261U;
+  for (int block = 0; block < 2000; ++block) {
+    if (sweep) {
+      c.p.time.base = float(block % 500) / 499.0f;
+    }
+    FloatFrame out[kBlockSize];
+    Block(c, out);
+    hash = Fnv(out, sizeof(out), hash);
+  }
+  return hash;
+}
+
+// A sounding Speech or LPC Words note keeps its TIME (HARMONICS): a new one
+// would cut the word off and load a word bank in all six voices.
+void TestSpeechKeepsHarmonics() {
+  test_checker.Start("TestSpeechKeepsHarmonics");
+  CHECK(PlaitsSynth::LatchesHarmonics(15));
+  CHECK(PlaitsSynth::LatchesHarmonics(99));
+  CHECK(!PlaitsSynth::LatchesHarmonics(8));
+  CHECK(HeldNotes(15, false) == HeldNotes(15, true));
+  // The control: another model hears the sweep.
+  CHECK(HeldNotes(8, false) != HeldNotes(8, true));
+
+  // The next note takes TIME, and a drone follows it.
+  Reset();
+  Controls c;
+  c.mix.feedback = ModelCentre(15);
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.time.base = 0.8f;
+  Play(&c);
+  const int first = synth.active_voice_;
+  c.p.time.base = 0.1f;
+  Play(&c);
+  CHECK(Near(synth.patch_[first].harmonics, 0.8f));
+  CHECK(Near(synth.patch_[synth.active_voice_].harmonics, 0.1f));
+  c.density.base = 0.5f;
+  FloatFrame out[kBlockSize];
+  Block(c, out);
+  CHECK(synth.drone_);
+  c.p.time.base = 0.6f;
+  Block(c, out);
+  CHECK(Near(synth.patch_[synth.active_voice_].harmonics, 0.6f));
+  CHECK(Near(synth.patch_[first].harmonics, 0.8f));
+}
+
+// As on Plaits, a triggered 6-op note keeps the patch TIME picked; the next
+// trigger picks again.
+void TestFmPatchSetAtTrigger() {
+  test_checker.Start("TestFmPatchSetAtTrigger");
+  CHECK(HeldNotes(2, false) == HeldNotes(2, true));
+  uint32_t hash[2];
+  for (int moved = 0; moved < 2; ++moved) {
+    Reset();
+    Controls c;
+    c.mix.feedback = ModelCentre(2);
+    c.mix.reverb_amount = 0.0f;
+    c.density.base = 0.3f;
+    c.seed = SEED_BUTTON_STATE_OFF;
+    c.p.time.base = moved ? 0.2f : 0.8f;
+    hash[moved] = 2166136261U;
+    Play(&c);
+    for (int block = 0; block < 200; ++block) {
+      FloatFrame out[kBlockSize];
+      Block(c, out);
+      hash[moved] = Fnv(out, sizeof(out), hash[moved]);
+    }
+  }
+  CHECK(hash[0] != hash[1]);
+}
+
+// SIZE of every voice after six notes, or a drone, started at `start` and
+// moved to noon, with CV adding a random amount to it.
+void RandomSize(float start, bool drone, float* timbre) {
+  Reset();
+  Controls c;
+  c.density.base = drone ? 0.5f : 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.size.base = start;
+  c.p.size.has_cv = true;
+  c.p.size.attenuverter = -0.4f;
+  c.p.size.cv = 1.0f;
+  FloatFrame out[kBlockSize];
+  if (drone) {
+    // Near the walk's first peak.
+    for (int block = 0; block < 900; ++block) {
+      Block(c, out);
+    }
+  } else {
+    for (int i = 0; i < kNumPlaitsVoices; ++i) {
+      Play(&c);
+    }
+  }
+  c.density.base = 0.3f;
+  c.p.size.base = 0.5f;
+  Block(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    timbre[v] = synth.patch_[v].timbre;
+  }
+}
+
+// Clipping when a note starts, or while it drones, leaves its draw whole.
+void TestClippedDrawKept() {
+  test_checker.Start("TestClippedDrawKept");
+  for (int drone = 0; drone < 2; ++drone) {
+    float clipped[kNumPlaitsVoices];
+    float reference[kNumPlaitsVoices];
+    RandomSize(1.0f, drone, clipped);
+    RandomSize(0.5f, drone, reference);
+    float high = 0.0f;
+    for (int v = 0; v < kNumPlaitsVoices; ++v) {
+      CHECK(Near(clipped[v], reference[v]));
+      high = std::max(high, reference[v]);
+    }
+    // Some draw was positive, so it clipped at the top.
+    CHECK(high > 0.52f);
+  }
 }
 
 // FEEDBACK picks one of eight models per bank (#190): green 8-15 at power-on,
@@ -651,14 +920,6 @@ const uint32_t kWordBankChangeHashes[LPC_SPEECH_SYNTH_NUM_WORD_BANKS] = {
 static uint8_t speech_ram[16384];
 static plaits::LPCSpeechSynthWordBank word_bank;
 static plaits::LPCSpeechSynthController speech;
-
-inline uint32_t Fnv(const void* data, size_t size, uint32_t hash) {
-  const uint8_t* bytes = static_cast<const uint8_t*>(data);
-  while (size--) {
-    hash = (hash ^ *bytes++) * 16777619U;
-  }
-  return hash;
-}
 
 void ResetSpeech() {
   memset(speech_ram, 0, sizeof(speech_ram));
@@ -973,6 +1234,13 @@ int main() {
   TestPhonemesAfterWord();
   TestSharedWordBanks();
   TestVoiceAllocation();
+  TestLiveTimbre();
+  TestNoteSpread();
+  TestNewestFollowsPitch();
+  TestSustainedNoteHearsSize();
+  TestSpeechKeepsHarmonics();
+  TestFmPatchSetAtTrigger();
+  TestClippedDrawKept();
   TestBankDetents();
   TestFreezeSustains();
   TestChiptuneDroneEnd();

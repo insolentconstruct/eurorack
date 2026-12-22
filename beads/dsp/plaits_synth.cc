@@ -40,6 +40,10 @@ using namespace stmlib;
 // 10 Vpp per voice in the centre, as the wavetable synth's dry oscillator.
 const float kPlaitsVoiceGain = 2.0f / 3.0f;
 const float kModelHysteresis = 0.048f;
+// Speech and LPC Words pick a synth or a word bank with HARMONICS. A new one
+// cuts the word off and loads a bank, so a note keeps the one it started on.
+const int kPlaitsSpeechModel = 15;
+const int kPlaitsLpcWordsModel = 99;
 
 #ifdef PLAITS_BLOBS
 // Plaits' banks, until the profile's are set: green, red, yellow.
@@ -52,6 +56,16 @@ const uint8_t kPlaitsStockBanks[kNumPlaitsBanks][kPlaitsBankSize] = {
 // First model of each bank, in Plaits' order: green, red, yellow.
 const uint8_t kPlaitsBankFirstModel[kNumPlaitsBanks] = { 8, 16, 0 };
 #endif  // PLAITS_BLOBS
+
+// The knob and CV, without the attenurandomizer's random part. Unclamped:
+// a note's offset is added to it before the sum is clamped, as on Plaits.
+inline float Steady(const RandomizedParameter& x) {
+  float value = x.base;
+  if (x.has_cv && x.attenuverter > 0.0f) {
+    value += x.attenuverter * x.cv;
+  }
+  return value;
+}
 
 void PlaitsSynth::Init(uint16_t* reverb_buffer) {
   clouds_style_ = false;
@@ -107,9 +121,11 @@ void PlaitsSynth::InitVoices(uint8_t* ram) {
     patch.model = 0;
     patch.note = kPlaitsRootNote;
     patch.harmonics = patch.timbre = patch.morph = 0.5f;
+    offset_[i].harmonics = offset_[i].timbre = offset_[i].morph = 0.0f;
     gain_l_[i] = gain_r_[i] = kPlaitsVoiceGain * 0.75f;
   }
   active_voice_ = 0;
+  pitch_offset_ = 0.0f;
   noon_ = false;
   drone_ = false;
 }
@@ -132,25 +148,61 @@ void PlaitsSynth::set_bank(int bank) {
 }
 #endif  // PLAITS_BLOBS
 
+// The attenurandomizer's draw for a new note, before the clamp where CV can
+// push it out of range.
+inline float Draw(const RandomizedParameter& x) {
+  return x.value(NULL, 0, 1.0f, !x.has_cv);
+}
+
+/* static */
+bool PlaitsSynth::LatchesHarmonics(int model) {
+  return model == kPlaitsSpeechModel || model == kPlaitsLpcWordsModel;
+}
+
 void PlaitsSynth::StartNote(const Parameters& p, int model) {
   active_voice_ = (active_voice_ + 1) % kNumPlaitsVoices;
 
-  // Each note keeps the settings and random values it started with.
-  PlaitsPatch& patch = patch_[active_voice_];
-  float pitch = p.pitch.value(NULL, 0, 24.0f, false);
-  if (pitch_scale_ != PITCH_SCALE_OFF) {
-    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
-  }
-  patch.model = model;
-  patch.note = kPlaitsRootNote + pitch;
-  patch.harmonics = p.time.value();
-  patch.timbre = p.size.value();
-  patch.morph = p.shape.value();
+  // Each note keeps its model and its random offsets from the knobs and CV.
+  patch_[active_voice_].model = model;
+  pitch_offset_ = p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base;
+  NoteOffset& offset = offset_[active_voice_];
+  // The random draw itself, so clipping at the note's start does not shrink
+  // it. Without CV the draw is a blend that cannot clip.
+  offset.harmonics = Draw(p.time) - Steady(p.time);
+  offset.timbre = Draw(p.size) - Steady(p.size);
+  offset.morph = Draw(p.shape) - Steady(p.shape);
 
   const float pan = width_enabled_
       ? 0.5f + stereo_width_ * (Random::GetFloat() - 0.5f)
       : 0.5f;
   SetPan(pan);
+}
+
+float PlaitsSynth::Note(float pitch) {
+  if (pitch_scale_ != PITCH_SCALE_OFF) {
+    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
+  }
+  return kPlaitsRootNote + pitch;
+}
+
+void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
+  // The newest note follows PITCH; earlier notes keep their own.
+  patch_[active_voice_].note = Note(p.pitch.base + pitch_offset_);
+
+  const float harmonics = Steady(p.time);
+  const float timbre = Steady(p.size);
+  const float morph = Steady(p.shape);
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    PlaitsPatch& patch = patch_[i];
+    if (!LatchesHarmonics(patch.model) || (i == active_voice_ && new_note)) {
+      patch.harmonics = harmonics + offset_[i].harmonics;
+      CONSTRAIN(patch.harmonics, 0.0f, 1.0f);
+    }
+    patch.timbre = timbre + offset_[i].timbre;
+    patch.morph = morph + offset_[i].morph;
+    CONSTRAIN(patch.timbre, 0.0f, 1.0f);
+    CONSTRAIN(patch.morph, 0.0f, 1.0f);
+  }
 }
 
 void PlaitsSynth::SetPan(float pan) {
@@ -220,17 +272,18 @@ void PlaitsSynth::RenderBlock(
     StartNote(p, model);
   } else if (drone_) {
     SetPan(0.5f + (width_enabled_ ? stereo_width_ * drone_pan_ : 0.0f));
-    PlaitsPatch& patch = patch_[active_voice_];
-    float pitch = p.pitch.base;
-    if (pitch_scale_ != PITCH_SCALE_OFF) {
-      pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
-    }
-    patch.model = model;
-    patch.note = kPlaitsRootNote + pitch;
-    patch.harmonics = p.time.value(&harmonics_modulation_, size, 1.0f, true);
-    patch.timbre = p.size.value(&timbre_modulation_, size, 1.0f, true);
-    patch.morph = p.shape.value(&morph_modulation_, size, 1.0f, true);
+    patch_[active_voice_].model = model;
+    // The drone's offsets wander; they stay on the voice when it ends.
+    pitch_offset_ = 0.0f;
+    NoteOffset& offset = offset_[active_voice_];
+    offset.harmonics = p.time.value(
+        &harmonics_modulation_, size, 1.0f, false) - Steady(p.time);
+    offset.timbre = p.size.value(
+        &timbre_modulation_, size, 1.0f, false) - Steady(p.size);
+    offset.morph = p.shape.value(
+        &morph_modulation_, size, 1.0f, false) - Steady(p.shape);
   }
+  UpdatePatches(p, trigger || drone_);
 
   const int bit_shift[4] = { 4, 6, 7, 16 };
 
