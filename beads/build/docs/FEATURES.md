@@ -13,7 +13,7 @@ Features marked **Hygrostat** have no control on the standard release: you choos
 | **Grains** | [Pitch scale](#pitch-scale) · [Random pitch steps](#random-pitch-steps) · [Attacks](#attacks) · [Stereo width](#stereo-width) · [Diffusion](#diffusion) · [Monophonic grains](#monophonic-grains) · [Buffer trim](#buffer-trim) · [Frozen feedback](#frozen-feedback) |
 | **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
 | **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
-| **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#synth-and-rings-polyphony) |
+| **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#rings) |
 | **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb input](#reverb-input) |
 | **Levels** | [Mix law](#mix-law) · [Limiter](#limiter) · [Input gain](#input-gain) · [Synth output level](#synth-output-level) |
 | **Panel** | [Options pages](#options-pages) · [[A] gestures](#a-gestures-in-profiles) · [Start in quality](#start-in-quality) · [LEDs](#leds) |
@@ -30,7 +30,7 @@ Your choices are saved about a second after you stop turning.
 
 ### Options page preview
 
-When a page opens, **[A]** shows the stored value of each knob in turn. **Hygrostat** can skip this and show only the first one.
+When a page opens, **[A]** shows the stored value of each knob in turn, about two seconds each, with that knob's mix LED lit steady. The pulsing LEDs name the page; if in doubt, wait for the steady one to go out. **Hygrostat** can skip this and show only the first one.
 
 ### Options page on opening
 
@@ -48,7 +48,7 @@ The pages stay open until you close them. **Hygrostat** can close them after 5, 
 
 *Page 1, FEEDBACK*
 
-Snaps the pitch of each new grain to a scale, after **PITCH**, its CV and any randomness have been added up. Choose **Chromatic**, or **Scale** and tap **SEED** to step through eight of them.
+Snaps the pitch of each new grain to a scale, after **PITCH**, its CV and any randomness have been added up. Choose **Off**, **Chromatic**, or **Scale** and tap **SEED** to step through eight of them.
 
 Plaits, Rings, Spectral and the resonator follow the scale too. The wavetable synth's continuous oscillator and the delay don't. **Hygrostat** lets you write your own scales.
 
@@ -59,7 +59,7 @@ Plaits, Rings, Spectral and the resonator follow the scale too. The wavetable sy
 Changes what the **PITCH** attenurandomizer does when turned CCW.
 
 * **Fifths and octaves** picks random pitches from the fifths and octaves around the **PITCH** setting.
-* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW.
+* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW. A note counts when it is at least half a semitone from the last one kept, so a repeated note adds nothing. The list empties when you leave Recent notes, unplug **PITCH** or the synth starts.
 
 > Patch a slow sequence into **PITCH** and choose Recent notes: the grains play chords made of the notes you've just heard.
 
@@ -74,7 +74,7 @@ Beads listens for hits while it records.
 * **Snap** moves the start of each new grain back to the hit just before it, if there is one, so grains start on a drum stroke rather than in the middle of one.
 * **Snap and trigger** also plays a grain at each hit.
 
-Turn it on before you engage **FREEZE**: Snap can only use hits heard while recording.
+Choose the value before you engage **FREEZE**: Snap can only use hits heard while recording, and changing the value, even between Snap and Snap and trigger, forgets the hits heard so far.
 
 ### Attack sensitivity
 
@@ -90,7 +90,7 @@ Spreads the grains at random between left and right. Fully CCW is stock. Once wi
 
 *Hold [A] and turn REVERB*
 
-Smears the grains into a softer cloud before they reach the reverb, like the top of the TEXTURE knob on Clouds. Fully CCW is none. Once you've set an amount, the assignable CV input can control it too: tap **[M]** until the REVERB LED pulses.
+Smears the grains into a softer cloud before they reach the reverb, like the top of the TEXTURE knob on Clouds. Fully CCW is none. Once you've set an amount, the assignable CV input can control it too: tap **[M]** until the REVERB LED pulses. Once you have set an amount, Clouds-style stops adding its own; only a settings reset brings that back.
 
 ### Monophonic grains
 
@@ -102,7 +102,7 @@ Plays one grain at a time. It works best with the sharp envelopes on the left of
 
 *Hold [A] and press FREEZE*
 
-Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. Granular only.
+Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. Granular only; in the wavetable synth it only releases **FREEZE**.
 
 ### Frozen feedback
 
@@ -194,7 +194,7 @@ Replaces the grains with another effect. The change happens when you close the p
 * **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
 * **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
 
-Switching between Granular and Spectral clears the recording.
+Switching to Abyss, or between Granular and Spectral, clears the recording. Switching to Oliverb and back keeps it, unless you change the quality in between.
 
 | Control | Spectral | Oliverb |
 |---|---|---|
@@ -205,7 +205,7 @@ Switching between Granular and Spectral clears the recording.
 | **DENSITY** | How often it's renewed | Decay. High settings can ring on by themselves |
 | **FEEDBACK** | Feedback | Modulation rate |
 | **REVERB** | Reverb | Modulation depth |
-| **SEED** | Hold it for glitches | Nothing |
+| **SEED** | Hold it, or send a gate, for glitches | Nothing |
 | **FREEZE** | Holds the spectrum | Holds the reverb |
 
 * * *
@@ -243,6 +243,24 @@ The [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentat
 
 **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
 
+### Rings
+
+While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it; with nothing patched in **SEED**, a new note on the **PITCH** CV input strums it too.
+
+| Knob | Controls |
+|---|---|
+| **TIME** | STRUCTURE |
+| **SIZE** | BRIGHTNESS |
+| **SHAPE** | POSITION |
+| **DRY/WET** | DAMPING |
+
+**FREEZE** holds the longest decay, and you can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
+
+* **Resonator:** modal, sympathetic strings, inharmonic string, FM voice, quantized sympathetic strings, string and reverb.
+* **String synth,** with its effect: formant, chorus, reverb, second formant, ensemble, second reverb.
+
+The [Rings manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/rings/manual/) describes the controls. The number of voices is saved.
+
 ### Synth and Rings polyphony
 
 While Rings plays, hold **[A]** and press **FREEZE** to choose one, two or four voices: green, yellow or red.
@@ -274,7 +292,7 @@ Adds the resonator from Rings to the grains or the delay. **PITCH** tunes it, an
 
 **REVERB** sets how long it rings, from about half a second to over half a minute.
 
-The assignable CV input can control the ring time: tap **[M]** until the FEEDBACK and REVERB LEDs pulse together. **Hygrostat** can also set the resonator's structure, brightness, damping, position and amount to exact values.
+The assignable CV input can control the ring time: tap **[M]** until the FEEDBACK and REVERB LEDs pulse together. This choice isn't saved: it is gone after power-off. **Hygrostat** can also set the resonator's structure, brightness, damping, position and amount to exact values.
 
 * * *
 
@@ -318,7 +336,7 @@ Changing it clears the reverb tail.
 
 ### Input gain
 
-Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads. With a cable in an audio input, hold **[A]** alone to go back to automatic.
+Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads. With a cable in an audio input, hold **[A]** for a second and a half and release it to go back to automatic. A shorter press changes the quality.
 
 **Hygrostat** can let the manual gain go below unity, down to silence. **[A]** is green at unity.
 
