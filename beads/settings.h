@@ -124,6 +124,9 @@ class Settings {
   bool SavePersistentData();
   bool ReadPersistentData(PersistentData* data);
   bool SaveState();
+  // Saves the options and does any sector rewrite first, so the next State
+  // save writes only the State.
+  bool PrepareState();
 
   // True when the current options are durable.
   bool SaveOptions();

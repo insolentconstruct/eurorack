@@ -417,6 +417,14 @@ bool Settings::SaveState() {
   return saved;
 }
 
+bool Settings::PrepareState() {
+  SaveOptions();
+  PackState();
+  const bool prepared = chunk_storage_.PrepareState();
+  CheckRecord();
+  return prepared;
+}
+
 bool Settings::SaveOptions() {
   NormalizeOptions();
   ApplyProfile();

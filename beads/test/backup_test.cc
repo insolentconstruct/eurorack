@@ -48,6 +48,7 @@ int test_budget = -1;
 int test_fail_at = 0;
 int test_ops = 0;
 int test_erases = 0;
+int test_settings_erases = 0;
 bool test_half_erase = false;
 bool test_stale_flags = false;
 int test_stuck_erases = 0;
@@ -1327,6 +1328,25 @@ void TestMiswrittenBackup() {
   }
 }
 
+// PrepareState does any sector rewrite, so the State save after it never
+// erases.
+void TestPrepareState() {
+  test_checker.Start("TestPrepareState");
+  Wipe();
+  Rig r;
+  r.Boot();
+  int rewrites = 0;
+  for (int i = 0; i < 20000 && rewrites < 2; ++i) {
+    int erases = test_settings_erases;
+    CHECK(r.settings.PrepareState());
+    rewrites += test_settings_erases != erases;
+    erases = test_settings_erases;
+    CHECK(r.settings.SaveState());
+    CHECK(test_settings_erases == erases);
+  }
+  CHECK(rewrites == 2);
+}
+
 void OnUnmaskedRead(int) {
   printf("ERROR: %s: unmasked read of a damaged flash word\n",
       test_checker.test());
@@ -1450,5 +1470,6 @@ int main() {
   TestSupplyDropBackup();
   TestStagedOptionsKept();
   TestMiswrittenBackup();
+  TestPrepareState();
   return test_checker.failures() ? 1 : 0;
 }

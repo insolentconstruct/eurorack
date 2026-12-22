@@ -2479,8 +2479,20 @@ void TestLowSupplyThawInOtherEngines() {
   }
 }
 
-// A backup that reads back wrong looks on the panel like a good one, with
-// "FREEZE during saves" off or on.
+int read_back_led = -1;
+
+// The FREEZE LED as a tick draws it on the first read of the read-back.
+void SampleReadBackLed() {
+  if (read_back_led < 0 &&
+      *reinterpret_cast<const uint32_t*>(0x08100000) != 0xffffffff) {  // The header, good or not.
+    read_back_led = 0;
+    SysTick_Handler();
+    read_back_led = ui.leds_.intensity_[LED_FREEZE];
+  }
+}
+
+// The save cue lasts through the read-back. A backup that reads back wrong
+// then looks like a good one, with "FREEZE during saves" off or on.
 void TestFailedBackupLed() {
   test_checker.Start("TestFailedBackupLed");
   for (int setting = 0; setting < 2; ++setting) {
@@ -2495,8 +2507,12 @@ void TestFailedBackupLed() {
       r.Advance(10100);
       CHECK(background_buffer_backup.busy());
       CHECK(ui.leds_.intensity_[LED_FREEZE] == (setting ? 255 : 128));
+      read_back_led = -1;
+      TestFlash().on_read = &SampleReadBackLed;
       r.Advance(640000);
+      TestFlash().on_read = NULL;
       TestFlash().miswritten_word = 0;
+      CHECK(read_back_led == (setting ? 255 : 128));
       CHECK(!background_buffer_backup.busy());
       CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
       CHECK(settings.state().frozen == !bad);
@@ -2522,8 +2538,7 @@ void PulseFreezeGate() {
 
 // On the first masked read after the header is in.
 void PulseInReadBack() {
-  if (!background_buffer_backup.busy() &&
-      *reinterpret_cast<const uint32_t*>(0x08100000) == 0x5a5a5246) {
+  if (*reinterpret_cast<const uint32_t*>(0x08100000) == 0x5a5a5246) {
     PulseFreezeGate();
   }
 }
@@ -2575,6 +2590,66 @@ void TestReadBackGatePulse() {
       CHECK(TestFlashErases() - erases == (pulse ? 12 : 6));
       CHECK(settings.state().frozen == (!bad || pulse));
     }
+  }
+}
+
+bool option_changed = false;
+
+// Pulses in the next flash write, and counts it if the flag was set.
+void PulseInNextWrite() {
+  frozen_writes += settings.state().frozen;
+  PulseFreezeGate();
+}
+
+// An option changed during the read-back, so the commit saves it first.
+void ChangeOptionInReadBack() {
+  if (!option_changed &&
+      *reinterpret_cast<const uint32_t*>(0x08100000) == 0x5a5a5246) {
+    option_changed = true;
+    settings.set_self_play_on_request(true);
+    TestFlash().after_operation = &PulseInNextWrite;
+  }
+}
+
+// The supply dips for the first flag write, which is then retried.
+void DipInReadBack() {
+  if (*reinterpret_cast<const uint32_t*>(0x08100000) == 0x5a5a5246) {
+    TestFlash().supply_low = true;
+    TestFlash().on_read = NULL;
+  }
+}
+
+// A gate seen while the options are saved leaves the flag unset; one seen
+// while a retry writes the flag clears it.
+void TestReleaseAtCommit() {
+  test_checker.Start("TestReleaseAtCommit");
+  for (int retry = 0; retry < 2; ++retry) {
+    Rig r(false, false);
+    r.Settle();
+    const uint32_t erases = TestFlashErases();
+    gate_rig = &r;
+    pulse_in_commit = true;
+    frozen_writes = 0;
+    option_changed = false;
+    TestFlash().on_read = retry ? &DipInReadBack : &ChangeOptionInReadBack;
+    test_freeze_input = true;
+    r.Tick(1, false);
+    r.Advance(36000);
+    if (retry) {
+      CHECK(TestFlash().supply_low && !frozen_writes);
+      TestFlash().supply_low = false;
+      TestFlash().after_operation = &WatchFrozenWrites;
+    }
+    r.Advance(10000);
+    TestFlash().on_read = NULL;
+    TestFlash().after_operation = NULL;
+    CHECK(!gate_rig);
+    CHECK(TestFlashErases() - erases == 6);
+    CHECK((frozen_writes > 0) == bool(retry));
+    CHECK(!settings.state().frozen);
+    r.Advance(640000);
+    CHECK(TestFlashErases() - erases == 12);
+    CHECK(settings.state().frozen);
   }
 }
 
@@ -6382,6 +6457,7 @@ int main() {
   TestLowSupplyThawInOtherEngines();
   TestFailedBackupLed();
   TestReadBackGatePulse();
+  TestReleaseAtCommit();
   TestLegacyPackedStereoBackup();
   TestRestoredBufferEnd();
   TestPlaitsSynthSelection();

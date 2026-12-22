@@ -456,13 +456,13 @@ permanent Plaits model and library IDs in `profile-features.json`.
 |---|---:|---:|
 | abyss | 9 | 44 |
 | attack | 5 | 24 |
-| backup | 35 | 253 |
+| backup | 36 | 257 |
 | clouds | 5 | 17 |
 | codec | 9 | 82 |
 | delay | 14 | 50 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 109 | 1,070 |
+| firmware | 110 | 1,078 |
 | gain | 8 | 40 |
 | granular | 30 | 134 |
 | mix | 14 | 73 |
@@ -480,7 +480,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **609** | **4,996** |
+| **Total** | **611** | **5,008** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -649,8 +649,8 @@ External checks; scripts and results are not in this repository.
 
 ## Totals and release builds
 
-The 26 host programs in the table below hold 609 named test sections and
-4,996 assertion sites; the mutation check has 1,314 deliberate fault patterns.
+The 26 host programs in the table below hold 611 named test sections and
+5,008 assertion sites; the mutation check has 1,317 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),

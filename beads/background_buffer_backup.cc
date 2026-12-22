@@ -204,13 +204,22 @@ void BackgroundBufferBackup::SaveThaw() {
 
 void BackgroundBufferBackup::CommitSave() {
   retry_pending_ = true;  // Keep the save indicator active during the write.
-  if (SaveState(true)) {
-    retry_pending_ = false;
-    thaw_pending_ = false;
-    commit_pending_ = false;
-  } else {
-    settings_->mutable_state()->frozen = false;
-    ScheduleRetry();
+  // The slower writes first, so the look at released_ comes just before the
+  // flag.
+  const bool prepared = settings_->PrepareState();
+  if (!released_) {
+    if (prepared && SaveState(true)) {
+      retry_pending_ = false;
+      thaw_pending_ = false;
+      commit_pending_ = false;
+    } else {
+      settings_->mutable_state()->frozen = false;
+      ScheduleRetry();
+    }
+  }
+  // The main loop misses a gate that drops and rises while it is busy.
+  if (released_) {
+    Process(false);
   }
 }
 
@@ -283,9 +292,12 @@ void BackgroundBufferBackup::WriteBlock() {
     }
     crc_ = crc32(crc_, &buffer[0], kFlashWordSize);
     write_offset_ += kFlashWordSize;
-    remaining_bytes_ -= kFlashWordSize;
     
-    if (!remaining_bytes_) {
+    // The last word stays counted until the backup is checked and committed,
+    // so busy() holds until then.
+    if (remaining_bytes_ > kFlashWordSize) {
+      remaining_bytes_ -= kFlashWordSize;
+    } else {
       // The header goes last, once all the audio is in.
       BufferBackupHeader header;
       header.tag = kFreezeTag;
@@ -319,18 +331,16 @@ void BackgroundBufferBackup::WriteBlock() {
       // retry, which would erase again: the next freeze saves.
       released_ = false;
       if (Flash::Read(Sector<8>::start, &header, sizeof(header)) &&
-          Valid(header) && !released_) {
+          Valid(header)) {
         saved_trimmed_frames_ = header.trimmed_frames;
         // The buffer is complete; only the frozen flag still needs saving.
         commit_pending_ = true;
         retry_count_ = 0;
         CommitSave();
-      }
-      // The main loop misses a gate that drops and rises during the check or
-      // the commit. Seen during the check, the flag is never set.
-      if (released_) {
+      } else if (released_) {
         Process(false);
       }
+      remaining_bytes_ = 0;
     }
   }
 }

@@ -48,6 +48,7 @@ extern int test_budget;    // Operations left before power is lost; -1: none.
 extern int test_fail_at;   // Operation number that fails; 0: none.
 extern int test_ops;
 extern int test_erases;
+extern int test_settings_erases;
 extern bool test_half_erase;  // Power goes halfway through an erase.
 extern bool test_stale_flags;  // Each operation leaves an error flag set.
 extern int test_stuck_erases;  // Erases that succeed but change nothing.
@@ -70,6 +71,8 @@ inline void HAL_FLASH_Lock() { test_locked = true; }
 inline int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef* e, uint32_t*) {
   if (e->Sector < 6) {
     test_erases += e->NbSectors;
+  } else {
+    test_settings_erases += e->NbSectors;
   }
   const uint32_t start = TestFlashSectorStart(e->Banks, e->Sector);
   if (test_half_erase && test_budget == 1 && !test_locked) {
