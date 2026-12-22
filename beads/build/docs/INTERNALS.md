@@ -678,6 +678,19 @@ Short, Medium and Long set loop feedback to 0.30, 0.60 and 0.85. The
 resulting tail length depends on sample rate and reverb character. The
 existing mix limits are 0.90 for the processor and 0.80 for the synths.
 
+### Reverb full wet
+
+Hygrostat feature ID 59 chooses Stock or Full wet (#38). Stock leaves the dry
+signal about 14 dB down with REVERB at maximum (20 log 0.19) in the granular
+processor, delay and Spectral, and about 9 dB down (0.36) in the synths.
+Full wet raises the top of the mix from 0.90 and 0.80 to 1.0, so no dry
+signal is left at maximum. The whole REVERB curve scales with it, so there is
+also a little more reverb at lower settings. It applies to every reverb
+character; Oliverb and Abyss are unaffected. Decay is unchanged, coupled to
+REVERB or fixed by ID 54. The choice is Fixed only, with no panel slot or
+saved byte. Off and omitted entries select Stock. Firmware without ID 59 uses
+its fallback profile if this entry is present.
+
 ### TIME CV range
 
 Hygrostat feature ID 55 chooses Stock or Fine (1/8) (#39). Fine scales the

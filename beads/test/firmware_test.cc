@@ -4155,6 +4155,41 @@ void TestMixOptionsProfile() {
   CHECK(processor.options_ == 0);
 }
 
+// Full wet is a power-on profile choice (#38) for the granular engine and
+// the synths. Omitted and Stock sound the same.
+void TestReverbFullWetProfile() {
+  test_checker.Start("TestReverbFullWetProfile");
+  for (int engine = 0; engine < 3; ++engine) {
+    uint64_t hashes[3];
+    for (int choice = 0; choice < 3; ++choice) {
+      Rig r(false, engine > 0);
+      settings.set_synth(engine == 2);
+      settings.SaveState();
+      if (choice) {
+        const uint8_t pair[] = {
+          FEATURE_REVERB_FULL_WET, uint8_t(choice - 1)
+        };
+        BootWithProfile(&r, pair, 1);
+      } else {
+        r.Reboot(false);
+      }
+      CHECK(!settings.profile_locked());
+      CHECK(Reverb::mix_top(0.9f) == (choice == 2 ? 1.0f : 0.9f));
+      Random::Seed(1);
+      if (engine) {
+        r.StartAutomatic();
+        CHECK(synth_mode);
+      } else {
+        r.Settle();
+      }
+      hashes[choice] = MixOptionsHash(&r);
+    }
+    CHECK(hashes[0] == hashes[1]);
+    CHECK(hashes[0] != hashes[2]);
+  }
+  Reverb::set_full_wet(false);
+}
+
 void TestSendMixProfile() {
   test_checker.Start("TestSendMixProfile");
   Rig r(false, false);
@@ -6571,6 +6606,7 @@ int main() {
   TestPitchLawProfile();
   TestPlaitsBankProfile();
   TestMixOptionsProfile();
+  TestReverbFullWetProfile();
   TestSendMixProfile();
   TestOutputDivisionProfile();
   TestGrainStealingProfile();

@@ -105,6 +105,10 @@ class Reverb {
 
   static inline float fixed_decay() { return fixed_decay_; }
 
+  // REVERB at maximum leaves no dry signal. Set before audio starts.
+  static inline void set_full_wet(bool full_wet) { full_wet_ = full_wet; }
+  static inline float mix_top(float stock) { return full_wet_ ? 1.0f : stock; }
+
   inline void set_mix(float mix) { mix_ = mix; }
   inline void set_time(float reverb_time) { reverb_time_ = reverb_time; }
   inline void set_lp(float lp) { lp_ = lp; }
@@ -117,6 +121,7 @@ class Reverb {
 
   typedef FxEngine<32768, FORMAT_16_BIT> E;
   static float fixed_decay_;
+  static bool full_wet_;
   E engine_;
   
   float mix_;

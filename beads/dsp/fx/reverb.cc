@@ -34,6 +34,8 @@ namespace beads {
 
 /* static */
 float Reverb::fixed_decay_;
+/* static */
+bool Reverb::full_wet_;
 
 const float kAllPassCoefficient = 0.625f;
 

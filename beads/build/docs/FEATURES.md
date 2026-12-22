@@ -14,7 +14,7 @@ Features marked **Hygrostat** have no control on the standard release: you choos
 | **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
 | **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
 | **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#rings) |
-| **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb input](#reverb-input) |
+| **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb full wet](#reverb-full-wet) · [Reverb input](#reverb-input) |
 | **Levels** | [Mix law](#mix-law) · [Limiter](#limiter) · [Input gain](#input-gain) · [Synth output level](#synth-output-level) |
 | **Panel** | [Options pages](#options-pages) · [[A] gestures](#a-gestures-in-profiles) · [Start in quality](#start-in-quality) · [LEDs](#leds) |
 
@@ -314,6 +314,10 @@ Changing it clears the reverb tail.
 ### Reverb decay
 
 **Hygrostat.** **REVERB** normally sets both the amount and the length of the reverb. **Short**, **Medium** and **Long** fix the length, so you can have a long tail at a low level, or the reverse.
+
+### Reverb full wet
+
+**Hygrostat.** At maximum, **REVERB** normally leaves a little of the dry signal. **Full wet** removes it, in every reverb character and in the synths. The decay doesn't change.
 
 ### Reverb input
 

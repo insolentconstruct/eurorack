@@ -270,6 +270,97 @@ void TestReverbSendOff() {
   CHECK(tail == 0.0);
 }
 
+// REVERB at maximum: stock keeps some dry, Full wet none, on both paths.
+void TestReverbFullWet() {
+  test_checker.Start("TestReverbFullWet");
+  for (int full = 0; full < 2; ++full) {
+    for (int options = 0; options < 2; ++options) {
+      for (int clouds = 0; clouds < 2; ++clouds) {
+        Init(false);
+        Reverb::set_full_wet(full);
+        processor.set_gentle_mix(options);
+        processor.SetCloudsStyle(clouds);
+        mix.reverb_amount = 1.0f;
+        for (int block = 0; block < 4; ++block) {
+          Process();
+        }
+        const float dry = processor.reverb_.dry_;
+        CHECK(full ? dry == 0.0f : fabsf(dry - 0.19f) < 1e-6f);
+      }
+    }
+  }
+  Reverb::set_full_wet(false);
+}
+
+// Peaks at maximum REVERB and decay, around the limiter that follows it.
+// The input is held to 0.9 by the limiter before the reverb. Stock already
+// overshoots full scale on these signals; Full wet adds no level to it.
+void TestReverbFullWetLevel() {
+  test_checker.Start("TestReverbFullWetLevel");
+  const char* const names[] = { "stock", "clouds", "plate", "bloom" };
+  const float decays[] = { 0.9f, 0.95f };
+  static Reverb reverb;
+  for (int character = 0; character < 4; ++character) {
+    float raw[2] = { 0.0f, 0.0f };
+    float limited[2] = { 0.0f, 0.0f };
+    double energy[2] = { 0.0, 0.0 };
+    for (int full = 0; full < 2; ++full) {
+      Reverb::set_full_wet(full);
+      // A sine, a square and noise, each at the pre-limiter's ceiling.
+      for (int signal = 0; signal < 3; ++signal) {
+        for (size_t d = 0; d < 2; ++d) {
+          Reverb::CharacterState state;
+          state.Init(character, 48000.0f);
+          memset(reverb_buffer, 0, sizeof(reverb_buffer));
+          reverb.Init(reverb_buffer, 48000.0f);
+          reverb.set_mix(Reverb::mix_top(0.9f));
+          reverb.set_time(decays[d]);
+          reverb.set_lp(d ? 0.4f : 0.6f);
+          Limiter limiter;
+          limiter.Init(1.0f / (48000.0f * 6.0f), 0.9f);
+          stmlib::Random::Seed(1);
+          for (int block = 0; block < 16000; ++block) {
+            FloatFrame frames[12];
+            for (int i = 0; i < 12; ++i) {
+              const float t = float(block * 12 + i);
+              const float s = sinf(t * (0.005f + 0.00002f * float(block / 40)));
+              frames[i].l = signal == 0 ? 0.9f * s
+                  : (signal == 1 ? (s < 0.0f ? -0.9f : 0.9f)
+                      : 1.8f * (stmlib::Random::GetFloat() - 0.5f));
+              frames[i].r = frames[i].l;
+            }
+            if (character == REVERB_STOCK) {
+              reverb.Process(frames, 12);
+            } else if (character == REVERB_CLOUDS) {
+              reverb.ProcessClouds(frames, 12);
+            } else {
+              reverb.RenderCharacter(state, frames, 12);
+            }
+            for (int i = 0; i < 12; ++i) {
+              raw[full] = std::max(raw[full],
+                  std::max(fabsf(frames[i].l), fabsf(frames[i].r)));
+              energy[full] += frames[i].l * frames[i].l;
+            }
+            limiter.ProcessOutput(
+                frames, 12, OUTPUT_LIMITER_STOCK, 48000.0f);
+            for (int i = 0; i < 12; ++i) {
+              limited[full] = std::max(limited[full],
+                  std::max(fabsf(frames[i].l), fabsf(frames[i].r)));
+            }
+          }
+        }
+      }
+    }
+    const float gain = 10.0f * log10f(float(energy[1] / energy[0]));
+    printf("reverb %s peak %.3f/%.3f limited %.3f/%.3f energy %+.2f dB\n",
+        names[character], raw[0], raw[1], limited[0], limited[1], gain);
+    CHECK(raw[1] <= raw[0]);
+    CHECK(limited[1] < limited[0] * 1.06f);  // 0.5 dB of limiter lag.
+    CHECK(gain < 0.5f);
+  }
+  Reverb::set_full_wet(false);
+}
+
 template<typename T>
 float FeedbackTransfer(T* granular, float previous) {
   granular->feedback_ = 1.0f;
@@ -893,6 +984,8 @@ int main() {
   TestFeedbackDelayReturn();
   TestMixLaw();
   TestReverbOnGrains();
+  TestReverbFullWet();
+  TestReverbFullWetLevel();
   TestOptionsBlockMatchesStock();
   return test_checker.failures() ? 1 : 0;
 }

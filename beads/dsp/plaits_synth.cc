@@ -233,7 +233,7 @@ void PlaitsSynth::RenderBlock(
 
   // Reverb.
   const float reverb = mix_parameters.reverb_amount;
-  const float reverb_mix = reverb * reverb * 0.8f;
+  const float reverb_mix = reverb * reverb * Reverb::mix_top(0.8f);
   const float reverb_time = reverb * reverb * reverb;
   const float decay = fixed_decay ? Reverb::fixed_decay() : 0.0f;
   reverb_.set_mix(reverb_mix);
