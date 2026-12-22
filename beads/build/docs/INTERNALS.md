@@ -691,8 +691,9 @@ REVERB or fixed by ID 54: Bloom's onset detector keeps listening at the stock
 send level, so its density and feedback match Stock. With Reverb input on
 Grains (ID 33) or Mix law on Send (ID 32), the direct signal is mixed back
 after the reverb; the reverb return is fully wet, but the output still carries
-direct input wherever DRY/WET leaves it. The choice is Fixed only, with no panel slot or
-saved byte. Off and omitted entries select Stock. Firmware without ID 59 uses
+direct input. With Grains, DRY/WET sets its level. With Send (granular only)
+it stays at its fully dry level, and DRY/WET sets each new grain's send. The
+choice is Fixed only, with no panel slot or saved byte. Off and omitted entries select Stock. Firmware without ID 59 uses
 its fallback profile if this entry is present.
 
 ### TIME CV range

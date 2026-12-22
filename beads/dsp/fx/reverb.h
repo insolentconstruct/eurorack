@@ -75,6 +75,7 @@ class Reverb {
     lp_1_ = 0.0f;
     lp_2_ = 0.0f;
     mix_ = 0.0f;
+    detector_mix_ = 0.0f;
     dry_ = 0.0f;
     wet_ = 0.0f;
     send_ = 0.0f;

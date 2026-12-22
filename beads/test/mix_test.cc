@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <new>
 #if defined(__SSE__)
 #include <xmmintrin.h>
 #endif  // defined(__SSE__)
@@ -290,6 +291,34 @@ void TestReverbFullWet() {
     }
   }
   Reverb::set_full_wet(false);
+}
+
+// Init and Reset leave Bloom's detector no mix, in any memory.
+void TestReverbDetectorReset() {
+  test_checker.Start("TestReverbDetectorReset");
+  static uint32_t storage[(sizeof(Reverb) + 3) / 4];
+  memset(storage, 0xff, sizeof(storage));
+  Reverb* reverb = new (storage) Reverb;
+  memset(reverb_buffer, 0, sizeof(reverb_buffer));
+  reverb->Init(reverb_buffer, 48000.0f);
+  Reverb::CharacterState state;
+  state.Init(REVERB_BLOOM, 48000.0f);
+  for (int pass = 0; pass < 2; ++pass) {
+    CHECK(reverb->detector_mix_ == 0.0f);
+    reverb->set_time(0.85f);
+    FloatFrame frames[12];
+    for (int i = 0; i < 12; ++i) {
+      frames[i].l = frames[i].r = 0.5f;
+    }
+    reverb->RenderCharacter(state, frames, 12);
+    CHECK(state.peak == 0.0f);
+    // Reuse after a full mix.
+    reverb->set_mix(1.0f);
+    reverb->RenderCharacter(state, frames, 12);
+    CHECK(state.peak > 0.0f);
+    reverb->Reset(48000.0f);
+    state.Reset(48000.0f);
+  }
 }
 
 // Peaks at maximum REVERB and decay, around the limiter that follows it.
@@ -987,6 +1016,7 @@ int main() {
   TestReverbOnGrains();
   TestReverbFullWet();
   TestReverbFullWetLevel();
+  TestReverbDetectorReset();
   TestOptionsBlockMatchesStock();
   return test_checker.failures() ? 1 : 0;
 }

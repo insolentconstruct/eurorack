@@ -2083,6 +2083,8 @@ cases = [
   ('TestReverbFullWetProfile', 'firmware', 'beads/beads.cc',
     'Reverb::set_full_wet(settings.FeatureValue(FEATURE_REVERB_FULL_WET));',
     'Reverb::set_full_wet(false);'),
+  ('TestReverbDetectorReset', 'mix', 'beads/dsp/fx/reverb.h',
+    '    detector_mix_ = 0.0f;\n', ''),
   ('TestReverbFullWet', 'mix', 'beads/dsp/processor_options.cc',
     'reverb * reverb * Reverb::mix_top(0.9f)', 'reverb * reverb * 0.9f'),
   ('TestReverbFullWet', 'mix', 'beads/dsp/processor.cc',
