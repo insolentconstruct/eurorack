@@ -2505,12 +2505,11 @@ void TestFailedBackupLed() {
 }
 
 Rig* gate_rig = NULL;
+int frozen_writes = 0;
 
-// On the first masked read after the header is in, the FREEZE gate drops for
-// one block and rises again.
+// The FREEZE gate drops for one block and rises again, once.
 void PulseFreezeGate() {
-  if (!gate_rig || background_buffer_backup.busy() ||
-      *reinterpret_cast<const uint32_t*>(0x08100000) != 0x5a5a5246) {
+  if (!gate_rig) {
     return;
   }
   Rig* r = gate_rig;
@@ -2521,27 +2520,54 @@ void PulseFreezeGate() {
   r->Block();
 }
 
+// On the first masked read after the header is in.
+void PulseInReadBack() {
+  if (!background_buffer_backup.busy() &&
+      *reinterpret_cast<const uint32_t*>(0x08100000) == 0x5a5a5246) {
+    PulseFreezeGate();
+  }
+}
+
+// Counts flash writes made with the frozen flag set, pulsing in the first.
+bool pulse_in_commit = false;
+void WatchFrozenWrites() {
+  if (settings.state().frozen) {
+    ++frozen_writes;
+    if (pulse_in_commit) {
+      PulseFreezeGate();
+    }
+  }
+}
+
 // The main loop sees only the latest block, so a gate that drops and rises
 // during the read-back is remembered, whether it passes or fails: that new
-// freeze is saved after the usual wait. A gate held through it is not saved
-// again.
+// freeze is saved after the usual wait, and the flag is never set for the old
+// one. So is a gate seen while the flag is written. A gate held through both
+// is not saved again.
 void TestReadBackGatePulse() {
   test_checker.Start("TestReadBackGatePulse");
   for (int bad = 0; bad < 2; ++bad) {
-    for (int pulse = 0; pulse < 2; ++pulse) {
+    // 0: gate held; 1: pulse in the read-back; 2: in the flag write.
+    for (int pulse = 0; pulse < (bad ? 2 : 3); ++pulse) {
       Rig r(false, false);
       r.Settle();
       const uint32_t erases = TestFlashErases();
       TestFlash().miswritten_word = bad ? 0x08100000 + 32 : 0;
       gate_rig = pulse ? &r : NULL;
-      TestFlash().on_read = &PulseFreezeGate;
+      pulse_in_commit = pulse == 2;
+      frozen_writes = 0;
+      TestFlash().on_read = pulse == 1 ? &PulseInReadBack : NULL;
+      TestFlash().after_operation = &WatchFrozenWrites;
       test_freeze_input = true;
       r.Tick(1, false);
       // Just past the first backup, before the doubled wait ends.
       r.Advance(36000);
       TestFlash().on_read = NULL;
+      TestFlash().after_operation = NULL;
       TestFlash().miswritten_word = 0;
       CHECK(!gate_rig);
+      // Set only after a good read-back with no release seen in it.
+      CHECK((frozen_writes > 0) == (!bad && pulse != 1));
       CHECK(!background_buffer_backup.busy());
       CHECK(TestFlashErases() - erases == 6);
       CHECK(settings.state().frozen == (!bad && !pulse));

@@ -319,7 +319,7 @@ void BackgroundBufferBackup::WriteBlock() {
       // retry, which would erase again: the next freeze saves.
       released_ = false;
       if (Flash::Read(Sector<8>::start, &header, sizeof(header)) &&
-          Valid(header)) {
+          Valid(header) && !released_) {
         saved_trimmed_frames_ = header.trimmed_frames;
         // The buffer is complete; only the frozen flag still needs saving.
         commit_pending_ = true;
@@ -327,7 +327,7 @@ void BackgroundBufferBackup::WriteBlock() {
         CommitSave();
       }
       // The main loop misses a gate that drops and rises during the check or
-      // the commit.
+      // the commit. Seen during the check, the flag is never set.
       if (released_) {
         Process(false);
       }
