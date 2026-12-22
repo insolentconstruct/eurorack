@@ -219,7 +219,7 @@ Switching between Granular and Spectral, Abyss or Resonestor clears the recordin
 
 Two voices of four tuned comb filters, from Matthias Puech's Parasites firmware for Clouds. Play it from outside, or pluck it with **SEED**.
 
-Each pulse in the **SEED** input, or press of the button, plays a burst of noise into the combs and moves to the other voice, so the last chord rings on under the new one. The audio inputs ring the voice that is playing.
+Each pulse in the **SEED** input, or press of the button, plays a burst of noise into the combs and moves to the other voice, so the last chord rings on under the new one. The audio inputs, summed to mono, ring the voice that is playing.
 
 | Control | Effect |
 |---|---|
@@ -235,6 +235,8 @@ Each pulse in the **SEED** input, or press of the button, plays a burst of noise
 | **[M]** | Sends the assignable CV to **FEEDBACK**, **DRY/WET** or **REVERB** |
 
 The attenurandomizers add no randomness here: with a CV patched they set how far it moves the knob, and only clockwise. With **SHAPE** far counterclockwise the sound is a muted thud with little pitch.
+
+The **SEED** input is read 2.5 ms late, so that a pitch CV sent with it arrives first. **DRY/WET** glides; the other controls move in small steps, as in Parasites, so fast modulation and reusing a voice that still rings can click.
 
 * * *
 

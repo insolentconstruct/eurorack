@@ -54,20 +54,24 @@ class Resonestor {
     float harmonics;  // FEEDBACK.
     float spread;  // REVERB: stereo and scatter.
     float mix;  // DRY/WET.
-    bool trigger;  // SEED, button or gate.
-    bool freeze;
   };
 
   Resonestor() { }
   ~Resonestor() { }
 
   void Init(float* buffer, float sample_rate);
-  // Call in blocks: a rising trigger plays a burst and changes voice.
-  void Process(const Controls& controls, const FloatFrame* in,
-      FloatFrame* out, size_t size);
+  // trigger (SEED, button or gate) and freeze are per sample. A rising
+  // trigger plays a burst and changes voice.
+  void Process(const Controls& controls, const bool* trigger,
+      const bool* freeze, const FloatFrame* in, FloatFrame* out, size_t size);
+
+  // For tests: the sounding voice and its comb taps, in samples.
+  int voice() const { return voice_; }
+  float tap(int part) const { return comb_delay_[part][voice_]; }
+  float harmonic_tap(int part) const { return harmonic_delay_[part][voice_]; }
 
  private:
-  void SetControls(const Controls& controls);
+  void SetControls(const Controls& controls, bool trigger, bool freeze);
   void Render(FloatFrame* in_out, size_t size);
 
   typedef FxEngine<kResonestorBufferSize, FORMAT_32_BIT> E;
@@ -82,9 +86,9 @@ class Resonestor {
   float narrow_[2];
   float damp_[2];
   float harmonicity_[2];
-  float distortion_[2];
   float spread_amount_;
   float stereo_;
+  float mix_;
   float burst_time_;
   float burst_comb_;
   float burst_duration_;
@@ -97,14 +101,13 @@ class Resonestor {
   float spread_delay_[3];
   float comb_period_[4][2];
   float comb_delay_[4][2];
+  float harmonic_delay_[4][2];
   float comb_feedback_[4][2];
 
   float hp_[4][2];
   stmlib::Svf lp_[4][2];
   stmlib::Svf bp_[4][2];
   stmlib::Svf burst_lp_;
-  stmlib::Svf rand_lp_;
-  stmlib::OnePole rand_hp_;
 
   int32_t voice_;
 

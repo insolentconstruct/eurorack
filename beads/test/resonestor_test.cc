@@ -45,11 +45,21 @@ const float kBase = 261.626f;
 // Canaries on both sides of the delay memory.
 float storage[kResonestorBufferSize + 2];
 
+// One block with a held SEED and FREEZE.
+void Block(Resonestor* r, const Resonestor::Controls& c, bool trigger,
+    bool freeze, const FloatFrame* in, FloatFrame* out, size_t size) {
+  bool triggers[12];
+  bool freezes[12];
+  std::fill(&triggers[0], &triggers[size], trigger);
+  std::fill(&freezes[0], &freezes[size], freeze);
+  r->Process(c, triggers, freezes, in, out, size);
+}
+
 // Controls at which a single voice rings: FEEDBACK 0 keeps the combs
 // harmonic, SIZE 0 tunes all four together.
 Resonestor::Controls Defaults() {
   Resonestor::Controls c = {
-      0.0f, 0.0f, 0.8f, 0.5f, 0.5f, 0.0f, 0.0f, 1.0f, false, false };
+      0.0f, 0.0f, 0.8f, 0.5f, 0.5f, 0.0f, 0.0f, 1.0f };
   return c;
 }
 
@@ -64,10 +74,12 @@ struct Scene {
   float second_pitch;
   double move_at;
   float noise;  // Input noise peak.
+  float left;  // Gains of the noise on each input.
+  float right;
 };
 
 Scene DefaultScene() {
-  Scene s = { Defaults(), 2.0, 0.01, -1.0, -1.0, 0.0f, -1.0, 0.0f };
+  Scene s = { Defaults(), 2.0, 0.01, -1.0, -1.0, 0.0f, -1.0, 0.0f, 1.0f, 1.0f };
   return s;
 }
 
@@ -88,21 +100,23 @@ std::vector<FloatFrame> Render(int rate, const Scene& s) {
     FloatFrame o[12];
     Resonestor::Controls c = s.controls;
     const double t = double(n) / rate;
-    c.trigger = false;
+    bool trigger = false;
     if (!first && s.first_trigger >= 0.0 && t >= s.first_trigger) {
-      first = c.trigger = true;
+      first = trigger = true;
     } else if (!second && s.second_trigger >= 0.0 && t >= s.second_trigger) {
-      second = c.trigger = true;
+      second = trigger = true;
     }
     if (second || (s.move_at >= 0.0 && t >= s.move_at)) {
       c.pitch = s.second_pitch;
     }
-    c.freeze = s.freeze_from >= 0.0 && t >= s.freeze_from;
+    const bool freeze = s.freeze_from >= 0.0 && t >= s.freeze_from;
     for (int i = 0; i < size; ++i) {
       noise = noise * 1664525 + 1013904223;
-      in[i].l = in[i].r = s.noise * (float(noise >> 8) / 8388608.0f - 1.0f);
+      const float x = s.noise * (float(noise >> 8) / 8388608.0f - 1.0f);
+      in[i].l = s.left * x;
+      in[i].r = s.right * x;
     }
-    r.Process(c, in, o, size);
+    Block(&r, c, trigger, freeze, in, o, size);
     for (int i = 0; i < size; ++i) {
       out.push_back(o[i]);
     }
@@ -324,7 +338,144 @@ void TestLevel() {
   }
 }
 
+// A trigger's controls go to the voice it starts, from its first block, and
+// the ringing voice keeps its own.
+void TestNewVoice() {
+  test_checker.Start("TestNewVoice");
+  for (size_t i = 0; i < 3; ++i) {
+    Resonestor r;
+    r.Init(&storage[1], float(kRates[i]));
+    FloatFrame in[12] = { };
+    FloatFrame out[12];
+    Resonestor::Controls c = Defaults();
+    c.pitch = -24.0f;
+    Block(&r, c, true, false, in, out, 12);
+    const float low = 4.0f * float(kRates[i]) / kBase;
+    CHECK(r.voice() == 1);
+    CHECK(r.tap(0) > 0.9f * low && r.tap(0) <= low);
+    Block(&r, c, false, false, in, out, 12);
+    c.pitch = 0.0f;
+    Block(&r, c, true, false, in, out, 12);
+    CHECK(r.voice() == 0);
+    CHECK(r.tap(0) < 0.3f * low);
+  }
+}
+
+// Input on one side only excites the sounding voice, whichever it is.
+void TestOneSide() {
+  test_checker.Start("TestOneSide");
+  for (size_t i = 0; i < 3; ++i) {
+    for (int voice = 0; voice < 2; ++voice) {
+      for (int side = 0; side < 2; ++side) {
+        Scene s = DefaultScene();
+        s.first_trigger = voice ? 0.01 : -1.0;
+        s.controls.decay = 0.5f;
+        // Noise well after the burst of the trigger.
+        Scene quiet = s;
+        s.noise = 0.5f;
+        s.left = side ? 1.0f : 0.0f;
+        s.right = side ? 0.0f : 1.0f;
+        const double with = Rms(Render(kRates[i], s), kRates[i], 1.0, 2.0);
+        const double without = Rms(Render(kRates[i], quiet), kRates[i], 1.0,
+            2.0);
+        CHECK(with > 2.0 * without && with > 0.01);
+      }
+    }
+  }
+}
+
+// Every tap leaves its Hermite reads inside its own line.
+void TestTaps() {
+  test_checker.Start("TestTaps");
+  for (size_t i = 0; i < 3; ++i) {
+    Resonestor r;
+    r.Init(&storage[1], float(kRates[i]));
+    float low = 1e9f;
+    float high = 0.0f;
+    for (int pitch = -96; pitch <= 96; pitch += 6) {
+      for (int chord = 0; chord <= 16; ++chord) {
+        for (int damping = 0; damping <= 4; ++damping) {
+          Resonestor::Controls c = Defaults();
+          c.pitch = float(pitch);
+          c.chord = float(chord) / 16.0f;
+          c.damping = 0.25f * damping;
+          c.harmonics = 1.0f;
+          FloatFrame in[12] = { };
+          FloatFrame out[12];
+          Block(&r, c, false, false, in, out, 12);
+          for (int p = 0; p < 4; ++p) {
+            low = std::min(low, std::min(r.tap(p), r.harmonic_tap(p)));
+            high = std::max(high, std::max(r.tap(p), r.harmonic_tap(p)));
+          }
+        }
+      }
+    }
+    printf("taps %d Hz: %.2f to %.2f samples\n", kRates[i], low, high);
+    CHECK(low >= 2.0f);
+    CHECK(high <= float(kResonestorMaxComb - 3));
+  }
+}
+
+// Each SEED and FREEZE edge inside a block counts.
+void TestEdges() {
+  test_checker.Start("TestEdges");
+  Resonestor r;
+  r.Init(&storage[1], 48000.0f);
+  const Resonestor::Controls c = Defaults();
+  FloatFrame in[12] = { };
+  FloatFrame out[12];
+  bool trigger[12] = { };
+  bool freeze[12] = { };
+  trigger[1] = trigger[4] = trigger[7] = true;
+  r.Process(c, trigger, freeze, in, out, 12);
+  CHECK(r.voice() == 1);
+  trigger[7] = false;
+  r.Process(c, trigger, freeze, in, out, 12);
+  CHECK(r.voice() == 1);
+  std::fill(trigger, trigger + 12, false);
+  freeze[5] = true;
+  r.Process(c, trigger, freeze, in, out, 12);
+  CHECK(r.voice() == 0);
+}
+
+// DRY/WET ramps over a block instead of stepping. The wet signal does not
+// depend on it, so a twin fully wet gives it.
+void TestMixRamp() {
+  test_checker.Start("TestMixRamp");
+  static float twin_storage[kResonestorBufferSize];
+  Resonestor r;
+  Resonestor twin;
+  r.Init(&storage[1], 48000.0f);
+  twin.Init(twin_storage, 48000.0f);
+  Resonestor::Controls wet = Defaults();
+  Resonestor::Controls dry = Defaults();
+  dry.mix = 0.0f;
+  FloatFrame in[12];
+  FloatFrame out[12];
+  FloatFrame reference[12];
+  for (int i = 0; i < 12; ++i) {
+    in[i].l = in[i].r = 0.5f;
+  }
+  for (int block = 0; block < 100; ++block) {
+    Block(&r, dry, false, false, in, out, 12);
+    Block(&twin, wet, false, false, in, reference, 12);
+  }
+  CHECK(fabsf(out[11].l - 0.5f) < 1e-6f);
+  Block(&r, wet, false, false, in, out, 12);
+  Block(&twin, wet, false, false, in, reference, 12);
+  CHECK(fabsf(reference[0].l - 0.5f) > 0.1f);
+  for (int i = 0; i < 12; ++i) {
+    const float m = float(i + 1) / 12.0f;
+    CHECK(fabsf(out[i].l - (0.5f + (reference[i].l - 0.5f) * m)) < 1e-5f);
+  }
+}
+
 int main(void) {
+  TestNewVoice();
+  TestOneSide();
+  TestTaps();
+  TestEdges();
+  TestMixRamp();
   TestPitch();
   TestDecay();
   TestBurst();

@@ -32,6 +32,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "stmlib/dsp/parameter_interpolator.h"
 #include "stmlib/dsp/units.h"
 #include "stmlib/utils/random.h"
 
@@ -59,8 +60,12 @@ static const float chords[3][18] = {
 
 const float kPlateau = 2.0f;
 const float kBasePitch = 261.626f;
-const float kMinBurst = 0.1f;
+const float kMinBurst = 0.15f;
 const float kMaxBurst = 0.85f;
+// A Hermite tap reads one sample before it and two after: these keep it
+// in its own line.
+const float kMinTap = 2.0f;
+const float kMaxTap = float(kResonestorMaxComb - 3);
 
 inline float InterpolatePlateau(const float* table, float index, float size) {
   index *= size;
@@ -87,6 +92,9 @@ inline float Log2(float x) {
 
 void Resonestor::Init(float* buffer, float sample_rate) {
   engine_.Init(buffer);
+  // Unused, but Start() reads them.
+  engine_.SetLFOFrequency(LFO_1, 0.0f);
+  engine_.SetLFOFrequency(LFO_2, 0.0f);
   sample_rate_ = sample_rate;
   for (int v = 0; v < 2; v++) {
     pitch_[v] = 0.0f;
@@ -95,13 +103,13 @@ void Resonestor::Init(float* buffer, float sample_rate) {
     narrow_[v] = 0.001f;
     damp_[v] = 1.0f;
     harmonicity_[v] = 1.0f;
-    distortion_[v] = 0.0f;
   }
   spread_amount_ = 0.0f;
   stereo_ = 0.0f;
   burst_time_ = 0.0f;
   burst_comb_ = 1.0f;
   burst_duration_ = 0.0f;
+  mix_ = 0.0f;
   trigger_ = previous_trigger_ = false;
   freeze_ = previous_freeze_ = false;
   voice_ = 0;
@@ -109,9 +117,6 @@ void Resonestor::Init(float* buffer, float sample_rate) {
     spread_delay_[i] = Random::GetFloat() * 3999;
   }
   burst_lp_.Init();
-  rand_lp_.Init();
-  rand_hp_.Init();
-  rand_hp_.set_f<FREQUENCY_FAST>(1.0f / sample_rate_);
   for (int v = 0; v < 2; v++) {
     for (int p = 0; p < 4; p++) {
       lp_[p][v].Init();
@@ -119,13 +124,28 @@ void Resonestor::Init(float* buffer, float sample_rate) {
       hp_[p][v] = 0.0f;
       comb_period_[p][v] = 0.0f;
       comb_delay_[p][v] = 0.0f;
+      harmonic_delay_[p][v] = 0.0f;
       comb_feedback_[p][v] = 0.0f;
     }
   }
 }
 
 // Parasites' mapping (granular_processor.cc), on Beads' controls.
-void Resonestor::SetControls(const Controls& controls) {
+void Resonestor::SetControls(
+    const Controls& controls, bool trigger, bool freeze) {
+  // The voice changes first, so a trigger's controls go to the voice it
+  // starts and leave the ringing one alone.
+  previous_trigger_ = trigger_;
+  trigger_ = trigger;
+  previous_freeze_ = freeze_;
+  freeze_ = freeze;
+  if (trigger_ && !previous_trigger_ && !freeze_) {
+    voice_ = !voice_;
+  }
+  if (freeze_ && !previous_freeze_) {
+    voice_ = !voice_;
+  }
+
   float pitch = controls.pitch;
   CONSTRAIN(pitch, -96.0f, 96.0f);
   pitch_[voice_] = pitch;
@@ -140,7 +160,6 @@ void Resonestor::SetControls(const Controls& controls) {
   spread_amount_ = controls.spread;
   stereo_ = controls.spread;
   harmonicity_[voice_] = 1.0f - controls.harmonics * 0.5f;
-  distortion_[voice_] = 0.0f;  // Parasites' fourth page has no Beads knob.
 
   // Low-pass counter-clockwise of noon, band-pass clockwise.
   const float t = controls.damping;
@@ -165,21 +184,27 @@ void Resonestor::SetControls(const Controls& controls) {
   d *= d * d;
   d *= d * d;
   feedback_[voice_] = d * 20.0f;
-
-  previous_trigger_ = trigger_;
-  trigger_ = controls.trigger;
-  previous_freeze_ = freeze_;
-  freeze_ = controls.freeze;
 }
 
-void Resonestor::Process(const Controls& controls, const FloatFrame* in,
-    FloatFrame* out, size_t size) {
-  SetControls(controls);
+void Resonestor::Process(const Controls& controls, const bool* trigger,
+    const bool* freeze, const FloatFrame* in, FloatFrame* out, size_t size) {
   std::copy(&in[0], &in[size], &out[0]);
-  Render(out, size);
+  // Render up to each SEED or FREEZE edge, so that none is lost.
+  size_t start = 0;
+  for (size_t i = 1; i <= size; ++i) {
+    if (i == size || trigger[i] != trigger[start] ||
+        freeze[i] != freeze[start]) {
+      SetControls(controls, trigger[start], freeze[start]);
+      Render(&out[start], i - start);
+      start = i;
+    }
+  }
+  // Parasites has no DRY/WET here; ramp it as MI ramps it elsewhere.
+  ParameterInterpolator mix(&mix_, controls.mix, size);
   for (size_t i = 0; i < size; ++i) {
-    out[i].l = in[i].l + (out[i].l - in[i].l) * controls.mix;
-    out[i].r = in[i].r + (out[i].r - in[i].r) * controls.mix;
+    const float m = mix.Next();
+    out[i].l = in[i].l + (out[i].l - in[i].l) * m;
+    out[i].r = in[i].r + (out[i].r - in[i].r) * m;
   }
 }
 
@@ -189,45 +214,32 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
     E::Reserve<kResonestorMaxComb,
     E::Reserve<kResonestorMaxComb,
     E::Reserve<300,  /* bc */
-    E::Reserve<6000,  /* bd0 */
-    E::Reserve<6000,  /* bd1 */
+    E::Reserve<6000,  /* bd */
     E::Reserve<kResonestorMaxComb,
     E::Reserve<kResonestorMaxComb,
     E::Reserve<kResonestorMaxComb,
-    E::Reserve<kResonestorMaxComb> > > > > > > > > > > Memory;
+    E::Reserve<kResonestorMaxComb> > > > > > > > > > Memory;
   E::DelayLine<Memory, 0> c00;
   E::DelayLine<Memory, 1> c10;
   E::DelayLine<Memory, 2> c20;
   E::DelayLine<Memory, 3> c30;
   E::DelayLine<Memory, 4> bc;
-  E::DelayLine<Memory, 5> bd0;
-  E::DelayLine<Memory, 6> bd1;
-  E::DelayLine<Memory, 7> c01;
-  E::DelayLine<Memory, 8> c11;
-  E::DelayLine<Memory, 9> c21;
-  E::DelayLine<Memory, 10> c31;
+  E::DelayLine<Memory, 5> bd;
+  E::DelayLine<Memory, 6> c01;
+  E::DelayLine<Memory, 7> c11;
+  E::DelayLine<Memory, 8> c21;
+  E::DelayLine<Memory, 9> c31;
   E::Context c;
 
-  // Switch the active voice.
-  if (trigger_ && !previous_trigger_ && !freeze_) {
-    voice_ = !voice_;
-  }
-
-  if (freeze_ && !previous_freeze_) {
-    previous_freeze_ = freeze_;
-    voice_ = !voice_;
-  }
-
   // Comb filter pitches.
-  const float max_comb = float(kResonestorMaxComb);
   comb_period_[0][voice_] = sample_rate_ / kBasePitch / \
       SemitonesToRatio(pitch_[voice_]);
-  CONSTRAIN(comb_period_[0][voice_], 0, max_comb);
+  CONSTRAIN(comb_period_[0][voice_], kMinTap, kMaxTap);
   for (int p = 1; p < 4; p++) {
     float pitch = InterpolatePlateau(chords[p - 1], chord_[voice_], 16);
     comb_period_[p][voice_] = comb_period_[0][voice_] / \
         SemitonesToRatio(pitch);
-    CONSTRAIN(comb_period_[p][voice_], 0, max_comb);
+    CONSTRAIN(comb_period_[p][voice_], kMinTap, kMaxTap);
   }
 
   // LP/BP filter frequencies and feedback; libm's powf would need errno.
@@ -242,7 +254,9 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
     // samples, so a damped comb stays in tune.
     float lag = 0.5f * lp_[p][voice_].r() / lp_[p][voice_].g();
     CONSTRAIN(lag, 0.0f, 0.25f * comb_period_[p][voice_]);
-    comb_delay_[p][voice_] = comb_period_[p][voice_] - lag;
+    comb_delay_[p][voice_] = std::max(comb_period_[p][voice_] - lag, kMinTap);
+    harmonic_delay_[p][voice_] =
+        std::max(comb_delay_[p][voice_] * harmonicity_[voice_], kMinTap);
     comb_feedback_[p][voice_] = feedback_[voice_] > 0.0f
         ? Exp2Safe(log2_feedback * comb_period_[p][voice_] / sample_rate_)
         : 0.0f;
@@ -250,16 +264,13 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
 
   // A trigger starts a burst.
   if (trigger_ && !previous_trigger_) {
-    previous_trigger_ = trigger_;
     burst_time_ = comb_period_[0][voice_];
     burst_time_ *= 2.0f * burst_duration_;
 
     for (int i = 0; i < 3; i++) {
-      spread_delay_[i] = Random::GetFloat() * (bd0.length - 1);
+      spread_delay_[i] = Random::GetFloat() * (bd.length - 1);
     }
   }
-
-  rand_lp_.set_f_q<FREQUENCY_FAST>(distortion_[voice_] * 0.4f, 1.0f);
 
   // Control-rate terms, once per block.
   const float comb_fb = 0.6f - burst_comb_ * 0.4f;
@@ -267,9 +278,6 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
   if (comb_del <= 1.0f) {
     comb_del = 1.0f;
   }
-  float amplitude = 1.0f - distortion_[voice_];
-  amplitude *= 0.3f;
-  amplitude *= amplitude;
   const float hp = 10.0f / sample_rate_;
   const float n0 = 1.0f + 0.5f * narrow_[0];
   const float n1 = 1.0f + 0.5f * narrow_[1];
@@ -293,26 +301,20 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
     c.Load(burst_lp_.Process<FILTER_MODE_LOW_PASS>(burst));
     c.Write(burst);
 
+    // Mono, so that either input excites the sounding voice.
     c.Load(burst);
-    c.Read(in_out->l, 1.0f);
-    c.Write(bd0, 0.0f);
-
-    c.Load(burst);
-    c.Read(in_out->r, 1.0f);
-    c.Write(bd1, 0.0f);
-
-    random *= amplitude;
-    random = rand_lp_.Process<FILTER_MODE_LOW_PASS>(random);
-    random = rand_hp_.Process<FILTER_MODE_HIGH_PASS>(random);
+    c.Read(in_out->l, 0.5f);
+    c.Read(in_out->r, 0.5f);
+    c.Write(bd, 0.0f);
 
 #define COMB(pre, part, voice, vol) \
     { \
       c.Load(0.0f); \
-      c.Read(bd ## voice, pre * spread_amount_, vol); \
-      float tap = comb_delay_[part][voice] * (1.0f + random); \
-      c.InterpolateHermite(c ## part ## voice, tap, \
+      c.Read(bd, pre * spread_amount_, vol); \
+      c.InterpolateHermite(c ## part ## voice, comb_delay_[part][voice], \
           comb_feedback_[part][voice] * 0.7f); \
-      c.InterpolateHermite(c ## part ## voice, tap * harmonicity_[voice], \
+      c.InterpolateHermite(c ## part ## voice, \
+          harmonic_delay_[part][voice], \
           comb_feedback_[part][voice] * 0.3f); \
       float acc; \
       c.Write(acc); \

@@ -385,7 +385,7 @@ Free and clockwise remain continuous before Pitch scale; subsequent scale quanti
 
 The user guides (OPTIONS.md, README) describe positions and timing in words. The numbers behind them are below; `tools/options_tables_test.py` checks each against the firmware export.
 
-- **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Resonator uses fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
+- **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Processor and Resonator use fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
 - **Stereo width ([A] + DRY/WET):** Stock below 7%; leaves Stock above 13%, returns below 7%. Enabled width runs from zero spread at 13% to full spread at 100%, saved as 1..255 (0 = Stock). Releasing [A] saves it. The assignable CV input (7) adds to the saved width, clamped to zero and full spread.
 - **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red; so does a refused save from an [A] gesture (Plaits bank, Rings polyphony, Spectral, profile toggles) or of a width or diffusion amount; an options refusal doesn't block the State save (#448). After at least a second, a refused options-page save retries once, with no newer edit pending, when the supply is safe and storage is unlocked; gesture saves have no retry of their own. A later successful options save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
 - **Delay mode, Wide/smooth filter:** unfiltered zone from 40% to 60% of the SIZE attenurandomizer plus SIZE CV range.
@@ -935,9 +935,23 @@ The player's controls are in [FEATURES.md](FEATURES.md#resonestor). It shares
 Abyss's audio callback and transitions: the grains and the FREEZE backup are
 suspended, and its 32,768 floats of delay memory are the start of the first
 recording bank. `dsp/resonestor.cc` is Parasites' engine at Beads' sample rates,
-with two changes. TIME runs over 0.1 to 0.85 of Parasites' position, whose ends
-are silent. Each comb is shortened by the delay of its damping low-pass, which
-keeps damped notes in tune. The burst and scatter delays are counted in
+with these changes:
+
+- TIME runs over 0.15 to 0.85 of Parasites' position, whose ends are silent.
+- Each comb is shortened by the delay of its damping low-pass, which keeps
+  damped notes in tune.
+- Comb taps stay between 2 and 1,497 samples, inside their own delay lines.
+- Both inputs, summed to mono, feed one excitation line. Parasites does that
+  only in its mono qualities.
+- A trigger changes voice before its controls are applied, so the ringing
+  voice keeps its own.
+- SEED is delayed by 2.5 ms as in Granular, and each SEED and FREEZE edge
+  within an audio block counts.
+- DRY/WET, which Parasites does not have here, ramps over the block.
+
+As in Parasites, spread, feedback, filter coefficients and comb lengths step
+once a block, a reused voice is retuned without a fade, and SEED and FREEZE
+move the excitation at once. The burst and scatter delays are counted in
 samples, so their length in time follows the quality.
 
 ### Abyss shimmer

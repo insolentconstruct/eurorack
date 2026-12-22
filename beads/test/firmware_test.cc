@@ -49,6 +49,7 @@
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
 #include "beads/dsp/processor.h"
+#include "beads/dsp/resonestor.h"
 #include "beads/dsp/synth.h"
 #include "beads/engine_transition.h"
 #include "beads/factory_test.h"
@@ -4587,6 +4588,41 @@ void TestUnsupportedTrimPreservesFreeze() {
   }
 }
 
+// One callback with the given events, as the patched SEED and FREEZE jacks.
+void EventBlock(const Codec::Event* events) {
+  Codec::Frame in[kMaxCodecBlockSize] = { };
+  Codec::Frame out[kMaxCodecBlockSize];
+  in_audio = true;
+  codec.callback_(events, in, out, codec.block_size_);
+  in_audio = false;
+}
+
+// Short SEED and FREEZE pulses reach the Resonestor's voices, SEED 2.5 ms late.
+void TestResonestorEdges() {
+  test_checker.Start("TestResonestorEdges");
+  extern Resonestor resonestor;
+  Rig r(false, false);
+  r.seed_patched = true;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+  r.Settle();
+  for (int pulses = 1; pulses <= 2; ++pulses) {
+    const int voice = resonestor.voice();
+    Codec::Event events[kMaxCodecBlockSize] = { };
+    for (int i = 0; i < pulses; ++i) {
+      events[2 * i] = Codec::EVENT_SEED;
+    }
+    EventBlock(events);
+    CHECK(resonestor.voice() == voice);
+    r.Tick(10, true);
+    CHECK(resonestor.voice() == (pulses & 1 ? !voice : voice));
+  }
+  const int voice = resonestor.voice();
+  Codec::Event events[kMaxCodecBlockSize] = { };
+  events[2] = Codec::EVENT_FREEZE;
+  EventBlock(events);
+  CHECK(resonestor.voice() == !voice);
+}
+
 // The Resonestor through the firmware: SEED plucks it with silent inputs at
 // every quality, and it hands over to Abyss, back, and to Granular.
 void TestResonestorCallback() {
@@ -6366,6 +6402,7 @@ int main() {
   TestSpectralResonatorAssignment();
   TestEffectResonatorAssignment();
   TestResonestorCallback();
+  TestResonestorEdges();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
   TestManualDelayAction();

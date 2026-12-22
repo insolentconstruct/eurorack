@@ -287,6 +287,23 @@ inline float OliverbControl(const RandomizedParameter& control, float lo, float 
   return value;
 }
 
+// The SEED input, delayed by 2.5 ms for its CV to settle: NULL without a
+// cable. Sets high if the input is high in the block.
+inline GateFlags* ReadSeed(
+    const Codec::Event* events, GateFlags* seed, size_t size, bool* high) {
+  if (normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED)) {
+    previous_seed = GATE_FLAG_LOW;
+    return NULL;
+  }
+  for (size_t i = 0; i < size; ++i) {
+    event_delay.Write(events[i]);
+    const bool has_seed = event_delay.Read(size * 10) & Codec::EVENT_SEED;
+    previous_seed = seed[i] = ExtractGateFlags(previous_seed, has_seed);
+    *high |= has_seed;
+  }
+  return seed;
+}
+
 template<bool play_oliverb, bool extended_reverb>
 inline void ProcessAudio(
     bool manual_delay, bool fixed_decay,
@@ -363,20 +380,7 @@ inline void ProcessAudio(
     processor.set_attack_trigger(attack_trigger);
   }
   bool seed_block = attack_trigger;
-  GateFlags* seed_input = NULL;
-  if (!normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED)) {
-    for (size_t i = 0; i < size; ++i) {
-      event_delay.Write(events[i]);
-      // Delay the seed input by 2.5ms.
-      Codec::Event delayed_event = event_delay.Read(size * 10);
-      bool has_seed = delayed_event & Codec::EVENT_SEED;
-      previous_seed = seed[i] = ExtractGateFlags(previous_seed, has_seed);
-      seed_block |= has_seed;
-    }
-    seed_input = seed;
-  } else {
-    previous_seed = GATE_FLAG_LOW;
-  }
+  GateFlags* seed_input = ReadSeed(events, seed, size, &seed_block);
   ui.set_seed_led_state(seed_block && !transition.blanking());
   ui.set_overwrite_reserve(play_oliverb || synth_mode || processor.spectral()
       ? 1.0f : processor.overwrite_reserve());
@@ -788,8 +792,8 @@ void RenderAbyss(
     const bool* freeze, const FloatFrame* input, FloatFrame* output,
     size_t size);
 void RenderResonestor(
-    bool trigger, bool freeze, const FloatFrame* input, FloatFrame* output,
-    size_t size);
+    const bool* trigger, const bool* freeze, const FloatFrame* input,
+    FloatFrame* output, size_t size);
 
 // The callback of a dedicated processor: Abyss or the Resonestor. The mode
 // changes only while the codec is paused.
@@ -815,15 +819,15 @@ void ProcessDedicated(
   }
 
   bool frozen = false;
-  bool seeded = false;
   for (size_t i = 0; i < size; ++i) {
     freeze[i] = ui.freeze_button_state() || (events[i] & Codec::EVENT_FREEZE);
     frozen |= freeze[i];
-    seeded |= events[i] & Codec::EVENT_SEED;
   }
   ui.set_freeze_led_state(frozen);
-  ui.set_seed_led_state(seeded && !transition.blanking() &&
-      !normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED));
+  GateFlags seed[kMaxCodecBlockSize];
+  bool seeded = false;
+  const bool patched = ReadSeed(events, seed, size, &seeded) != NULL;
+  ui.set_seed_led_state(seeded && !transition.blanking());
   ui.set_overwrite_reserve(1.0f);
 
   gain_control.Process(
@@ -846,10 +850,12 @@ void ProcessDedicated(
   }
 
   if (active_processor_mode == PROCESSOR_RESONESTOR) {
-    const bool gate = seeded && !normalization_detector.normalized(
-        NORMALIZATION_DETECTOR_CHANNEL_SEED);
-    RenderResonestor(gate || ui.seed_button_state(), freeze[size - 1],
-        input, output, size);
+    bool trigger[kMaxCodecBlockSize];
+    for (size_t i = 0; i < size; ++i) {
+      trigger[i] = ui.seed_button_state() ||
+          (patched && (seed[i] & GATE_FLAG_HIGH));
+    }
+    RenderResonestor(trigger, freeze, input, output, size);
   } else {
     RenderAbyss(freeze, input, output, size);
   }
@@ -920,8 +926,8 @@ float ResonestorParameter(PotsAdcChannel knob, PotsAdcChannel amount,
 
 // PITCH is V/oct with its attenurandomizer clockwise; [M] as in Abyss.
 void RenderResonestor(
-    bool trigger, bool freeze, const FloatFrame* input, FloatFrame* output,
-    size_t size) {
+    const bool* trigger, const bool* freeze, const FloatFrame* input,
+    FloatFrame* output, size_t size) {
   Resonestor::Controls controls;
   controls.pitch = ResonestorParameter(POTS_ADC_CHANNEL_PITCH,
       POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
@@ -948,13 +954,11 @@ void RenderResonestor(
   controls.harmonics = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
   controls.spread = AbyssMix(Ui::MIX_PARAMETER_REVERB, cv);
   controls.mix = AbyssMix(Ui::MIX_PARAMETER_DRY_WET, cv);
-  controls.trigger = trigger;
-  controls.freeze = freeze;
 
 #ifdef DWT_CALIBRATION
   const uint32_t start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
-  resonestor.Process(controls, input, output, size);
+  resonestor.Process(controls, trigger, freeze, input, output, size);
 #ifdef DWT_CALIBRATION
   dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
       dwt_calibration::Read() - start);
