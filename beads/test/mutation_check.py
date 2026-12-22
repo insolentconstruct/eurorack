@@ -3017,8 +3017,9 @@ cases = [
   ('TestResonatorPage', 'firmware', 'beads/beads.cc',
     '  UpdateResonator();\n', ''),
   ('TestResonatorPage', 'firmware', 'beads/ui.cc',
-    '      : settings_->FeatureValue(FEATURE_RESONATOR_RING);',
-    '      : 1;'),
+    '  resonator_ring_ = ShownValue(FEATURE_RESONATOR_RING, previewing);',
+    '  resonator_ring_ = previewing\n'
+    '      ? options_.Value(FEATURE_RESONATOR_RING) : 1;'),
   ('TestResonatorDampingCv', 'firmware', 'beads/beads.cc',
     '    c.damping += cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;\n', ''),
   ('TestResonatorDampingCv', 'firmware', 'beads/beads.cc',
@@ -3292,8 +3293,8 @@ cases = [
     '  processor.set_time_scan(ui.time_scan());',
     '  processor.set_time_scan(settings.FeatureValue(FEATURE_TIME_SCAN));'),
   ('TestPagePreviewSeedLatchAndTimeScan', 'firmware', 'beads/ui.cc',
-    '  time_scan_ = previewing\n      ? options_.Value(FEATURE_TIME_SCAN)',
-    '  time_scan_ = false\n      ? options_.Value(FEATURE_TIME_SCAN)'),
+    '  time_scan_ = ShownValue(FEATURE_TIME_SCAN, previewing);',
+    '  time_scan_ = ShownValue(FEATURE_TIME_SCAN, false);'),
   # Width to diffusion in one store.
   ('TestWidthToDiffusionTarget', 'options', 'beads/gesture_controller.cc',
     '    settings_->set_diffusion_assigned(diffusion_heard);\n'
@@ -3420,7 +3421,7 @@ cases = [
     '? PlayableSynth(pot, zone_[i], *value) : zone_[i];',
     '? zone_[i] : zone_[i];'),
   ('TestSynthPlayableSets', 'options', 'beads/ui.cc',
-    '  synth_ = previewing ? options_.Value(FEATURE_SYNTH) : settings_->synth();',
+    '  synth_ = ShownValue(FEATURE_SYNTH, previewing);',
     '  synth_ = settings_->synth();'),
   ('TestSynthEngineStorage', 'options', 'beads/options.cc',
     '  playable_synths_ = SynthMask(true, true, false);\n  profile_ = NULL;',
