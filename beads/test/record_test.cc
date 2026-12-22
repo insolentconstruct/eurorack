@@ -788,6 +788,73 @@ void TestEarlierFullByteOptions() {
   CHECK(next_profile.FeatureValue(FEATURE_DIFFUSION) == 99);
 }
 
+// Width, diffusion and override bytes for each way an amount override arises.
+void CheckAmountBytes(
+    const Settings& s, uint8_t width, uint8_t diffusion, uint8_t overrides) {
+  const uint8_t* saved = reinterpret_cast<const uint8_t*>(&s.stored_record_);
+  CHECK(saved[kRecordOffsets[FEATURE_WIDTH]] == width);
+  CHECK(saved[kRecordOffsets[FEATURE_DIFFUSION]] == diffusion);
+  CHECK(saved[29] == overrides);
+}
+
+void TestAmountOverrideRecordBytes() {
+  test_checker.Start("TestAmountOverrideRecordBytes");
+  uint8_t a[kProfileSize];
+  uint8_t b[kProfileSize];
+  FullByteDefaults(a, 17, 199, PROFILE_ADJUSTABLE);
+  FullByteDefaults(b, 70, 99, PROFILE_ADJUSTABLE);
+  for (int edited = 0; edited < 4; ++edited) {
+    const uint8_t overrides = edited ? edited : 0xff;
+    // The setters mark an override, even at the default.
+    Wipe();
+    Settings s;
+    s.Init(false, a);
+    if (edited & 1) {
+      s.set_stereo_width(17);
+    }
+    if (edited & 2) {
+      s.set_diffusion(1.0f);
+    }
+    s.SaveState();
+    CheckAmountBytes(s, 17, (edited & 2) ? 255 : 199, overrides);
+    // Saving marks a value that differs from the default.
+    Wipe();
+    Settings changed;
+    changed.Init(false, a);
+    if (edited & 1) {
+      changed.SetFeatureValue(FEATURE_WIDTH, 33);
+    }
+    if (edited & 2) {
+      changed.SetFeatureValue(FEATURE_DIFFUSION, 44);
+    }
+    changed.SaveState();
+    CheckAmountBytes(changed, (edited & 1) ? 33 : 17,
+        (edited & 2) ? 44 : 199, overrides);
+    // An earlier record marks what differs, under its own profile only.
+    for (int other = 0; other < 2; ++other) {
+      Wipe();
+      Settings earlier;
+      earlier.Init(false, a);
+      earlier.SaveState();
+      OptionsRecord legacy = earlier.record_;
+      legacy.amount_overrides = 0xff;
+      uint8_t* bytes = reinterpret_cast<uint8_t*>(&legacy);
+      bytes[kRecordOffsets[FEATURE_WIDTH]] = (edited & 1) ? 127 : 17;
+      bytes[kRecordOffsets[FEATURE_DIFFUSION]] = (edited & 2) ? 128 : 199;
+      PokeChunk(RecordChunk(2), OptionsRecord::tag, &legacy, sizeof(legacy));
+      Settings loaded;
+      CHECK(loaded.Init(false, other ? b : a));
+      loaded.SaveOptions();
+      if (other) {
+        CheckAmountBytes(loaded, 70, 99, 0xff);
+      } else {
+        CheckAmountBytes(loaded, (edited & 1) ? 127 : 17,
+            (edited & 2) ? 128 : 199, overrides);
+      }
+    }
+  }
+}
+
 // Beta 2 and 3 after a downgrade: their state saves leave the record, which
 // wins at the next upgrade; their recalibration erases it.
 void TestEarlierFirmware() {
@@ -1506,6 +1573,7 @@ int main() {
   TestFullByteProfileDefaults();
   TestFullByteDefaultsThroughFixedProfile();
   TestEarlierFullByteOptions();
+  TestAmountOverrideRecordBytes();
   TestGesturePersistence();
   TestEarlierFirmware();
   TestNoForeignTagInSector15();
