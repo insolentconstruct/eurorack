@@ -74,7 +74,7 @@ Beads listens for hits while it records.
 * **Snap** moves the start of each new grain back to the hit just before it, if there is one, so grains start on a drum stroke rather than in the middle of one.
 * **Snap and trigger** also plays a grain at each hit.
 
-Choose the value before you engage **FREEZE**: Snap can only use hits heard while recording, and changing the value, even between Snap and Snap and trigger, forgets the hits heard so far.
+Turn it on before you engage **FREEZE**: Snap can only use hits heard while recording.
 
 ### Attack sensitivity
 
