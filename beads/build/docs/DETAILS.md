@@ -66,7 +66,7 @@ The voice starts and stops as the synth does (after 10 s without input, or a **[
 
 * It never starts while FREEZE is held, and FREEZE during the fade cancels the start; the wait begins again. A frozen recording saved before loads into the grains at power-on, and the voice waits until FREEZE is released.
 * While FREEZE is held, patching an input, changing Synth or Processor, or a manual stop waits or is dropped, as for the synth. A manual start or stop pressed then is not run later.
-* While it plays, choosing another **Synth** swaps straight to it, and choosing Plaits swaps back. Changing Processor leaves the voice.
+* Choosing another **Synth** while it plays, or Plaits while another synth plays, takes effect the next time Beads starts playing itself. Changing Processor leaves the voice.
 * Autosave is off. A thaw that could not be saved (low supply) is still retried while FREEZE is released; once saved, the old recording no longer restores. Until then a power cycle restores it, as without the voice.
 * **[A]** + **FREEZE** and **[A]** + **SEED** do what they do for the grains; there is no bank step. As after any **[A]** chord, the knobs turned before **[A]** is released set their usual values.
 * The resonator is tuned by the grains' pitch, not the voice's root.

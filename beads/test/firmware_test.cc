@@ -6627,19 +6627,31 @@ void TestGrainVoiceSynthChange() {
       r.StartAutomatic();
     }
     CHECK(grain_voice_playing);
+    // A change into or out of the voice waits for the next entry.
     for (int round = 0; round < 2; ++round) {
-      settings.set_synth(SYNTH_BEADS);
+      settings.set_synth(round ? SYNTH_PLAITS : SYNTH_BEADS);
       ui.LoadOptions();
       r.Settle();
-      CHECK(synth_mode && !grain_voice_playing);
-      CHECK(playing_synth == SYNTH_BEADS);
-      CHECK(Loudness(&r, 2000) > 0 || round == 0);
-      settings.set_synth(SYNTH_PLAITS);
-      ui.LoadOptions();
       r.Settle();
-      CHECK(grain_voice_playing && !synth_mode);
-      CHECK(playing_synth == SYNTH_PLAITS && TapeSilent() == false);
+      CHECK(grain_voice_playing == !round && synth_mode == bool(round));
+      CHECK(playing_synth == (round ? SYNTH_BEADS : SYNTH_PLAITS));
+      // Leave and enter again.
+      if (manual) {
+        r.HoldMedia(true);
+        r.Settle();
+        r.HoldMedia(true);
+        r.Settle();
+      } else {
+        r.left = true;
+        r.Settle();
+        CHECK(!synth_mode && !grain_voice_playing);
+        r.left = false;
+        r.StartAutomatic();
+      }
+      CHECK(grain_voice_playing == bool(round) && synth_mode == !round);
+      CHECK(playing_synth == (round ? SYNTH_PLAITS : SYNTH_BEADS));
     }
+    // Another processor still leaves the voice at once.
     settings.set_spectral(true);
     ui.LoadOptions();
     r.Settle();
@@ -6650,45 +6662,6 @@ void TestGrainVoiceSynthChange() {
     r.Settle();
     CHECK(!processor.spectral());
     CHECK(processor.media() == Processor::Media(settings.state().media));
-  }
-}
-
-// Between the voice and a synth the tank is emptied: to the synth as on any
-// live synth change, back to the voice with Synth reverb tail set to Clear.
-void TestGrainVoiceReverbTail() {
-  test_checker.Start("TestGrainVoiceReverbTail");
-  extern uint16_t reverb_buffer[];
-  Rig r(false, true);
-  settings.set_synth(SYNTH_PLAITS);
-  settings.SaveState();
-  const uint8_t pairs[] = { FEATURE_GRAIN_VOICE, 1, FEATURE_SYNTH_TAIL, 1 };
-  BootWithProfile(&r, pairs, 2);
-  PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 60000;
-  r.StartAutomatic();
-  CHECK(grain_voice_playing);
-  for (int voice = 0; voice < 2; ++voice) {
-    r.Tick(500, true);
-    bool used = false;
-    for (int i = 0; i < 32768 && !used; ++i) {
-      used = reverb_buffer[i] != 0;
-    }
-    CHECK(used);
-    // The synth about to play keeps nothing of its last run.
-    synth.reverb_.lp_1_ = synth.reverb_.lp_2_ = 0.5f;
-    settings.set_synth(voice ? SYNTH_PLAITS : SYNTH_BEADS);
-    ui.LoadOptions();
-    for (int i = 0; i < 2000 && grain_voice_playing == !voice; ++i) {
-      r.Tick(1, true);
-    }
-    CHECK(grain_voice_playing == bool(voice));
-    CHECK(voice || (synth.reverb_.lp_1_ == 0.0f &&
-        synth.reverb_.lp_2_ == 0.0f));
-    bool empty = true;
-    for (int i = 0; i < 32768 && empty; ++i) {
-      empty = reverb_buffer[i] == 0;
-    }
-    CHECK(empty);
-    r.Settle();
   }
 }
 
@@ -6931,7 +6904,6 @@ int main() {
   TestGrainVoiceMediaButton();
   TestGrainVoiceManualStart();
   TestGrainVoiceSynthChange();
-  TestGrainVoiceReverbTail();
   TestGrainVoiceBackup();
   TestGrainVoiceStartChord();
   TestGrainVoiceChords();

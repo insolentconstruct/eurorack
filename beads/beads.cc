@@ -1070,9 +1070,6 @@ void StartSelfPlay(bool voice) {
     background_buffer_backup.Process(false);
   }
   processor.Configure(Processor::MEDIA_CLEAN_TAPE, true);
-  if (synth_mode && settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
-    processor.ClearReverb();
-  }
   grain_voice.Start(grain_voice_ram);
   ConfigureAndStartCodec(false, true, true);
 }
@@ -1258,8 +1255,13 @@ void MonitorStateChange() {
   ui.set_synth_mode(synth_mode);
   plaits_synth.set_bank(settings.FeatureValue(FEATURE_PLAITS_BANK));
   rings_synth.set_polyphony(settings.rings_polyphony());
-  const SynthEngine wanted = EffectiveSynth(ui.synth(), playable_synths);
-  ui.set_synth_fault(wanted == SYNTH_SILENT);
+  const SynthEngine selected = EffectiveSynth(ui.synth(), playable_synths);
+  // Nothing swaps into or out of the voice while Beads plays itself: such a
+  // Synth change waits for the next entry.
+  const bool held = grain_voice_playing || (synth_mode &&
+      grain_voice_available && selected == SYNTH_PLAITS);
+  const SynthEngine wanted = held ? transition.playing_synth() : selected;
+  ui.set_synth_fault(selected == SYNTH_SILENT);
   // FREEZE pressed or gated since the last block holds a handoff before it
   // shows; the first codec start is no handoff.
   const bool hold = ui.should_ignore_state_change() ||
@@ -1374,27 +1376,6 @@ void MonitorStateChange() {
     return;
   }
 
-  const ProcessorMode wanted_processor_now = ui.processor_mode();
-  const bool voice_wanted = GrainVoiceWanted();
-  // While Beads plays itself, the Synth selection picks the voice or a synth.
-  if ((synth_mode || grain_voice_playing) && transition.codec_running() &&
-      voice_wanted != grain_voice_playing &&
-      wanted_processor_now == active_processor_mode &&
-      active_processor_mode == PROCESSOR_GRANULAR &&
-      normalization_detector.no_input()) {
-    if (!transition.Fade()) {
-      return;
-    }
-    transition.Pause();
-    ui.set_playing_synth(wanted);
-    transition.set_playing_synth(wanted);
-    if (!voice_wanted) {
-      transition.ResetSynthReverb(wanted);
-    }
-    StartSelfPlay(voice_wanted);
-    return;
-  }
-
   // Fade live synth changes before switching the render path.
   if (wanted != transition.playing_synth()) {
     const SynthEngine owner = wanted == SYNTH_RINGS || wanted == SYNTH_PLAITS
@@ -1469,7 +1450,7 @@ void MonitorStateChange() {
           }
           ConfigureAndStartCodec(false, true);
         } else {
-          StartSelfPlay(voice_wanted);
+          StartSelfPlay(GrainVoiceWanted());
         }
       }
     } else if (!self_playing) {
@@ -1482,7 +1463,7 @@ void MonitorStateChange() {
           return;
         }
         transition.Pause();
-        StartSelfPlay(voice_wanted);
+        StartSelfPlay(GrainVoiceWanted());
       } else if (!start) {
         synth_mode_start_time = now ? now : 1;
       }

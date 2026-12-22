@@ -129,7 +129,6 @@ class EngineTransition {
   bool RetryCodec();
   void Pause();
   void TakeBank(SynthEngine owner);
-  void ResetSynthReverb(SynthEngine playing);
   void SwapPaused(SynthEngine owner, SynthEngine playing,
       Codec::FillBufferCallback callback);
 
