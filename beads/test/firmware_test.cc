@@ -6665,6 +6665,57 @@ void TestGrainVoiceSynthChange() {
   }
 }
 
+extern void (*test_voice_rendered)();
+
+void ChangeScaleMidBlock() {
+  ui.pitch_scale_ = PITCH_SCALE_FIFTHS;
+}
+
+// A scale changed by SysTick mid-block reaches the voice and the grains
+// together, from the next block.
+void TestGrainVoiceScaleOncePerBlock() {
+  test_checker.Start("TestGrainVoiceScaleOncePerBlock");
+  Rig r(false, true);
+  StartVoice(&r);
+  r.Settle();
+  ui.pitch_scale_ = PITCH_SCALE_OFF;
+  r.Block();
+  test_voice_rendered = &ChangeScaleMidBlock;
+  r.Block();
+  test_voice_rendered = NULL;
+  CHECK(processor.processor_clean_tape_.granular_player_.pitch_scale_ ==
+      PITCH_SCALE_OFF);
+  r.Block();
+  CHECK(processor.processor_clean_tape_.granular_player_.pitch_scale_ ==
+      PITCH_SCALE_FIFTHS);
+}
+
+// Attacks finds no hits in the voice and Recent notes keeps none while it
+// plays; both work again with an input.
+void TestGrainVoiceGrainOptions() {
+  test_checker.Start("TestGrainVoiceGrainOptions");
+  Rig r(false, true);
+  settings.set_attack_mode(ATTACK_MODE_SNAP_AND_TRIGGER);
+  settings.set_random_intervals(RANDOM_INTERVALS_RECENT_NOTES);
+  StartVoice(&r);
+  r.cv_patched[CV_ADC_CHANNEL_PITCH] = true;
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH_AMOUNT] = 0;
+  r.cv[CV_ADC_CHANNEL_PITCH] = 27000;
+  r.Settle();
+  CHECK(grain_voice_playing && Loudness(&r, 200) > 0);
+  const float reference = processor.attack_input_.reference_;
+  r.cv[CV_ADC_CHANNEL_PITCH] = 34000;
+  r.Settle();
+  CHECK(processor.attack_input_.reference_ == reference);
+  CHECK(NewestNote(99.0f) == 99.0f);
+  r.left = true;
+  r.audio = 0x1000000;
+  r.Settle();
+  CHECK(!grain_voice_playing);
+  CHECK(processor.attack_input_.reference_ != reference);
+  CHECK(NewestNote(99.0f) != 99.0f);
+}
+
 // Autosave is off with the voice; a recording saved before is kept, and a
 // thaw refused for a low supply is still saved, after which it no longer
 // restores.
@@ -6904,6 +6955,8 @@ int main() {
   TestGrainVoiceMediaButton();
   TestGrainVoiceManualStart();
   TestGrainVoiceSynthChange();
+  TestGrainVoiceScaleOncePerBlock();
+  TestGrainVoiceGrainOptions();
   TestGrainVoiceBackup();
   TestGrainVoiceStartChord();
   TestGrainVoiceChords();

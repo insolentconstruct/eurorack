@@ -79,6 +79,9 @@ extern EngineTransition transition;
 extern int synth_mode_start_time;
 extern bool synth_mode;
 extern GrainVoice grain_voice;
+#ifdef TEST
+extern void (*test_voice_rendered)();
+#endif  // TEST
 #ifdef BEADS_GRAIN_AUDIO
 extern bool fixed_reverb_decay;
 #endif  // BEADS_GRAIN_AUDIO
@@ -144,6 +147,10 @@ GrainVoice grain_voice;
 uint8_t grain_voice_ram[kPlaitsVoiceRamSize] __attribute__ ((aligned (8)));
 bool grain_voice_available;
 bool grain_voice_playing;
+#ifdef TEST
+// Called where SysTick may change the options, between the voice and grains.
+void (*test_voice_rendered)();
+#endif  // TEST
 Synth synth;
 Ui ui;
 
@@ -649,12 +656,20 @@ inline void ProcessAudio(
         dwt_calibration::Read() - calibration_start);
 #endif  // DWT_CALIBRATION
   } else {
+    // One read per block: SysTick may change it, and the voice and the
+    // grains share it.
+    const PitchScale pitch_scale = ui.pitch_scale();
     if (play_grain_voice) {
       // The voice replaces the input.
-      grain_voice.Render(&p, processor.delay_active(), ui.pitch_scale(),
+      grain_voice.Render(&p, processor.delay_active(), pitch_scale,
           float_in, size);
+#ifdef TEST
+      if (test_voice_rendered) {
+        test_voice_rendered();
+      }
+#endif  // TEST
     }
-    processor.set_pitch_scale(ui.pitch_scale());
+    processor.set_pitch_scale(pitch_scale);
     processor.set_random_intervals(ui.random_intervals());
     processor.set_stereo_width(stereo_width, ui.stereo_width() != 0);
     processor.LimitGrainInterval();

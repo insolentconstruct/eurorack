@@ -268,6 +268,7 @@ A prototype, off unless a Hygrostat profile turns it on; its CPU use has not bee
 * **TIME**, **SIZE**, **DENSITY**, **FEEDBACK**, **DRY/WET**, **REVERB**, **SEED** and **FREEZE** work as for the grains. The dry signal is the voice, which plays on whatever SEED does.
 * Tapping **[A]** flashes red: your quality returns with the input. Nothing is autosaved, and the tape is cleared when the voice stops.
 * The input level LED breathes and **[A]** shows Sunny tape's colour.
+* [Attacks](#attacks) finds no hits in the voice: **Snap** and **Snap and trigger** do nothing. [Recent notes](#random-pitch-steps) keeps no notes while it plays, so counter-clockwise **PITCH** scatters freely, as with no PITCH CV patched.
 
 ## Resonator
 
