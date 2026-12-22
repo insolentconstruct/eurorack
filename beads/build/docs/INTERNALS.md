@@ -461,7 +461,8 @@ while latched. Ignore free-runs and ignores cable triggers, including their LED
 flashes. Sync is a hard sync: each SEED edge starts a grain and restarts the
 internal grain clock, so a clock faster than DENSITY's rate plays a grain per
 edge and noon plays only the edges (#293). Add free-runs and fires an extra
-grain per edge. The divider is unavailable in every non-Off value. These
+grain per edge. In grain playback the divider is unavailable in every non-Off
+value; in delay, Sync and Add use the clocked delay, with DENSITY ratios. These
 choices act only while latched with a cable patched. Snap and trigger hits
 never join the SEED stream: each adds a grain to the granular triggers in every
 SEED state (#290). Synth grain clocks use the same choices;

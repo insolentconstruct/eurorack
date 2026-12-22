@@ -117,7 +117,7 @@ A custom Hygrostat profile was checked on a module: its audio install and the Sp
 Page 4 controls:
 
 - LED brightness selects 100%, 66%, 33% or 15%, fixed or adjustable in quarters with preview; warnings dim too. The default is 100%; select it with FEEDBACK on page 4. There is no power-on gesture.
-- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes. In delay mode, Off, Sync and Add follow the clock, with DENSITY dividing or multiplying it; only Ignore runs on DENSITY's own time. Snap and trigger hits add grains in every mode.
+- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes. In delay mode, Off, Sync and Add follow the clock, with DENSITY dividing or multiplying it; only Ignore runs on DENSITY's own time. In grain playback, not in delay mode, Snap and trigger hits add grains in every SEED latch mode.
 
 The factory layout is a starting point. Customize it with Hygrostat and share
 feedback to help shape later releases.
