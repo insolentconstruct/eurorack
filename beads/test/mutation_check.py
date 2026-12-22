@@ -4161,6 +4161,10 @@ cases = [
   ('TestRestoredBufferEnd', 'firmware', 'beads/background_buffer_backup.cc',
     '            &header.overhang[sizeof(header.overhang)],',
     '            &header.overhang[0],'),
+  # #586: a hold during catch-up keeps the value being played.
+  ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
+    'if (!was_catching_up_) {',
+    'if (true) {'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:
