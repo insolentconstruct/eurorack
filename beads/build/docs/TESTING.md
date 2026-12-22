@@ -410,6 +410,7 @@ Everything above used one module. Also done on it for release candidate 3 (2026-
 - Power cuts while the settings memory is rewritten. About once every 4,000 settings saves, Mutable Instruments' storage code erases the settings sector and rewrites calibration and settings. A power cut during that rewrite loses the settings being saved; the calibration copy keeps the calibration. The host tests check this window and that the full rewrite keeps everything.
 - The module's noise floor (hiss, #59), planned for a later release.
 - Attack sensitivity on a module.
+- Voice into grains (feature 61, a prototype that is off by default) on a module: its CPU use, sound and stack headroom. A Seed3 dev board has run its DSP only.
 - Listening tests of the limiter modes. Their code is unchanged since the limiter's own measurements.
 - The full bench suite was not rerun on 2026.10.16.
 
