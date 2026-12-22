@@ -2479,6 +2479,76 @@ void TestLowSupplyThawInOtherEngines() {
   }
 }
 
+// A backup that reads back wrong looks on the panel like a good one, with
+// "FREEZE during saves" off or on.
+void TestFailedBackupLed() {
+  test_checker.Start("TestFailedBackupLed");
+  for (int setting = 0; setting < 2; ++setting) {
+    for (int bad = 0; bad < 2; ++bad) {
+      Rig r(false, false);
+      settings.SetFeatureValue(FEATURE_SAVE_FREEZE, setting);
+      r.Settle();
+      TestFlash().miswritten_word = bad ? 0x08100000 : 0;
+      ui.freeze_button_state_ = true;
+      r.Tick(1, false);
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      r.Advance(10100);
+      CHECK(background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == (setting ? 255 : 128));
+      r.Advance(640000);
+      TestFlash().miswritten_word = 0;
+      CHECK(!background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      CHECK(settings.state().frozen == !bad);
+    }
+  }
+}
+
+Rig* gate_rig = NULL;
+
+// On the first masked read after the header is in, the FREEZE gate drops for
+// one block and rises again.
+void PulseFreezeGate() {
+  if (!gate_rig || background_buffer_backup.busy() ||
+      *reinterpret_cast<const uint32_t*>(0x08100000) != 0x5a5a5246) {
+    return;
+  }
+  Rig* r = gate_rig;
+  gate_rig = NULL;
+  test_freeze_input = false;
+  r->Block();
+  test_freeze_input = true;
+  r->Block();
+}
+
+// The main loop sees only the latest block, so a gate that drops and rises
+// during a failing read-back is remembered: that new freeze is saved. A gate
+// held through it is not saved again.
+void TestFailedBackupGatePulse() {
+  test_checker.Start("TestFailedBackupGatePulse");
+  for (int pulse = 0; pulse < 2; ++pulse) {
+    Rig r(false, false);
+    r.Settle();
+    const uint32_t erases = TestFlashErases();
+    TestFlash().miswritten_word = 0x08100000 + 32;
+    gate_rig = pulse ? &r : NULL;
+    TestFlash().on_read = &PulseFreezeGate;
+    test_freeze_input = true;
+    r.Tick(1, false);
+    // Just past the first backup, before the doubled wait ends.
+    r.Advance(36000);
+    TestFlash().on_read = NULL;
+    TestFlash().miswritten_word = 0;
+    CHECK(!gate_rig);
+    CHECK(!background_buffer_backup.busy());
+    CHECK(TestFlashErases() - erases == 6);
+    CHECK(!settings.state().frozen);
+    r.Advance(640000);
+    CHECK(TestFlashErases() - erases == (pulse ? 12 : 6));
+    CHECK(settings.state().frozen == bool(pulse));
+  }
+}
+
 void TestSpectralEngine() {
   test_checker.Start("TestSpectralEngine");
   extern float& reverb_style_gain;
@@ -6281,6 +6351,8 @@ int main() {
   TestSelfPlayFrozenBackup();
   TestThawPendingAcrossEngines();
   TestLowSupplyThawInOtherEngines();
+  TestFailedBackupLed();
+  TestFailedBackupGatePulse();
   TestLegacyPackedStereoBackup();
   TestRestoredBufferEnd();
   TestPlaitsSynthSelection();

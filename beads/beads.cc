@@ -62,6 +62,7 @@ using namespace stmlib;
 #ifdef BEADS_EXTENDED_AUDIO
 extern Abyss abyss;
 extern beads::Limiter abyss_limiter;
+extern BackgroundBufferBackup background_buffer_backup;
 extern CvReader cv_reader;
 extern GainControl gain_control;
 extern NormalizationDetector normalization_detector;
@@ -329,6 +330,9 @@ inline void ProcessAudio(
     freeze_block |= freeze[i];
   }
   ui.set_freeze_led_state(freeze_block);
+  if (!freeze_block) {
+    background_buffer_backup.NoteRelease();
+  }
   
   const AttackMode attack_mode = ui.attack_mode();
   if (!play_oliverb && attack_mode != processor.attack_input()->mode()) {

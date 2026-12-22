@@ -74,6 +74,7 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   previous_freeze_state_ = false;
   retry_count_ = 0;
   retry_pending_ = false;
+  released_ = false;
   thaw_pending_ = false;
   thaw_retries_ = 0;
   thaw_time_ = 0;
@@ -316,8 +317,13 @@ void BackgroundBufferBackup::WriteBlock() {
       }
       // A word can program without an error and still read back wrong. No
       // retry, which would erase again: the next freeze saves.
+      released_ = false;
       if (!Flash::Read(Sector<8>::start, &header, sizeof(header)) ||
           !Valid(header)) {
+        // The main loop misses a gate that drops and rises during the check.
+        if (released_) {
+          Process(false);
+        }
         return;
       }
       saved_trimmed_frames_ = header.trimmed_frames;
