@@ -479,6 +479,12 @@ void Settings::ApplyProfile() {
   }
 }
 
+// The amount override bit of a feature, or 0.
+static uint8_t OverrideBit(ProfileFeature feature) {
+  return feature == FEATURE_WIDTH ? OptionsRecord::WIDTH_OVERRIDE
+      : feature == FEATURE_DIFFUSION ? OptionsRecord::DIFFUSION_OVERRIDE : 0;
+}
+
 void Settings::DefaultRecord(OptionsRecord* record) const {
   memset(record, 0xff, sizeof(OptionsRecord));
   record->version = kOptionsRecordVersion;
@@ -497,13 +503,11 @@ void Settings::LoadOptions() {
   if (amount_overrides_ == 0xff) {
     amount_overrides_ = 0;
     if (record_.profile_identity == profile_.identity()) {
-      if (bytes[kRecordOffsets[FEATURE_WIDTH]] !=
-          profile_.entry(FEATURE_WIDTH).value) {
-        amount_overrides_ |= OptionsRecord::WIDTH_OVERRIDE;
-      }
-      if (bytes[kRecordOffsets[FEATURE_DIFFUSION]] !=
-          profile_.entry(FEATURE_DIFFUSION).value) {
-        amount_overrides_ |= OptionsRecord::DIFFUSION_OVERRIDE;
+      for (int i = FEATURE_WIDTH; i <= FEATURE_DIFFUSION; ++i) {
+        const ProfileFeature feature = ProfileFeature(i);
+        if (bytes[kRecordOffsets[i]] != profile_.entry(feature).value) {
+          amount_overrides_ |= OverrideBit(feature);
+        }
       }
     }
   }
@@ -513,12 +517,8 @@ void Settings::LoadOptions() {
     uint8_t value = profile_.entry(feature).value;
     if (feature == FEATURE_MONOPHONIC) {
       value = state_.monophonic_mode;  // Stock State keeps it.
-    } else if (feature == FEATURE_WIDTH) {
-      if (amount_overrides_ & OptionsRecord::WIDTH_OVERRIDE) {
-        value = bytes[offset];
-      }
-    } else if (feature == FEATURE_DIFFUSION) {
-      if (amount_overrides_ & OptionsRecord::DIFFUSION_OVERRIDE) {
+    } else if (OverrideBit(feature)) {
+      if (amount_overrides_ & OverrideBit(feature)) {
         value = bytes[offset];
       }
     } else if (offset &&
@@ -545,21 +545,16 @@ void Settings::PackRecord() {
       const uint8_t value = FeatureValue(feature);
       bytes[offset] = value;
       if (value != profile_.entry(feature).value) {
-        if (feature == FEATURE_WIDTH) {
-          record_.amount_overrides |= OptionsRecord::WIDTH_OVERRIDE;
-        } else if (feature == FEATURE_DIFFUSION) {
-          record_.amount_overrides |= OptionsRecord::DIFFUSION_OVERRIDE;
-        }
+        record_.amount_overrides |= OverrideBit(feature);
       }
     }
   }
   // A record with no override stores the named profile's defaults.
-  if (!(record_.amount_overrides & OptionsRecord::WIDTH_OVERRIDE)) {
-    bytes[kRecordOffsets[FEATURE_WIDTH]] = profile_.entry(FEATURE_WIDTH).value;
-  }
-  if (!(record_.amount_overrides & OptionsRecord::DIFFUSION_OVERRIDE)) {
-    bytes[kRecordOffsets[FEATURE_DIFFUSION]] =
-        profile_.entry(FEATURE_DIFFUSION).value;
+  for (int i = FEATURE_WIDTH; i <= FEATURE_DIFFUSION; ++i) {
+    const ProfileFeature feature = ProfileFeature(i);
+    if (!(record_.amount_overrides & OverrideBit(feature))) {
+      bytes[kRecordOffsets[i]] = profile_.entry(feature).value;
+    }
   }
   if (!record_.amount_overrides) {
     record_.amount_overrides = 0xff;
