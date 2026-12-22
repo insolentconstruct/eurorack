@@ -6,7 +6,7 @@ The full description of each feature, with its limits and exceptions. Start with
 
 [A] is the quality button; [M] is CV assign. Hold [M] alone for three seconds with the mix knobs still, then release. Tap [M] to change pages. All three mix LEDs pulse while the entry hold continues; after release, the indicated page LEDs pulse. Reopening remembers the page until power-off; startup selects page 1. Custom layouts can add pages 6-7 (DRY/WET and REVERB, then all three); taps skip empty pages.
 
-[A] previews each stored value in turn for about two seconds, with its knob LED steady. Turn a knob, or tap SEED to step the scale, to end preview. While it runs, the steady LED can sit on the page's own LED, which then does not pulse. Move a knob more than a tenth of its travel to take over; [A] shows its setting. Unused knobs do nothing.
+[A] previews each stored value in turn for about two seconds, with its knob LED steady. Turn a knob or tap SEED to end preview. While it runs, the steady LED can sit on the page's own LED, which then does not pulse. Move a knob more than a tenth of its travel to take over; [A] shows its setting. Unused knobs do nothing.
 
 Page / pulsing LED  FEEDBACK      DRY/WET           REVERB
 1 / FEEDBACK        Pitch scale   Random pitch steps  Attacks
@@ -250,7 +250,7 @@ Stereo width is not on the pages: hold [A] and turn DRY/WET, then release [A] to
 
 Report the pulsing page LED, knob moved, [A] colour and pulse, and expected
 setting. Use the [guide](OPTIONS.md).
-Wait about a second after the last change before powering off; closing sooner is fine.
+Wait about a second after the last change before closing or powering off.
 A slow red [A] blink after a save attempt means the edit is only in memory
 (15% LED brightness also blinks slow red). The module can retry
 once when the supply and storage allow. Unused knobs do nothing.
