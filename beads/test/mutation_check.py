@@ -3240,8 +3240,28 @@ cases = [
     'pending_freeze_press_ = true;',
     'queue_.AddEvent(CONTROL_SWITCH, i, 0);'),
   ('TestSimultaneousMediaFreeze', 'options', 'beads/ui.cc',
-    'switches_.up(SWITCH_MEDIA) &&\n      switches_.up(media_chord_)',
-    '(switches_.up(SWITCH_MEDIA) || switches_.up(media_chord_))'),
+    'media_chord_ != SWITCH_LAST && switches_.released(media_chord_)',
+    'media_chord_ != SWITCH_LAST &&\n'
+    '      (switches_.up(SWITCH_MEDIA) || switches_.released(media_chord_))'),
+  ('TestMediaChordRepeat', 'options', 'beads/ui.cc',
+    'media_chord_ != SWITCH_LAST && switches_.released(media_chord_)',
+    'media_chord_ != SWITCH_LAST && switches_.up(SWITCH_MEDIA) &&\n'
+    '      switches_.up(media_chord_)'),
+  # A press seven polls after the release never passes through up().
+  ('TestMediaChordRepeat', 'options', 'beads/ui.cc',
+    'media_chord_ != SWITCH_LAST && switches_.released(media_chord_)',
+    'media_chord_ != SWITCH_LAST && switches_.up(media_chord_)'),
+  # A step's cue replaces a running warning.
+  ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
+    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];',
+    '  if (cue_.pulses != PULSE_DOUBLE)\n'
+    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];'),
+  ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
+    '  cue_.color = kOptionColors[polyphony];\n'
+    '  cue_.pulses = PULSE_STEADY;',
+    '  if (cue_.pulses == PULSE_DOUBLE) return;\n'
+    '  cue_.color = kOptionColors[polyphony];\n'
+    '  cue_.pulses = PULSE_STEADY;'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
     '  options_refused_ = false;\n  ++options_save_generation_;\n  return true;',
     '  options_refused_ = false;\n  return true;'),
