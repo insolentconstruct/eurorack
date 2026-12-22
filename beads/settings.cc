@@ -378,11 +378,16 @@ void Settings::NormalizeOptions() {
   // Masked, so an [M] edit in SysTick can't land between the read and stores.
   const uint32_t primask = __get_PRIMASK();
   __disable_irq();
-  // One store, so the audio interrupt never sees the target cleared.
+  // One store, so the audio interrupt never sees the target cleared. Turning
+  // the resonator off drops damping; a profile may fix it on.
+  const bool resonator = profile_.adjustable(FEATURE_RESONATOR)
+      ? values_[FEATURE_RESONATOR]
+      : profile_.entry(FEATURE_RESONATOR).value;
   cv_target_ = width_assigned() && stereo_width() &&
       profile_.adjustable(FEATURE_WIDTH) ? 1
       : (diffusion_assigned() && diffusion_assignable() &&
-          profile_.adjustable(FEATURE_DIFFUSION) ? 2 : 0);
+          profile_.adjustable(FEATURE_DIFFUSION) ? 2
+      : (resonator_assigned() && resonator ? 3 : 0));
   if (cv_target_) {
     state_.assignable_cv_destination = 0;
   }
@@ -565,7 +570,9 @@ void Settings::PackRecord() {
   }
   record_.cv_target = \
       (dormant_destination_ == 1 && !profile_.adjustable(FEATURE_WIDTH)) ||
-      (dormant_destination_ == 2 && !profile_.adjustable(FEATURE_DIFFUSION))
+      (dormant_destination_ == 2 && !profile_.adjustable(FEATURE_DIFFUSION)) ||
+      (dormant_destination_ == 3 && !profile_.adjustable(FEATURE_RESONATOR) &&
+          !profile_.entry(FEATURE_RESONATOR).value)
       ? dormant_destination_ : cv_target_;
 }
 

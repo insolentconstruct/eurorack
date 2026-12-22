@@ -120,7 +120,7 @@ void GestureController::ProcessAmount(
 bool GestureController::StepAssignment() {
   State* state = settings_->mutable_state();
   if (ui_->active_processor_ == PROCESSOR_ABYSS) {
-    if (settings_->width_assigned() || settings_->diffusion_assigned()) {
+    if (settings_->target_assigned()) {
       // Keep the Granular target and cycle a temporary Abyss destination.
       ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 1) % 3;
       return false;
@@ -144,18 +144,16 @@ bool GestureController::StepAssignment() {
   const bool diffusion_heard = !ui_->synth_mode_ &&
       ui_->active_processor_ != PROCESSOR_SPECTRAL;
   // Resonator damping comes last, then FEEDBACK again.
-  if (ui_->resonator_assigned_) {
-    ui_->resonator_assigned_ = false;
+  if (settings_->resonator_assigned()) {
+    settings_->set_resonator_assigned(false);
   } else if (settings_->width_assigned()) {
     // One store moves the target from width to diffusion.
     settings_->set_diffusion_assigned(diffusion_heard);
     if (!settings_->diffusion_assigned()) {
-      settings_->set_width_assigned(false);
-      ui_->resonator_assigned_ = ui_->resonator_available();
+      settings_->set_resonator_assigned(ui_->resonator_available());
     }
   } else if (settings_->diffusion_assigned()) {
-    settings_->set_diffusion_assigned(false);
-    ui_->resonator_assigned_ = ui_->resonator_available();
+    settings_->set_resonator_assigned(ui_->resonator_available());
   } else if (state->assignable_cv_destination == 2 && ui_->stereo_width_ &&
              width_heard && settings_->profile().adjustable(FEATURE_WIDTH)) {
     settings_->set_width_assigned(true);
@@ -164,8 +162,7 @@ bool GestureController::StepAssignment() {
              settings_->profile().adjustable(FEATURE_DIFFUSION)) {
     settings_->set_diffusion_assigned(true);
   } else if (state->assignable_cv_destination == 2 && ui_->resonator_available()) {
-    state->assignable_cv_destination = 0;
-    ui_->resonator_assigned_ = true;
+    settings_->set_resonator_assigned(true);
   } else {
     state->assignable_cv_destination =
         state->assignable_cv_destination == 3 ? 0
@@ -311,10 +308,14 @@ bool GestureController::DoAction(uint8_t slot) {
     ui_->freeze_button_state_ = false;
     return true;
   } else if (feature == FEATURE_SYNTH_START &&
-      settings_->self_play_on_request() && ui_->no_input_ &&
-      ui_->processor_mode() == PROCESSOR_GRANULAR &&
-      !ui_->should_ignore_state_change()) {
-    self_play_requested_ = true;
+      settings_->self_play_on_request() && ui_->no_input_) {
+    // A refused start leaves the gain alone.
+    if (ui_->processor_mode() == PROCESSOR_GRANULAR &&
+        !ui_->should_ignore_state_change()) {
+      self_play_requested_ = true;
+    } else {
+      WarnProcessor();
+    }
     return true;
   } else if (feature == FEATURE_PROCESSOR) {
     ToggleSpectral();

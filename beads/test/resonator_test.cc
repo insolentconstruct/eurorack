@@ -190,8 +190,6 @@ void TestResonatorDefaults() {
         c.damping = kResonatorDamping;
         c.position = kResonatorPosition;
         c.amount = 1.0f;
-        c.feedback = 0.0f;
-        c.hold_feedback = false;
         c.modes = NULL;
         c.chord_gain = kResonatorMaterials[1].chord_gain;
         processor.set_resonator_controls(c);
@@ -758,8 +756,6 @@ ResonatorControls Controls(int material, int ring) {
   c.damping = kResonatorRingTimes[ring];
   c.position = kResonatorPosition;
   c.amount = 1.0f;
-  c.feedback = 0.0f;
-  c.hold_feedback = false;
   c.modes = kResonatorMaterials[material].modes;
   c.chord_gain = kResonatorMaterials[material].chord_gain;
   return c;

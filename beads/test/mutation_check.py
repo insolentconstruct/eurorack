@@ -3022,21 +3022,9 @@ cases = [
     '      ? options_.Value(FEATURE_RESONATOR_RING) : 1;'),
   ('TestResonatorDampingCv', 'firmware', 'beads/beads.cc',
     '    c.damping += cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;\n', ''),
-  ('TestResonatorDampingCv', 'firmware', 'beads/beads.cc',
-    '  c.hold_feedback = ui.resonator_assigned();',
-    '  c.hold_feedback = false;'),
-  ('TestResonatorDampingCv', 'firmware', 'beads/dsp/processor_options.cc',
-    'resonator && !spectral_ && resonator_controls_.hold_feedback',
-    'false && resonator_controls_.hold_feedback'),
   ('TestResonatorDampingCv', 'firmware', 'beads/ui.h',
     'resonator_available_ && resonator_ && !synth_mode_',
     'resonator_available_ && resonator_'),
-  ('TestResonatorDampingCv', 'firmware', 'beads/gesture_controller.cc',
-    '    ui_->resonator_assigned_ = true;',
-    '    ui_->resonator_assigned_ = false;'),
-  ('TestResonatorDampingCv', 'firmware', 'beads/ui.cc',
-    '  if (!resonator_available()) {\n    resonator_assigned_ = false;\n  }\n',
-    ''),
   ('TestResonatorDampingCv', 'firmware', 'beads/ui.cc',
     '          leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);\n'
     '        } else if (extended_assign && settings_->width_assigned()) {',
@@ -3316,16 +3304,6 @@ cases = [
     '  time_scan_ = ShownValue(FEATURE_TIME_SCAN, previewing);',
     '  time_scan_ = ShownValue(FEATURE_TIME_SCAN, false);'),
   # Width to diffusion in one store.
-  ('TestWidthToDiffusionTarget', 'options', 'beads/gesture_controller.cc',
-    '    settings_->set_diffusion_assigned(diffusion_heard);\n'
-    '    if (!settings_->diffusion_assigned()) {\n'
-    '      settings_->set_width_assigned(false);\n'
-    '      ui_->resonator_assigned_ = ui_->resonator_available();\n'
-    '    }\n',
-    '    settings_->set_width_assigned(false);\n'
-    '    settings_->set_diffusion_assigned(true);\n'
-    '    ui_->resonator_assigned_ = !settings_->diffusion_assigned() &&\n'
-    '        ui_->resonator_available();\n'),
   ('TestWidthAssignSkipsSilentEngines', 'options', 'beads/gesture_controller.cc',
     '             width_heard && settings_->profile()',
     '             (width_heard || true) && settings_->profile()'),
@@ -3631,9 +3609,6 @@ cases = [
    '      active_processor_mode != PROCESSOR_ABYSS &&\n'
    '      processor.resonator_available());',
    '      processor.resonator_available());'),
-  ('TestSpectralResonatorAssignment', 'firmware', 'beads/dsp/processor_options.cc',
-   'resonator && !spectral_ && resonator_controls_.hold_feedback',
-   'resonator && resonator_controls_.hold_feedback'),
   ('TestResonatorPlacementPublication', 'resonator',
    'beads/dsp/processor_resonator.cc',
    '    resonator_reset_pending_ = false;',
@@ -4161,6 +4136,37 @@ cases = [
   ('TestRestoredBufferEnd', 'firmware', 'beads/background_buffer_backup.cc',
     '            &header.overhang[sizeof(header.overhang)],',
     '            &header.overhang[0],'),
+  # The damping target: saved, idle where it can't run, kept off the mix.
+  ('TestSpectralResonatorAssignment', 'firmware', 'beads/beads.cc',
+    '  const bool mix_assigned = !settings.target_assigned();',
+    '  const bool mix_assigned = !width_assigned && !diffusion_assigned;'),
+  ('TestResonatorDampingCv', 'firmware', 'beads/gesture_controller.cc',
+    '    settings_->set_resonator_assigned(true);',
+    '    settings_->set_resonator_assigned(false);'),
+  ('TestEffectResonatorAssignment', 'firmware', 'beads/ui.h',
+    'return settings_->resonator_assigned() && resonator_available();',
+    'return settings_->resonator_assigned();'),
+  ('TestResonatorDampingCv', 'firmware', 'beads/settings.cc',
+    'resonator_assigned() && resonator ? 3 : 0',
+    'resonator_assigned() && !resonator ? 3 : 0'),
+  ('TestResonatorDampingCv', 'firmware', 'beads/settings.cc',
+    'resonator_assigned() && resonator ? 3 : 0',
+    'resonator_assigned() && (resonator || true) ? 3 : 0'),
+  ('TestProfileDampingTarget', 'storage', 'beads/settings.cc',
+    '          !profile_.entry(FEATURE_RESONATOR).value)\n',
+    '          false)\n'),
+  # A refused Manual synth start stops there.
+  ('TestSelfPlayHold', 'options', 'beads/gesture_controller.cc',
+    '      WarnProcessor();\n    }\n    return true;\n'
+    '  } else if (feature == FEATURE_PROCESSOR) {',
+    '      return false;\n    }\n    return true;\n'
+    '  } else if (feature == FEATURE_PROCESSOR) {'),
+  ('TestWidthToDiffusionTarget', 'options', 'beads/gesture_controller.cc',
+    '    settings_->set_diffusion_assigned(diffusion_heard);\n'
+    '    if (!settings_->diffusion_assigned()) {\n',
+    '    settings_->set_width_assigned(false);\n'
+    '    settings_->set_diffusion_assigned(true);\n'
+    '    if (!settings_->diffusion_assigned()) {\n'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

@@ -141,7 +141,7 @@ class Ui {
   }
   
   inline uint8_t abyss_cv_destination() const {
-    return settings_->width_assigned() || settings_->diffusion_assigned()
+    return settings_->target_assigned()
         ? abyss_cv_destination_ : settings_->state().assignable_cv_destination;
   }
 
@@ -181,16 +181,15 @@ class Ui {
   inline uint8_t resonator() const { return resonator_; }
   inline uint8_t resonator_material() const { return resonator_material_; }
   inline uint8_t resonator_ring() const { return resonator_ring_; }
-  // The assignable CV moves the resonator's damping; not saved yet.
-  inline bool resonator_assigned() const { return resonator_assigned_; }
+  // The assignable CV moves the resonator's damping now.
+  inline bool resonator_assigned() const {
+    return settings_->resonator_assigned() && resonator_available();
+  }
   inline bool resonator_available() const {
     return resonator_available_ && resonator_ && !synth_mode_;
   }
   inline void set_resonator_available(bool available) {
     resonator_available_ = available;
-    if (!available) {
-      resonator_assigned_ = false;
-    }
   }
   inline uint8_t seed_latch() const { return seed_latch_; }
   inline bool time_scan() const { return time_scan_; }
@@ -335,7 +334,6 @@ class Ui {
   volatile uint8_t resonator_;
   volatile uint8_t resonator_material_;
   volatile uint8_t resonator_ring_;
-  volatile bool resonator_assigned_;
   volatile bool resonator_available_;
   volatile uint8_t seed_latch_;
   volatile bool time_scan_;

@@ -76,7 +76,7 @@ struct State {
 // feature, at the offsets features.json gives for this version.
 struct OptionsRecord {
   uint8_t version;
-  uint8_t cv_target;  // 0 none, 1 width, 2 diffusion.
+  uint8_t cv_target;  // 0 none, 1 width, 2 diffusion, 3 resonator damping.
   uint8_t reserved[2];
   uint32_t profile_identity;
   uint8_t values[21];
@@ -276,6 +276,20 @@ class Settings {
       cv_target_ = 0;
     }
   }
+
+  inline bool resonator_assigned() const { return cv_target_ == 3; }
+
+  // Clears any other target in the same store.
+  inline void set_resonator_assigned(bool assigned) {
+    cv_target_ = assigned ? 3 : 0;
+    if (assigned) {
+      state_.assignable_cv_destination = 0;
+    }
+  }
+
+  // The CV moves WIDTH, DIFFUSION or damping instead of the mix knobs, even
+  // where that target is not played.
+  inline bool target_assigned() const { return cv_target_ != 0; }
 
   inline State* mutable_state() {
     return &state_;

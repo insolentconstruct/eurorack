@@ -1388,16 +1388,23 @@ void TestSelfPlayHold() {
   test_checker.Start("TestSelfPlayHold");
   for (int mode = 0; mode < 2; ++mode) {
     for (int no_input = 0; no_input < 2; ++no_input) {
-      for (int frozen = 0; frozen < 2; ++frozen) {
+      for (int state = 0; state < 4; ++state) {
+        const bool frozen = state & 1;
+        const bool outside = state & 2;
         Rig r(false);
         r.settings.set_self_play_on_request(mode);
+        if (outside) {
+          r.settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+        }
         r.ui.set_no_input(no_input);
         r.ui.freeze_led_state_ = frozen;
+        r.Tick(8, true);
         r.settings.mutable_state()->gain = 123;
         uint32_t writes = test_writes;
         uint8_t media = r.settings.state().media;
-        // While frozen, the hold restarts automatic gain as in stock.
-        const bool request = mode && no_input && !frozen;
+        // A Manual start that is refused leaves the gain alone and warns.
+        const bool request = mode && no_input && !state;
+        const bool refused = mode && no_input && state;
         for (int hold = 0; hold < 2; ++hold) {
           // The hold acts on release (#289), however long it lasts.
           r.Down(SWITCH_MEDIA);
@@ -1406,13 +1413,17 @@ void TestSelfPlayHold() {
             r.Tick(1, true);
           }
           CHECK(!r.ui.self_play_requested());
-          CHECK(r.gain.restarts == (request ? 0 : hold));
+          const bool restart = !request && !refused;
+          CHECK(r.gain.restarts == (restart ? hold : 0));
           r.Up(SWITCH_MEDIA);
           CHECK(r.ui.self_play_requested() == request);
-          CHECK(r.gain.restarts == (request ? 0 : hold + 1));
-          if (request) {
-            CHECK(r.settings.state().gain == 123 && test_writes == writes);
+          CHECK(r.gain.restarts == (restart ? hold + 1 : 0));
+          CHECK(r.settings.state().gain == (restart ? 0 : 123));
+          if (!restart) {
+            CHECK(test_writes == writes);
           }
+          CHECK((r.ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+              r.ui.gestures_.cue_.pulses == PULSE_DOUBLE) == refused);
           r.ui.ClearSelfPlayRequest();
           CHECK(!r.ui.self_play_requested());
           CHECK(r.settings.state().media == media);
@@ -6055,6 +6066,44 @@ void TestLostCvTargetFallsBackToFeedback() {
   }
 }
 
+// The damping target is stored like width's: taps that move it write the
+// record once each, and a reload keeps it until the resonator is Off.
+void TestDampingTargetStorage() {
+  test_checker.Start("TestDampingTargetStorage");
+  Rig r(false);
+  r.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
+  CHECK(r.settings.SaveOptions());
+  r.ui.set_resonator_available(true);
+  r.settings.mutable_state()->assignable_cv_destination = 2;
+  r.settings.SaveState();
+  r.Tick(20, true);
+  uint32_t writes = test_writes;
+  r.Tap();
+  CHECK(r.ui.resonator_assigned());
+  // As [M] taps to width: one State and one record.
+  CHECK(test_writes > writes);
+  const uint32_t tap_writes = test_writes - writes;
+  Settings loaded;
+  CHECK(loaded.Init(false) && loaded.resonator_assigned());
+  CHECK(loaded.state().assignable_cv_destination == 0);
+  Rig width(false);
+  width.settings.set_stereo_width(128);
+  CHECK(width.settings.SaveOptions());
+  width.settings.mutable_state()->assignable_cv_destination = 2;
+  width.settings.SaveState();
+  width.Tick(20, true);
+  writes = test_writes;
+  width.Tap();
+  CHECK(width.settings.width_assigned());
+  CHECK(test_writes - writes == tap_writes);
+
+  Rig off(false);
+  off.settings.record_.cv_target = 3;
+  CHECK(off.settings.chunk_storage_.SaveRecord());
+  Settings cleared;
+  CHECK(cleared.Init(false) && !cleared.target_assigned());
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -6170,5 +6219,6 @@ int main() {
   TestRefusedGestureSaves();
   TestCalibrationCarriesRefusedRecord();
   TestLostCvTargetFallsBackToFeedback();
+  TestDampingTargetStorage();
   return test_checker.failures() ? 1 : 0;
 }

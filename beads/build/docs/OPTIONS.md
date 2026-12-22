@@ -84,7 +84,7 @@ Scale (tap SEED to step through):
 - **Stereo width:** Hold [A] and turn DRY/WET; fully CCW is Stock. The [A] LED shows the width as a meter; releasing [A] saves it. Once on, [M] can route CV to it (all three mix LEDs pulsing).
 - **Manual gain:** Hold [A] and turn FEEDBACK to set the input gain by hand; the [A] LED shows it as a meter. With an input patched, holding [A] for 1.5 s and releasing it returns to automatic gain.
 - **Grain diffusion:** Hold [A] and turn REVERB; fully CCW is none. Once set, [M] can route CV to it (REVERB LED pulsing) in Granular and Oliverb; the synths and Spectral skip it. A target chosen there stays when you change engine, and is idle where diffusion isn't played (delay mode, Spectral, Abyss and the synths).
-- **Wavetable synth (Manual):** With Synth start on Manual, both inputs unplugged and FREEZE off, hold [A] for about a second and a half and release it to start or stop it.
+- **Wavetable synth (Manual):** With Synth start on Manual, both inputs unplugged and FREEZE off, hold [A] for about a second and a half and release it to start or stop it. With FREEZE on or outside Granular, [A] flashes red twice and the input gain stays as it was.
 
 **Warning:** Don't hold SEED while powering on: it resets all settings to defaults (calibration is kept).
 

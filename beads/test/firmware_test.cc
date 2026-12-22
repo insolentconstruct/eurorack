@@ -4363,17 +4363,20 @@ void TestSpectralResonatorAssignment() {
   r.Settle();
   CHECK(processor.spectral());
   CHECK(!ui.resonator_assigned());
-  settings.mutable_state()->assignable_cv_destination = 2;
+  // The target is kept, idle: the CV does not move FEEDBACK.
+  float feedback[2];
+  for (int step = 0; step < 2; ++step) {
+    r.cv[CV_ADC_CHANNEL_ASSIGN] = step ? 10000 : 32768;
+    r.Tick(200, true);
+    feedback[step] = processor.spectral_processor_.feedback_;
+  }
+  CHECK(feedback[0] == feedback[1]);
+  // The next tap leaves it for FEEDBACK, which the CV then moves.
   TapAssign(&r);
   CHECK(!ui.resonator_assigned());
   CHECK(settings.state().assignable_cv_destination == 0);
-
-  // A control snapshot from the last granular block may still hold feedback.
-  processor.resonator_controls_.hold_feedback = true;
-  processor.resonator_controls_.feedback = 0.0f;
-  r.cv[CV_ADC_CHANNEL_ASSIGN] = 10000;
-  r.Tick(10, false);
-  CHECK(processor.spectral_processor_.feedback_ > 0.0f);
+  r.Tick(200, true);
+  CHECK(processor.spectral_processor_.feedback_ != feedback[0]);
 }
 
 void TestEffectResonatorAssignment() {
@@ -4390,20 +4393,20 @@ void TestEffectResonatorAssignment() {
       TapAssign(&r);
     }
     CHECK(ui.resonator_assigned());
-    // The reverbs replace the granular engine: the CV returns to FEEDBACK.
+    // The reverbs replace the granular engine: the target is idle there.
     settings.SetFeatureValue(FEATURE_PROCESSOR, modes[i]);
     r.Settle();
     CHECK(active_processor_mode == modes[i]);
     CHECK(!ui.resonator_assigned());
-    settings.mutable_state()->assignable_cv_destination = 2;
-    TapAssign(&r);
-    CHECK(!ui.resonator_assigned());
-    CHECK(settings.state().assignable_cv_destination == 0);
+    // In Abyss, [M] cycles a temporary destination and keeps the target.
+    if (modes[i] == PROCESSOR_ABYSS) {
+      CHECK(ui.abyss_cv_destination() == 0);
+      TapAssign(&r);
+      CHECK(ui.abyss_cv_destination() == 1);
+    }
     settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
     r.Settle();
     CHECK(active_processor_mode == PROCESSOR_GRANULAR);
-    settings.mutable_state()->assignable_cv_destination = 2;
-    TapAssign(&r);
     CHECK(ui.resonator_assigned());
   }
 }
@@ -4469,23 +4472,21 @@ void TestResonatorDampingCv() {
   SysTick_Handler();
   CHECK(!ui.resonator_assigned());
   ui.set_synth_mode(false);
-  // Turning the resonator off returns the CV to FEEDBACK.
-  TapAssign(&r);
-  TapAssign(&r);
-  TapAssign(&r);
+  SysTick_Handler();
   CHECK(ui.resonator_assigned());
+  // Saved: a power cycle keeps it.
+  settings.SaveOptions();
+  r.Reboot(false);
+  r.Settle();
+  CHECK(ui.resonator_assigned());
+  CHECK(settings.state().assignable_cv_destination == 0);
+  // Turning the resonator off returns the CV to FEEDBACK.
   settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_OFF);
+  settings.SaveOptions();
   r.Tick(2, true);
   CHECK(!ui.resonator_assigned());
-  CHECK(settings.state().assignable_cv_destination == 0);
-  // Not saved: a power cycle starts at FEEDBACK.
   settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
   r.Tick(2, true);
-  TapAssign(&r);
-  TapAssign(&r);
-  TapAssign(&r);
-  CHECK(ui.resonator_assigned());
-  r.Reboot(false);
   CHECK(!ui.resonator_assigned());
   CHECK(settings.state().assignable_cv_destination == 0);
 }

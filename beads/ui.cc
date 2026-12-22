@@ -161,7 +161,6 @@ void Ui::Init(
   seed_button_state_ = false;
   seed_button_locked_ = true;
   seed_led_state_ = false;
-  resonator_assigned_ = false;
   resonator_available_ = false;
   gestures_.Init(this, settings);
   processor_warning_ = false;
@@ -395,7 +394,6 @@ void Ui::Poll() {
             &press_time_[SWITCH_MEDIA]);
       } else if (chord_modifier(SWITCH_ASSIGN)) {
         settings_->set_width_assigned(false);
-        resonator_assigned_ = false;
         state->assignable_cv_destination = 3;
         state->assignable_cv_amount[i] = p->hidden_parameter() * 256.0f;
       }
@@ -429,10 +427,6 @@ void Ui::Poll() {
   resonator_ring_ = ShownValue(FEATURE_RESONATOR_RING, previewing);
   seed_latch_ = ShownValue(FEATURE_SEED_LATCH, previewing);
   time_scan_ = ShownValue(FEATURE_TIME_SCAN, previewing);
-  // Where the resonator cannot run, the CV goes back to FEEDBACK.
-  if (!resonator_available()) {
-    resonator_assigned_ = false;
-  }
   if (!previewing) {
     processor_mode_ = settings_->processor_mode();
     spectral_ = processor_mode_ == PROCESSOR_SPECTRAL;
@@ -568,7 +562,7 @@ void Ui::UpdateLeds() {
         const bool extended_assign = active_processor_ != PROCESSOR_ABYSS;
         const uint8_t destination = extended_assign
             ? state.assignable_cv_destination : abyss_cv_destination();
-        if (extended_assign && resonator_assigned_) {
+        if (extended_assign && settings_->resonator_assigned()) {
           // Page 5's LEDs, the resonator page.
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_FEEDBACK), triangle);
           leds_.set(Led(LED_ASSIGN_1 + MIX_PARAMETER_REVERB), triangle);

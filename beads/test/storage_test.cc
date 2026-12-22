@@ -1959,6 +1959,38 @@ void TestProfileNewAssignment() {
   }
 }
 
+// A profile that fixes the resonator Off keeps the damping target dormant;
+// one that fixes it on keeps it assigned.
+void TestProfileDampingTarget() {
+  test_checker.Start("TestProfileDampingTarget");
+  uint8_t b[kProfileSize];
+  for (int on = 0; on < 2; ++on) {
+    Wipe();
+    Settings s;
+    s.Init(false);
+    s.SetFeatureValue(FEATURE_RESONATOR, 1);
+    s.set_resonator_assigned(true);
+    s.SaveState();
+    ProfileTemplate(b);
+    for (int i = 0; i < b[5]; ++i) {
+      uint8_t* entry = b + 16 + 6 * i;
+      if (entry[0] == FEATURE_RESONATOR) {
+        entry[1] = PROFILE_FIXED;
+        entry[2] = on;
+        entry[3] = entry[4] = entry[5] = 0;
+      }
+    }
+    ProfileChecksum(b);
+    Settings fixed;
+    CHECK(fixed.Init(false, b));
+    CHECK(fixed.profile().entry(FEATURE_RESONATOR).state == PROFILE_FIXED);
+    CHECK(fixed.resonator_assigned() == bool(on));
+    fixed.SaveState();
+    CHECK(fixed.stored_record_.cv_target == 3);
+    CHECK(s.Init(false) && s.resonator_assigned());
+  }
+}
+
 void TestProfileDormantAmounts() {
   test_checker.Start("TestProfileDormantAmounts");
   uint8_t b[kProfileSize];
@@ -2390,6 +2422,7 @@ int main() {
   TestSavedFeaturePairs();
   TestPitchScale15();
   TestStockSettingsCarryOver();
+  TestProfileDampingTarget();
   TestProfileDormantAmounts();
   TestCarriedRecord();
   TestProfileNewAssignment();

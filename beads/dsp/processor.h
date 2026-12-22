@@ -88,9 +88,6 @@ struct ResonatorControls {
   float damping;
   float position;
   float amount;
-  // While the CV moves damping, FEEDBACK is the knob alone.
-  float feedback;
-  bool hold_feedback;
   const ResonatorModes* modes;
   float chord_gain;
 };
