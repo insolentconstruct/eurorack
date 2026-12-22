@@ -1088,11 +1088,10 @@ cases = [
   ('TestBandwidthReconfigure', 'firmware', 'beads/beads.cc',
     '  processor.ResetBandwidth();\n',
     ''),
-  # A reset on delay entry.
-  ('TestBandwidthClicks', 'bandwidth_filter', 'beads/dsp/processor_options.cc',
-    '  if (filtering) {\n    const float target',
-    '  if (!filtering) {\n    bandwidth_filter_.Reset();\n  } else {\n'
-    '    const float target'),
+  # The filter's state kept through delay mode.
+  ('TestBandwidthHandoffs', 'bandwidth_filter', 'beads/dsp/processor_options.cc',
+    '    bandwidth_filter_.Reset();\n',
+    ''),
   ('TestContinuousDelayPlayback', 'delay_mode', 'beads/dsp/processor.cc',
     'delay_mode_ != DELAY_MODE_NEVER &&\n'
     '      parameters.size.base > threshold ? 1.0f : -1.0f;',

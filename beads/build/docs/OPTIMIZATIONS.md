@@ -211,13 +211,12 @@ Audio differs by about -87 dBFS RMS at 16-bit, peaks -35 dBFS at 4-bit.
 (instructions, not cycles), 10 granular, spectral, synth and UI scenarios
 against the previous build with the same profile: with no other options,
 output and instructions per audio block are identical, and the stock
-`Processor::Process` paths disassemble the same. With TIME scan and the gentle
-mix law the output is identical and a block runs 0 to 12 more instructions. The
-options block is larger by the inlined filter. With **Grains too** and the knob
-at noon the filter returns before any per-sample work; a steady block still
-runs 57 to 113 more instructions than with the same other options, and 294 more
-than stock when it is the only option, as any option switches to the options
-block. Cycles and stack are not
+`Processor::Process` paths disassemble the same. With the gentle mix law, alone
+or with TIME scan, the output is identical and a block runs 0 to 8 more
+instructions. The options block is larger by the inlined filter. With **Grains
+too** and the knob at noon the filter returns before any per-sample work; a
+steady block still runs 290 more instructions than stock when it is the only
+option, as any option switches to the options block. Cycles and stack are not
 measured ([TESTING.md](TESTING.md#grain-bandwidth-timing-not-yet-measured)).
 
 **Untried ideas** (none fits the rules below): whole-block rendering per granular grain (changes the sound through feedback and per-sample triggers); delay versus granular as a per-block template (1.7k slower); the local-sum idea in the multitap delay (not the peak).

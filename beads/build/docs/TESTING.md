@@ -61,7 +61,10 @@ All 26 host test programs pass and all 1,269 deliberate faults are detected.
 
 ### Grain bandwidth timing (not yet measured)
 
-The cycles of Bandwidth's **Grains too** have not been measured on any board. A later timing
+The cycles of Bandwidth's **Grains too** have not been measured on any board. An
+active filter runs two state variable filters per sample, one per channel, and
+each row records the worst time from the DMA event to the end of the cache
+clean, with the margin left to the deadline. A later timing
 build needs these rows, each against a matched row with **Delay only**. The
 filter is switched on by a profile (feature ID 56), and the existing callback
 and interrupt counters cover it.
@@ -471,7 +474,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | abyss | 9 | 44 |
 | attack | 5 | 24 |
 | backup | 34 | 247 |
-| bandwidth_filter | 9 | 43 |
+| bandwidth_filter | 9 | 44 |
 | clouds | 5 | 17 |
 | codec | 9 | 82 |
 | delay | 14 | 50 |
@@ -495,7 +498,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **617** | **5,031** |
+| **Total** | **617** | **5,032** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -665,7 +668,7 @@ External checks; scripts and results are not in this repository.
 ## Totals and release builds
 
 The 27 host programs in the table below hold 617 named test sections and
-5,031 assertion sites; the mutation check has 1,325 deliberate fault patterns.
+5,032 assertion sites; the mutation check has 1,325 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),

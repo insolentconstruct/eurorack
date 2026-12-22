@@ -483,10 +483,9 @@ void TestBandwidthClicks() {
           steps.Finish(r);
           event[on][delay] = steps.event;
           settled[on][delay] = steps.settled;
-          // The filter is left as it was for the delay's fade.
           if (on && delay) {
             CHECK(r->processor.delay_mode_transition_ > 0.0f);
-            CHECK(!r->processor.bandwidth_filter_.bypassed());
+            CHECK(r->processor.bandwidth_filter_.bypassed());
           }
         }
         delete r;
@@ -518,7 +517,8 @@ void TestBandwidthHandoffs() {
   CHECK(filter.bypassed());
   r->parameters.size.attenuverter = -0.6f;
   r->Run(101);
-  // Delay: the filter does not run, and resumes where it was.
+  // Delay empties the filter: SIZE CV patched meanwhile finds nothing of the
+  // earlier sound to fade out into the reverb.
   r->parameters.size.base = 1.0f;
   int blocks = 0;
   while (r->processor.delay_mode_transition_ <= 0.0f && blocks < 8000) {
@@ -526,12 +526,18 @@ void TestBandwidthHandoffs() {
     ++blocks;
   }
   CHECK(r->processor.delay_mode_transition_ > 0.0f);
-  const float held = filter.offset_;
-  r->parameters.size.attenuverter = 0.6f;
   r->Run(4000);
-  CHECK(filter.offset_ == held);
-  r->parameters.size.attenuverter = -0.6f;
+  CHECK(filter.bypassed());
+  r->parameters.size.has_cv = true;
   r->parameters.size.base = 0.5f;
+  while (r->processor.delay_mode_transition_ > 0.0f && blocks < 16000) {
+    r->Run(1);
+    ++blocks;
+  }
+  // The first block of grains again.
+  r->Run(1);
+  CHECK(filter.bypassed());
+  r->parameters.size.has_cv = false;
   r->Run(8000);
   CHECK(!filter.bypassed());
   // Reset, as after a reconfigure, it ramps in from bypass.

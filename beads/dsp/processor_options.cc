@@ -416,6 +416,8 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       ? delay_controller_.tap_gain(synchronized)
       : 1.0f;
   if (delay_mode) {
+    // Bandwidth restarts from bypass when the grains come back.
+    bandwidth_filter_.Reset();
     trigger_generator_.EndClockTracking();
     const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
     if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
@@ -566,9 +568,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     }
   }
 
-  // After the diffuser, outside the feedback loop. Delay mode has its own
-  // filter, and is reached where the wet side is silent: this one keeps its
-  // state meanwhile.
+  // After the diffuser, outside the feedback loop.
   if (filtering) {
     const float target = filter_knob ? DelayFilterDetent(
         0.5f * (1.0f + input_parameters.size.attenuverter)) - 0.5f : 0.0f;
