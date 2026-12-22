@@ -1025,7 +1025,7 @@ full hold the loop bypasses damping and shimmer.
 
 Abyss uses both recording banks (512 KiB and 256 KiB) and runs at 24, 32
 and 48 kHz. The [RC1 module timing runs](TESTING.md#release-candidate-1)
-passed at all three rates. For the measured Bright digital workload at
+passed at all three rates. For the measured Sunny tape workload at
 48 kHz, the callback peaked at 32,541 cycles and the full interrupt at
 33,675 cycles.
 
