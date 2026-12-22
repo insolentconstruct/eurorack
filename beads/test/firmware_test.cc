@@ -6653,6 +6653,41 @@ void TestGrainVoiceSynthChange() {
   }
 }
 
+// Synth reverb tail set to Clear empties the tank between the voice and a
+// synth, either way.
+void TestGrainVoiceReverbTail() {
+  test_checker.Start("TestGrainVoiceReverbTail");
+  extern uint16_t reverb_buffer[];
+  Rig r(false, true);
+  settings.set_synth(SYNTH_PLAITS);
+  settings.SaveState();
+  const uint8_t pairs[] = { FEATURE_GRAIN_VOICE, 1, FEATURE_SYNTH_TAIL, 1 };
+  BootWithProfile(&r, pairs, 2);
+  PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 60000;
+  r.StartAutomatic();
+  CHECK(grain_voice_playing);
+  for (int voice = 0; voice < 2; ++voice) {
+    r.Tick(500, true);
+    bool used = false;
+    for (int i = 0; i < 32768 && !used; ++i) {
+      used = reverb_buffer[i] != 0;
+    }
+    CHECK(used);
+    settings.set_synth(voice ? SYNTH_PLAITS : SYNTH_BEADS);
+    ui.LoadOptions();
+    for (int i = 0; i < 2000 && grain_voice_playing == !voice; ++i) {
+      r.Tick(1, true);
+    }
+    CHECK(grain_voice_playing == bool(voice));
+    bool empty = true;
+    for (int i = 0; i < 32768 && empty; ++i) {
+      empty = reverb_buffer[i] == 0;
+    }
+    CHECK(empty);
+    r.Settle();
+  }
+}
+
 // Autosave is off with the voice; a recording saved before is kept, and a
 // thaw refused for a low supply is still saved, after which it no longer
 // restores.
@@ -6892,6 +6927,7 @@ int main() {
   TestGrainVoiceMediaButton();
   TestGrainVoiceManualStart();
   TestGrainVoiceSynthChange();
+  TestGrainVoiceReverbTail();
   TestGrainVoiceBackup();
   TestGrainVoiceStartChord();
   TestGrainVoiceChords();

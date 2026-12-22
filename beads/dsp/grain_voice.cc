@@ -43,6 +43,7 @@ void GrainVoice::Init() {
 }
 
 void GrainVoice::Start(uint8_t* ram) {
+  Init();
 #ifdef PLAITS_BLOBS
   voice_.Init(ram);
 #else
