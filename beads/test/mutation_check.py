@@ -162,6 +162,17 @@ cases = [
     '  if (trigger || drone_) {\n    UpdatePatches(p, true);\n  }'),
   ('TestSpeechKeepsHarmonics', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
     'return model == kPlaitsSpeechModel ||', 'return false &&'),
+  ('TestChiptuneSetAtTrigger', 'plaits_synth', 'plaits/dsp/engine2/chiptune_engine.cc',
+    '    if (parameters.trigger & TRIGGER_RISING_EDGE) {',
+    '    chords_.set_chord(parameters.harmonics);\n'
+    '    chords_.Sort();\n'
+    '    if (parameters.trigger & TRIGGER_RISING_EDGE) {'),
+  ('TestChiptuneSetAtTrigger', 'plaits_synth', 'plaits/dsp/engine2/chiptune_engine.cc',
+    '    if (parameters.trigger & TRIGGER_RISING_EDGE) {',
+    '    if (arpeggiator_pattern_selector_.Process(parameters.timbre) > 3) {\n'
+    '      arpeggiator_.Clock(chords_.num_notes());\n'
+    '    }\n'
+    '    if (parameters.trigger & TRIGGER_RISING_EDGE) {'),
   ('TestClippedDrawKept', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
     'return x.value(NULL, 0, 1.0f, !x.has_cv);', 'return x.value();'),
   ('TestClippedDrawKept', 'plaits_synth', 'beads/dsp/plaits_synth.cc',

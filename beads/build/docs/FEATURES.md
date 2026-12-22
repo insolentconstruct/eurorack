@@ -235,7 +235,7 @@ While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and pre
 | **SHAPE** | MORPH |
 | **DRY/WET** | Decay |
 
-TIME, SIZE and SHAPE, with their CVs, change notes while they sound. PITCH moves the newest note; earlier notes keep their pitch. As on Plaits, a 6-op FM note keeps the patch TIME picked when it was triggered; Speech and LPC Words notes keep TIME too.
+TIME, SIZE and SHAPE, with their CVs, change notes while they sound. PITCH moves the newest note; earlier notes keep their pitch. As on Plaits, a 6-op FM note keeps the patch TIME picked when it was triggered, and a square-wave chords note its TIME chord and SIZE arpeggio; Speech and LPC Words notes keep TIME too.
 
 **FREEZE** sustains the notes. The drums and a few other models keep their own decay. From fully CCW to fully CW, **FEEDBACK** selects:
 

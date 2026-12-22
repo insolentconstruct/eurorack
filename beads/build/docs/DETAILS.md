@@ -49,7 +49,8 @@ Drizzlet can play six Mutable Instruments Plaits voices in place of the wavetabl
 - TIME, SIZE and SHAPE are Plaits' HARMONICS, TIMBRE and MORPH.
 - DRY/WET sets decay and FREEZE sustains, through Plaits' low-pass gate. As on Plaits, models with their own envelope bypass it: string, modal, drums, six-operator FM, square-wave chords and speech words.
 - SEED, SEED gates and DENSITY play notes as they play grains; each note takes the next of six voices. At DENSITY noon with SEED unpatched, the last voice drones until SEED plays a note.
-- The knobs and CVs of TIME, SIZE and SHAPE act on notes while they sound, as on Plaits, and each note keeps the random offsets its attenurandomizers gave it. As on Plaits, a 6-op FM note keeps the patch TIME picked when it was triggered. Speech and LPC Words notes keep their TIME until the next note, so a word is not cut off; a drone follows TIME in every model.
+- The knobs and CVs of TIME, SIZE and SHAPE act on notes while they sound, as on Plaits, and each note keeps the random offsets its attenurandomizers gave it. As on Plaits, a 6-op FM note keeps the patch TIME picked when it was triggered, and a square-wave chords and arpeggios note keeps the chord TIME picked and the arpeggio pattern SIZE picked (in a drone both are live). Speech and LPC Words notes keep their TIME until the next note, so a word is not cut off; a drone follows TIME in every model.
+- The inharmonic string and string machine models follow the knobs and CV exactly as on Plaits. On a ringing string, moving TIME (dispersion) can switch the feedback tap at once; the string machine sets its filter and chorus from SIZE each block without smoothing, so a CV step is heard as a step.
 - PITCH and its CV move the newest note while it sounds; earlier notes keep their pitch. The PITCH attenurandomizer offsets each note. Pitch scale applies; Random pitch steps does not.
 - REVERB, quality and stereo width work as usual.
 

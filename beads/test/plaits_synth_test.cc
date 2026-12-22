@@ -567,6 +567,56 @@ void TestFmPatchSetAtTrigger() {
   CHECK(hash[0] != hash[1]);
 }
 
+// Six frozen Chiptune notes, then a seventh. After the six, TIME (moved 1) or
+// SIZE (moved 2) goes elsewhere. Hashes what plays before and after the
+// seventh.
+void ChiptuneNotes(int moved, uint32_t* held, uint32_t* next) {
+  Reset();
+  Controls c;
+  c.mix.feedback = ModelCentre(7);
+  c.mix.reverb_amount = 0.0f;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.time.base = 0.2f;
+  c.p.size.base = 0.2f;
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Play(&c);
+  }
+  c.freeze = true;
+  if (moved == 1) {
+    c.p.time.base = 0.8f;
+  } else if (moved == 2) {
+    // Arpeggio down instead of up, so the second note differs.
+    c.p.size.base = 0.45f;
+  }
+  uint32_t* hash[2] = { held, next };
+  for (int part = 0; part < 2; ++part) {
+    if (part) {
+      Play(&c);
+    }
+    *hash[part] = 2166136261U;
+    for (int block = 0; block < 500; ++block) {
+      FloatFrame out[kBlockSize];
+      Block(c, out);
+      *hash[part] = Fnv(out, sizeof(out), *hash[part]);
+    }
+  }
+}
+
+// As on Plaits, triggered Chiptune notes keep the chord (TIME) and arpeggio
+// pattern (SIZE) of their rising edge; the next trigger takes the new ones.
+void TestChiptuneSetAtTrigger() {
+  test_checker.Start("TestChiptuneSetAtTrigger");
+  uint32_t held, next;
+  ChiptuneNotes(0, &held, &next);
+  for (int moved = 1; moved <= 2; ++moved) {
+    uint32_t moved_held, moved_next;
+    ChiptuneNotes(moved, &moved_held, &moved_next);
+    CHECK(moved_held == held);
+    CHECK(moved_next != next);
+  }
+}
+
 // SIZE of every voice after six notes, or a drone, started at `start` and
 // moved to noon, with CV adding a random amount to it.
 void RandomSize(float start, bool drone, float* timbre) {
@@ -1240,6 +1290,7 @@ int main() {
   TestSustainedNoteHearsSize();
   TestSpeechKeepsHarmonics();
   TestFmPatchSetAtTrigger();
+  TestChiptuneSetAtTrigger();
   TestClippedDrawKept();
   TestBankDetents();
   TestFreezeSustains();
