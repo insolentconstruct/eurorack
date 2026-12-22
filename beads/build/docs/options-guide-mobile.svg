@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="390" height="7712.102362204724"
- viewBox="0 0 390 7712.102362204724" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="7762.102362204724"
+ viewBox="0 0 390 7762.102362204724" role="img" aria-labelledby="title desc">
 <title id="title">Drizzlet hidden options guide</title>
 <desc id="desc">Five pages of mix knob settings with quality LED [A] colour and blink
 indications. Full text version in OPTIONS.md.</desc>
@@ -106,11 +106,11 @@ indications. Full text version in OPTIONS.md.</desc>
 <text x="22" y="1244.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">By default, hold [A] and press FREEZE [B]</text>
 <text x="22" y="1265.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">to start a fresh recording window and clear</text>
 <text x="22" y="1286.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">the FREEZE latch in Granular. In Spectral,</text>
-<text x="22" y="1307.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Oliverb and Abyss, FREEZE stays as it was</text>
-<text x="22" y="1328.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">and [A] flashes red twice. During Plaits or</text>
-<text x="22" y="1349.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Rings play, this chord steps banks or</text>
-<text x="22" y="1370.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">polyphony. Otherwise it runs the profile&#x27;s</text>
-<text x="22" y="1391.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">action.</text>
+<text x="22" y="1307.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Oliverb, Abyss and Resonestor, FREEZE stays</text>
+<text x="22" y="1328.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">as it was and [A] flashes red twice. During</text>
+<text x="22" y="1349.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Plaits or Rings play, this chord steps</text>
+<text x="22" y="1370.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">banks or polyphony. Otherwise it runs the</text>
+<text x="22" y="1391.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">profile&#x27;s action.</text>
 <text x="22" y="1422.1023622047244" font-size="16" font-weight="bold" fill="#222" text-anchor="start">Plaits banks</text>
 <text x="22" y="1444.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">With the Plaits synth playing, FEEDBACK</text>
 <text x="22" y="1465.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">selects one of eight models and [A]+FREEZE</text>
@@ -137,8 +137,8 @@ indications. Full text version in OPTIONS.md.</desc>
 <text x="22" y="1939.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Oliverb; the synths and Spectral skip it. A</text>
 <text x="22" y="1960.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">target chosen there stays when you change</text>
 <text x="22" y="1981.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">engine, and is idle where diffusion isn&#x27;t</text>
-<text x="22" y="2002.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">played (delay mode, Spectral, Abyss and the</text>
-<text x="22" y="2023.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">synths).</text>
+<text x="22" y="2002.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">played (delay mode, Spectral, Abyss,</text>
+<text x="22" y="2023.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Resonestor and the synths).</text>
 <text x="22" y="2054.102362204724" font-size="16" font-weight="bold" fill="#222" text-anchor="start">Wavetable synth (Manual)</text>
 <text x="22" y="2076.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">With Synth start on Manual, both inputs</text>
 <text x="22" y="2097.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">unplugged and FREEZE off, hold [A] for</text>
@@ -334,264 +334,270 @@ indications. Full text version in OPTIONS.md.</desc>
 <text x="22" y="4613.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">FEEDBACK: Processor</text>
 <circle cx="195.0" cy="4685.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
 <path d="M 195.0 4685.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 4709.745 A 37 37 0 0 1 158.878 4677.088" fill="none" stroke="#555" stroke-width="3"/>
-<text x="143.72" y="4703.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Granular</text>
-<path d="M 163.791 4665.228 A 37 37 0 0 1 188.581 4648.663" fill="none" stroke="#555" stroke-width="3"/>
-<text x="165.55" y="4646.03" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Spectral</text>
-<path d="M 201.419 4648.663 A 37 37 0 0 1 226.209 4665.228" fill="none" stroke="#555" stroke-width="3"/>
-<text x="224.45" y="4646.03" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Oliverb</text>
-<path d="M 231.122 4677.088 A 37 37 0 0 1 222.600 4709.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="246.28" y="4703.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Abyss</text>
-<path d="M 159.389 4675.059 A 37 37 0 0 1 162.718 4667.023" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 190.651 4648.359 A 37 37 0 0 1 199.349 4648.359" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 227.282 4667.023 A 37 37 0 0 1 230.611 4675.059" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="4725.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="4730.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Granular (Stock)</text>
-<text x="47" y="4749.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="4769.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="4774.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Spectral</text>
-<text x="47" y="4793.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<circle cx="31" cy="4813.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
-<text x="47" y="4818.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Oliverb</text>
-<text x="47" y="4837.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
-<circle cx="31" cy="4857.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="4862.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Abyss</text>
-<text x="47" y="4881.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; slow blink</text>
-<text x="22" y="4906.102362204724" font-size="15" font-weight="bold" fill="#bd3030" text-anchor="start">Granular ↔ Spectral resets the recording.</text>
-<text x="22" y="4952.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">DRY/WET: Synth</text>
-<circle cx="195.0" cy="5024.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
-<path d="M 195.0 5024.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 5048.745 A 37 37 0 0 1 164.203 5003.595" fill="none" stroke="#555" stroke-width="3"/>
-<text x="142.13" y="5032.85" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Beads</text>
-<path d="M 174.492 4993.306 A 37 37 0 0 1 215.508 4993.306" fill="none" stroke="#555" stroke-width="3"/>
-<text x="195.0" y="4976.1" font-size="15" font-weight="normal" fill="#222" text-anchor="middle">Plaits</text>
-<path d="M 225.797 5003.595 A 37 37 0 0 1 222.600 5048.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="247.87" y="5032.85" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Rings</text>
-<path d="M 165.412 5001.887 A 37 37 0 0 1 172.784 4994.514" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 217.216 4994.514 A 37 37 0 0 1 224.588 5001.887" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="5064.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="5069.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Beads (Stock)</text>
-<text x="47" y="5088.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="5108.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="5113.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Plaits</text>
-<text x="47" y="5132.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<circle cx="31" cy="5152.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
-<text x="47" y="5157.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Rings</text>
-<text x="47" y="5176.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
-<text x="22" y="5221.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">REVERB: Synth start</text>
-<circle cx="195.0" cy="5293.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
-<path d="M 195.0 5293.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 5317.745 A 37 37 0 0 1 187.725 5256.825" fill="none" stroke="#555" stroke-width="3"/>
-<text x="144.72" y="5281.33" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Auto</text>
-<path d="M 202.275 5256.825 A 37 37 0 0 1 222.600 5317.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="245.28" y="5281.33" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Manual</text>
-<path d="M 189.787 5256.471 A 37 37 0 0 1 200.213 5256.471" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="5333.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="5338.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Automatic (Stock)</text>
-<text x="47" y="5357.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="5377.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="5382.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Manual</text>
-<text x="47" y="5401.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<text x="22" y="5446.102362204724" font-size="20" font-weight="bold" fill="#222" text-anchor="start">PAGE 4</text>
-<text x="122" y="5446.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">F</text>
-<circle cx="143" cy="5441.102362204724" r="7" fill="#222" stroke="#333" stroke-width="2"/>
-<text x="172" y="5446.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">D/W</text>
-<circle cx="214" cy="5441.102362204724" r="7" fill="#222" stroke="#333" stroke-width="2"/>
-<text x="243" y="5446.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">R</text>
-<circle cx="265" cy="5441.102362204724" r="7" fill="white" stroke="#333" stroke-width="2"/>
-<text x="278" y="5446.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">pulsing</text>
-<text x="22" y="5480.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">FEEDBACK: LED brightness</text>
-<circle cx="195.0" cy="5552.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
-<path d="M 195.0 5552.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 5576.745 A 37 37 0 0 1 158.878 5544.088" fill="none" stroke="#555" stroke-width="3"/>
-<text x="143.72" y="5570.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">100%</text>
-<path d="M 163.791 5532.228 A 37 37 0 0 1 188.581 5515.663" fill="none" stroke="#555" stroke-width="3"/>
-<text x="165.55" y="5513.03" font-size="15" font-weight="normal" fill="#222" text-anchor="end">66%</text>
-<path d="M 201.419 5515.663 A 37 37 0 0 1 226.209 5532.228" fill="none" stroke="#555" stroke-width="3"/>
-<text x="224.45" y="5513.03" font-size="15" font-weight="normal" fill="#222" text-anchor="start">33%</text>
-<path d="M 231.122 5544.088 A 37 37 0 0 1 222.600 5576.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="246.28" y="5570.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">15%</text>
-<path d="M 159.389 5542.059 A 37 37 0 0 1 162.718 5534.023" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 190.651 5515.359 A 37 37 0 0 1 199.349 5515.359" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 227.282 5534.023 A 37 37 0 0 1 230.611 5542.059" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="5592.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="5597.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">100%</text>
-<text x="47" y="5616.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="5636.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="5641.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">66%</text>
-<text x="47" y="5660.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<circle cx="31" cy="5680.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
-<text x="47" y="5685.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">33%</text>
-<text x="47" y="5704.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
-<circle cx="31" cy="5724.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="5729.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">15%</text>
-<text x="47" y="5748.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; slow blink</text>
-<text x="22" y="5793.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">DRY/WET: SEED latch</text>
-<circle cx="195.0" cy="5865.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
-<path d="M 195.0 5865.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 5889.745 A 37 37 0 0 1 158.878 5857.088" fill="none" stroke="#555" stroke-width="3"/>
-<text x="143.72" y="5883.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Off</text>
-<path d="M 163.791 5845.228 A 37 37 0 0 1 188.581 5828.663" fill="none" stroke="#555" stroke-width="3"/>
-<text x="165.55" y="5826.03" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Ignore</text>
-<path d="M 201.419 5828.663 A 37 37 0 0 1 226.209 5845.228" fill="none" stroke="#555" stroke-width="3"/>
-<text x="224.45" y="5826.03" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Sync</text>
-<path d="M 231.122 5857.088 A 37 37 0 0 1 222.600 5889.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="246.28" y="5883.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Add</text>
-<path d="M 159.389 5855.059 A 37 37 0 0 1 162.718 5847.023" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 190.651 5828.359 A 37 37 0 0 1 199.349 5828.359" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 227.282 5847.023 A 37 37 0 0 1 230.611 5855.059" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="5905.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="5910.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Off</text>
-<text x="47" y="5929.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="5949.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="5954.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Ignore</text>
-<text x="47" y="5973.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<circle cx="31" cy="5993.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
-<text x="47" y="5998.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Sync</text>
-<text x="47" y="6017.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
-<circle cx="31" cy="6037.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="6042.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Add</text>
-<text x="47" y="6061.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
-<text x="22" y="6106.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">REVERB: Limiter</text>
-<circle cx="195.0" cy="6178.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
-<path d="M 195.0 6178.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 6202.745 A 37 37 0 0 1 164.203 6157.595" fill="none" stroke="#555" stroke-width="3"/>
-<text x="142.13" y="6186.85" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Stock</text>
-<path d="M 174.492 6147.306 A 37 37 0 0 1 215.508 6147.306" fill="none" stroke="#555" stroke-width="3"/>
-<text x="195.0" y="6130.1" font-size="15" font-weight="normal" fill="#222" text-anchor="middle">Fast</text>
-<path d="M 225.797 6157.595 A 37 37 0 0 1 222.600 6202.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="247.87" y="6186.85" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Off</text>
-<path d="M 165.412 6155.887 A 37 37 0 0 1 172.784 6148.514" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 217.216 6148.514 A 37 37 0 0 1 224.588 6155.887" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="6218.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="6223.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Stock</text>
-<text x="47" y="6242.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="6262.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="6267.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Fast release</text>
-<text x="47" y="6286.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<circle cx="31" cy="6306.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
-<text x="47" y="6311.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Off</text>
-<text x="47" y="6330.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
-<text x="22" y="6375.102362204724" font-size="20" font-weight="bold" fill="#222" text-anchor="start">PAGE 5</text>
-<text x="122" y="6375.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">F</text>
-<circle cx="143" cy="6370.102362204724" r="7" fill="#222" stroke="#333" stroke-width="2"/>
-<text x="172" y="6375.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">D/W</text>
-<circle cx="214" cy="6370.102362204724" r="7" fill="white" stroke="#333" stroke-width="2"/>
-<text x="243" y="6375.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">R</text>
-<circle cx="265" cy="6370.102362204724" r="7" fill="#222" stroke="#333" stroke-width="2"/>
-<text x="278" y="6375.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">pulsing</text>
-<text x="22" y="6409.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">FEEDBACK: Resonator</text>
-<circle cx="195.0" cy="6481.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
-<path d="M 195.0 6481.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 6505.745 A 37 37 0 0 1 158.006 6481.742" fill="none" stroke="#555" stroke-width="3"/>
-<text x="145.65" y="6505.42" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Off</text>
-<path d="M 160.014 6469.062 A 37 37 0 0 1 172.738 6451.549" fill="none" stroke="#555" stroke-width="3"/>
-<text x="152.12" y="6454.95" font-size="15" font-weight="normal" fill="#222" text-anchor="end">After</text>
-<path d="M 184.176 6445.721 A 37 37 0 0 1 205.824 6445.721" fill="none" stroke="#555" stroke-width="3"/>
-<text x="195.0" y="6433.1" font-size="15" font-weight="normal" fill="#222" text-anchor="middle">Before</text>
-<path d="M 217.262 6451.549 A 37 37 0 0 1 229.986 6469.062" fill="none" stroke="#555" stroke-width="3"/>
-<text x="237.88" y="6454.95" font-size="15" font-weight="normal" fill="#222" text-anchor="start">In the feedback</text>
-<path d="M 231.994 6481.742 A 37 37 0 0 1 222.600 6505.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="244.35" y="6505.42" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Chord</text>
-<path d="M 158.029 6479.650 A 37 37 0 0 1 159.389 6471.059" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 174.444 6450.338 A 37 37 0 0 1 182.194 6446.389" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 207.806 6446.389 A 37 37 0 0 1 215.556 6450.338" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 230.611 6471.059 A 37 37 0 0 1 231.971 6479.650" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="6527.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="6532.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Off (stock)</text>
-<text x="47" y="6551.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="6571.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="6576.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">After the grains</text>
-<text x="47" y="6595.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<circle cx="31" cy="6615.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
-<text x="47" y="6620.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Before the buffer</text>
-<text x="47" y="6639.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
-<circle cx="31" cy="6659.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="6664.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">In the feedback</text>
-<text x="47" y="6683.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; slow blink</text>
-<circle cx="31" cy="6703.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="6708.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Chord</text>
-<text x="47" y="6727.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
-<text x="22" y="6752.102362204724" font-size="15" font-weight="bold" fill="#bd3030" text-anchor="start">SEED and hits strike it.</text>
-<text x="22" y="6798.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">DRY/WET: Resonator material</text>
-<circle cx="195.0" cy="6870.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
-<path d="M 195.0 6870.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 6894.745 A 37 37 0 0 1 160.513 6883.507" fill="none" stroke="#555" stroke-width="3"/>
-<text x="149.81" y="6902.79" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Wood</text>
-<path d="M 158.009 6870.916 A 37 37 0 0 1 158.878 6862.088" fill="none" stroke="#555" stroke-width="3"/>
-<text x="142.26" y="6869.91" font-size="15" font-weight="normal" fill="#222" text-anchor="end">String</text>
-<path d="M 163.791 6850.228 A 37 37 0 0 1 169.419 6843.370" fill="none" stroke="#555" stroke-width="3"/>
-<text x="154.03" y="6841.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Glass</text>
-<path d="M 180.092 6836.238 A 37 37 0 0 1 188.581 6833.663" fill="none" stroke="#555" stroke-width="3"/>
-<text x="179.61" y="6824.38" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Bell</text>
-<path d="M 201.419 6833.663 A 37 37 0 0 1 209.908 6836.238" fill="none" stroke="#555" stroke-width="3"/>
-<text x="210.39" y="6824.38" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Marimba</text>
-<path d="M 220.581 6843.370 A 37 37 0 0 1 226.209 6850.228" fill="none" stroke="#555" stroke-width="3"/>
-<text x="235.97" y="6841.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Drum</text>
-<path d="M 231.122 6862.088 A 37 37 0 0 1 231.991 6870.916" fill="none" stroke="#555" stroke-width="3"/>
-<text x="247.74" y="6869.91" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Bowl</text>
-<path d="M 229.487 6883.507 A 37 37 0 0 1 222.600 6894.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="240.19" y="6902.79" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Gong</text>
-<path d="M 159.811 6881.536 A 37 37 0 0 1 158.114 6873.005" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 159.389 6860.059 A 37 37 0 0 1 162.718 6852.023" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 170.970 6841.967 A 37 37 0 0 1 178.202 6837.135" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 190.651 6833.359 A 37 37 0 0 1 199.349 6833.359" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 211.798 6837.135 A 37 37 0 0 1 219.030 6841.967" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 227.282 6852.023 A 37 37 0 0 1 230.611 6860.059" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 231.886 6873.005 A 37 37 0 0 1 230.189 6881.536" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="6924.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="6929.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Wood</text>
-<text x="47" y="6948.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="6968.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="6973.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">String</text>
-<text x="47" y="6992.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<circle cx="31" cy="7012.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
-<text x="47" y="7017.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Glass</text>
-<text x="47" y="7036.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
-<circle cx="31" cy="7056.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="7061.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Bell</text>
-<text x="47" y="7080.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
-<circle cx="31" cy="7100.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="7105.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Marimba</text>
-<text x="47" y="7124.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; slow blink</text>
-<circle cx="31" cy="7144.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="7149.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Drum</text>
-<text x="47" y="7168.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; slow blink</text>
-<circle cx="31" cy="7188.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="1 3"/>
-<text x="47" y="7193.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Bowl</text>
-<text x="47" y="7212.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; fast blink</text>
-<circle cx="31" cy="7232.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2" stroke-dasharray="1 3"/>
-<text x="47" y="7237.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Gong</text>
-<text x="47" y="7256.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; fast blink</text>
-<text x="22" y="7301.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">REVERB: Resonator ring time</text>
-<circle cx="195.0" cy="7373.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
-<path d="M 195.0 7373.102362204724 v -16" stroke="#222" stroke-width="2"/>
-<path d="M 167.400 7397.745 A 37 37 0 0 1 158.878 7365.088" fill="none" stroke="#555" stroke-width="3"/>
-<text x="143.72" y="7391.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Short</text>
-<path d="M 163.791 7353.228 A 37 37 0 0 1 188.581 7336.663" fill="none" stroke="#555" stroke-width="3"/>
-<text x="165.55" y="7334.03" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Medium</text>
-<path d="M 201.419 7336.663 A 37 37 0 0 1 226.209 7353.228" fill="none" stroke="#555" stroke-width="3"/>
-<text x="224.45" y="7334.03" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Long</text>
-<path d="M 231.122 7365.088 A 37 37 0 0 1 222.600 7397.745" fill="none" stroke="#555" stroke-width="3"/>
-<text x="246.28" y="7391.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Very long</text>
-<path d="M 159.389 7363.059 A 37 37 0 0 1 162.718 7355.023" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 190.651 7336.359 A 37 37 0 0 1 199.349 7336.359" fill="none" stroke="#aaa" stroke-width="8"/>
-<path d="M 227.282 7355.023 A 37 37 0 0 1 230.611 7363.059" fill="none" stroke="#aaa" stroke-width="8"/>
-<circle cx="31" cy="7413.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
-<text x="47" y="7418.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Short</text>
-<text x="47" y="7437.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
-<circle cx="31" cy="7457.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
-<text x="47" y="7462.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Medium</text>
-<text x="47" y="7481.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
-<circle cx="31" cy="7501.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
-<text x="47" y="7506.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Long</text>
-<text x="47" y="7525.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
-<circle cx="31" cy="7545.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="47" y="7550.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Very long</text>
-<text x="47" y="7569.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
-<text x="22" y="7619.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Author: Insolent Construct • Control</text>
-<text x="22" y="7640.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">sketch • Panel layout from the Mutable</text>
-<text x="22" y="7661.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Instruments Beads panel file, geometry</text>
-<text x="22" y="7682.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">only (CC BY-SA 3.0).</text>
+<path d="M 167.400 4709.745 A 37 37 0 0 1 158.006 4685.742" fill="none" stroke="#555" stroke-width="3"/>
+<text x="145.65" y="4709.42" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Granular</text>
+<path d="M 160.014 4673.062 A 37 37 0 0 1 172.738 4655.549" fill="none" stroke="#555" stroke-width="3"/>
+<text x="152.12" y="4658.95" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Spectral</text>
+<path d="M 184.176 4649.721 A 37 37 0 0 1 205.824 4649.721" fill="none" stroke="#555" stroke-width="3"/>
+<text x="195.0" y="4637.1" font-size="15" font-weight="normal" fill="#222" text-anchor="middle">Oliverb</text>
+<path d="M 217.262 4655.549 A 37 37 0 0 1 229.986 4673.062" fill="none" stroke="#555" stroke-width="3"/>
+<text x="237.88" y="4658.95" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Abyss</text>
+<path d="M 231.994 4685.742 A 37 37 0 0 1 222.600 4709.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="244.35" y="4709.42" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Resonestor</text>
+<path d="M 158.029 4683.650 A 37 37 0 0 1 159.389 4675.059" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 174.444 4654.338 A 37 37 0 0 1 182.194 4650.389" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 207.806 4650.389 A 37 37 0 0 1 215.556 4654.338" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 230.611 4675.059 A 37 37 0 0 1 231.971 4683.650" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="4731.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="4736.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Granular (Stock)</text>
+<text x="47" y="4755.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="4775.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="4780.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Spectral</text>
+<text x="47" y="4799.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<circle cx="31" cy="4819.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
+<text x="47" y="4824.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Oliverb</text>
+<text x="47" y="4843.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
+<circle cx="31" cy="4863.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="4868.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Abyss</text>
+<text x="47" y="4887.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; slow blink</text>
+<circle cx="31" cy="4907.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="4912.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Resonestor</text>
+<text x="47" y="4931.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
+<text x="22" y="4956.102362204724" font-size="15" font-weight="bold" fill="#bd3030" text-anchor="start">Granular ↔ Spectral resets the recording.</text>
+<text x="22" y="5002.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">DRY/WET: Synth</text>
+<circle cx="195.0" cy="5074.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
+<path d="M 195.0 5074.102362204724 v -16" stroke="#222" stroke-width="2"/>
+<path d="M 167.400 5098.745 A 37 37 0 0 1 164.203 5053.595" fill="none" stroke="#555" stroke-width="3"/>
+<text x="142.13" y="5082.85" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Beads</text>
+<path d="M 174.492 5043.306 A 37 37 0 0 1 215.508 5043.306" fill="none" stroke="#555" stroke-width="3"/>
+<text x="195.0" y="5026.1" font-size="15" font-weight="normal" fill="#222" text-anchor="middle">Plaits</text>
+<path d="M 225.797 5053.595 A 37 37 0 0 1 222.600 5098.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="247.87" y="5082.85" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Rings</text>
+<path d="M 165.412 5051.887 A 37 37 0 0 1 172.784 5044.514" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 217.216 5044.514 A 37 37 0 0 1 224.588 5051.887" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="5114.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="5119.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Beads (Stock)</text>
+<text x="47" y="5138.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="5158.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="5163.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Plaits</text>
+<text x="47" y="5182.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<circle cx="31" cy="5202.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
+<text x="47" y="5207.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Rings</text>
+<text x="47" y="5226.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
+<text x="22" y="5271.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">REVERB: Synth start</text>
+<circle cx="195.0" cy="5343.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
+<path d="M 195.0 5343.102362204724 v -16" stroke="#222" stroke-width="2"/>
+<path d="M 167.400 5367.745 A 37 37 0 0 1 187.725 5306.825" fill="none" stroke="#555" stroke-width="3"/>
+<text x="144.72" y="5331.33" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Auto</text>
+<path d="M 202.275 5306.825 A 37 37 0 0 1 222.600 5367.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="245.28" y="5331.33" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Manual</text>
+<path d="M 189.787 5306.471 A 37 37 0 0 1 200.213 5306.471" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="5383.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="5388.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Automatic (Stock)</text>
+<text x="47" y="5407.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="5427.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="5432.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Manual</text>
+<text x="47" y="5451.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<text x="22" y="5496.102362204724" font-size="20" font-weight="bold" fill="#222" text-anchor="start">PAGE 4</text>
+<text x="122" y="5496.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">F</text>
+<circle cx="143" cy="5491.102362204724" r="7" fill="#222" stroke="#333" stroke-width="2"/>
+<text x="172" y="5496.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">D/W</text>
+<circle cx="214" cy="5491.102362204724" r="7" fill="#222" stroke="#333" stroke-width="2"/>
+<text x="243" y="5496.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">R</text>
+<circle cx="265" cy="5491.102362204724" r="7" fill="white" stroke="#333" stroke-width="2"/>
+<text x="278" y="5496.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">pulsing</text>
+<text x="22" y="5530.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">FEEDBACK: LED brightness</text>
+<circle cx="195.0" cy="5602.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
+<path d="M 195.0 5602.102362204724 v -16" stroke="#222" stroke-width="2"/>
+<path d="M 167.400 5626.745 A 37 37 0 0 1 158.878 5594.088" fill="none" stroke="#555" stroke-width="3"/>
+<text x="143.72" y="5620.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">100%</text>
+<path d="M 163.791 5582.228 A 37 37 0 0 1 188.581 5565.663" fill="none" stroke="#555" stroke-width="3"/>
+<text x="165.55" y="5563.03" font-size="15" font-weight="normal" fill="#222" text-anchor="end">66%</text>
+<path d="M 201.419 5565.663 A 37 37 0 0 1 226.209 5582.228" fill="none" stroke="#555" stroke-width="3"/>
+<text x="224.45" y="5563.03" font-size="15" font-weight="normal" fill="#222" text-anchor="start">33%</text>
+<path d="M 231.122 5594.088 A 37 37 0 0 1 222.600 5626.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="246.28" y="5620.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">15%</text>
+<path d="M 159.389 5592.059 A 37 37 0 0 1 162.718 5584.023" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 190.651 5565.359 A 37 37 0 0 1 199.349 5565.359" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 227.282 5584.023 A 37 37 0 0 1 230.611 5592.059" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="5642.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="5647.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">100%</text>
+<text x="47" y="5666.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="5686.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="5691.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">66%</text>
+<text x="47" y="5710.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<circle cx="31" cy="5730.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
+<text x="47" y="5735.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">33%</text>
+<text x="47" y="5754.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
+<circle cx="31" cy="5774.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="5779.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">15%</text>
+<text x="47" y="5798.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; slow blink</text>
+<text x="22" y="5843.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">DRY/WET: SEED latch</text>
+<circle cx="195.0" cy="5915.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
+<path d="M 195.0 5915.102362204724 v -16" stroke="#222" stroke-width="2"/>
+<path d="M 167.400 5939.745 A 37 37 0 0 1 158.878 5907.088" fill="none" stroke="#555" stroke-width="3"/>
+<text x="143.72" y="5933.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Off</text>
+<path d="M 163.791 5895.228 A 37 37 0 0 1 188.581 5878.663" fill="none" stroke="#555" stroke-width="3"/>
+<text x="165.55" y="5876.03" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Ignore</text>
+<path d="M 201.419 5878.663 A 37 37 0 0 1 226.209 5895.228" fill="none" stroke="#555" stroke-width="3"/>
+<text x="224.45" y="5876.03" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Sync</text>
+<path d="M 231.122 5907.088 A 37 37 0 0 1 222.600 5939.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="246.28" y="5933.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Add</text>
+<path d="M 159.389 5905.059 A 37 37 0 0 1 162.718 5897.023" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 190.651 5878.359 A 37 37 0 0 1 199.349 5878.359" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 227.282 5897.023 A 37 37 0 0 1 230.611 5905.059" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="5955.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="5960.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Off</text>
+<text x="47" y="5979.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="5999.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="6004.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Ignore</text>
+<text x="47" y="6023.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<circle cx="31" cy="6043.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
+<text x="47" y="6048.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Sync</text>
+<text x="47" y="6067.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
+<circle cx="31" cy="6087.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="6092.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Add</text>
+<text x="47" y="6111.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
+<text x="22" y="6156.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">REVERB: Limiter</text>
+<circle cx="195.0" cy="6228.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
+<path d="M 195.0 6228.102362204724 v -16" stroke="#222" stroke-width="2"/>
+<path d="M 167.400 6252.745 A 37 37 0 0 1 164.203 6207.595" fill="none" stroke="#555" stroke-width="3"/>
+<text x="142.13" y="6236.85" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Stock</text>
+<path d="M 174.492 6197.306 A 37 37 0 0 1 215.508 6197.306" fill="none" stroke="#555" stroke-width="3"/>
+<text x="195.0" y="6180.1" font-size="15" font-weight="normal" fill="#222" text-anchor="middle">Fast</text>
+<path d="M 225.797 6207.595 A 37 37 0 0 1 222.600 6252.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="247.87" y="6236.85" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Off</text>
+<path d="M 165.412 6205.887 A 37 37 0 0 1 172.784 6198.514" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 217.216 6198.514 A 37 37 0 0 1 224.588 6205.887" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="6268.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="6273.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Stock</text>
+<text x="47" y="6292.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="6312.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="6317.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Fast release</text>
+<text x="47" y="6336.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<circle cx="31" cy="6356.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
+<text x="47" y="6361.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Off</text>
+<text x="47" y="6380.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
+<text x="22" y="6425.102362204724" font-size="20" font-weight="bold" fill="#222" text-anchor="start">PAGE 5</text>
+<text x="122" y="6425.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">F</text>
+<circle cx="143" cy="6420.102362204724" r="7" fill="#222" stroke="#333" stroke-width="2"/>
+<text x="172" y="6425.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">D/W</text>
+<circle cx="214" cy="6420.102362204724" r="7" fill="white" stroke="#333" stroke-width="2"/>
+<text x="243" y="6425.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">R</text>
+<circle cx="265" cy="6420.102362204724" r="7" fill="#222" stroke="#333" stroke-width="2"/>
+<text x="278" y="6425.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">pulsing</text>
+<text x="22" y="6459.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">FEEDBACK: Resonator</text>
+<circle cx="195.0" cy="6531.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
+<path d="M 195.0 6531.102362204724 v -16" stroke="#222" stroke-width="2"/>
+<path d="M 167.400 6555.745 A 37 37 0 0 1 158.006 6531.742" fill="none" stroke="#555" stroke-width="3"/>
+<text x="145.65" y="6555.42" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Off</text>
+<path d="M 160.014 6519.062 A 37 37 0 0 1 172.738 6501.549" fill="none" stroke="#555" stroke-width="3"/>
+<text x="152.12" y="6504.95" font-size="15" font-weight="normal" fill="#222" text-anchor="end">After</text>
+<path d="M 184.176 6495.721 A 37 37 0 0 1 205.824 6495.721" fill="none" stroke="#555" stroke-width="3"/>
+<text x="195.0" y="6483.1" font-size="15" font-weight="normal" fill="#222" text-anchor="middle">Before</text>
+<path d="M 217.262 6501.549 A 37 37 0 0 1 229.986 6519.062" fill="none" stroke="#555" stroke-width="3"/>
+<text x="237.88" y="6504.95" font-size="15" font-weight="normal" fill="#222" text-anchor="start">In the feedback</text>
+<path d="M 231.994 6531.742 A 37 37 0 0 1 222.600 6555.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="244.35" y="6555.42" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Chord</text>
+<path d="M 158.029 6529.650 A 37 37 0 0 1 159.389 6521.059" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 174.444 6500.338 A 37 37 0 0 1 182.194 6496.389" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 207.806 6496.389 A 37 37 0 0 1 215.556 6500.338" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 230.611 6521.059 A 37 37 0 0 1 231.971 6529.650" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="6577.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="6582.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Off (stock)</text>
+<text x="47" y="6601.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="6621.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="6626.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">After the grains</text>
+<text x="47" y="6645.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<circle cx="31" cy="6665.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
+<text x="47" y="6670.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Before the buffer</text>
+<text x="47" y="6689.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
+<circle cx="31" cy="6709.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="6714.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">In the feedback</text>
+<text x="47" y="6733.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; slow blink</text>
+<circle cx="31" cy="6753.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="6758.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Chord</text>
+<text x="47" y="6777.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
+<text x="22" y="6802.102362204724" font-size="15" font-weight="bold" fill="#bd3030" text-anchor="start">SEED and hits strike it.</text>
+<text x="22" y="6848.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">DRY/WET: Resonator material</text>
+<circle cx="195.0" cy="6920.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
+<path d="M 195.0 6920.102362204724 v -16" stroke="#222" stroke-width="2"/>
+<path d="M 167.400 6944.745 A 37 37 0 0 1 160.513 6933.507" fill="none" stroke="#555" stroke-width="3"/>
+<text x="149.81" y="6952.79" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Wood</text>
+<path d="M 158.009 6920.916 A 37 37 0 0 1 158.878 6912.088" fill="none" stroke="#555" stroke-width="3"/>
+<text x="142.26" y="6919.91" font-size="15" font-weight="normal" fill="#222" text-anchor="end">String</text>
+<path d="M 163.791 6900.228 A 37 37 0 0 1 169.419 6893.370" fill="none" stroke="#555" stroke-width="3"/>
+<text x="154.03" y="6891.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Glass</text>
+<path d="M 180.092 6886.238 A 37 37 0 0 1 188.581 6883.663" fill="none" stroke="#555" stroke-width="3"/>
+<text x="179.61" y="6874.38" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Bell</text>
+<path d="M 201.419 6883.663 A 37 37 0 0 1 209.908 6886.238" fill="none" stroke="#555" stroke-width="3"/>
+<text x="210.39" y="6874.38" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Marimba</text>
+<path d="M 220.581 6893.370 A 37 37 0 0 1 226.209 6900.228" fill="none" stroke="#555" stroke-width="3"/>
+<text x="235.97" y="6891.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Drum</text>
+<path d="M 231.122 6912.088 A 37 37 0 0 1 231.991 6920.916" fill="none" stroke="#555" stroke-width="3"/>
+<text x="247.74" y="6919.91" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Bowl</text>
+<path d="M 229.487 6933.507 A 37 37 0 0 1 222.600 6944.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="240.19" y="6952.79" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Gong</text>
+<path d="M 159.811 6931.536 A 37 37 0 0 1 158.114 6923.005" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 159.389 6910.059 A 37 37 0 0 1 162.718 6902.023" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 170.970 6891.967 A 37 37 0 0 1 178.202 6887.135" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 190.651 6883.359 A 37 37 0 0 1 199.349 6883.359" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 211.798 6887.135 A 37 37 0 0 1 219.030 6891.967" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 227.282 6902.023 A 37 37 0 0 1 230.611 6910.059" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 231.886 6923.005 A 37 37 0 0 1 230.189 6931.536" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="6974.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="6979.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Wood</text>
+<text x="47" y="6998.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="7018.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="7023.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">String</text>
+<text x="47" y="7042.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<circle cx="31" cy="7062.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
+<text x="47" y="7067.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Glass</text>
+<text x="47" y="7086.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
+<circle cx="31" cy="7106.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="7111.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Bell</text>
+<text x="47" y="7130.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
+<circle cx="31" cy="7150.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="7155.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Marimba</text>
+<text x="47" y="7174.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; slow blink</text>
+<circle cx="31" cy="7194.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="7199.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Drum</text>
+<text x="47" y="7218.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; slow blink</text>
+<circle cx="31" cy="7238.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="1 3"/>
+<text x="47" y="7243.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Bowl</text>
+<text x="47" y="7262.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; fast blink</text>
+<circle cx="31" cy="7282.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2" stroke-dasharray="1 3"/>
+<text x="47" y="7287.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Gong</text>
+<text x="47" y="7306.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; fast blink</text>
+<text x="22" y="7351.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">REVERB: Resonator ring time</text>
+<circle cx="195.0" cy="7423.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
+<path d="M 195.0 7423.102362204724 v -16" stroke="#222" stroke-width="2"/>
+<path d="M 167.400 7447.745 A 37 37 0 0 1 158.878 7415.088" fill="none" stroke="#555" stroke-width="3"/>
+<text x="143.72" y="7441.48" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Short</text>
+<path d="M 163.791 7403.228 A 37 37 0 0 1 188.581 7386.663" fill="none" stroke="#555" stroke-width="3"/>
+<text x="165.55" y="7384.03" font-size="15" font-weight="normal" fill="#222" text-anchor="end">Medium</text>
+<path d="M 201.419 7386.663 A 37 37 0 0 1 226.209 7403.228" fill="none" stroke="#555" stroke-width="3"/>
+<text x="224.45" y="7384.03" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Long</text>
+<path d="M 231.122 7415.088 A 37 37 0 0 1 222.600 7447.745" fill="none" stroke="#555" stroke-width="3"/>
+<text x="246.28" y="7441.48" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Very long</text>
+<path d="M 159.389 7413.059 A 37 37 0 0 1 162.718 7405.023" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 190.651 7386.359 A 37 37 0 0 1 199.349 7386.359" fill="none" stroke="#aaa" stroke-width="8"/>
+<path d="M 227.282 7405.023 A 37 37 0 0 1 230.611 7413.059" fill="none" stroke="#aaa" stroke-width="8"/>
+<circle cx="31" cy="7463.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2"/>
+<text x="47" y="7468.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Short</text>
+<text x="47" y="7487.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; steady</text>
+<circle cx="31" cy="7507.102362204724" r="8" fill="#a87900" stroke="#333" stroke-width="2"/>
+<text x="47" y="7512.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Medium</text>
+<text x="47" y="7531.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">yellow; steady</text>
+<circle cx="31" cy="7551.102362204724" r="8" fill="#bd3030" stroke="#333" stroke-width="2"/>
+<text x="47" y="7556.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Long</text>
+<text x="47" y="7575.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">red; steady</text>
+<circle cx="31" cy="7595.102362204724" r="8" fill="#247443" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="47" y="7600.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Very long</text>
+<text x="47" y="7619.102362204724" font-size="15" font-weight="normal" fill="#555" text-anchor="start">green; slow blink</text>
+<text x="22" y="7669.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Author: Insolent Construct • Control</text>
+<text x="22" y="7690.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">sketch • Panel layout from the Mutable</text>
+<text x="22" y="7711.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Instruments Beads panel file, geometry</text>
+<text x="22" y="7732.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">only (CC BY-SA 3.0).</text>
 </g>
 </svg>

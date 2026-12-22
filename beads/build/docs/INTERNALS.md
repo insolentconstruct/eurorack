@@ -54,7 +54,7 @@ existing SIZE and gesture behaviour.
 | [A] + feedback knob | TAKEN: manual input gain; release saves. A profile can start a blank gain in manual gain ([ID 27](#input-gain-at-power-on)), or put width, diffusion or nothing here instead ([ID 40](#a-gestures-in-profiles)) | Yes <!-- beads/ui.cc:174-177,491-495 --> |
 | [A] + dry/wet knob | TAKEN by Drizzlet: stereo width; release saves. A profile can choose diffusion, manual gain or nothing | Yes |
 | [A] + reverb knob | TAKEN by Drizzlet: grain diffusion; release saves. A profile can choose width, manual gain or nothing | Yes |
-| FREEZE tap | TAKEN: toggle freeze | Buffer/state save starts after 10 s (with the backoff below) if autosave enabled, outside the synths, Spectral, Oliverb and Abyss <!-- beads/ui.cc:402-404; beads/background_buffer_backup.cc:144-161; beads/beads.cc:406-408 --> |
+| FREEZE tap | TAKEN: toggle freeze | Buffer/state save starts after 10 s (with the backoff below) if autosave enabled, outside the synths, Spectral, Oliverb, Abyss and Resonestor <!-- beads/ui.cc:402-404; beads/background_buffer_backup.cc:144-161; beads/beads.cc:406-408 --> |
 | FREEZE hold | FREE dedicated long action; tap already toggles, 4 s event has no extra action | — <!-- beads/ui.cc:48-50,402-404,461-520 --> |
 | SEED press / release | TAKEN: unlatch, then generate while held; release stops | No; starts latched at boot, or unlatched with [ID 29](#seed-at-power-on) <!-- beads/ui.cc:81-83,406-411,463-469 --> |
 | SEED hold, 4 s | TAKEN: latch generation | No <!-- beads/ui.cc:48-50,463-469; manual.md:59 --> |
@@ -258,7 +258,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 | 24–29 | `reserved` | Zero |
 | 30–31 | `overhang` | Bytes 768,000–768,001 of the buffer: the end of the last 12-bit item, past the saved audio; CRC-covered; stock ignores them. Loading restores them, then rebuilds the four-frame copy past the end that interpolation reads (#514) |
 
-Autosave, when enabled, runs only outside synth, Spectral, Oliverb and Abyss; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
+Autosave, when enabled, runs only outside synth, Spectral, Oliverb, Abyss and Resonestor; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb, Abyss and Resonestor, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
 
 Saving erases the header's sector first and writes the header last, after the audio. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Saving the cleared flag when FREEZE is released, if refused for a low supply, gets up to three retries after 10, 20 and 40 seconds while FREEZE stays off, in every engine. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
@@ -396,7 +396,7 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
 - **Processor, Oliverb:** Parasites' Oliverb adapted for Beads, always at Parasites' 32 kHz whatever the quality. The quality sets input clipping and the quality to return to; its LED shows the selected quality, and changing it keeps the tail. TIME sets pre-delay from 18 to 150 ms. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold. [Issue #420](https://github.com/insolentconstruct/eurorack/issues/420)
 - **Monophonic grains:** the [A] LED is half as bright when on; the recording reserve can dim it further.
 - **Frozen-buffer autosave:** releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s; entering Spectral resets it. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
-- **Buffer trim:** active Granular trims and clears the latch. Spectral, Oliverb and Abyss leave FREEZE as it was and flash [A] red twice.
+- **Buffer trim:** active Granular trims and clears the latch. Spectral, Oliverb, Abyss and Resonestor leave FREEZE as it was and flash [A] red twice.
 - **Quality:** with both audio inputs open and Manual self-play idle, a quality request takes effect after FREEZE clears. A running synth keeps its playback rate.
 - **Live synth changes:** fade out and back in, including when returning to a retained Plaits or Rings bank.
 
@@ -585,7 +585,7 @@ still sustains. Custom banks repeat the green, red and yellow colours.
 While Rings plays, [A]+FREEZE steps its polyphony. Otherwise the chord
 runs the profile's action. The default Buffer trim action starts a fresh
 recording window and clears the FREEZE latch in Granular. Spectral,
-Oliverb and Abyss keep FREEZE as it was and flash [A] red twice.
+Oliverb, Abyss and Resonestor keep FREEZE as it was and flash [A] red twice.
 
 Two placements are refused, by the firmware's profile check and by
 Hygrostat: Monophonic grains or Buffer trim on the [A] hold, which would
@@ -929,6 +929,17 @@ grains still play: on the development
 board, 32 grains plus the resonator measured 77.1% at Bright digital, an
 estimated 88.9% on a module against the 90% limit then in force.
 
+### Resonestor
+
+The player's controls are in [FEATURES.md](FEATURES.md#resonestor). It shares
+Abyss's audio callback and transitions: the grains and the FREEZE backup are
+suspended, and its 32,768 floats of delay memory are the start of the first
+recording bank. `dsp/resonestor.cc` is Parasites' engine at Beads' sample rates,
+with two changes. TIME runs over 0.1 to 0.85 of Parasites' position, whose ends
+are silent. Each comb is shortened by the delay of its damping low-pass, which
+keeps damped notes in tune. The burst and scatter delays are counted in
+samples, so their length in time follows the quality.
+
 ### Abyss shimmer
 
 Abyss filters the feedback sent to upward pitch voices before shifting.
@@ -950,11 +961,13 @@ Options entry and exit also use debounced presses.
   synths. Manual delay requires Fixed On. Synth start can use [A]+FREEZE
   only in profiles that cannot select Plaits or Rings. The [A] hold stays
   reserved for Synth start.
-- An assigned Processor gesture switches Granular, Oliverb or Abyss to
+- An assigned Processor gesture switches Granular, Oliverb, Abyss or
+  Resonestor to
   Spectral and back to the previous engine. After booting into Spectral,
   it returns to Granular. The selection saves and the return engine lives
   in RAM. After the handoff, [A] shows steady yellow for Spectral, green
-  for Granular, red for Oliverb or slow blinking red for Abyss, then
+  for Granular, red for Oliverb, slow blinking red for Abyss or slow blinking green for
+  Resonestor, then
   resumes the quality display. Two red flashes indicate a refusal while
   FREEZE is held by latch or CV, options are open, calibration or service
   is active, or a handoff is in progress. During Plaits or Rings play,
@@ -985,8 +998,8 @@ in options record byte 28. The factory pages stay unchanged and use Stock.
 
 The player's page is [ABYSS.md](ABYSS.md).
 
-Select Abyss in the Processor option with the FEEDBACK knob in its top
-quarter. The indication pulses red. Entering Abyss overwrites the live
+Select Abyss in the Processor option with the FEEDBACK knob in the fourth of
+its five positions. The indication pulses red. Entering Abyss overwrites the live
 recording. Returning to Granular reloads the saved frozen recording when
 available. Changing quality clears the Abyss tail.
 

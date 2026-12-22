@@ -195,8 +195,9 @@ Replaces the grains with another effect. The change happens when you close the p
 * **Spectral** is the spectral mode of Clouds: **FREEZE** holds a spectrum, and **SIZE**, **SHAPE** and **PITCH** bend it.
 * **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
 * **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
+* **Resonestor** is the tuned resonator from the Parasites firmware for Clouds. It has [its own section](#resonestor).
 
-Switching between Granular and Spectral clears the recording.
+Switching between Granular and Spectral, Abyss or Resonestor clears the recording.
 
 | Control | Spectral | Oliverb |
 |---|---|---|
@@ -209,6 +210,31 @@ Switching between Granular and Spectral clears the recording.
 | **REVERB** | Reverb | Modulation depth |
 | **SEED** | Hold it for glitches | Nothing |
 | **FREEZE** | Holds the spectrum | Holds the reverb |
+
+* * *
+
+## Resonestor
+
+*Page 3, FEEDBACK, Processor fully clockwise*
+
+Two voices of four tuned comb filters, from Matthias Puech's Parasites firmware for Clouds. Play it from outside, or pluck it with **SEED**.
+
+Each pulse in the **SEED** input, or press of the button, plays a burst of noise into the combs and moves to the other voice, so the last chord rings on under the new one. The audio inputs ring the voice that is playing.
+
+| Control | Effect |
+|---|---|
+| **PITCH** | The note. 1 V/oct with its attenurandomizer fully clockwise |
+| **SIZE** | The chord: from unison, through detunings, to wide chords |
+| **DENSITY** | How long it rings. Near the top it holds |
+| **SHAPE** | Damping: darker counterclockwise of noon, more resonant clockwise |
+| **TIME** | The pluck: dark and long counterclockwise, bright and short clockwise |
+| **FEEDBACK** | Detunes the combs' second reading, for inharmonic tones |
+| **REVERB** | Spreads the voices across the two outputs |
+| **DRY/WET** | Crossfades input and resonance |
+| **FREEZE** | Holds the last voice and plays the other |
+| **[M]** | Sends the assignable CV to **FEEDBACK**, **DRY/WET** or **REVERB** |
+
+The attenurandomizers add no randomness here: with a CV patched they set how far it moves the knob, and only clockwise. With **SHAPE** far counterclockwise the sound is a muted thud with little pitch.
 
 * * *
 

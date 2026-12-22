@@ -29,7 +29,7 @@ Reverb character selects Stock, Clouds-style, Plate or Bloom in quarters. Clouds
 
 Frozen feedback selects Stock or Evolving. Evolving fades in to soften and drift frozen grains, or frozen delay slices in delay mode, controlled by FEEDBACK; it stops with FREEZE off.
 
-Processor selects Granular (green), Spectral (yellow), Oliverb (red) or Abyss (pulsing red) in quarters. Spectral uses Mutable Instruments Clouds. TIME selects a spectrum, SIZE warps it, SHAPE quantizes it, PITCH shifts it and DENSITY controls renewal and phase scrambling. SEED glitches; FREEZE holds. Random controls update per spectrum. Mixing, quality and assignable CV work normally; the R gate follows the grain clock that DENSITY would set, not the spectrum renewal. Unavailable: diffusion, stereo width, monophonic grains, Evolving, Attacks, Random pitch steps, TIME Scan, delay, buffer trim, FREEZE autosave and the wavetable synth. Switching between Granular and Spectral resets the recording. A saved frozen buffer returns with Granular. Processor changes fade and wait for FREEZE to be released.
+Processor selects Granular (green), Spectral (yellow), Oliverb (red), Abyss (pulsing red) or Resonestor (pulsing green) in fifths. Spectral uses Mutable Instruments Clouds. TIME selects a spectrum, SIZE warps it, SHAPE quantizes it, PITCH shifts it and DENSITY controls renewal and phase scrambling. SEED glitches; FREEZE holds. Random controls update per spectrum. Mixing, quality and assignable CV work normally; the R gate follows the grain clock that DENSITY would set, not the spectrum renewal. Unavailable: diffusion, stereo width, monophonic grains, Evolving, Attacks, Random pitch steps, TIME Scan, delay, buffer trim, FREEZE autosave and the wavetable synth. Switching between Granular and Spectral resets the recording. A saved frozen buffer returns with Granular. Processor changes fade and wait for FREEZE to be released.
 
 With PITCH modulation at zero, Abyss PITCH is off near noon. Either side adds subtle detune in both directions. Farther out, the fifth and octave shift up clockwise and down counterclockwise. PITCH CV follows the same sweep. Upward shimmer rolls off near the quality's upper frequency limit. ASSIGN cycles Gravity, Mix and Tone.
 
@@ -88,7 +88,7 @@ SEED starts latched by default. Latching it in stock delay can pop (#183); the f
 
 ## Frozen-buffer autosave
 
-When enabled, autosave runs outside the synth, Spectral, Oliverb and Abyss. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
+When enabled, autosave runs outside the synth, Spectral, Oliverb, Abyss and Resonestor. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
 
 Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE has been off for a minute, or after a power cycle.
 
@@ -229,7 +229,7 @@ Processor Oliverb is Parasites' Oliverb adapted for Beads, a pitch-shifting reve
 
 In Oliverb, DRY/WET crossfades, FEEDBACK sets modulation rate and REVERB sets modulation depth. Assign CV can still reach those knobs. FREEZE mutes the reverb input, sets loop gain to one and opens the damping filters. Pitch shift and modulation continue. SEED has no audio effect, and OUT R is silent in gate mode.
 
-Oliverb and Abyss keep the Granular settings for when Granular returns: Reverb character, Pitch scale, Synth and Synth start, Frozen feedback, Delay mode, Random pitch steps, Attacks, SEED latch and the page-5 resonator settings can still be edited there but have no effect in them. The resonator settings also do nothing in Spectral and the synths.
+Oliverb, Abyss and Resonestor keep the Granular settings for when Granular returns: Reverb character, Pitch scale, Synth and Synth start, Frozen feedback, Delay mode, Random pitch steps, Attacks, SEED latch and the page-5 resonator settings can still be edited there but have no effect in them. The resonator settings also do nothing in Spectral and the synths.
 
 Oliverb always runs at Parasites' 32 kHz. In Oliverb the quality sets input clipping and the quality to return to, and its LED shows the selected quality; changing it keeps the tail. Release FREEZE to change Processor or quality. The shared reverb tail resets at handoff. Returning from Oliverb keeps a suspended recording when its engine, quality and input channel count still match. See [Abyss](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/ABYSS.md) for its controls.
 

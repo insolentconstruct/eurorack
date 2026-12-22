@@ -3,7 +3,7 @@
 Drizzlet is alternative firmware for Mutable Instruments Beads. It keeps the stock module and adds to it:
 
 * **Grains** that follow a scale, start on drum hits, or spread across the stereo field.
-* **Other engines:** the spectral mode from Clouds, and the Oliverb and Abyss reverbs.
+* **Other engines:** the spectral mode from Clouds, the Oliverb and Abyss reverbs, and the Resonestor, a resonator.
 * **Two more synths,** Plaits and Rings, when nothing is patched in.
 * **A resonator** you can play from the grains.
 

@@ -282,8 +282,9 @@ GESTURES = [
     (
         "Buffer trim",
         "By default, hold [A] and press FREEZE [B] to start a fresh recording "
-        "window and clear the FREEZE latch in Granular. In Spectral, Oliverb "
-        "and Abyss, FREEZE stays as it was and [A] flashes red twice. "
+        "window and clear the FREEZE latch in Granular. In Spectral, Oliverb, "
+        "Abyss and Resonestor, FREEZE stays as it was and [A] flashes red "
+        "twice. "
         "During Plaits or Rings play, this chord steps banks or polyphony. "
         "Otherwise it runs the profile's action.",
         "Hold [A], press FREEZE [B]. Trim clears the latch in Granular. "
@@ -319,7 +320,7 @@ GESTURES = [
         "route CV to it (REVERB LED pulsing) in Granular and Oliverb; "
         "the synths and Spectral skip it. A target chosen there stays "
         "when you change engine, and is idle where diffusion isn't "
-        "played (delay mode, Spectral, Abyss and the synths).",
+        "played (delay mode, Spectral, Abyss, Resonestor and the synths).",
         "Hold [A], turn REVERB; fully CCW is none. [M] can route CV to it.",
     ),
     (

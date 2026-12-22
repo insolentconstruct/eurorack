@@ -2271,8 +2271,8 @@ cases = [
     '? NextSynth(current, ui_->playable_synths_) : !current;',
     '? NextSynth(current, ui_->playable_synths_) : current;'),
   ('TestProcessorToggle', 'firmware', 'beads/profile.cc',
-    '{ 4, 3, true, false, true, false },  // Processor.',
-    '{ 4, 3, true, false, false, false },  // Processor.'),
+    '{ 5, 3, true, false, true, false },  // Processor.',
+    '{ 5, 3, true, false, false, false },  // Processor.'),
   ('TestProfileToggles', 'options', 'beads/profile.cc',
     'if (id == FEATURE_SYNTH && e.action == ACTION_FREEZE) {',
     'if (false) {'),
@@ -3628,7 +3628,7 @@ cases = [
    '  ui.set_resonator_available(active_processor_mode != PROCESSOR_OLIVERB &&\n',
    '  ui.set_resonator_available(\n'),
   ('TestEffectResonatorAssignment', 'firmware', 'beads/beads.cc',
-   '      active_processor_mode != PROCESSOR_ABYSS &&\n'
+   '      !DedicatedProcessor(active_processor_mode) &&\n'
    '      processor.resonator_available());',
    '      processor.resonator_available());'),
   ('TestSpectralResonatorAssignment', 'firmware', 'beads/dsp/processor_options.cc',

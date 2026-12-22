@@ -451,6 +451,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/record.mk` | The options record in sector 14: appends, record before State, the unsigned checksum, other versions and bad tags, sizes or checksums, torn slots, a full journal; power cut at each compaction step; compaction refused unless the settings sector's calibration is readable, usable and in use; a stale mirror refreshed; the factory-calibration guard; an implausible settings sector with a cut at every recalibration step; SEED resets through append or compaction; low supply; gestures across reboots; Beta 3 downgrades and recalibration; foreign records in either sector (stock's overwrite and boot fault, kept from the design study); a record slot that never programs, compacted once per power-up, with a cut at each step |
 | `beads/test/power_cut.mk` | Power cut at every erase and program of each save that erases a sector (rollover, compaction, recalibration, a recalibration from the copy alone, a boot restore, an RC1 journal with no free slot, a stale copy calibration, a staged restore, restores from factory values and a stock recalibration, a stock sector's rollover), clean or tearing the operation: never the defaults, [A]'s refusal cue exactly when the reboot loses the options, a second boot agrees and leaves nothing pending, a calibration stays in flash, the next save works, and stock reads, appends and recalibrates over the result; stock reads the calibration carrying the snapshot (#447, #453); the save's read-back answering as a boot from flash, staged records included, and only under a usable calibration; a boot with no usable calibration keeping [A] quiet |
 | `beads/test/resonator.mk` | The modal resonator with sanitizers: the bank alone (the fundamental rings, decays, modes at 0.49 of the rate silent, the mono sum equal to both halves); tuning by PITCH and CV (not randomness), Recent notes, Pitch scale and the range clamp at every rate; its level on full-scale noise and strikes; after the grains (recording and dry unchanged) and before the buffer (resonance recorded, dry unchanged); Off and spectral identical to the stock block; strikes from Snap and trigger and Snap hits only; every quality, mono, stereo and delay mode finite and bounded; a full-scale sine at a mode held under its ceiling at every rate; every option played identically through the resonator's instance of the options block; Spectral restarting it from silence; the curated Material and Ring time values (defaults equal to the fixed resonator, bit for bit; each Ring time rings longer; Materials within 4 dB of String), Amount exact, controls kept across a rate change; the strike, SEED's and a hit's alike (level from silence), its edge policy (button and jack as one gate, latched jack edges, no strike when turned on held) and, through the block, none in delay mode, a hit striking as SEED does, one per block with both, and none heard before the buffer while frozen |
+| `beads/test/resonestor.mk` | The Resonestor with sanitizers at 48, 32 and 24 kHz: pitch over four octaves (within 15 cents from SHAPE 0.3 to 0.75), decay rising with DENSITY and holding fully clockwise, a burst across the whole TIME knob and silence without one, FREEZE keeping a voice while PITCH moves, level on plucks and full-scale noise, the delay memory's bounds |
 
 | Program | Tests | Assertion sites |
 |---|---:|---:|
@@ -462,7 +463,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay | 14 | 50 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 107 | 1,057 |
+| firmware | 108 | 1,060 |
 | gain | 8 | 40 |
 | granular | 30 | 134 |
 | mix | 14 | 73 |
@@ -472,9 +473,10 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | plaits_synth | 18 | 89 |
 | power_cut | 16 | 70 |
 | processor | 13 | 51 |
-| profile | 12 | 154 |
+| profile | 12 | 155 |
 | record | 35 | 319 |
 | resonator | 36 | 260 |
+| resonestor | 5 | 14 |
 | spectral | 14 | 53 |
 | storage | 47 | 621 |
 | trigger | 15 | 51 |

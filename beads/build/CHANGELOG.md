@@ -8,6 +8,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
+- **Resonestor**, a fifth Processor value: the tuned comb resonator from the
+  Parasites firmware for Clouds, plucked by SEED or rung by the inputs, with
+  chords on SIZE and two alternating voices (#88).
+- **Processor now has five positions** on options page 3 FEEDBACK. Each is
+  narrower, and Abyss moved down one: fully clockwise now selects Resonestor.
+  A saved Abyss selection stays Abyss.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

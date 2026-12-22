@@ -1245,7 +1245,7 @@ void TestSynthPlayableSets() {
 // Spectral and the synth start are separate record bytes.
 void TestEngineStorage() {
   test_checker.Start("TestEngineStorage");
-  CheckRecordByte(FEATURE_PROCESSOR, 4);
+  CheckRecordByte(FEATURE_PROCESSOR, 5);
   Rig r(false);
   for (int i = 0; i < 4; ++i) {
     r.settings.set_spectral(i & 1);

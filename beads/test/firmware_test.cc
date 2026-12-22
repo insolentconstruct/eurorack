@@ -2431,7 +2431,8 @@ void TestLowSupplyThawInOtherEngines() {
   test_checker.Start("TestLowSupplyThawInOtherEngines");
   extern uint8_t active_processor_mode;
   const ProcessorMode engines[] = {
-    PROCESSOR_GRANULAR, PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+    PROCESSOR_GRANULAR, PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS,
+    PROCESSOR_RESONESTOR
   };
   for (size_t i = 0; i < sizeof(engines) / sizeof(engines[0]); ++i) {
     Rig r(false, false);
@@ -4379,8 +4380,10 @@ void TestSpectralResonatorAssignment() {
 void TestEffectResonatorAssignment() {
   test_checker.Start("TestEffectResonatorAssignment");
   extern uint8_t active_processor_mode;
-  const ProcessorMode modes[2] = { PROCESSOR_OLIVERB, PROCESSOR_ABYSS };
-  for (int i = 0; i < 2; ++i) {
+  const ProcessorMode modes[3] = {
+    PROCESSOR_OLIVERB, PROCESSOR_ABYSS, PROCESSOR_RESONESTOR
+  };
+  for (int i = 0; i < 3; ++i) {
     Rig r(false, false);
     r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
     r.Settle();
@@ -4553,7 +4556,8 @@ void PressMediaChord(Rig* r, Switch button) {
 void TestUnsupportedTrimPreservesFreeze() {
   test_checker.Start("TestUnsupportedTrimPreservesFreeze");
   const ProcessorMode modes[] = {
-    PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+    PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS,
+    PROCESSOR_RESONESTOR
   };
   for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
     Rig r(false, false);
@@ -4580,6 +4584,43 @@ void TestUnsupportedTrimPreservesFreeze() {
     CHECK(ui.gestures_.cue().color.r == 255);
     CHECK(!ui.gestures_.cue().color.g && !ui.gestures_.cue().color.b);
     CHECK(test_writes == writes);
+  }
+}
+
+// The Resonestor through the firmware: SEED plucks it with silent inputs at
+// every quality, and it hands over to Abyss, back, and to Granular.
+void TestResonestorCallback() {
+  test_checker.Start("TestResonestorCallback");
+  extern uint8_t active_processor_mode;
+  for (int media = 0; media < 4; ++media) {
+    Rig r(false, false);
+    PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
+    settings.mutable_state()->media = media;
+    r.Settle();
+    const ProcessorMode modes[] = {
+      PROCESSOR_RESONESTOR, PROCESSOR_ABYSS, PROCESSOR_RESONESTOR,
+      PROCESSOR_GRANULAR, PROCESSOR_RESONESTOR
+    };
+    for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+      settings.SetFeatureValue(FEATURE_PROCESSOR, modes[i]);
+      r.Settle();
+      CHECK(active_processor_mode == modes[i]);
+      if (modes[i] != PROCESSOR_RESONESTOR) {
+        continue;
+      }
+      std::vector<int32_t> quiet;
+      r.peaks = &quiet;
+      r.Tick(50, true);
+      std::vector<int32_t> plucked;
+      r.peaks = &plucked;
+      test_down[SWITCH_SEED] = true;
+      r.Tick(50, true);
+      test_down[SWITCH_SEED] = false;
+      r.Tick(50, true);
+      r.peaks = NULL;
+      CHECK(*std::max_element(quiet.begin(), quiet.end()) < (1 << 24));
+      CHECK(*std::max_element(plucked.begin(), plucked.end()) > (1 << 24));
+    }
   }
 }
 
@@ -6141,7 +6182,8 @@ void TestAbyssAssignFallback() {
       // The factory profile reopens options on the previous page.
       OpenOptionsPage(&r, engine == 0 ? 2 : 0);
       CHECK(ui.options_.page() == 2);
-      PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = engine == 0 ? 62000 : 0;
+      // Abyss is the fourth of five positions; the Resonestor is the last.
+      PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = engine == 0 ? 46000 : 0;
       r.Tick(1500, true);
       CHECK(settings.processor_mode() == wanted);
       const uint32_t writes = test_writes;
@@ -6323,6 +6365,7 @@ int main() {
   TestResonatorPage();
   TestSpectralResonatorAssignment();
   TestEffectResonatorAssignment();
+  TestResonestorCallback();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
   TestManualDelayAction();
