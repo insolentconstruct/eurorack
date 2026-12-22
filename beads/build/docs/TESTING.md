@@ -465,7 +465,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | firmware | 111 | 1,091 |
 | gain | 8 | 40 |
 | granular | 30 | 134 |
-| mix | 14 | 73 |
+| mix | 17 | 80 |
 | oliverb | 4 | 5 |
 | options | 109 | 1,189 |
 | pitch_quantizer | 9 | 94 |

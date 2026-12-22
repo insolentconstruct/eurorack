@@ -4245,6 +4245,45 @@ void TestReverbFullWetProfile() {
   Reverb::set_full_wet(false);
 }
 
+std::vector<int32_t> FullWetOutput(ProcessorMode mode, bool full_wet) {
+  extern uint8_t active_processor_mode;
+  stmlib::Random::Seed(1);
+  Rig r(false, false);
+  Reverb::set_full_wet(full_wet);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 32768;
+  PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 65535;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, mode);
+  r.Settle();
+  r.Tick(1400, true);  // Past the fade into the other processor.
+  CHECK(active_processor_mode == mode);
+  std::vector<int32_t> output;
+  bool sounding = false;
+  for (int ms = 0; ms < 2000; ++ms) {
+    r.audio = ms / 3 % 2 ? 0x10000000 : -0x10000000;
+    r.Tick(1, true);
+    for (size_t i = 0; i < codec.block_size_; ++i) {
+      output.push_back(r.out[i].l);
+      output.push_back(r.out[i].r);
+      sounding = sounding || r.out[i].l != 0;
+    }
+  }
+  CHECK(sounding);
+  Reverb::set_full_wet(false);
+  return output;
+}
+
+// Oliverb and Abyss bypass the shared reverb mix.
+void TestReverbFullWetExclusions() {
+  test_checker.Start("TestReverbFullWetExclusions");
+  // Control: the same run does differ in the granular processor.
+  CHECK(FullWetOutput(PROCESSOR_GRANULAR, false) !=
+      FullWetOutput(PROCESSOR_GRANULAR, true));
+  CHECK(FullWetOutput(PROCESSOR_OLIVERB, false) ==
+      FullWetOutput(PROCESSOR_OLIVERB, true));
+  CHECK(FullWetOutput(PROCESSOR_ABYSS, false) ==
+      FullWetOutput(PROCESSOR_ABYSS, true));
+}
+
 void TestSendMixProfile() {
   test_checker.Start("TestSendMixProfile");
   Rig r(false, false);
@@ -6663,6 +6702,7 @@ int main() {
   TestMixOptionsProfile();
   TestReverbFullWetProfile();
   TestReverbFullWetBloomDecay();
+  TestReverbFullWetExclusions();
   TestSendMixProfile();
   TestOutputDivisionProfile();
   TestGrainStealingProfile();

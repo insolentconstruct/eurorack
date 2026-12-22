@@ -2080,6 +2080,8 @@ cases = [
     'reverb_.set_detector_mix(reverb * reverb * 0.8f);', ';'),
   ('TestReverbFullWetBloom', 'rings_synth', 'beads/dsp/rings_synth.cc',
     'reverb_.set_detector_mix(reverb * reverb * 0.8f);', ';'),
+  ('TestReverbFullWetExclusions', 'firmware', 'beads/dsp/fx/reverb.h',
+    'return full_wet_ ? 1.0f : stock;', 'return stock;'),
   ('TestReverbFullWetProfile', 'firmware', 'beads/beads.cc',
     'Reverb::set_full_wet(settings.FeatureValue(FEATURE_REVERB_FULL_WET));',
     'Reverb::set_full_wet(false);'),
