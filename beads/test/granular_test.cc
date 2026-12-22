@@ -1092,6 +1092,36 @@ void TestRenderedWidthLatch() {
   CHECK(audible);
 }
 
+// Width fixed at byte 1 centres every grain, however random the patch: equal
+// inputs give equal outputs. Stock (0) and byte 2 are the failing controls.
+void TestCentredGrains() {
+  test_checker.Start("TestCentredGrains");
+  for (int width = 0; width <= 2; ++width) {
+    DelayGranularPlayer player;
+    player.Init(48000.0f);
+    player.set_stereo_width(ModulatedStereoWidth(width, 0.0f), width != 0);
+    TaggedLine line;
+    Parameters p = { };
+    p.time.base = p.size.base = 0.5f;
+    p.time.attenuverter = p.size.attenuverter = 1.0f;
+    p.shape.attenuverter = p.pitch.attenuverter = 1.0f;
+    TriggerGenerator::Output trigger = { };
+    stmlib::Random::Seed(414);
+    bool audible = false;
+    bool centred = true;
+    for (int i = 0; i < 48000; ++i) {
+      trigger.trigger = i % 2400 == 0;
+      FloatFrame out;
+      out.l = out.r = 0.0f;
+      player.Render(&line, trigger, p, &out);
+      audible = audible || out.l != 0.0f;
+      centred = centred && out.l == out.r;
+    }
+    CHECK(audible);
+    CHECK(centred == (width == 1));
+  }
+}
+
 // 2026 rotates the list below 25 ms; 2024 resorts it from 5 ms (#237).
 void TestGrainStealing() {
   test_checker.Start("TestGrainStealing");
@@ -1242,6 +1272,7 @@ int main() {
   TestRenderedGrainStealing();
   TestRenderedWidthLatch();
   TestStereoWidth();
+  TestCentredGrains();
   TestMonophonicGrains();
   TestProcessorGrainLatch();
   TestQuantizedGrainPitch();
