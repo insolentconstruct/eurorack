@@ -41,6 +41,8 @@ using namespace std;
 using namespace stmlib;
 
 const int kMinDelay = 64 + 4;
+const int kNumDelayRatios = 20;
+const int kDivisionRampBlocks = 40;  // 10 ms at 4000 blocks per second.
 
 void DelayController::Init(float sample_rate, int max_delay) {
   max_delay_ = max_delay;
@@ -78,9 +80,44 @@ void DelayController::Init(float sample_rate, int max_delay) {
 
   synchronized_ = false;
   timing_gain_ = TIMING_FADE_OFF;
+
+  division_quantizer_.Init(kNumDelayRatios + 1, 0.1f, true);
+  division_ = -1.0f;
 }
 
-const int kNumDelayRatios = 20;
+void DelayController::StepDensity(
+    bool synchronized,
+    float density,
+    float cv) {
+  // During the SEED latch fade, follow the timing still being rendered.
+  if (timing_gain_ <= TIMING_GAIN_STEPS) {
+    synchronized = synchronized_;
+  }
+  // Where the last block's ramp ended, before the target moves.
+  if (division_ >= 0.0f) {
+    division_ = DivisionEnd();
+  }
+  float sum = density + cv;
+  CONSTRAIN(sum, 0.0f, 1.0f);
+  const int ratio = division_quantizer_.Process(sum);
+  // Unfreezing ramps from the blend FREEZE was playing.
+  if (freeze_) {
+    division_ = density_;
+  }
+  if (!synchronized || division_ < 0.0f) {
+    division_ = float(ratio) * (1.0f / float(kNumDelayRatios));
+  }
+}
+
+inline float DelayController::DivisionEnd() const {
+  // A jump over several ratios passes through them at the same rate.
+  const float step = 1.0f / float(kNumDelayRatios * kDivisionRampBlocks);
+  float delta = float(division_quantizer_.quantized_value()) * \
+      (1.0f / float(kNumDelayRatios)) - division_;
+  CONSTRAIN(delta, -step, step);
+  return division_ + delta;
+}
+
 const float kRatio[kNumDelayRatios + 2] = {
   // Powers of 2
   1.0f / 16.0f,
@@ -120,12 +157,12 @@ void DelayController::Render(
     Output* out,
     size_t size) {
   // One tail call through a pointer, so the fade test adds no work.
-  RenderFn fn = &DelayController::RenderWithTimingFade<false>;
+  RenderFn fn = &DelayController::RenderWithTimingFade<false, false>;
   if (timing_gain_ == TIMING_FADE_OFF) {
     if (seed_button_state == SEED_BUTTON_STATE_LOCKED && !external_input) {
-      fn = &DelayController::RenderInternal<false>;
+      fn = &DelayController::RenderInternal<false, false>;
     } else {
-      fn = &DelayController::RenderInternal<true>;
+      fn = &DelayController::RenderInternal<true, false>;
     }
   }
   (this->*fn)(
@@ -150,12 +187,12 @@ void DelayController::RenderCrossfade(
     const RandomizedParameter& shape,
     Output* out,
     size_t size) {
-  RenderFn fn = &DelayController::RenderWithTimingFade<true>;
+  RenderFn fn = &DelayController::RenderWithTimingFade<true, false>;
   if (timing_gain_ == TIMING_FADE_OFF) {
     if (seed_button_state == SEED_BUTTON_STATE_LOCKED && !external_input) {
       fn = &DelayController::RenderKnobCrossfade;
     } else {
-      fn = &DelayController::RenderInternal<true>;
+      fn = &DelayController::RenderInternal<true, false>;
     }
   }
   (this->*fn)(
@@ -169,7 +206,42 @@ void DelayController::RenderCrossfade(
       shape, out, size);
 }
 
-template<bool crossfade>
+void DelayController::RenderStepped(
+    bool crossfade,
+    SeedButtonState seed_button_state,
+    const stmlib::GateFlags* external_input,
+    const bool* freeze,
+    float density,
+    float linear_fm,
+    float exponential_fm,
+    const RandomizedParameter& position,
+    const RandomizedParameter& shape,
+    Output* out,
+    size_t size) {
+  RenderFn fn = crossfade
+      ? &DelayController::RenderWithTimingFade<true, true>
+      : &DelayController::RenderWithTimingFade<false, true>;
+  if (timing_gain_ == TIMING_FADE_OFF) {
+    if (seed_button_state == SEED_BUTTON_STATE_LOCKED && !external_input) {
+      fn = crossfade
+          ? &DelayController::RenderKnobCrossfade
+          : &DelayController::RenderInternal<false, false>;
+    } else {
+      fn = &DelayController::RenderInternal<true, true>;
+    }
+  }
+  (this->*fn)(
+      seed_button_state,
+      external_input,
+      freeze,
+      density,
+      linear_fm,
+      exponential_fm,
+      position,
+      shape, out, size);
+}
+
+template<bool crossfade, bool stepped>
 void DelayController::RenderWithTimingFade(
     SeedButtonState seed_button_state,
     const stmlib::GateFlags* external_input,
@@ -211,7 +283,7 @@ void DelayController::RenderWithTimingFade(
   }
 
   if (synchronized_) {
-    RenderInternal<true>(
+    RenderInternal<true, stepped>(
         seed_button_state,
         external_input,
         freeze,
@@ -231,7 +303,7 @@ void DelayController::RenderWithTimingFade(
         position,
         shape, out, size);
   } else {
-    RenderInternal<false>(
+    RenderInternal<false, false>(
         seed_button_state,
         external_input,
         freeze,
@@ -256,7 +328,29 @@ void DelayController::RenderWithTimingFade(
   }
 }
 
-template<bool synchronized>
+// A stepped division replaces the blend, except where FREEZE is high: slices
+// keep their gain, so they are taken from the stock blend. A separate type
+// leaves the stock renderer's instructions as they were.
+template<bool stepped>
+struct DelayController::DivisionRamp {
+  inline DivisionRamp(const DelayController& controller, size_t size) { }
+  inline float Process(float blend, bool freeze) { return blend; }
+};
+
+template<>
+struct DelayController::DivisionRamp<true> {
+  inline DivisionRamp(const DelayController& controller, size_t size)
+      : value(controller.division_),
+        step((controller.DivisionEnd() - value) / float(size)) { }
+  inline float Process(float blend, bool freeze) {
+    value += step;
+    return freeze ? blend : value;
+  }
+  float value;
+  float step;
+};
+
+template<bool synchronized, bool stepped>
 void DelayController::RenderInternal(
     SeedButtonState seed_button_state,
     const stmlib::GateFlags* external_input,
@@ -305,11 +399,14 @@ void DelayController::RenderInternal(
       (seed_button_state_ == SEED_BUTTON_STATE_OFF);
   seed_button_state_ = seed_button_state;
   
+  DivisionRamp<stepped> division(*this, size);
+
   while (size--) {
     float tap_ratio[NUM_RATIOS];
     float tap_gain[NUM_RATIOS];
 
-    const float density = modulated_density.Next();
+    const float density = division.Process(
+        modulated_density.Next(), *freeze);
     const float fm = modulated_fm.Next();
     
     if (synchronized) {

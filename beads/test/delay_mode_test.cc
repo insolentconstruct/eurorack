@@ -1387,6 +1387,346 @@ void TestKnobDelayHashes() {
   }
 }
 
+// Clocked renders with DENSITY moves and FREEZE, captured from the build
+// before stepped divisions; Off must stay bit-identical.
+uint32_t ClockedDelayHash(int media, bool crossfade) {
+  Rig r;
+  r.processor.set_delay_crossfade(crossfade);
+  stmlib::Random::Seed(11);
+  PrepareTappedDelay(&r, media, 0);
+  std::vector<float> audio;
+  for (int i = 0; i < 12000; ++i) {
+    r.density.base = i < 3000 ? 0.62f : (i < 6000 ? 0.33f : 0.9f);
+    r.density.base += i >= 8000 ? 0.00002f * float(i - 8000) : 0.0f;
+    r.density.cv = i >= 4000 && i < 5000 ? 0.07f : 0.0f;
+    r.frozen = i >= 10000 && i < 11000;
+    r.Block(&audio);
+  }
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&audio[0]);
+  uint32_t hash = 2166136261U;
+  for (size_t i = 0; i < audio.size() * sizeof(float); ++i) {
+    hash = (hash ^ bytes[i]) * 16777619U;
+  }
+  return hash;
+}
+
+void TestClockedDelayHashes() {
+  test_checker.Start("TestClockedDelayHashes");
+  const uint32_t expected[4][2] = {
+    { 0x0f67f47f, 0x0f67f47f },
+    { 0xb06ebab9, 0xb06ebab9 },
+    { 0x7623087b, 0x7623087b },
+    { 0x7d60bcdf, 0x7d60bcdf }
+  };
+  for (int media = 0; media < 4; ++media) {
+    for (int crossfade = 0; crossfade < 2; ++crossfade) {
+      const uint32_t hash = ClockedDelayHash(media, crossfade);
+      printf("Clocked delay q%d crossfade%d %08x\n", media, crossfade, hash);
+      CHECK(hash == expected[media][crossfade]);
+    }
+  }
+}
+
+// A controller clocked every 6000 samples, fed as the processor feeds it.
+struct ClockedController {
+  DelayController controller;
+  RandomizedParameter position;
+  RandomizedParameter shape;
+  bool stepped;
+  bool frozen;
+  int freeze_from;  // Where in the next block FREEZE rises.
+  bool locked_knob;  // SEED latched with nothing patched: knob timing.
+  float cv;
+  int sample;
+  DelayController::Output taps[12];
+
+  explicit ClockedController(bool step) : stepped(step), frozen(false),
+      freeze_from(0), locked_knob(false),
+      cv(0.0f), sample(0) {
+    memset(&position, 0, sizeof(position));
+    memset(&shape, 0, sizeof(shape));
+    controller.Init(48000.0f, 65536);
+  }
+
+  // The delays of the audible taps over one block.
+  std::vector<int> Block(float density) {
+    stmlib::GateFlags gates[12];
+    bool freeze[12];
+    for (int i = 0; i < 12; ++i) {
+      gates[i] = sample % 6000 == 0 ? stmlib::GATE_FLAG_RISING
+                                    : stmlib::GATE_FLAG_LOW;
+      freeze[i] = frozen && i >= freeze_from;
+      ++sample;
+    }
+    const stmlib::GateFlags* input = locked_knob ? NULL : gates;
+    if (stepped) {
+      controller.StepDensity(!locked_knob, density, cv);
+      controller.RenderStepped(false, SEED_BUTTON_STATE_LOCKED, input, freeze,
+          density, cv, 0.0f, position, shape, taps, 12);
+    } else {
+      controller.Render(SEED_BUTTON_STATE_LOCKED, input, freeze, density,
+          cv, 0.0f, position, shape, taps, 12);
+    }
+    freeze_from = 0;
+    std::vector<int> delays;
+    for (int i = 0; i < DelayController::NUM_TAPS; ++i) {
+      if (taps[11].tap[i].gain > 0.001f) {
+        delays.push_back((taps[11].tap[i].delay + 512) >> 10);
+      }
+    }
+    std::sort(delays.begin(), delays.end());
+    delays.erase(std::unique(delays.begin(), delays.end()), delays.end());
+    return delays;
+  }
+
+  std::vector<int> Settle(float density) {
+    for (int i = 0; i < 4000; ++i) {
+      Block(density);
+    }
+    return Block(density);
+  }
+};
+
+bool Only(const std::vector<int>& delays, int delay) {
+  return delays.size() == 1 && abs(delays[0] - delay) <= 1;
+}
+
+void TestSteppedDivisions() {
+  test_checker.Start("TestSteppedDivisions");
+  // Between two ratios stock sounds both; stepped sounds the nearer one.
+  ClockedController blend(false);
+  CHECK(blend.Settle(0.62f).size() == 2);
+  CHECK(blend.Settle(0.172f).size() == 2);
+  ClockedController stepped(true);
+  CHECK(Only(stepped.Settle(0.62f), 3000));
+  ClockedController below(true);
+  CHECK(Only(below.Settle(0.172f), 750));
+  // Hysteresis holds the ratio just past the midpoint.
+  CHECK(Only(stepped.Settle(0.62f), 3000));
+  CHECK(Only(stepped.Settle(0.628f), 3000));
+  CHECK(Only(stepped.Settle(0.632f), 2000));
+  // CV counts with the knob.
+  stepped.cv = 0.07f;
+  CHECK(Only(stepped.Settle(0.53f), 3000));
+  stepped.cv = 0.0f;
+  // A step fades over several blocks and ends within 10 ms.
+  stepped.Settle(0.62f);
+  int blended = 0;
+  for (int i = 0; i < 41; ++i) {
+    blended += stepped.Block(0.65f).size() == 2;
+  }
+  printf("Division fade: %d blocks\n", blended);
+  CHECK(blended > 8);
+  CHECK(Only(stepped.Block(0.65f), 2000));
+  // Knob timing plays as stock.
+  ClockedController off(false);
+  ClockedController on(true);
+  off.locked_knob = on.locked_knob = true;
+  off.cv = on.cv = 0.03f;
+  int differ = 0;
+  for (int i = 0; i < 400; ++i) {
+    off.Block(0.62f);
+    on.Block(0.62f);
+    for (int s = 0; s < 12; ++s) {
+      for (int t = 0; t < DelayController::NUM_TAPS; ++t) {
+        differ += off.taps[s].tap[t].delay != on.taps[s].tap[t].delay ||
+            off.taps[s].tap[t].gain != on.taps[s].tap[t].gain;
+      }
+    }
+  }
+  CHECK(!differ);
+}
+
+// Frozen clocked audio while DENSITY and its CV move between ratios.
+std::vector<float> FrozenDivisions(bool stepped, float cv) {
+  Rig r;
+  r.processor.set_stepped_divisions(stepped);
+  r.parameters.shape.base = 0.0f;
+  PrepareTappedDelay(&r, Processor::MEDIA_DIGITAL, 0);
+  r.density.base = 0.62f;
+  r.density.cv = cv;
+  r.Run(8000);
+  r.frozen = true;
+  std::vector<float> audio;
+  for (int i = 0; i < 8000; ++i) {
+    r.density.base = i < 40 ? 0.62f : (i < 4000 ? 0.65f : 0.172f);
+    r.Block(&audio);
+  }
+  return audio;
+}
+
+void TestSteppedDivisionsFrozen() {
+  test_checker.Start("TestSteppedDivisionsFrozen");
+  // Slices keep their gain, so stepped leaves FREEZE as stock plays it.
+  for (int i = 0; i < 2; ++i) {
+    const float cv = i ? 0.03f : 0.0f;
+    const std::vector<float> stock = FrozenDivisions(false, cv);
+    CHECK(Rms(stock) > 0.01f);
+    const std::vector<float> stepped = FrozenDivisions(true, cv);
+    float difference = 0.0f;
+    for (size_t j = 0; j < stock.size(); ++j) {
+      difference = std::max(difference, fabsf(stepped[j] - stock[j]));
+    }
+    printf("Frozen CV %.2f: difference %g\n", cv, difference);
+    // Below -120 dBFS: the output filters remember the audio before FREEZE.
+    CHECK(difference < 1e-6f);
+  }
+  // The frozen taps themselves match.
+  ClockedController off(false);
+  ClockedController on(true);
+  off.Settle(0.62f);
+  on.Settle(0.62f);
+  off.frozen = on.frozen = true;
+  int delays = 0;
+  float gains = 0.0f;
+  for (int i = 0; i < 4000; ++i) {
+    const float density = i < 1000 ? 0.62f : (i < 2000 ? 0.65f : 0.172f);
+    off.Block(density);
+    on.Block(density);
+    for (int s = 0; s < 12; ++s) {
+      for (int t = 0; t < DelayController::NUM_TAPS; ++t) {
+        delays += off.taps[s].tap[t].delay != on.taps[s].tap[t].delay;
+        gains = std::max(
+            gains, fabsf(off.taps[s].tap[t].gain - on.taps[s].tap[t].gain));
+      }
+    }
+  }
+  printf("Frozen taps: %d delays differ, gain %g\n", delays, gains);
+  CHECK(!delays && gains == 0.0f);
+
+  // Unfreezing between two ratios fades back to one.
+  ClockedController c(true);
+  c.Settle(0.62f);
+  c.frozen = true;
+  c.Settle(0.62f);
+  c.frozen = false;
+  int blended = 0;
+  for (int i = 0; i < 41; ++i) {
+    blended += c.Block(0.62f).size() == 2;
+  }
+  CHECK(blended > 4);
+  CHECK(Only(c.Block(0.62f), 3000));
+}
+
+void TestSteppedDivisionsFreezeGate() {
+  test_checker.Start("TestSteppedDivisionsFreezeGate");
+  // FREEZE rising at the start of a block or within it, with and without a
+  // CV jump: stepped up to that sample, then the same slices as stock.
+  for (int i = 0; i < 4; ++i) {
+    const int edge = i & 1 ? 6 : 0;
+    const float cv = i & 2 ? 0.15f : 0.0f;
+    ClockedController off(false);
+    ClockedController on(true);
+    ClockedController live(true);
+    off.Settle(0.62f);
+    on.Settle(0.62f);
+    live.Settle(0.62f);
+    off.cv = on.cv = live.cv = cv;
+    off.frozen = on.frozen = true;
+    off.freeze_from = on.freeze_from = edge;
+    int early = 0;
+    int late = 0;
+    for (int j = 0; j < 400; ++j) {
+      off.Block(0.62f);
+      on.Block(0.62f);
+      live.Block(0.62f);
+      for (int s = 0; s < 12; ++s) {
+        const bool before = !j && s < edge;
+        const DelayController::Output& expected =
+            before ? live.taps[s] : off.taps[s];
+        for (int t = 0; t < DelayController::NUM_TAPS; ++t) {
+          const bool differs =
+              on.taps[s].tap[t].delay != expected.tap[t].delay ||
+              on.taps[s].tap[t].gain != expected.tap[t].gain;
+          early += before && differs;
+          late += !before && differs;
+        }
+      }
+    }
+    printf("FREEZE at sample %d, CV %.2f: %d before, %d after differ\n",
+        edge, cv, early, late);
+    CHECK(!early && !late);
+  }
+}
+
+void TestSteppedDivisionsThaw() {
+  test_checker.Start("TestSteppedDivisionsThaw");
+  // Knob and CV between 1/2 and 1/3: unfreezing never reaches 1/4.
+  ClockedController c(true);
+  c.cv = 0.07f;
+  CHECK(Only(c.Settle(0.55f), 3000));
+  c.frozen = true;
+  c.Settle(0.55f);
+  c.frozen = false;
+  int shortest = 3000;
+  for (int i = 0; i < 80; ++i) {
+    const std::vector<int> delays = c.Block(0.55f);
+    CHECK(!delays.empty());
+    if (!delays.empty()) {
+      shortest = std::min(shortest, delays[0]);
+    }
+  }
+  printf("Thaw: shortest delay %d\n", shortest);
+  CHECK(shortest >= 1999);
+  CHECK(Only(c.Block(0.55f), 3000));
+}
+
+// Largest sample step while DENSITY jumps, against the steady output.
+float DivisionStepRatio(bool stepped, float from, float to) {
+  Rig r;
+  r.processor.set_stepped_divisions(stepped);
+  r.parameters.shape.base = 0.0f;
+  PrepareTappedDelay(&r, Processor::MEDIA_DIGITAL, 0);
+  r.density.base = from;
+  r.Run(8000);
+  std::vector<float> before;
+  for (int i = 0; i < 2000; ++i) {
+    r.Block(&before);
+  }
+  r.density.base = to;
+  std::vector<float> event(1, before.back());
+  for (int i = 0; i < 2000; ++i) {
+    r.Block(&event);
+  }
+  r.Run(4000);
+  std::vector<float> after;
+  for (int i = 0; i < 2000; ++i) {
+    r.Block(&after);
+  }
+  CHECK(Rms(before) > 0.05f && Rms(after) > 0.05f);
+  return MaximumStep(event, event.size()) / std::max(
+      MaximumStep(before, before.size()), MaximumStep(after, after.size()));
+}
+
+void TestSteppedDivisionsClick() {
+  test_checker.Start("TestSteppedDivisionsClick");
+  // One step below and above noon, and jumps over many ratios.
+  const float moves[][2] = {
+    { 0.15f, 0.2f }, { 0.2f, 0.15f }, { 0.6f, 0.65f }, { 0.65f, 0.6f },
+    { 0.1f, 0.95f }, { 0.95f, 0.1f }
+  };
+  for (int i = 0; i < 6; ++i) {
+    const float ratio = DivisionStepRatio(true, moves[i][0], moves[i][1]);
+    printf("Division %.2f to %.2f: step ratio %.3f\n",
+        moves[i][0], moves[i][1], ratio);
+    CHECK(ratio < 1.5f);
+  }
+}
+
+void TestSteppedDivisionsProcessor() {
+  test_checker.Start("TestSteppedDivisionsProcessor");
+  // The option reaches the processor's clocked taps and only when set.
+  for (int stepped = 0; stepped < 2; ++stepped) {
+    Rig r;
+    r.processor.set_stepped_divisions(stepped);
+    PrepareTappedDelay(&r, Processor::MEDIA_DIGITAL, 0);
+    r.density.base = 0.62f;
+    r.Run(4000);
+    const float division = r.processor.delay_controller_.test_division();
+    CHECK(stepped ? fabsf(division - 0.6f) < 0.001f : division < 0.0f);
+  }
+}
+
 int main(int argc, char** argv) {
   setbuf(stdout, NULL);
   const HostTest tests[] = {
@@ -1415,6 +1755,13 @@ int main(int argc, char** argv) {
     { "TestDelayCrossfadeLatchFade", TestDelayCrossfadeLatchFade },
     { "TestDelayCrossfadeFrozen", TestDelayCrossfadeFrozen },
     { "TestKnobDelayHashes", TestKnobDelayHashes },
+    { "TestClockedDelayHashes", TestClockedDelayHashes },
+    { "TestSteppedDivisions", TestSteppedDivisions },
+    { "TestSteppedDivisionsClick", TestSteppedDivisionsClick },
+    { "TestSteppedDivisionsFrozen", TestSteppedDivisionsFrozen },
+    { "TestSteppedDivisionsFreezeGate", TestSteppedDivisionsFreezeGate },
+    { "TestSteppedDivisionsThaw", TestSteppedDivisionsThaw },
+    { "TestSteppedDivisionsProcessor", TestSteppedDivisionsProcessor },
   };
   const int result = RunHostTests(argc, argv, tests,
       sizeof(tests) / sizeof(tests[0]));

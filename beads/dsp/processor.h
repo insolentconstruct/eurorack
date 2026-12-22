@@ -151,6 +151,10 @@ class Processor {
   inline void set_delay_crossfade(bool crossfade) {
     SetOption(OPTION_FLAG_DELAY_CROSSFADE, crossfade);
   }
+  // Delay mode: clocked timing snaps to one ratio instead of blending two.
+  inline void set_stepped_divisions(bool stepped) {
+    SetOption(OPTION_FLAG_STEPPED_DIVISIONS, stepped);
+  }
   // Rings' modal resonator on the grains, or on the input before the buffer.
   void set_resonator(int placement);
   inline bool resonator_available() const {
@@ -491,6 +495,7 @@ class Processor {
     OPTION_FLAG_OUTPUT_DIVISION = 256,
     OPTION_FLAG_SEND_MIX = 512,
     OPTION_FLAG_RESONATOR_CHORD = 1024,
+    OPTION_FLAG_STEPPED_DIVISIONS = 2048,
     kResonatorFlags = OPTION_FLAG_RESONATOR_GRAINS | OPTION_FLAG_RESONATOR_INPUT
   };
 

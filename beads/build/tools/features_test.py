@@ -107,8 +107,10 @@ assert frozen['features'][53] == {
     'id': 54, 'symbol': 'REVERB_DECAY',
     'values': ['Coupled (stock)', 'Short', 'Medium', 'Long']}
 assert frozen['features'][54:] == [{
-    'id': 55, 'symbol': 'TIME_CV_RANGE', 'values': ['Stock', 'Fine (1/8)']}]
-assert not frozen['reserved']
+    'id': 55, 'symbol': 'TIME_CV_RANGE', 'values': ['Stock', 'Fine (1/8)']}, {
+    'id': 57, 'symbol': 'STEPPED_DIVISIONS',
+    'values': ['Blend (stock)', 'Stepped']}]
+assert frozen['reserved'] == [{'id': 56, 'for': 'Tone filter (#413)'}]
 RESONATOR = '"id": 41,\n      "symbol": "RESONATOR"'
 faults = [
   ('Frozen ID 53', features.MANIFEST,
@@ -127,6 +129,8 @@ faults = [
       '{"name": "Coupled (stock)"}', '{"name": "Separate"}'),
   ('Frozen ID 55: value meanings', features.MANIFEST,
       '{"name": "Fine (1/8)"}', '{"name": "Fine (1/4)"}'),
+  ('Frozen ID 57: value meanings', features.MANIFEST,
+      '{"name": "Stepped"}', '{"name": "Snapped"}'),
   ('Frozen ID 29', features.MANIFEST,
       '"symbol": "SEED_START"', '"symbol": "SEED_BEGIN"'),
   ('Frozen ID 5: value meanings', features.MANIFEST,
@@ -137,8 +141,8 @@ faults = [
       '{"name": "Snap", "led": [255, 0, 0]}'),
   ('without gaps', features.MANIFEST, RESONATOR,
       RESONATOR.replace('41', '43')),
-  ('reserved for Rings polyphony', features.FROZEN, '"reserved": []',
-      '"reserved": [{"id": 42, "for": "Rings polyphony"}]'),
+  ('reserved for Rings polyphony', features.FROZEN, '"reserved": [',
+      '"reserved": [{"id": 42, "for": "Rings polyphony"},'),
   ('Frozen ID 7: value meanings', features.MANIFEST,
       '{"name": "Rings", "led": [255, 0, 0]}',
       '{"name": "Resonator", "led": [255, 0, 0]}'),
