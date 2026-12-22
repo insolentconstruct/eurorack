@@ -703,6 +703,15 @@ uint32_t Beta3Digest(uint32_t* accepted) {
       results.push_back(false);
       continue;
     }
+    // Beta 3 refused the Resonestor; it has Spectral's valid placements.
+    if (cases[i] == FEATURE_PROCESSOR && cases[i + 2] == 4) {
+      b[18] = 1;
+      Checksum(b);
+      Profile spectral;
+      CHECK(ok == spectral.Init(b));
+      results.push_back(false);
+      continue;
+    }
     // Beta 3 refused Send; it has the same valid placements as Gentle.
     if (cases[i] == FEATURE_MIX_LAW && cases[i + 2] == 2) {
       b[18] = 1;

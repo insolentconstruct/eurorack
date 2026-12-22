@@ -101,7 +101,8 @@
         {"name": "Granular (Stock)", "led": [0, 255, 0]},
         {"name": "Spectral", "led": [255, 255, 0]},
         {"name": "Oliverb", "led": [255, 0, 0]},
-        {"name": "Abyss", "led": [255, 0, 0], "pulse": "slow"}
+        {"name": "Abyss", "led": [255, 0, 0], "pulse": "slow"},
+        {"name": "Resonestor", "led": [0, 255, 0], "pulse": "slow"}
       ],
       "field": 3,
       "saved": 11,

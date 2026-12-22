@@ -1,0 +1,341 @@
+// Copyright 2026 Insolent Construct.
+//
+// Author: Insolent Construct
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+// See http://creativecommons.org/licenses/MIT/ for more information.
+//
+// -----------------------------------------------------------------------------
+//
+// Resonestor pitch, decay, burst, FREEZE and level at every rate. Prints the
+// measured figures; the checks are wide enough for a measurement prototype.
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+#include "stmlib/utils/random.h"
+
+#include "beads/dsp/resonestor.h"
+#include "beads/test/test_checker.h"
+
+using namespace beads;
+using namespace stmlib;
+
+const int kRates[] = { 48000, 32000, 24000 };
+const float kBase = 261.626f;
+
+// Canaries on both sides of the delay memory.
+float storage[kResonestorBufferSize + 2];
+
+// Controls at which a single voice rings: FEEDBACK 0 keeps the combs
+// harmonic, SIZE 0 tunes all four together.
+Resonestor::Controls Defaults() {
+  Resonestor::Controls c = {
+      0.0f, 0.0f, 0.8f, 0.5f, 0.5f, 0.0f, 0.0f, 1.0f, false, false };
+  return c;
+}
+
+struct Scene {
+  Resonestor::Controls controls;
+  double seconds;
+  // A one-block trigger at these times, in seconds; negative for none.
+  double first_trigger;
+  double second_trigger;
+  double freeze_from;
+  // Pitch from the second trigger or from move_at on.
+  float second_pitch;
+  double move_at;
+  float noise;  // Input noise peak.
+};
+
+Scene DefaultScene() {
+  Scene s = { Defaults(), 2.0, 0.01, -1.0, -1.0, 0.0f, -1.0, 0.0f };
+  return s;
+}
+
+std::vector<FloatFrame> Render(int rate, const Scene& s) {
+  Random::Seed(0x21);
+  storage[0] = storage[kResonestorBufferSize + 1] = 1234.0f;
+  Resonestor r;
+  r.Init(&storage[1], float(rate));
+  const int size = rate / 4000;  // 6, 8 or 12 frames.
+  const int length = int(s.seconds * rate);
+  std::vector<FloatFrame> out;
+  out.reserve(length + size);
+  uint32_t noise = 1;
+  bool first = false;
+  bool second = false;
+  for (int n = 0; n < length; n += size) {
+    FloatFrame in[12];
+    FloatFrame o[12];
+    Resonestor::Controls c = s.controls;
+    const double t = double(n) / rate;
+    c.trigger = false;
+    if (!first && s.first_trigger >= 0.0 && t >= s.first_trigger) {
+      first = c.trigger = true;
+    } else if (!second && s.second_trigger >= 0.0 && t >= s.second_trigger) {
+      second = c.trigger = true;
+    }
+    if (second || (s.move_at >= 0.0 && t >= s.move_at)) {
+      c.pitch = s.second_pitch;
+    }
+    c.freeze = s.freeze_from >= 0.0 && t >= s.freeze_from;
+    for (int i = 0; i < size; ++i) {
+      noise = noise * 1664525 + 1013904223;
+      in[i].l = in[i].r = s.noise * (float(noise >> 8) / 8388608.0f - 1.0f);
+    }
+    r.Process(c, in, o, size);
+    for (int i = 0; i < size; ++i) {
+      out.push_back(o[i]);
+    }
+  }
+  CHECK(storage[0] == 1234.0f);
+  CHECK(storage[kResonestorBufferSize + 1] == 1234.0f);
+  for (size_t i = 0; i < out.size(); ++i) {
+    if (!std::isfinite(out[i].l) || !std::isfinite(out[i].r)) {
+      CHECK(std::isfinite(out[i].l) && std::isfinite(out[i].r));
+      break;
+    }
+  }
+  return out;
+}
+
+double Rms(const std::vector<FloatFrame>& x, int rate, double from,
+    double to) {
+  double sum = 0.0;
+  const size_t a = size_t(from * rate);
+  const size_t b = std::min(size_t(to * rate), x.size());
+  for (size_t i = a; i < b; ++i) {
+    sum += double(x[i].l) * x[i].l + double(x[i].r) * x[i].r;
+  }
+  return sqrt(sum / (2.0 * double(b - a)));
+}
+
+double Peak(const std::vector<FloatFrame>& x) {
+  double peak = 0.0;
+  for (size_t i = 0; i < x.size(); ++i) {
+    peak = std::max(peak, double(fabsf(x[i].l)));
+    peak = std::max(peak, double(fabsf(x[i].r)));
+  }
+  return peak;
+}
+
+double Db(double x) {
+  return 20.0 * log10(x + 1e-12);
+}
+
+// Magnitude of one frequency over half a second, Hann windowed.
+double Magnitude(const std::vector<FloatFrame>& x, int rate, double from,
+    double f) {
+  const size_t a = size_t(from * rate);
+  const size_t n = size_t(rate / 2);
+  double re = 0.0;
+  double im = 0.0;
+  for (size_t i = 0; i < n; ++i) {
+    const double w = 0.5 - 0.5 * cos(2.0 * M_PI * i / n);
+    const double s = w * (x[a + i].l + x[a + i].r);
+    re += s * cos(2.0 * M_PI * f * i / rate);
+    im += s * sin(2.0 * M_PI * f * i / rate);
+  }
+  return sqrt(re * re + im * im) / double(n);
+}
+
+// Error in cents of the strongest partial within a semitone of the target.
+double CentsError(const std::vector<FloatFrame>& x, int rate, double from,
+    double target) {
+  double best = 0.0;
+  double cents = 0.0;
+  for (double c = -100.0; c <= 100.0; c += 0.5) {
+    const double m = Magnitude(x, rate, from, target * pow(2.0, c / 1200.0));
+    if (m > best) {
+      best = m;
+      cents = c;
+    }
+  }
+  return cents;
+}
+
+void TestPitch() {
+  test_checker.Start("TestPitch");
+  const float pitches[] = { -24.0f, -12.0f, 0.0f, 7.0f, 12.0f, 24.0f };
+  const float dampings[] = { 0.3f, 0.5f, 0.75f };
+  for (size_t d = 0; d < 3; ++d) {
+    for (size_t i = 0; i < 3; ++i) {
+      printf("pitch SHAPE %.2f, %d Hz, cents:", dampings[d], kRates[i]);
+      for (size_t p = 0; p < 6; ++p) {
+        Scene s = DefaultScene();
+        // The first trigger moves to voice 0: both voices get the pitch.
+        s.controls.pitch = pitches[p];
+        s.controls.damping = dampings[d];
+        s.controls.decay = 0.9f;
+        const std::vector<FloatFrame> x = Render(kRates[i], s);
+        const double target = kBase * pow(2.0, pitches[p] / 12.0);
+        const double cents = CentsError(x, kRates[i], 0.1, target);
+        printf(" %+.0f:%+.1f", pitches[p], cents);
+        if (d == 1) {
+          CHECK(fabs(cents) < 30.0);
+        }
+      }
+      printf("\n");
+    }
+  }
+}
+
+// Seconds after the trigger until the level stays 40 dB under its first 0.1 s.
+double DecayTime(const std::vector<FloatFrame>& x, int rate, double seconds) {
+  const double start = Rms(x, rate, 0.01, 0.11);
+  double last = 0.0;
+  for (double t = 0.01; t + 0.05 <= seconds; t += 0.05) {
+    if (Rms(x, rate, t, t + 0.05) > start * 0.01) {
+      last = t + 0.05;
+    }
+  }
+  return last;
+}
+
+void TestDecay() {
+  test_checker.Start("TestDecay");
+  const float decays[] = { 0.0f, 0.3f, 0.5f, 0.6f, 0.7f, 0.8f, 0.95f, 1.0f };
+  for (size_t i = 0; i < 3; ++i) {
+    printf("decay %d Hz, DENSITY:seconds to -40 dB (12 = all):", kRates[i]);
+    double previous = 0.0;
+    double level = 0.0;
+    for (size_t d = 0; d < 8; ++d) {
+      Scene s = DefaultScene();
+      s.seconds = 12.0;
+      s.controls.decay = decays[d];
+      const std::vector<FloatFrame> x = Render(kRates[i], s);
+      const double t = DecayTime(x, kRates[i], s.seconds);
+      printf(" %.2f:%.2f", decays[d], t);
+      CHECK(t >= previous - 0.06);
+      previous = t;
+      level = Db(Rms(x, kRates[i], 11.0, 12.0)) -
+          Db(Rms(x, kRates[i], 1.0, 2.0));
+    }
+    printf("; full CW, 11 s against 1 s: %+.1f dB\n", level);
+    CHECK(previous > 11.0);
+    CHECK(level > -12.0 && level < 6.0);
+  }
+}
+
+void TestBurst() {
+  test_checker.Start("TestBurst");
+  const float times[] = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
+  for (size_t i = 0; i < 3; ++i) {
+    Scene quiet = DefaultScene();
+    quiet.first_trigger = -1.0;
+    const double silent = Peak(Render(kRates[i], quiet));
+    printf("burst %d Hz, no trigger peak %g; TIME:peak/rms dB:",
+        kRates[i], silent);
+    CHECK(silent < 1e-4);
+    for (size_t t = 0; t < 5; ++t) {
+      Scene s = DefaultScene();
+      s.controls.burst = times[t];
+      const std::vector<FloatFrame> x = Render(kRates[i], s);
+      const double peak = Peak(x);
+      const double rms = Rms(x, kRates[i], 0.01, 0.51);
+      printf(" %.2f:%.1f/%.1f", times[t], Db(peak), Db(rms));
+      // Parasites' mapping: the low-pass is shut fully CCW, and the
+      // burst has no length fully CW.
+      if (t > 0 && t < 4) {
+        CHECK(peak > 0.02);
+      } else {
+        CHECK(peak < 1e-4);
+      }
+    }
+    printf("\n");
+  }
+}
+
+void TestFreeze() {
+  test_checker.Start("TestFreeze");
+  for (size_t i = 0; i < 3; ++i) {
+    const int rate = kRates[i];
+    const double held_note = kBase;
+    const double new_note = kBase * pow(2.0, 6.0 / 12.0);
+    // A note, then FREEZE, then a trigger at another pitch: both ring.
+    Scene s = DefaultScene();
+    s.seconds = 3.0;
+    s.controls.decay = 0.9f;
+    s.freeze_from = 0.5;
+    s.second_trigger = 1.0;
+    s.second_pitch = 6.0f;
+    const std::vector<FloatFrame> frozen = Render(rate, s);
+    const double held = Magnitude(frozen, rate, 1.1, held_note);
+    const double added = Magnitude(frozen, rate, 1.1, new_note);
+    printf("freeze %d Hz: held note %.1f dB, new note %.1f dB\n",
+        rate, Db(held), Db(added));
+    CHECK(held > 1e-4);
+    CHECK(added > 1e-4);
+    // The held voice keeps its pitch while PITCH moves; without FREEZE it
+    // follows the knob.
+    s.second_trigger = -1.0;
+    s.move_at = 1.0;
+    const double kept = Magnitude(Render(rate, s), rate, 1.1, held_note);
+    s.freeze_from = -1.0;
+    const double moved = Magnitude(Render(rate, s), rate, 1.1, held_note);
+    printf("freeze %d Hz, PITCH moved: held note %.1f dB, without FREEZE "
+        "%.1f dB\n", rate, Db(kept), Db(moved));
+    CHECK(kept > 4.0 * moved);
+  }
+}
+
+void TestLevel() {
+  test_checker.Start("TestLevel");
+  const float decays[] = { 0.5f, 0.8f, 1.0f };
+  for (size_t i = 0; i < 3; ++i) {
+    printf("level %d Hz, peak dBFS before the limiter:", kRates[i]);
+    for (size_t d = 0; d < 3; ++d) {
+      Scene s = DefaultScene();
+      s.seconds = 4.0;
+      s.controls.decay = decays[d];
+      const double strike = Db(Peak(Render(kRates[i], s)));
+      s.first_trigger = -1.0;
+      s.noise = 1.0f;
+      const double noise = Db(Peak(Render(kRates[i], s)));
+      printf(" DENSITY %.1f strike %.1f noise %.1f;", decays[d], strike,
+          noise);
+      CHECK(strike < 18.0 && noise < 18.0);
+    }
+    // DRY/WET fully CCW is the input alone.
+    printf("\n");
+    Scene dry = DefaultScene();
+    dry.controls.mix = 0.0f;
+    dry.noise = 0.5f;
+    const std::vector<FloatFrame> x = Render(kRates[i], dry);
+    CHECK(Peak(x) <= 0.5 && Peak(x) > 0.49);
+  }
+}
+
+int main(void) {
+  TestPitch();
+  TestDecay();
+  TestBurst();
+  TestFreeze();
+  TestLevel();
+  if (test_checker.failures()) {
+    printf("%d failures.\n", test_checker.failures());
+    return 1;
+  }
+  printf("All resonestor tests passed.\n");
+  return 0;
+}

@@ -37,6 +37,7 @@
 #include "beads/drivers/system.h"
 #include "beads/drivers/watchdog.h"
 #include "beads/dsp/fx/abyss.h"
+#include "beads/dsp/resonestor.h"
 #include "beads/dsp/fx/oliverb.h"
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
@@ -62,6 +63,7 @@ using namespace stmlib;
 #ifdef BEADS_EXTENDED_AUDIO
 extern Abyss abyss;
 extern beads::Limiter abyss_limiter;
+extern Resonestor resonestor;
 extern CvReader cv_reader;
 extern GainControl gain_control;
 extern NormalizationDetector normalization_detector;
@@ -81,8 +83,8 @@ extern uint8_t seed_latch_mode;
 extern bool seed_latch_enabled;
 extern GateFlags previous_seed;
 extern stmlib::DelayLine<Codec::Event, 256> event_delay;
-#ifdef DWT_CALIBRATION
 extern uint8_t active_processor_mode;
+#ifdef DWT_CALIBRATION
 extern uint8_t delay_buffer_1[512 * 1024];
 extern uint8_t delay_buffer_2[256 * 1024];
 extern uint16_t reverb_buffer[32768];
@@ -122,6 +124,7 @@ uint8_t playable_synths;
 EngineTransition transition;
 Abyss abyss;
 beads::Limiter abyss_limiter;
+Resonestor resonestor;
 Processor processor;
 Oliverb oliverb;
 beads::Limiter oliverb_limiter;
@@ -143,10 +146,10 @@ float ResonatorValue(ProfileFeature feature, float curated, float scale) {
   return e.state == PROFILE_FIXED ? float(e.value) * scale : curated;
 }
 
-// Oliverb and Abyss replace the engine that runs the resonator.
+// Oliverb and the dedicated processors replace the resonator's engine.
 void SetResonatorAvailable() {
   ui.set_resonator_available(active_processor_mode != PROCESSOR_OLIVERB &&
-      active_processor_mode != PROCESSOR_ABYSS &&
+      !DedicatedProcessor(active_processor_mode) &&
       processor.resonator_available());
 }
 
@@ -781,7 +784,23 @@ float AbyssMix(Ui::MixParameter parameter, float cv) {
   return value;
 }
 
-void ProcessAbyss(
+void RenderAbyss(
+    const bool* freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size);
+void RenderResonestor(
+    bool trigger, bool freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size);
+
+// The callback of a dedicated processor: Abyss or the Resonestor.
+template<bool resonestor_mode>
+inline void ProcessDedicated(
+    const Codec::Event* events,
+    const Codec::Frame* in,
+    Codec::Frame* codec_out,
+    size_t size) __attribute__((always_inline));
+
+template<bool resonestor_mode>
+inline void ProcessDedicated(
     const Codec::Event* events,
     const Codec::Frame* in,
     Codec::Frame* codec_out,
@@ -826,13 +845,43 @@ void ProcessAbyss(
   }
 
   ui.ClearTrimFlag();
-  const bool change = ui.processor_mode() != PROCESSOR_ABYSS &&
+  const bool change = ui.processor_mode() != active_processor_mode &&
       !ui.should_ignore_state_change();
   if (transition.Hold(transition.clouds_style(), change, &processor, &synth,
       &plaits_synth, &rings_synth, NULL, codec_out, size)) {
     return;
   }
 
+  if (resonestor_mode) {
+    const bool gate = seeded && !normalization_detector.normalized(
+        NORMALIZATION_DETECTOR_CHANNEL_SEED);
+    RenderResonestor(gate || ui.seed_button_state(), freeze[size - 1],
+        input, output, size);
+  } else {
+    RenderAbyss(freeze, input, output, size);
+  }
+  abyss_limiter.ProcessOutput(
+      output, size, ui.output_limiter_mode(), processor.sample_rate());
+  transition.Apply(output, size);
+
+  const bool gate_output = settings.state().gate_output_mode;
+  for (size_t i = 0; i < size; ++i) {
+    float left = output[i].l;
+    float right = output[i].r;
+    if (gate_output) {
+      left = (left + right) * 0.5f;
+      right = 0.0f;
+    }
+    CONSTRAIN(left, -1.0f, 0.999999f);
+    CONSTRAIN(right, -1.0f, 0.999999f);
+    codec_out[i].l = int32_t(left * 2147483648.0f);
+    codec_out[i].r = int32_t(right * 2147483648.0f);
+  }
+}
+
+void RenderAbyss(
+    const bool* freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size) {
   Abyss::Controls controls;
   controls.room = AbyssParameter(POTS_ADC_CHANNEL_TIME,
       POTS_ADC_CHANNEL_TIME_AMOUNT, CV_ADC_CHANNEL_TIME,
@@ -867,23 +916,72 @@ void ProcessAbyss(
   dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
       dwt_calibration::Read() - start);
 #endif  // DWT_CALIBRATION
-  abyss_limiter.ProcessOutput(
-      output, size, ui.output_limiter_mode(), processor.sample_rate());
-  transition.Apply(output, size);
+}
 
-  const bool gate_output = settings.state().gate_output_mode;
-  for (size_t i = 0; i < size; ++i) {
-    float left = output[i].l;
-    float right = output[i].r;
-    if (gate_output) {
-      left = (left + right) * 0.5f;
-      right = 0.0f;
-    }
-    CONSTRAIN(left, -1.0f, 0.999999f);
-    CONSTRAIN(right, -1.0f, 0.999999f);
-    codec_out[i].l = int32_t(left * 2147483648.0f);
-    codec_out[i].r = int32_t(right * 2147483648.0f);
-  }
+// Knob plus CV, without randomness: a value drawn per block would be noise.
+float ResonestorParameter(PotsAdcChannel knob, PotsAdcChannel amount,
+    CvAdcChannel cv, NormalizationDetectorChannel channel) {
+  const RandomizedParameter p = AbyssParameter(knob, amount, cv, channel);
+  return p.base + (p.has_cv ? max(p.attenuverter, 0.0f) * p.cv : 0.0f);
+}
+
+// PITCH is V/oct with its attenurandomizer clockwise; [M] as in Abyss.
+void RenderResonestor(
+    bool trigger, bool freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size) {
+  Resonestor::Controls controls;
+  controls.pitch = ResonestorParameter(POTS_ADC_CHANNEL_PITCH,
+      POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
+      NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
+  controls.chord = ResonestorParameter(POTS_ADC_CHANNEL_SIZE,
+      POTS_ADC_CHANNEL_SIZE_AMOUNT, CV_ADC_CHANNEL_SIZE,
+      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV);
+  CONSTRAIN(controls.chord, 0.0f, 1.0f);
+  controls.damping = ResonestorParameter(POTS_ADC_CHANNEL_SHAPE,
+      POTS_ADC_CHANNEL_SHAPE_AMOUNT, CV_ADC_CHANNEL_SHAPE,
+      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV);
+  CONSTRAIN(controls.damping, 0.0f, 1.0f);
+  controls.burst = ResonestorParameter(POTS_ADC_CHANNEL_TIME,
+      POTS_ADC_CHANNEL_TIME_AMOUNT, CV_ADC_CHANNEL_TIME,
+      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV);
+  CONSTRAIN(controls.burst, 0.0f, 1.0f);
+  ModulatedParameter decay;
+  decay.base = cv_reader.pot(POTS_ADC_CHANNEL_DENSITY);
+  decay.cv = normalization_detector.normalized(
+      NORMALIZATION_DETECTOR_CHANNEL_DENSITY_CV)
+      ? 0.0f : cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
+  controls.decay = decay.value();
+  const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
+  controls.harmonics = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
+  controls.spread = AbyssMix(Ui::MIX_PARAMETER_REVERB, cv);
+  controls.mix = AbyssMix(Ui::MIX_PARAMETER_DRY_WET, cv);
+  controls.trigger = trigger;
+  controls.freeze = freeze;
+
+#ifdef DWT_CALIBRATION
+  const uint32_t start = dwt_calibration::Read();
+#endif  // DWT_CALIBRATION
+  resonestor.Process(controls, input, output, size);
+#ifdef DWT_CALIBRATION
+  dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
+      dwt_calibration::Read() - start);
+#endif  // DWT_CALIBRATION
+}
+
+void ProcessAbyss(
+    const Codec::Event* events,
+    const Codec::Frame* in,
+    Codec::Frame* out,
+    size_t size) {
+  ProcessDedicated<false>(events, in, out, size);
+}
+
+void ProcessResonestor(
+    const Codec::Event* events,
+    const Codec::Frame* in,
+    Codec::Frame* out,
+    size_t size) {
+  ProcessDedicated<true>(events, in, out, size);
 }
 
 void ProcessExtendedReverb(
@@ -903,6 +1001,8 @@ void ProcessExtendedReverb(
 void ProcessOliverb(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 void ProcessAbyss(
+    const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
+void ProcessResonestor(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 void ProcessExtendedReverb(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
@@ -926,6 +1026,9 @@ void ProcessSynthLevel(
 Codec::FillBufferCallback AudioCallback(bool synth) {
   if (active_processor_mode == PROCESSOR_ABYSS) {
     return &ProcessAbyss;
+  }
+  if (active_processor_mode == PROCESSOR_RESONESTOR) {
+    return &ProcessResonestor;
   }
   if (oliverb_mode) {
     return &ProcessOliverb;
@@ -980,15 +1083,19 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
   normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
   event_delay.Init();
 
-  if (active_processor_mode == PROCESSOR_ABYSS) {
+  if (DedicatedProcessor(active_processor_mode)) {
     processor.ResetDelayTransition();
     processor.ClearReverb();
-    abyss.Init(delay_buffer_1, delay_buffer_2, float(sr));
+    if (active_processor_mode == PROCESSOR_ABYSS) {
+      abyss.Init(delay_buffer_1, delay_buffer_2, float(sr));
+    } else {
+      resonestor.Init(reinterpret_cast<float*>(delay_buffer_1), float(sr));
+    }
     abyss_limiter.Init(
         1.0f / (float(sr) * kReverbLimiterRelease), kReverbLimiterThreshold);
   }
   const bool dedicated_reverb =
-      oliverb_mode || active_processor_mode == PROCESSOR_ABYSS;
+      oliverb_mode || DedicatedProcessor(active_processor_mode);
   processor.set_suspended(dedicated_reverb);
   background_buffer_backup.set_suspended(dedicated_reverb);
   if (transition.reverb_character() > REVERB_CLOUDS) {
@@ -1114,9 +1221,9 @@ void Init() {
     synth_mode = true;
   }
   active_processor_mode = ui.processor_mode();
-  const bool abyss_selected = active_processor_mode == PROCESSOR_ABYSS;
-  processor.set_suspended(abyss_selected);
-  background_buffer_backup.set_suspended(abyss_selected);
+  const bool dedicated = DedicatedProcessor(active_processor_mode);
+  processor.set_suspended(dedicated);
+  background_buffer_backup.set_suspended(dedicated);
   ready = true;
   
   // A frozen buffer saved by the granular engine stays in flash.
@@ -1139,7 +1246,7 @@ void MonitorStateChange() {
   if (transition.RetryCodec()) {
     return;
   }
-  if (!oliverb_mode && active_processor_mode != PROCESSOR_ABYSS) {
+  if (!oliverb_mode && !DedicatedProcessor(active_processor_mode)) {
     UpdateResonator();
   }
   seed_latch_mode = ui.seed_latch();
@@ -1203,7 +1310,7 @@ void MonitorStateChange() {
   }
   const uint8_t reverb_character = ui.reverb_character();
   const uint8_t playing_character = transition.reverb_character();
-  if (!oliverb_mode && active_processor_mode != PROCESSOR_ABYSS &&
+  if (!oliverb_mode && !DedicatedProcessor(active_processor_mode) &&
       !factory_test.running() && !ui.calibrating_or_testing() &&
       !transition.blanking() && reverb_character != playing_character &&
       (reverb_character > REVERB_CLOUDS || playing_character > REVERB_CLOUDS)) {
@@ -1230,7 +1337,7 @@ void MonitorStateChange() {
   const ProcessorMode wanted_processor = ui.processor_mode();
   const bool wants_oliverb = wanted_processor == PROCESSOR_OLIVERB;
   if (wants_oliverb ||
-      (oliverb_mode && wanted_processor != PROCESSOR_ABYSS)) {
+      (oliverb_mode && !DedicatedProcessor(wanted_processor))) {
     const Processor::Media media = Processor::Media(settings.state().media);
     if (oliverb_mode == wants_oliverb && media == oliverb_media) {
       transition.Cancel();
@@ -1254,7 +1361,7 @@ void MonitorStateChange() {
       if (background_buffer_backup.saving()) {
         background_buffer_backup.Process(false);
       }
-      if (active_processor_mode == PROCESSOR_ABYSS) {
+      if (DedicatedProcessor(active_processor_mode)) {
         processor.Configure(media, normalization_detector.mono());
         oliverb_restore_pending = true;
       }
@@ -1307,14 +1414,14 @@ void MonitorStateChange() {
   // Once faded out, swap the engine. This clears the recording; a frozen
   // buffer saved to flash returns with the granular engine.
   if (wanted_processor != active_processor_mode &&
-      (wanted_processor == PROCESSOR_ABYSS || transition.faded_out())) {
-    if (wanted_processor == PROCESSOR_ABYSS && !transition.Fade()) {
+      (DedicatedProcessor(wanted_processor) || transition.faded_out())) {
+    if (DedicatedProcessor(wanted_processor) && !transition.Fade()) {
       return;
     }
     transition.Pause();
     oliverb_mode = false;
     active_processor_mode = wanted_processor;
-    if (active_processor_mode == PROCESSOR_ABYSS &&
+    if (DedicatedProcessor(active_processor_mode) &&
         background_buffer_backup.saving()) {
       background_buffer_backup.Process(false);
     }
@@ -1393,7 +1500,7 @@ void MonitorStateChange() {
     bool mono = granular_no_input ? processor.mono()
         : normalization_detector.mono();
     bool media_changed = media != processor.media();
-    bool mono_changed = active_processor_mode != PROCESSOR_ABYSS &&
+    bool mono_changed = !DedicatedProcessor(active_processor_mode) &&
         mono != processor.mono();
     
     if (synth_mode || mono_changed || media_changed) {

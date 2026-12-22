@@ -52,7 +52,7 @@ Scale (tap SEED to step through):
 
 | Knob | Setting | Values left to right | [A] LED per value |
 |---|---|---|---|
-| FEEDBACK | Processor | Granular (Stock) / Spectral / Oliverb / Abyss | green; steady / yellow; steady / red; steady / red; slow blink |
+| FEEDBACK | Processor | Granular (Stock) / Spectral / Oliverb / Abyss / Resonestor | green; steady / yellow; steady / red; steady / red; slow blink / green; slow blink |
 | DRY/WET | Synth | Beads (Stock) / Plaits / Rings | green; steady / yellow; steady / red; steady |
 | REVERB | Synth start | Automatic (Stock) / Manual | green; steady / yellow; steady |
 

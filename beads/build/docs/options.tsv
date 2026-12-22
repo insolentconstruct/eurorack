@@ -28,6 +28,7 @@ page	LED	knob	setting	value	colour	pulse
 3	REVERB	FEEDBACK	Processor	Spectral	yellow	steady
 3	REVERB	FEEDBACK	Processor	Oliverb	red	steady
 3	REVERB	FEEDBACK	Processor	Abyss	red	slow (0.98 Hz)
+3	REVERB	FEEDBACK	Processor	Resonestor	green	slow (0.98 Hz)
 3	REVERB	DRY/WET	Synth	Beads (Stock)	green	steady
 3	REVERB	DRY/WET	Synth	Plaits	yellow	steady
 3	REVERB	DRY/WET	Synth	Rings	red	steady

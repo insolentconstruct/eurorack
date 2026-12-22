@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "c8238f9f590592b32bdad7a4839a2ecdc54b0be86cdd36b101bd34a287b98994",
+  "manifest_sha256": "49cce98a129b1b90eeb86e8fdedde17a44ffeafa80d96d0545dc2857a489f258",
   "record_version": 1,
   "features": [
     {
@@ -186,7 +186,8 @@
         "Granular (Stock)",
         "Spectral",
         "Oliverb",
-        "Abyss"
+        "Abyss",
+        "Resonestor"
       ],
       "states": [
         "Off",

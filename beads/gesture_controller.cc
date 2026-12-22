@@ -119,7 +119,7 @@ void GestureController::ProcessAmount(
 
 bool GestureController::StepAssignment() {
   State* state = settings_->mutable_state();
-  if (ui_->active_processor_ == PROCESSOR_ABYSS) {
+  if (DedicatedProcessor(ui_->active_processor_)) {
     if (settings_->width_assigned() || settings_->diffusion_assigned()) {
       // Keep the Granular target and cycle a temporary Abyss destination.
       ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 1) % 3;
@@ -213,7 +213,7 @@ void GestureController::StepRingsPolyphony() {
 }
 
 void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
-  if (active == PROCESSOR_ABYSS && ui_->active_processor_ != active) {
+  if (DedicatedProcessor(active) && ui_->active_processor_ != active) {
     ui_->abyss_cv_destination_ = 0;
   }
   ui_->active_processor_ = active;
