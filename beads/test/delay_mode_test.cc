@@ -522,12 +522,12 @@ void TestSeedLatchFade() {
   CHECK(feedback_ratio < 1.5f);
   CHECK(frozen_ratio < 1.5f);
 
-  // The free-running latch option ignores a patched SEED input.
+  // The firmware hands the Ignore latch option over with no input.
   Rig free_running;
   free_running.seed_input = kSeedLow;
   PrepareTappedDelay(&free_running, Processor::MEDIA_DIGITAL, 0);
   const float free_running_ratio = SeedStepRatio(
-      &free_running, SEED_BUTTON_STATE_IGNORE, kSeedLow);
+      &free_running, SEED_BUTTON_STATE_LOCKED, NULL);
   CHECK(!free_running.processor.delay_controller_.test_synchronized());
 
   // Unplugging and replugging SEED while latched.
@@ -672,6 +672,70 @@ void TestSeedLatchFadeTransitions() {
   CHECK(entry.processor.delay_mode_transition_ < 0.025f);
   CHECK(entry.processor.delay_controller_.test_synchronized());
   CHECK(entry.processor.delay_controller_.test_timing_change_gain() == 1.0f);
+}
+
+// Runs the latched delay from entry through a clock on SEED, a change of
+// period, a lost clock and its return. Returns the two measured periods.
+void RunClockedLatch(SeedButtonState seed, bool patched, int options,
+    std::vector<float>* audio, float* periods) {
+  Rig r;
+  r.processor.set_delay_crossfade(options & 1);
+  r.processor.set_unity_feedback(options & 2);
+  r.mix.feedback = 0.82f;
+  r.seed = seed;
+  // Delay entry: the crossfade from the grains starts at once.
+  r.processor.delay_mode_transition_ = -0.0001f;
+  stmlib::GateFlags rise[12];
+  stmlib::GateFlags high[12];
+  std::fill(&rise[0], &rise[12], stmlib::GATE_FLAG_HIGH);
+  std::fill(&high[0], &high[12], stmlib::GATE_FLAG_HIGH);
+  rise[0] = stmlib::GateFlags(
+      stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING);
+  // Blocks between edges and blocks run; no edges while the clock is lost.
+  const int phases[4][2] = {
+    { 2000, 12000 }, { 1200, 8400 }, { 0, 6000 }, { 2000, 8000 }
+  };
+  for (int phase = 0; phase < 4; ++phase) {
+    const int period = phases[phase][0];
+    for (int i = 0; i < phases[phase][1]; ++i) {
+      const int t = period ? i % period : -1;
+      r.seed_input = !patched ? NULL
+          : (t == 0 ? rise : (t > 0 && t < period / 2 ? high : kSeedLow));
+      r.Block(audio);
+    }
+    if (phase < 2) {
+      const DelayClock& c = r.processor.delay_controller_.test_clock();
+      periods[phase] = c.interval(c.new_interval_index());
+    }
+  }
+}
+
+// SEED latch Sync and Add follow a patched clock as Off does (#574).
+void TestDelaySeedLatchClock() {
+  test_checker.Start("TestDelaySeedLatchClock");
+  // Bit 0 is delay crossfade, bit 1 unity feedback; 0 is the stock path.
+  for (int options = 0; options < 4; ++options) {
+    std::vector<float> off;
+    std::vector<float> knob;
+    float periods[2];
+    float unused[2];
+    RunClockedLatch(SEED_BUTTON_STATE_LOCKED, true, options, &off, periods);
+    RunClockedLatch(SEED_BUTTON_STATE_LOCKED, false, options, &knob, unused);
+    CHECK(fabsf(periods[0] - 24000.0f) < 20.0f);
+    CHECK(fabsf(periods[1] - 14400.0f) < 20.0f);
+    CHECK(Rms(off) > 0.01f);
+    CHECK(off != knob);
+    for (int mode = 0; mode < 2; ++mode) {
+      std::vector<float> audio;
+      float measured[2] = { 0.0f, 0.0f };
+      RunClockedLatch(mode ? SEED_BUTTON_STATE_ADD : SEED_BUTTON_STATE_SYNC,
+          true, options, &audio, measured);
+      printf("Options %d, mode %d: periods %.0f %.0f\n",
+          options, mode, measured[0], measured[1]);
+      CHECK(audio == off);
+      CHECK(measured[0] == periods[0] && measured[1] == periods[1]);
+    }
+  }
 }
 
 // Off, the profile default, keeps the stock switch and its pop.
@@ -1404,6 +1468,7 @@ int main(int argc, char** argv) {
     { "TestSeedLatchFadeTransitions", TestSeedLatchFadeTransitions },
     { "TestSeedLatchFadeTaps", TestSeedLatchFadeTaps },
     { "TestSeedLatchFadeOff", TestSeedLatchFadeOff },
+    { "TestDelaySeedLatchClock", TestDelaySeedLatchClock },
     { "TestUnityFeedbackLaw", TestUnityFeedbackLaw },
     { "TestUnityFeedbackLoop", TestUnityFeedbackLoop },
     { "TestUnityFeedbackTwoTaps", TestUnityFeedbackTwoTaps },

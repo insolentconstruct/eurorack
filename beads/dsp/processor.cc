@@ -248,10 +248,9 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   if (delay_mode) {
     triggers = NULL;
     trigger_generator_.EndClockTracking();
-    const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
     delay_controller_.Render(
-        free_running ? SEED_BUTTON_STATE_LOCKED : seed_button_state,
-        free_running ? NULL : seed_input,
+        seed_button_state,
+        seed_input,
         freeze,
         density.base,
         (1.0f - expo_fm_amount) * density.cv,

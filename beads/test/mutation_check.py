@@ -4161,6 +4161,35 @@ cases = [
   ('TestRestoredBufferEnd', 'firmware', 'beads/background_buffer_backup.cc',
     '            &header.overhang[sizeof(header.overhang)],',
     '            &header.overhang[0],'),
+  ('TestDelaySeedLatchClock', 'delay_mode',
+    'beads/dsp/processor.cc',
+    'delay_controller_.Render(\n'
+    '        seed_button_state,\n'
+    '        seed_input,',
+    'delay_controller_.Render(\n'
+    '        seed_button_state,\n'
+    '        seed_button_state >= SEED_BUTTON_STATE_IGNORE ? '
+    'NULL : seed_input,'),
+  ('TestDelaySeedLatchClock', 'delay_mode',
+    'beads/dsp/processor_options.cc',
+    'delay_controller_.Render(\n'
+    '          seed_button_state,\n'
+    '          seed_input,',
+    'delay_controller_.Render(\n'
+    '          seed_button_state,\n'
+    '          seed_button_state >= SEED_BUTTON_STATE_IGNORE ? '
+    'NULL : seed_input,'),
+  ('TestDelaySeedLatchClock', 'delay_mode',
+    'beads/dsp/processor_options.cc',
+    'delay_controller_.RenderCrossfade(\n'
+    '          seed_button_state,\n'
+    '          seed_input,',
+    'delay_controller_.RenderCrossfade(\n'
+    '          seed_button_state,\n'
+    '          seed_button_state >= SEED_BUTTON_STATE_IGNORE ? '
+    'NULL : seed_input,'),
+  ('TestDelaySeedLatchModes', 'firmware', 'beads/beads.cc',
+    '      seed_input = NULL;', '      seed_input = seed;'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

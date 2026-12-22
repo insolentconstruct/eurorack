@@ -3278,6 +3278,33 @@ void TestSeedLatchPatched() {
   CHECK(processor.trigger_generator_.elapsed_since_last_pulse_ == before);
 }
 
+// In delay mode only the Ignore latch option runs on the knob (#574).
+void TestDelaySeedLatchModes() {
+  test_checker.Start("TestDelaySeedLatchModes");
+  Rig r(false, false);
+  r.seed_patched = true;
+  PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
+  r.Settle();
+  r.Tick(2000, true);
+  CHECK(processor.delay_active());
+  ui.seed_button_locked_ = true;
+  for (int mode = 0; mode < 4; ++mode) {
+    settings.SetFeatureValue(FEATURE_SEED_LATCH, mode);
+    SysTick_Handler();
+    MonitorStateChange();
+    for (int i = 0; i < 4000; ++i) {
+      test_seed_input = i % 200 < 100;
+      r.Block();
+      if (i % 100 == 0) {
+        MonitorStateChange();
+      }
+    }
+    CHECK(processor.delay_active());
+    CHECK(processor.delay_controller_.test_synchronized() == (mode != 1));
+  }
+  test_seed_input = false;
+}
+
 // The delay latch fade is a profile choice; Off or omitted keeps stock.
 void TestSeedLatchFadeProfile() {
   test_checker.Start("TestSeedLatchFadeProfile");
@@ -6298,6 +6325,7 @@ int main() {
   TestPitchNotchLaw();
   TestSeedReplugDiscardsDelayedGate();
   TestSeedLatchPatched();
+  TestDelaySeedLatchModes();
   TestAttackTriggers();
   TestAttackTriggersPatched();
   TestSnapAfterThaw();
