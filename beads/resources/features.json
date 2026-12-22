@@ -1141,7 +1141,7 @@
       "symbol": "BANDWIDTH",
       "name": "Bandwidth",
       "issue": 413,
-      "values": [{"name": "Delay only (stock)"}, {"name": "Grains too"}],
+      "values": [{"name": "Delay only (stock)"}, {"name": "Grains too"}, {"name": "Grains and input"}],
       "field": null,
       "states": ["Off", "Fixed"],
       "page": false,

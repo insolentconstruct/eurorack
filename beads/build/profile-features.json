@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "94b35980905c72b184d77db2c5fae95be8dd2f9bd04803b9ab00189cc43ede0b",
+  "manifest_sha256": "f895dfc653a5eaf071d61e72a2add2638be73811554ebedf705e4b9d7ee6dfe7",
   "record_version": 1,
   "features": [
     {
@@ -1842,7 +1842,8 @@
       "name": "Bandwidth",
       "values": [
         "Delay only (stock)",
-        "Grains too"
+        "Grains too",
+        "Grains and input"
       ],
       "states": [
         "Off",

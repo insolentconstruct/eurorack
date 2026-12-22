@@ -143,11 +143,14 @@ class Processor {
   inline void set_reverb_on_grains(bool grains) {
     SetOption(OPTION_FLAG_REVERB_ON_GRAINS, grains);
   }
-  // Granular: the delay mode's bandwidth control on the grains, on SIZE's
-  // attenurandomizer while SIZE CV is unpatched.
-  inline void set_grain_bandwidth(bool enabled) {
+  // Granular: the delay mode's bandwidth control, on SIZE's attenurandomizer
+  // while SIZE CV is unpatched. 1 filters the grains, 2 the recorded input
+  // too.
+  inline void set_bandwidth(int bandwidth) {
     bandwidth_filter_.Init();
-    SetOption(OPTION_FLAG_GRAIN_BANDWIDTH, enabled);
+    input_bandwidth_filter_.Init();
+    SetOption(OPTION_FLAG_GRAIN_BANDWIDTH, bandwidth != 0);
+    SetOption(OPTION_FLAG_INPUT_BANDWIDTH, bandwidth == 2);
   }
   // Delay mode: FEEDBACK has a unity notch and the loop keeps its bass.
   inline void set_unity_feedback(bool unity) {
@@ -214,7 +217,7 @@ class Processor {
     }
   }
   void Configure(Media media, bool mono);
-  // Empties the Bandwidth filter after a reconfigure. Not part of Configure():
+  // Empties the Bandwidth filters after a reconfigure. Not part of Configure():
   // any code added to processor.cc changes how GCC builds the stock renderers.
   void ResetBandwidth();
   
@@ -502,6 +505,7 @@ class Processor {
     OPTION_FLAG_SEND_MIX = 512,
     OPTION_FLAG_RESONATOR_CHORD = 1024,
     OPTION_FLAG_GRAIN_BANDWIDTH = 2048,
+    OPTION_FLAG_INPUT_BANDWIDTH = 4096,
     kResonatorFlags = OPTION_FLAG_RESONATOR_GRAINS | OPTION_FLAG_RESONATOR_INPUT
   };
 
@@ -766,6 +770,7 @@ class Processor {
   // Last, so the members above keep their offsets.
   PitchQuantizer resonator_quantizer_;
   BandwidthFilter bandwidth_filter_;
+  BandwidthFilter input_bandwidth_filter_;
 
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };

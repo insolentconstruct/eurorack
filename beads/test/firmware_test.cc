@@ -2905,14 +2905,20 @@ void TestBandwidthProfile() {
   test_checker.Start("TestBandwidthProfile");
   Rig r(false, false);
   const uint16_t flag = Processor::OPTION_FLAG_GRAIN_BANDWIDTH;
+  const uint16_t input_flag = Processor::OPTION_FLAG_INPUT_BANDWIDTH;
   r.Settle();
   CHECK(!(processor.options_ & flag));
   uint8_t pair[] = { FEATURE_BANDWIDTH, 1 };
   BootWithProfile(&r, pair, 1);
   CHECK(!settings.profile_locked());
   CHECK(processor.options_ & flag);
-  // A value from later firmware refuses the whole profile.
+  CHECK(!(processor.options_ & input_flag));
   pair[1] = 2;
+  BootWithProfile(&r, pair, 1);
+  CHECK(processor.options_ & flag);
+  CHECK(processor.options_ & input_flag);
+  // A value from later firmware refuses the whole profile.
+  pair[1] = 3;
   BootWithProfile(&r, pair, 1);
   CHECK(!(processor.options_ & flag));
   pair[1] = 0;
@@ -2926,21 +2932,24 @@ void TestBandwidthReconfigure() {
   test_checker.Start("TestBandwidthReconfigure");
   extern uint8_t active_processor_mode;
   Rig r(false, false);
-  const uint8_t pair[] = { FEATURE_BANDWIDTH, 1 };
+  const uint8_t pair[] = { FEATURE_BANDWIDTH, 2 };
   BootWithProfile(&r, pair, 1);
   PotsAdc::values_[POTS_ADC_CHANNEL_SIZE_AMOUNT] = 0;
   r.Settle();
   CHECK(!processor.bandwidth_filter_.bypassed());
+  CHECK(!processor.input_bandwidth_filter_.bypassed());
   const Processor::Media media = processor.media();
   settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_ABYSS);
   r.Settle();
   CHECK(active_processor_mode == PROCESSOR_ABYSS);
   CHECK(processor.bandwidth_filter_.bypassed());
+  CHECK(processor.input_bandwidth_filter_.bypassed());
   settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
   r.Settle();
   CHECK(active_processor_mode == PROCESSOR_GRANULAR);
   CHECK(processor.media() == media);
   CHECK(!processor.bandwidth_filter_.bypassed());
+  CHECK(!processor.input_bandwidth_filter_.bypassed());
 }
 
 // Each flash operation of a save sees one calibration in use: fine TIME CV

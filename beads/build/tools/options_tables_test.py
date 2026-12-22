@@ -502,7 +502,7 @@ assert decay["states"] == ["Off", "Fixed"] and decay["saved"] is None
 assert time_cv["id"] == 55 and time_cv["values"] == ["Stock", "Fine (1/8)"]
 assert time_cv["states"] == ["Off", "Fixed"] and time_cv["saved"] is None
 assert bandwidth["id"] == 56 and bandwidth["values"] == [
-    "Delay only (stock)", "Grains too"]
+    "Delay only (stock)", "Grains too", "Grains and input"]
 assert bandwidth["states"] == ["Off", "Fixed"] and bandwidth["saved"] is None
 assert next(f for f in catalog["features"] if f["id"] == 18)["values"] == [
     "100%", "66%", "33%", "15%"]

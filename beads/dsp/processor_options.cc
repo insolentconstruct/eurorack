@@ -378,6 +378,9 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   const bool filtering = (options_ & OPTION_FLAG_GRAIN_BANDWIDTH) && !spectral_ &&
       delay_mode_transition_ <= 0.0f;
   const bool filter_knob = filtering && !input_parameters.size.has_cv;
+  // The knob's distance from its centre; SIZE CV takes the knob back.
+  const float bandwidth = filter_knob ? DelayFilterDetent(
+      0.5f * (1.0f + input_parameters.size.attenuverter)) - 0.5f : 0.0f;
   if (scan || filter_knob) {
     scanned = input_parameters;
     if (scan) {
@@ -494,14 +497,28 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
         (seed || attack_trigger_ || AttackOnset());
     FloatFrame resonated[resonator ? size : 1];
     const FloatFrame* recorded = in;
+    // Ahead of the recording and the resonator; the dry signal is not filtered.
+    const bool filter_input =
+        filtering && (options_ & OPTION_FLAG_INPUT_BANDWIDTH);
+    FloatFrame filtered[filter_input ? size : 1];
+    if (filter_input) {
+      // Exact bypass 1 ms before delay mode, so the recording has no step.
+      const float limit = std::max(
+          -kBandwidthSlewRate * (delay_mode_transition_ + 0.001f), 0.0f);
+      float target = bandwidth;
+      CONSTRAIN(target, -limit, limit);
+      copy(&in[0], &in[size], &filtered[0]);
+      input_bandwidth_filter_.Process(target, sr, filtered, size);
+      recorded = filtered;
+    }
     if (resonator && !resonator_before_bloom &&
         (options_ & OPTION_FLAG_RESONATOR_INPUT)) {
       // Both flags: in the feedback.
       if (options_ & OPTION_FLAG_RESONATOR_GRAINS) {
         loop_feedback = RecordResonance(
-            loop_feedback, delay_mode, in, resonated, size);
+            loop_feedback, delay_mode, recorded, resonated, size);
       } else {
-        copy(&in[0], &in[size], &resonated[0]);
+        copy(&recorded[0], &recorded[size], &resonated[0]);
         ProcessResonator(parameters.pitch, strike, resonated, size);
       }
       recorded = resonated;
@@ -570,9 +587,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
 
   // After the diffuser, outside the feedback loop.
   if (filtering) {
-    const float target = filter_knob ? DelayFilterDetent(
-        0.5f * (1.0f + input_parameters.size.attenuverter)) - 0.5f : 0.0f;
-    bandwidth_filter_.Process(target, sr, out, size);
+    bandwidth_filter_.Process(bandwidth, sr, out, size);
   }
 
   const float wet_fade = SmoothStep(
@@ -626,6 +641,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
 #if !defined(BEADS_FIXED_REVERB_DECAY) && !defined(BEADS_EXTENDED_REVERB)
 void Processor::ResetBandwidth() {
   bandwidth_filter_.Reset();
+  input_bandwidth_filter_.Reset();
 }
 
 void Processor::set_output_division(int division) {

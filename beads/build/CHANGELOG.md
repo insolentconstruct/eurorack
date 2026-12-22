@@ -11,6 +11,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - New option **Bandwidth**, stock by default: **Grains too** brings delay
   mode's low-pass/high-pass to the grains, on the SIZE attenurandomizer while
   SIZE CV is unpatched. SIZE is then not randomized by the knob (#413).
+  **Grains and input** filters the recorded input too (#142).
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

@@ -41,6 +41,9 @@
 
 namespace beads {
 
+// Offset from the centre per second: centre to end takes 25 ms.
+const float kBandwidthSlewRate = 20.0f;
+
 class BandwidthFilter {
  public:
   BandwidthFilter() { }
@@ -70,8 +73,7 @@ class BandwidthFilter {
     if (target * offset_ < 0.0f) {
       target = 0.0f;
     }
-    // Centre to end takes 25 ms.
-    const float step = 20.0f * float(size) / sample_rate;
+    const float step = kBandwidthSlewRate * float(size) / sample_rate;
     const float previous = offset_;
     if (target > offset_ + step) {
       offset_ += step;
