@@ -102,7 +102,7 @@ Plays one grain at a time. It works best with the sharp envelopes on the left of
 
 *Hold [A] and press FREEZE*
 
-Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer.
+Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. Granular only.
 
 ### Frozen feedback
 
