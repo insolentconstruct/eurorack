@@ -455,6 +455,60 @@ void TestSyncAddEdgeRegularity() {
   CHECK(!out[5].trigger && out[5].regularity == 0.0f);
 }
 
+// A Sync or Add edge and an attack hit hold OUT R for 1 ms (#581); the
+// grain gate, and OUT R without them, stay as before.
+void TestAddedGateLength() {
+  test_checker.Start("TestAddedGateLength");
+  const SeedButtonState states[3] = {
+    SEED_BUTTON_STATE_SYNC, SEED_BUTTON_STATE_ADD, SEED_BUTTON_STATE_LOCKED
+  };
+  for (int s = 0; s < 3; ++s) {
+    TriggerGenerator generator;
+    generator.Init(kSampleRate);
+    const bool hit = states[s] == SEED_BUTTON_STATE_LOCKED;
+    int held = 0;
+    int gates = 0;
+    // One event near the end of a block, so the hold crosses blocks.
+    for (int block = 0; block < 10; ++block) {
+      GateFlags edges[12] = { };
+      if (!hit && block == 0) {
+        edges[11] = GateFlags(GATE_FLAG_HIGH | GATE_FLAG_RISING);
+      }
+      TriggerGenerator::Output out[12];
+      generator.Render(states[s], hit ? NULL : edges, 0.5f, 0, 0, out, 12,
+          hit && block == 0);
+      for (int i = 0; i < 12; ++i) {
+        held += out[i].out_gate;
+        gates += out[i].gate;
+      }
+    }
+    CHECK(held == kSampleRate / 1000);
+    CHECK(gates == 1);
+  }
+  // Without an added grain, OUT R is the gate.
+  const float densities[3] = { 0.1f, 0.5f, 0.9f };
+  for (int s = SEED_BUTTON_STATE_OFF; s <= SEED_BUTTON_STATE_IGNORE; ++s) {
+    for (int d = 0; d < 3; ++d) {
+      TriggerGenerator generator;
+      generator.Init(kSampleRate);
+      GateFlags previous = GATE_FLAG_LOW;
+      for (int t = 0; t < kSampleRate; t += 12) {
+        GateFlags flags[12];
+        for (int i = 0; i < 12; ++i) {
+          previous = flags[i] = ExtractGateFlags(previous,
+              (t + i) % 6000 < 10);
+        }
+        TriggerGenerator::Output out[12];
+        generator.Render(SeedButtonState(s), flags, densities[d], 0, 0, out,
+            12);
+        for (int i = 0; i < 12; ++i) {
+          CHECK(out[i].out_gate == out[i].gate);
+        }
+      }
+    }
+  }
+}
+
 // Hours without an edge keep the divider's interval arithmetic in range (#451).
 void TestLongGapCounters() {
   test_checker.Start("TestLongGapCounters");
@@ -505,6 +559,7 @@ void TestLongGapCounters() {
 }
 
 int main() {
+  TestAddedGateLength();
   TestSyncAddEdgeRegularity();
   TestLongGapCounters();
   TestSyncBoundaryEdges();

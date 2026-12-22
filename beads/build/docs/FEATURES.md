@@ -133,6 +133,8 @@ What a cable in the **SEED** input does while **SEED** is latched.
 * **Sync** plays a grain at each pulse, and restarts the grain clock from there.
 * **Add** runs freely, plus one extra grain at each pulse.
 
+With OUT R set to gates, each pulse in **Sync** and **Add** gives a gate of at least 1 ms.
+
 ### SEED at power-on
 
 **Hygrostat.** **Unlatched** starts with **SEED** off, so grains wait for a press, a gate or a hit (see [Attacks](#attacks)).

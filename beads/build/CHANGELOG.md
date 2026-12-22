@@ -24,6 +24,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A refused manual synth start (FREEZE on, or outside Granular) no longer
   resets the manual gain to automatic or writes flash, and [A] flashes red
   twice (#583).
+- OUT R gates for grains added by the SEED latch's Sync and Add, and by Snap
+  and trigger hits, now last at least 1 ms instead of one sample, in the
+  granular processor and the synths. Grain timing, audio and other gates are
+  unchanged. About 150 instructions per audio block (#581).
+
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.

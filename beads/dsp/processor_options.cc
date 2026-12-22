@@ -444,10 +444,10 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
         (1.0f - expo_fm_amount) * density.cv,
         expo_fm_amount * density.cv,
         triggers,
-        size);
-    AddAttackTrigger(triggers);
+        size,
+        attack_trigger_);
     for (size_t i = 0; i < size; ++i) {
-      gate_out[i] = triggers[i].gate;
+      gate_out[i] = triggers[i].out_gate;
     }
   }
   const TriggerGenerator::Output* grain_triggers = delay_mode ? NULL : triggers;
@@ -629,7 +629,7 @@ void Processor::DivideOutput(
         output_pulse_count_ = 0;
       }
     }
-    gate[i] = triggers[i].gate && output_pulse_;
+    gate[i] = triggers[i].out_gate && output_pulse_;
   }
 }
 #endif  // BEADS_FIXED_REVERB_DECAY || BEADS_EXTENDED_REVERB

@@ -3390,6 +3390,65 @@ void TestSeedLatchPatched() {
   CHECK(processor.trigger_generator_.elapsed_since_last_pulse_ == before);
 }
 
+// OUT R holds a Sync or Add edge for 1 ms in every engine with grains or
+// notes (#581). Without the latch, it follows a short SEED pulse as stock.
+void TestOutputGateMinimumLength() {
+  test_checker.Start("TestOutputGateMinimumLength");
+  // 4 is granular with processor options on, 5 with OUT R divided by 2.
+  for (int variant = 0; variant < 6; ++variant) {
+    const int engine = variant < 4 ? variant : 0;
+    int longest[3];
+    for (int mode = 0; mode < 3; ++mode) {
+      Rig r(false, engine > 0);
+      r.seed_patched = true;
+      const SynthEngine wanted = engine == 3 ? SYNTH_RINGS :
+          (engine == 2 ? SYNTH_PLAITS : SYNTH_BEADS);
+      settings.set_synth(wanted);
+      settings.mutable_state()->gate_output_mode = 1;
+      settings.SaveState();
+      r.Reboot(false);
+      if (engine == 3) {
+        // Rings plays through the host core, as in TestRingsSynthOwnership.
+        rings_synth.set_entries(&HostInit, &HostConfigure, &HostRender);
+        playable_synths = SynthMask(true, true, true);
+        ui.set_playable_synths(playable_synths);
+        playing_synth = EffectiveSynth(ui.synth(), playable_synths);
+      }
+      if (engine) {
+        r.StartAutomatic();
+        CHECK(synth_mode && playing_synth == wanted);
+      } else {
+        r.Settle();
+      }
+      if (variant == 4) {
+        processor.set_gentle_mix(true);
+      } else if (variant == 5) {
+        processor.set_output_division(2);
+      }
+      ui.seed_button_locked_ = mode > 0;
+      // Off, Sync and Add; unlatched first.
+      settings.SetFeatureValue(FEATURE_SEED_LATCH, mode ? mode + 1 : 0);
+      SysTick_Handler();
+      r.Settle();
+      int run = 0;
+      longest[mode] = 0;
+      for (int block = 0; block < 600; ++block) {
+        test_seed_input = block % 100 == 50;
+        r.Block();
+        for (size_t i = 0; i < codec.block_size_; ++i) {
+          run = std::abs(r.out[i].r) > (1 << 28) ? run + 1 : 0;
+          longest[mode] = std::max(longest[mode], run);
+        }
+      }
+    }
+    printf("variant %d: OUT R longest gate %d, Sync %d, Add %d samples\n",
+        variant, longest[0], longest[1], longest[2]);
+    rings_synth.set_entries(NULL, NULL, NULL);
+    CHECK(longest[1] >= 48 && longest[2] >= 48);
+    CHECK(longest[0] > 0 && longest[0] < 48);
+  }
+}
+
 // The delay latch fade is a profile choice; Off or omitted keeps stock.
 void TestSeedLatchFadeProfile() {
   test_checker.Start("TestSeedLatchFadeProfile");
@@ -6722,6 +6781,7 @@ int main() {
   TestPitchNotchLaw();
   TestSeedReplugDiscardsDelayedGate();
   TestSeedLatchPatched();
+  TestOutputGateMinimumLength();
   TestAttackTriggers();
   TestAttackTriggersPatched();
   TestSnapAfterThaw();

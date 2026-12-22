@@ -478,7 +478,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | resonator | 36 | 260 |
 | spectral | 17 | 68 |
 | storage | 47 | 621 |
-| trigger | 15 | 51 |
+| trigger | 16 | 54 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
 | **Total** | **625** | **5,072** |

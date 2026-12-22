@@ -53,6 +53,7 @@ class TriggerGenerator {
   struct Output {
     bool trigger;
     bool gate;
+    bool out_gate;  // OUT R: gate, held 1 ms after an added grain (#581).
     float fractional_sample;
     float regularity;
     float phase;
@@ -86,9 +87,20 @@ class TriggerGenerator {
       float linear_fm,
       float exponential_fm,
       Output* out,
-      size_t size);
+      size_t size,
+      bool attack = false);
   
  private:
+  // The clock or divider alone, without the added grains.
+  void RenderClock(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* external_input,
+      float density,
+      float linear_fm,
+      float exponential_fm,
+      Output* out,
+      size_t size);
+
   void RenderPulseTrain(
       const stmlib::GateFlags* gate_flags,
       float frequency,
@@ -121,6 +133,9 @@ class TriggerGenerator {
   int elapsed_since_last_pulse_;
   // Samples held silent since the last edge, counted for the timeout only.
   int held_;
+  // Samples OUT R stays high after an added grain.
+  int min_gate_length_;
+  int hold_;
 
   int divider_reset_interval_;
   int default_reset_interval_;

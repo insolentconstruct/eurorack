@@ -272,10 +272,10 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
         (1.0f - expo_fm_amount) * density.cv,
         expo_fm_amount * density.cv,
         triggers,
-        size);
-    AddAttackTrigger(triggers);
+        size,
+        attack_trigger_);
     for (size_t i = 0; i < size; ++i) {
-      gate_out[i] = triggers[i].gate;
+      gate_out[i] = triggers[i].out_gate;
     }
   }
   
