@@ -991,12 +991,16 @@ bool Profile::Parse(const volatile uint8_t* b) {
   return true;
 }
 
-#ifdef PLAITS_BLOBS
 uint8_t Profile::Values(ProfileFeature feature) const {
-  return feature == FEATURE_PLAITS_BANK
-      ? num_plaits_banks_ : kFeatureDefinitions[feature].values;
+#ifdef PLAITS_BLOBS
+  if (feature == FEATURE_PLAITS_BANK) {
+    return num_plaits_banks_;
+  }
+#endif  // PLAITS_BLOBS
+  return kFeatureDefinitions[feature].values;
 }
 
+#ifdef PLAITS_BLOBS
 /* static */
 bool Profile::KnownModel(uint8_t id) {
   // profile-features.json: 0-23 stock, 28-99 Palette; 24-27 never assigned.

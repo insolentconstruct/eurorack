@@ -190,22 +190,13 @@ GestureController::plaits_bank_cues_[kNumPlaitsBanks] = {
 };
 
 void GestureController::StepPlaitsBank() {
-#ifdef PLAITS_BLOBS
   const uint8_t bank = uint8_t(
       (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) %
-          settings_->profile().num_plaits_banks());
-#else
-  const uint8_t bank = uint8_t(
-      (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % kNumPlaitsBanks);
-#endif  // PLAITS_BLOBS
+          settings_->profile().Values(FEATURE_PLAITS_BANK));
   settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);
   SaveOptions();
-#ifdef PLAITS_BLOBS
   // Past three banks the colours repeat until Hygrostat's bank colours.
   cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];
-#else
-  cue_ = plaits_bank_cues_[bank];
-#endif  // PLAITS_BLOBS
   cue_time_ = system_clock.milliseconds();
 }
 

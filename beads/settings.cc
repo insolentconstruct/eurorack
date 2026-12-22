@@ -522,12 +522,8 @@ void Settings::LoadOptions() {
         value = bytes[offset];
       }
     } else if (offset &&
-#ifdef PLAITS_BLOBS
         // A saved bank past this profile's banks takes its start bank.
         bytes[offset] < profile_.Values(feature)) {
-#else
-        bytes[offset] < kFeatureDefinitions[i].values) {
-#endif  // PLAITS_BLOBS
       value = bytes[offset];  // A byte past the values is not set.
     }
     SetFeatureValue(feature, value);

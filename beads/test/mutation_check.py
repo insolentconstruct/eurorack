@@ -470,7 +470,7 @@ cases = [
     'if (cv_target_ || state_.assignable_cv_destination) {',
     'if (false) {'),
   ('TestSavedFeatures', 'storage', 'beads/settings.cc',
-    '        bytes[offset] < kFeatureDefinitions[i].values) {',
+    '        bytes[offset] < profile_.Values(feature)) {',
     '        bytes[offset] < 255) {'),
   ('TestSavedFeatures', 'storage', 'beads/settings.cc',
     '  9,  // Reverb.',
@@ -1917,8 +1917,8 @@ cases = [
   ('TestPlaitsBankGesture', 'options', 'beads/gesture_controller.cc',
     '(fallback || feature != FEATURE_SYNTH_START)) {', '(true)) {'),
   ('TestPlaitsBankGesture', 'options', 'beads/gesture_controller.cc',
-    '(settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % kNumPlaitsBanks);',
-    '(settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % 4);'),
+    'settings_->profile().Values(FEATURE_PLAITS_BANK));',
+    '2);'),
   ('TestPlaitsBankGesture', 'options', 'beads/gesture_controller.cc',
     'settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);\n'
     '  SaveOptions();',
@@ -3277,10 +3277,8 @@ cases = [
     '    ignore_release_[SWITCH_ASSIGN] = ignore_release_[SWITCH_SEED] = true;',
     '    ignore_release_[SWITCH_SEED] = true;'),
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
-    '      (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) % '
-    'kNumPlaitsBanks);',
-    '      (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 2) % '
-    'kNumPlaitsBanks);'),
+    '      (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) %',
+    '      (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 2) %'),
   # The chosen LED brightness holds until the page's batch is saved.
   ('TestBrightnessHoldsAfterClose', 'options', 'beads/ui.cc',
     'previewing = options_.stage() != Options::STAGE_INACTIVE;\n'
