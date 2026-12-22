@@ -6653,8 +6653,8 @@ void TestGrainVoiceSynthChange() {
   }
 }
 
-// Synth reverb tail set to Clear empties the tank between the voice and a
-// synth, either way.
+// Between the voice and a synth the tank is emptied: to the synth as on any
+// live synth change, back to the voice with Synth reverb tail set to Clear.
 void TestGrainVoiceReverbTail() {
   test_checker.Start("TestGrainVoiceReverbTail");
   extern uint16_t reverb_buffer[];
@@ -6673,12 +6673,16 @@ void TestGrainVoiceReverbTail() {
       used = reverb_buffer[i] != 0;
     }
     CHECK(used);
+    // The synth about to play keeps nothing of its last run.
+    synth.reverb_.lp_1_ = synth.reverb_.lp_2_ = 0.5f;
     settings.set_synth(voice ? SYNTH_PLAITS : SYNTH_BEADS);
     ui.LoadOptions();
     for (int i = 0; i < 2000 && grain_voice_playing == !voice; ++i) {
       r.Tick(1, true);
     }
     CHECK(grain_voice_playing == bool(voice));
+    CHECK(voice || (synth.reverb_.lp_1_ == 0.0f &&
+        synth.reverb_.lp_2_ == 0.0f));
     bool empty = true;
     for (int i = 0; i < 32768 && empty; ++i) {
       empty = reverb_buffer[i] == 0;

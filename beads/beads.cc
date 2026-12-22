@@ -1062,11 +1062,6 @@ bool GrainVoiceWanted() {
 // Codec paused: the synth, or the voice recorded in mono Sunny tape on a
 // cleared tape. The requested quality stays saved for the exit.
 void StartSelfPlay(bool voice) {
-  // Entering the voice, or leaving it for a synth, ends the one before.
-  if ((synth_mode || grain_voice_playing) &&
-      settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
-    processor.ClearReverb();
-  }
   if (!voice) {
     ConfigureAndStartCodec(true, true);
     return;
@@ -1075,6 +1070,9 @@ void StartSelfPlay(bool voice) {
     background_buffer_backup.Process(false);
   }
   processor.Configure(Processor::MEDIA_CLEAN_TAPE, true);
+  if (synth_mode && settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
+    processor.ClearReverb();
+  }
   grain_voice.Start(grain_voice_ram);
   ConfigureAndStartCodec(false, true, true);
 }
@@ -1390,6 +1388,9 @@ void MonitorStateChange() {
     transition.Pause();
     ui.set_playing_synth(wanted);
     transition.set_playing_synth(wanted);
+    if (!voice_wanted) {
+      transition.ResetSynthReverb(wanted);
+    }
     StartSelfPlay(voice_wanted);
     return;
   }

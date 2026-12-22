@@ -128,6 +128,19 @@ void EngineTransition::TakeBank(SynthEngine owner) {
   bank_owner_ = owner;
 }
 
+// Codec paused. The synths' reverbs share one tank, each with its own write
+// pointer: the one about to play starts from an empty state.
+void EngineTransition::ResetSynthReverb(SynthEngine playing) {
+  const uint8_t character = reverb_character();
+  if (playing == SYNTH_PLAITS) {
+    plaits_synth_->SetReverbCharacter(character, true);
+  } else if (playing == SYNTH_RINGS) {
+    rings_synth_->SetReverbCharacter(character, true);
+  } else if (playing == SYNTH_BEADS) {
+    synth_->SetReverbCharacter(character, true);
+  }
+}
+
 // Switch the live synth or configure Rings once the output has faded out.
 void EngineTransition::SwapPaused(SynthEngine owner, SynthEngine playing,
     Codec::FillBufferCallback callback) {
@@ -140,16 +153,8 @@ void EngineTransition::SwapPaused(SynthEngine owner, SynthEngine playing,
   } else if (owner != bank_owner_) {
     TakeBank(owner);
   }
-  // The synths' reverbs share one tank, each with its own write pointer.
   if (playing != playing_synth_) {
-    const uint8_t character = reverb_character();
-    if (playing == SYNTH_PLAITS) {
-      plaits_synth_->SetReverbCharacter(character, true);
-    } else if (playing == SYNTH_RINGS) {
-      rings_synth_->SetReverbCharacter(character, true);
-    } else if (playing == SYNTH_BEADS) {
-      synth_->SetReverbCharacter(character, true);
-    }
+    ResetSynthReverb(playing);
     EndClockTracking();
   }
   playing_synth_ = playing;
