@@ -287,8 +287,11 @@ inline float OliverbControl(const RandomizedParameter& control, float lo, float 
   return value;
 }
 
-// The SEED input, delayed by 2.5 ms for its CV to settle: NULL without a
-// cable. Sets high if the input is high in the block.
+// The SEED input's delay, for its CV to settle: 2.5 ms, in blocks.
+const uint8_t kSeedDelayBlocks = 10;
+
+// The SEED input, delayed: NULL without a cable. Sets high if the input is
+// high in the block.
 inline GateFlags* ReadSeed(
     const Codec::Event* events, GateFlags* seed, size_t size, bool* high) {
   if (normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED)) {
@@ -297,7 +300,7 @@ inline GateFlags* ReadSeed(
   }
   for (size_t i = 0; i < size; ++i) {
     event_delay.Write(events[i]);
-    const bool has_seed = event_delay.Read(size * 10) & Codec::EVENT_SEED;
+    const bool has_seed = event_delay.Read(size * kSeedDelayBlocks) & Codec::EVENT_SEED;
     previous_seed = seed[i] = ExtractGateFlags(previous_seed, has_seed);
     *high |= has_seed;
   }
@@ -780,9 +783,13 @@ RandomizedParameter AbyssParameter(PotsAdcChannel knob,
 // FEEDBACK, DRY/WET and REVERB with the assignable CV, routed by one read of
 // its destination and amounts: SysTick changes them while this runs.
 void AbyssMixes(float cv, float* mix) {
-  const uint8_t destination = ui.abyss_cv_destination();
   uint8_t amounts[Ui::MIX_PARAMETER_LAST];
+  // Masked, so that the destination and amounts are from one SysTick update.
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  const uint8_t destination = ui.abyss_cv_destination();
   memcpy(amounts, settings.state().assignable_cv_amount, sizeof(amounts));
+  __set_PRIMASK(primask);
   for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
     const float amount = destination == 3
         ? float(amounts[i]) / 256.0f : float(destination == i);
@@ -795,8 +802,13 @@ void RenderAbyss(
     const bool* freeze, const FloatFrame* input, FloatFrame* output,
     size_t size);
 void RenderResonestor(
-    const bool* trigger, const bool* freeze, const FloatFrame* input,
-    FloatFrame* output, size_t size);
+    bool button, bool hold_tuning, const bool* trigger, const bool* freeze,
+    const FloatFrame* input, FloatFrame* output, size_t size);
+
+// The SEED jack before its delay, and the blocks until its last rising edge
+// is heard.
+bool seed_jack;
+uint8_t seed_pending;
 
 // The callback of a dedicated processor: Abyss or the Resonestor. The mode
 // changes only while the codec is paused.
@@ -830,6 +842,22 @@ void ProcessDedicated(
   GateFlags seed[kMaxCodecBlockSize];
   bool seeded = false;
   const bool patched = ReadSeed(events, seed, size, &seeded) != NULL;
+  if (!patched) {
+    seed_jack = false;
+    seed_pending = 0;
+  } else {
+    for (size_t i = 0; i < size; ++i) {
+      const bool high = events[i] & Codec::EVENT_SEED;
+      if (high && !seed_jack) {
+        seed_pending = kSeedDelayBlocks + 1;  // This block to the edge's.
+      }
+      seed_jack = high;
+    }
+  }
+  const bool hold_tuning = seed_pending != 0;
+  if (seed_pending) {
+    --seed_pending;
+  }
   ui.set_seed_led_state(seeded && !transition.blanking());
   ui.set_overwrite_reserve(1.0f);
 
@@ -855,10 +883,10 @@ void ProcessDedicated(
   if (active_processor_mode == PROCESSOR_RESONESTOR) {
     bool trigger[kMaxCodecBlockSize];
     for (size_t i = 0; i < size; ++i) {
-      trigger[i] = ui.seed_button_state() ||
-          (patched && (seed[i] & GATE_FLAG_HIGH));
+      trigger[i] = patched && (seed[i] & GATE_FLAG_HIGH);
     }
-    RenderResonestor(trigger, freeze, input, output, size);
+    RenderResonestor(ui.seed_button_state(), hold_tuning, trigger, freeze,
+        input, output, size);
   } else {
     RenderAbyss(freeze, input, output, size);
   }
@@ -931,9 +959,11 @@ float ResonestorParameter(PotsAdcChannel knob, PotsAdcChannel amount,
 
 // PITCH is V/oct with its attenurandomizer clockwise; [M] as in Abyss.
 void RenderResonestor(
-    const bool* trigger, const bool* freeze, const FloatFrame* input,
-    FloatFrame* output, size_t size) {
+    bool button, bool hold_tuning, const bool* trigger, const bool* freeze,
+    const FloatFrame* input, FloatFrame* output, size_t size) {
   Resonestor::Controls controls;
+  controls.button = button;
+  controls.hold_tuning = hold_tuning;
   controls.pitch = ResonestorParameter(POTS_ADC_CHANNEL_PITCH,
       POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
       NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);

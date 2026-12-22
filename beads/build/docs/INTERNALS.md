@@ -944,7 +944,11 @@ with these changes:
 - Both inputs, summed to mono, feed one excitation line. Parasites does that
   only in its mono qualities.
 - A trigger changes voice before its controls are applied, so the ringing
-  voice keeps its own.
+  voice keeps its own. While a SEED pulse is in its delay, the sounding
+  voice keeps its pitch and chord.
+- The SEED button and the SEED input each pluck on their own rising edges.
+- Comb coefficients are computed at most twice a block, once per voice,
+  however many edges split it.
 - SEED is delayed by 2.5 ms as in Granular, and each SEED and FREEZE edge
   within an audio block counts.
 - DRY/WET, which Parasites does not have here, ramps over the block.
@@ -953,6 +957,14 @@ As in Parasites, spread, feedback, filter coefficients and comb lengths step
 once a block, a reused voice is retuned without a fade, and SEED and FREEZE
 move the excitation at once. The burst and scatter delays are counted in
 samples, so their length in time follows the quality.
+
+The soft limiter in each comb runs at the codec rate, as in Parasites, so its
+harmonics fold. Measured in the host build at 24 kHz, SHAPE noon, DENSITY
+0.7, combs tuned to hold 3 kHz, a 9 kHz sine faded in over 1 s gives a 3 kHz
+alias at -3 dBFS before the output limiter, 10 dB under the 9 kHz output, with
+the input at full scale, and 12 dB under it at -20 dBFS. Without the limiter
+the 3 kHz component is 95 dB under. Oversampling the eight combs' limiters
+was judged too costly.
 
 ### Abyss shimmer
 

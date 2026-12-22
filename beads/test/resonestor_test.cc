@@ -438,6 +438,80 @@ void TestEdges() {
   CHECK(r.voice() == 0);
 }
 
+// A held button or jack masks neither the other's edges, and both rising
+// together pluck once.
+void TestButtonAndJack() {
+  test_checker.Start("TestButtonAndJack");
+  Resonestor r;
+  r.Init(&storage[1], 48000.0f);
+  Resonestor::Controls c = Defaults();
+  FloatFrame in[12] = { };
+  FloatFrame out[12];
+  c.button = true;
+  Block(&r, c, false, false, in, out, 12);
+  CHECK(r.voice() == 1);
+  Block(&r, c, true, false, in, out, 12);
+  CHECK(r.voice() == 0);
+  c.button = false;
+  Block(&r, c, true, false, in, out, 12);
+  CHECK(r.voice() == 0);
+  c.button = true;
+  Block(&r, c, true, false, in, out, 12);
+  CHECK(r.voice() == 1);
+  c.button = false;
+  Block(&r, c, false, false, in, out, 12);
+  c.button = true;
+  Block(&r, c, true, false, in, out, 12);
+  CHECK(r.voice() == 0);
+}
+
+// While a pulse is on its way the sounding voice keeps its pitch, and the
+// edge gives the new voice the pitch of that moment.
+void TestHeldTuning() {
+  test_checker.Start("TestHeldTuning");
+  Resonestor r;
+  r.Init(&storage[1], 48000.0f);
+  Resonestor::Controls c = Defaults();
+  FloatFrame in[12] = { };
+  FloatFrame out[12];
+  c.pitch = -24.0f;
+  Block(&r, c, true, false, in, out, 12);
+  const float low = r.tap(0);
+  Block(&r, c, false, false, in, out, 12);
+  c.pitch = 0.0f;
+  c.hold_tuning = true;
+  Block(&r, c, false, false, in, out, 12);
+  CHECK(r.tap(0) == low);
+  bool trigger[12] = { };
+  bool freeze[12] = { };
+  std::fill(trigger + 5, trigger + 12, true);
+  r.Process(c, trigger, freeze, in, out, 12);
+  CHECK(r.voice() == 0);
+  CHECK(r.tap(0) < 0.3f * low);
+}
+
+// Coefficients are computed once per voice in a block, however many edges.
+void TestEdgeCost() {
+  test_checker.Start("TestEdgeCost");
+  Resonestor r;
+  r.Init(&storage[1], 48000.0f);
+  const Resonestor::Controls c = Defaults();
+  FloatFrame in[12] = { };
+  FloatFrame out[12];
+  bool trigger[12];
+  bool freeze[12];
+  for (int block = 0; block < 8; ++block) {
+    for (int i = 0; i < 12; ++i) {
+      trigger[i] = i & 1;
+      freeze[i] = (i + block) & 2;
+    }
+    const int before = r.configurations();
+    r.Process(c, trigger, freeze, in, out, 12);
+    CHECK(r.configurations() - before >= 1);
+    CHECK(r.configurations() - before <= 2);
+  }
+}
+
 // DRY/WET ramps over a block instead of stepping. The wet signal does not
 // depend on it, so a twin fully wet gives it.
 void TestMixRamp() {
@@ -494,6 +568,9 @@ int main(void) {
   TestOneSide();
   TestTaps();
   TestEdges();
+  TestButtonAndJack();
+  TestHeldTuning();
+  TestEdgeCost();
   TestMixRamp();
   TestPitch();
   TestDecay();

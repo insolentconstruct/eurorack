@@ -54,14 +54,19 @@ class Resonestor {
     float harmonics;  // FEEDBACK.
     float spread;  // REVERB: stereo and scatter.
     float mix;  // DRY/WET.
+    bool button;  // SEED button.
+    // A SEED pulse is on its way: the sounding voice keeps its pitch and
+    // chord, which the CV already holds for the next one.
+    bool hold_tuning;
   };
 
   Resonestor() { }
   ~Resonestor() { }
 
   void Init(float* buffer, float sample_rate);
-  // trigger (SEED, button or gate) and freeze are per sample. A rising
-  // trigger plays a burst and changes voice.
+  // trigger (the SEED jack) and freeze are per sample. A rising trigger, or
+  // a button press, plays a burst and changes voice. Comb coefficients are
+  // computed at most once per voice in a call.
   void Process(const Controls& controls, const bool* trigger,
       const bool* freeze, const FloatFrame* in, FloatFrame* out, size_t size);
 
@@ -69,9 +74,13 @@ class Resonestor {
   int voice() const { return voice_; }
   float tap(int part) const { return comb_delay_[part][voice_]; }
   float harmonic_tap(int part) const { return harmonic_delay_[part][voice_]; }
+#ifdef TEST
+  int configurations() const { return configurations_; }
+#endif  // TEST
 
  private:
   void SetControls(const Controls& controls, bool trigger, bool freeze);
+  void Configure();
   void Render(FloatFrame* in_out, size_t size);
 
   typedef FxEngine<kResonestorBufferSize, FORMAT_32_BIT> E;
@@ -93,9 +102,13 @@ class Resonestor {
   float burst_comb_;
   float burst_duration_;
   bool trigger_;
-  bool previous_trigger_;
+  bool button_;
   bool freeze_;
-  bool previous_freeze_;
+  bool pluck_;
+  uint8_t configured_;  // A bit per voice, in this call.
+#ifdef TEST
+  int configurations_;
+#endif  // TEST
 
   // Internal state.
   float spread_delay_[3];

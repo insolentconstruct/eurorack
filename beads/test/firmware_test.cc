@@ -4623,6 +4623,66 @@ void TestResonestorEdges() {
   CHECK(resonestor.voice() == !voice);
 }
 
+// A held SEED button masks no pulse on the jack, and a high jack no press.
+void TestResonestorButtonAndJack() {
+  test_checker.Start("TestResonestorButtonAndJack");
+  extern Resonestor resonestor;
+  Rig r(false, false);
+  r.seed_patched = true;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+  r.Settle();
+  test_down[SWITCH_SEED] = true;
+  r.Tick(20, true);
+  int voice = resonestor.voice();
+  Codec::Event events[kMaxCodecBlockSize] = { };
+  events[0] = Codec::EVENT_SEED;
+  EventBlock(events);
+  r.Tick(10, true);
+  CHECK(resonestor.voice() == !voice);
+  test_down[SWITCH_SEED] = false;
+  r.Tick(20, true);
+  test_seed_input = true;
+  r.Tick(20, true);
+  voice = resonestor.voice();
+  test_down[SWITCH_SEED] = true;
+  r.Tick(20, true);
+  CHECK(resonestor.voice() == !voice);
+  test_down[SWITCH_SEED] = false;
+  test_seed_input = false;
+}
+
+// PITCH moving with a SEED pulse reaches the new voice only: the ringing one
+// keeps its tune while the pulse is delayed.
+void TestResonestorHeldPitch() {
+  test_checker.Start("TestResonestorHeldPitch");
+  extern Resonestor resonestor;
+  Rig r(false, false);
+  r.seed_patched = true;
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 32768;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+  r.Settle();
+  const int voice = resonestor.voice();
+  const float tap = resonestor.tap(0);
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 65535;
+  Codec::Event events[kMaxCodecBlockSize] = { };
+  events[0] = Codec::EVENT_SEED;
+  EventBlock(events);
+  CHECK(resonestor.tap(0) == tap);
+  for (int block = 1; block < 9; ++block) {
+    r.Block();
+    CHECK(resonestor.voice() == voice);
+    CHECK(resonestor.tap(0) == tap);
+  }
+  r.Block();
+  CHECK(resonestor.voice() == !voice);
+  CHECK(resonestor.tap(0) < 0.9f * tap);
+  // Heard, the pitch follows the knob again.
+  const float heard = resonestor.tap(0);
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 32768;
+  r.Tick(20, true);
+  CHECK(resonestor.tap(0) > heard);
+}
+
 // A pulse still in the delay when the SEED cable comes out never plays.
 void TestResonestorReplug() {
   test_checker.Start("TestResonestorReplug");
@@ -6313,6 +6373,31 @@ void TestAbyssAssignFallback() {
   }
 }
 
+void EditAbyssRouting() {
+  State* state = settings.mutable_state();
+  state->assignable_cv_destination = 0;
+  state->assignable_cv_amount[0] = 0;
+  state->assignable_cv_amount[1] = 255;
+  state->assignable_cv_amount[2] = 64;
+}
+
+// A SysTick edit that lands while the routing is read waits for the read.
+void TestAbyssRoutingSnapshot() {
+  test_checker.Start("TestAbyssRoutingSnapshot");
+  Rig r(false, false);
+  State* state = settings.mutable_state();
+  state->assignable_cv_destination = 3;
+  float before[Ui::MIX_PARAMETER_LAST];
+  float during[Ui::MIX_PARAMETER_LAST];
+  AbyssMixes(0.5f, before);
+  TestArrivingInterrupt() = &EditAbyssRouting;
+  AbyssMixes(0.5f, during);
+  CHECK(!TestArrivingInterrupt());
+  CHECK(state->assignable_cv_destination == 0);
+  CHECK(!memcmp(before, during, sizeof(before)));
+  TestArrivingInterrupt() = 0;
+}
+
 // Hours without a grain: each audio block keeps every grain interval in range.
 void TestGrainIntervalLimit() {
   test_checker.Start("TestGrainIntervalLimit");
@@ -6443,6 +6528,8 @@ int main() {
   TestEffectResonatorAssignment();
   TestResonestorCallback();
   TestResonestorEdges();
+  TestResonestorButtonAndJack();
+  TestResonestorHeldPitch();
   TestResonestorReplug();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
@@ -6468,6 +6555,7 @@ int main() {
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
   TestAbyssAssignFallback();
+  TestAbyssRoutingSnapshot();
   TestFaultCue();
   TestUncalibratedCvs();
   return test_checker.failures() ? 1 : 0;

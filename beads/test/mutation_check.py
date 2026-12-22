@@ -4161,6 +4161,18 @@ cases = [
   ('TestRestoredBufferEnd', 'firmware', 'beads/background_buffer_backup.cc',
     '            &header.overhang[sizeof(header.overhang)],',
     '            &header.overhang[0],'),
+  ('TestHeldTuning', 'resonestor', 'beads/dsp/resonestor.cc',
+    'if (!controls.hold_tuning || pluck_ || froze) {', 'if (true) {'),
+  ('TestButtonAndJack', 'resonestor', 'beads/dsp/resonestor.cc',
+    'pluck_ = (controls.button && !button_) || (trigger && !trigger_);',
+    'pluck_ = (controls.button || trigger) && !(button_ || trigger_);'),
+  ('TestEdgeCost', 'resonestor', 'beads/dsp/resonestor.cc',
+    'if (!(configured_ & (1 << voice_))) {', 'if (true) {'),
+  ('TestResonestorHeldPitch', 'firmware', 'beads/beads.cc',
+    'seed_pending = kSeedDelayBlocks + 1;', 'seed_pending = 0;'),
+  ('TestAbyssRoutingSnapshot', 'firmware', 'beads/beads.cc',
+    '  __disable_irq();\n  const uint8_t destination',
+    '  const uint8_t destination'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

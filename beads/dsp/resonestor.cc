@@ -110,8 +110,11 @@ void Resonestor::Init(float* buffer, float sample_rate) {
   burst_comb_ = 1.0f;
   burst_duration_ = 0.0f;
   mix_ = 0.0f;
-  trigger_ = previous_trigger_ = false;
-  freeze_ = previous_freeze_ = false;
+  trigger_ = button_ = freeze_ = pluck_ = false;
+  configured_ = 0;
+#ifdef TEST
+  configurations_ = 0;
+#endif  // TEST
   voice_ = 0;
   for (int i = 0; i < 3; i++) {
     spread_delay_[i] = Random::GetFloat() * 3999;
@@ -134,22 +137,26 @@ void Resonestor::Init(float* buffer, float sample_rate) {
 void Resonestor::SetControls(
     const Controls& controls, bool trigger, bool freeze) {
   // The voice changes first, so a trigger's controls go to the voice it
-  // starts and leave the ringing one alone.
-  previous_trigger_ = trigger_;
+  // starts and leave the ringing one alone. The button and the jack each
+  // pluck, so that a held one masks neither's edges.
+  pluck_ = (controls.button && !button_) || (trigger && !trigger_);
+  button_ = controls.button;
   trigger_ = trigger;
-  previous_freeze_ = freeze_;
+  const bool froze = freeze && !freeze_;
   freeze_ = freeze;
-  if (trigger_ && !previous_trigger_ && !freeze_) {
+  if (pluck_ && !freeze_) {
     voice_ = !voice_;
   }
-  if (freeze_ && !previous_freeze_) {
+  if (froze) {
     voice_ = !voice_;
   }
 
-  float pitch = controls.pitch;
-  CONSTRAIN(pitch, -96.0f, 96.0f);
-  pitch_[voice_] = pitch;
-  chord_[voice_] = controls.chord;
+  if (!controls.hold_tuning || pluck_ || froze) {
+    float pitch = controls.pitch;
+    CONSTRAIN(pitch, -96.0f, 96.0f);
+    pitch_[voice_] = pitch;
+    chord_[voice_] = controls.chord;
+  }
 
   // Parasites' position: darker and longer to brighter and shorter. Its ends
   // are silent (low-pass shut, no length), so TIME stops short of them.
@@ -189,6 +196,7 @@ void Resonestor::SetControls(
 void Resonestor::Process(const Controls& controls, const bool* trigger,
     const bool* freeze, const FloatFrame* in, FloatFrame* out, size_t size) {
   std::copy(&in[0], &in[size], &out[0]);
+  configured_ = 0;
   // Render up to each SEED or FREEZE edge, so that none is lost.
   size_t start = 0;
   for (size_t i = 1; i <= size; ++i) {
@@ -208,29 +216,10 @@ void Resonestor::Process(const Controls& controls, const bool* trigger,
   }
 }
 
-void Resonestor::Render(FloatFrame* in_out, size_t size) {
-  typedef E::Reserve<kResonestorMaxComb,
-    E::Reserve<kResonestorMaxComb,
-    E::Reserve<kResonestorMaxComb,
-    E::Reserve<kResonestorMaxComb,
-    E::Reserve<300,  /* bc */
-    E::Reserve<6000,  /* bd */
-    E::Reserve<kResonestorMaxComb,
-    E::Reserve<kResonestorMaxComb,
-    E::Reserve<kResonestorMaxComb,
-    E::Reserve<kResonestorMaxComb> > > > > > > > > > Memory;
-  E::DelayLine<Memory, 0> c00;
-  E::DelayLine<Memory, 1> c10;
-  E::DelayLine<Memory, 2> c20;
-  E::DelayLine<Memory, 3> c30;
-  E::DelayLine<Memory, 4> bc;
-  E::DelayLine<Memory, 5> bd;
-  E::DelayLine<Memory, 6> c01;
-  E::DelayLine<Memory, 7> c11;
-  E::DelayLine<Memory, 8> c21;
-  E::DelayLine<Memory, 9> c31;
-  E::Context c;
-
+void Resonestor::Configure() {
+#ifdef TEST
+  ++configurations_;
+#endif  // TEST
   // Comb filter pitches.
   comb_period_[0][voice_] = sample_rate_ / kBasePitch / \
       SemitonesToRatio(pitch_[voice_]);
@@ -261,9 +250,40 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
         ? Exp2Safe(log2_feedback * comb_period_[p][voice_] / sample_rate_)
         : 0.0f;
   }
+}
+
+void Resonestor::Render(FloatFrame* in_out, size_t size) {
+  typedef E::Reserve<kResonestorMaxComb,
+    E::Reserve<kResonestorMaxComb,
+    E::Reserve<kResonestorMaxComb,
+    E::Reserve<kResonestorMaxComb,
+    E::Reserve<300,  /* bc */
+    E::Reserve<6000,  /* bd */
+    E::Reserve<kResonestorMaxComb,
+    E::Reserve<kResonestorMaxComb,
+    E::Reserve<kResonestorMaxComb,
+    E::Reserve<kResonestorMaxComb> > > > > > > > > > Memory;
+  E::DelayLine<Memory, 0> c00;
+  E::DelayLine<Memory, 1> c10;
+  E::DelayLine<Memory, 2> c20;
+  E::DelayLine<Memory, 3> c30;
+  E::DelayLine<Memory, 4> bc;
+  E::DelayLine<Memory, 5> bd;
+  E::DelayLine<Memory, 6> c01;
+  E::DelayLine<Memory, 7> c11;
+  E::DelayLine<Memory, 8> c21;
+  E::DelayLine<Memory, 9> c31;
+  E::Context c;
+
+  // Edges split a block into segments, but the controls do not change within
+  // it: once per voice bounds the work, however many edges there are.
+  if (!(configured_ & (1 << voice_))) {
+    configured_ |= 1 << voice_;
+    Configure();
+  }
 
   // A trigger starts a burst.
-  if (trigger_ && !previous_trigger_) {
+  if (pluck_) {
     burst_time_ = comb_period_[0][voice_];
     burst_time_ *= 2.0f * burst_duration_;
 
