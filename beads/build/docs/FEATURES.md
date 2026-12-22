@@ -254,7 +254,7 @@ While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. W
 | **SHAPE** | POSITION |
 | **DRY/WET** | DAMPING |
 
-**FREEZE** holds the longest decay, and you can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
+**FREEZE** holds the longest decay, and in the string synth the notes keep sounding until you release it. You can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
 
 * **Resonator:** modal, sympathetic strings, inharmonic string, FM voice, quantized sympathetic strings, string and reverb.
 * **String synth,** with its effect: formant, chorus, reverb, second formant, ensemble, second reverb.
@@ -336,7 +336,7 @@ Changing it clears the reverb tail.
 
 ### Input gain
 
-Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads. With a cable in an audio input, hold **[A]** for a second and a half and release it to go back to automatic. A shorter press changes the quality.
+Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads. With a cable in an audio input, hold **[A]** alone for a second and a half and release it to go back to automatic. A shorter press changes the quality.
 
 **Hygrostat** can let the manual gain go below unity, down to silence. **[A]** is green at unity.
 
