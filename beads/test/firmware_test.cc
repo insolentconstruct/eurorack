@@ -2913,6 +2913,18 @@ void CheckFineTimeCv() {
   }
 }
 
+// Boot hands the DENSITY ends choice to every trigger generator.
+void TestDensityEndsProfile() {
+  test_checker.Start("TestDensityEndsProfile");
+  Rig r(false, false);
+  for (int boot = 0; boot < 3; ++boot) {
+    const uint8_t pair[] = { FEATURE_DENSITY_RANGE, uint8_t(boot & 1) };
+    BootWithProfile(&r, pair, 1);
+    CHECK(!settings.profile_locked());
+    CHECK(TriggerGenerator::fine_density_ends_ == (boot == 1));
+  }
+}
+
 void TestFineTimeCvProfile() {
   test_checker.Start("TestFineTimeCvProfile");
   Rig r(false, false);
@@ -6272,6 +6284,7 @@ int main() {
   TestStorageRepair();
   TestFailedBufferLoad();
   TestCallbackCvRouting();
+  TestDensityEndsProfile();
   TestFineTimeCvProfile();
   TestPitchChain();
   TestQuantizedPitchChain();

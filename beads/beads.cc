@@ -1053,6 +1053,8 @@ void Init() {
   boot_stage = BOOT_STAGE_SETTINGS;
   const bool freshly_baked = !settings.Init(recovery_mode);
   ui.LoadOptions();
+  TriggerGenerator::set_fine_density_ends(
+      settings.FeatureValue(FEATURE_DENSITY_RANGE));
   boot_stage = BOOT_STAGE_SOUNDS;
   if (settings.repair() != STORAGE_REPAIR_NONE) {
     background_buffer_backup.EraseDamagedSectors();

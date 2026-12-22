@@ -60,6 +60,11 @@ class TriggerGenerator {
 
   void Init(float sample_rate);
 
+  // Every generator: more DENSITY travel near both ends, same end rates.
+  static inline void set_fine_density_ends(bool fine) {
+    fine_density_ends_ = fine;
+  }
+
   // Tracked clock grains and gates stop until the divider's next edge.
   inline void EndClockTracking() {
     if (audio_rate_) {
@@ -89,6 +94,11 @@ class TriggerGenerator {
       size_t size);
   
  private:
+  // Distance from the knob end that sets the rate, below 0.48.
+  static inline float EndDistance(float d) {
+    return fine_density_ends_ ? d - 0.5f * std::min(d, 0.48f - d) : d;
+  }
+
   void RenderPulseTrain(
       const stmlib::GateFlags* gate_flags,
       float frequency,
@@ -126,6 +136,8 @@ class TriggerGenerator {
   int default_reset_interval_;
   
   stmlib::GateFlags previous_flags_;
+
+  static bool fine_density_ends_;
 
   DISALLOW_COPY_AND_ASSIGN(TriggerGenerator);
 };

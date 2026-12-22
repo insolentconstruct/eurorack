@@ -139,6 +139,50 @@ void TestRandomDensityRate() {
   CHECK(fast > 1360 && fast < 1600);
 }
 
+// Mean pulses per second of the unlatched, free-running clock.
+float Rate(float density) {
+  int shortest, longest;
+  const int samples = kSampleRate * 200;
+  return Count(SEED_BUTTON_STATE_LOCKED, density, 0, 0,
+      samples, &shortest, &longest, false) * float(kSampleRate) / samples;
+}
+
+void TestFineDensityEnds() {
+  test_checker.Start("TestFineDensityEnds");
+  // Stock and fine rates agree at both ends and at the noon edges.
+  const float same[] = { 0.0f, 1.0f, 0.4799f, 0.5201f };
+  for (int i = 0; i < 4; ++i) {
+    TriggerGenerator::set_fine_density_ends(false);
+    const float stock = Rate(same[i]);
+    TriggerGenerator::set_fine_density_ends(true);
+    CHECK(std::abs(Rate(same[i]) / stock - 1.0f) < 0.02f);
+  }
+  // A quarter turn from either end: 3.84 octaves below stock, 1.92 fine.
+  const float quarter[] = { 0.24f, 0.76f };
+  const float end[] = { 0.0f, 1.0f };
+  for (int i = 0; i < 2; ++i) {
+    TriggerGenerator::set_fine_density_ends(false);
+    const float stock = log2f(Rate(end[i]) / Rate(quarter[i]));
+    TriggerGenerator::set_fine_density_ends(true);
+    const float fine = log2f(Rate(end[i]) / Rate(quarter[i]));
+    CHECK(std::abs(stock - 3.84f) < 0.1f);
+    CHECK(std::abs(fine - 1.92f) < 0.1f);
+  }
+  // Toward noon the rate only falls, on the regular side.
+  float previous = 1e6f;
+  for (int i = 0; i < 48; ++i) {
+    const float rate = Rate(i * 0.01f);
+    CHECK(rate < previous);
+    previous = rate;
+  }
+  // The end rate is stock's: 130.8 Hz.
+  int shortest, longest;
+  Count(SEED_BUTTON_STATE_LOCKED, 0, 0, 0,
+      kSampleRate, &shortest, &longest, false);
+  CHECK(shortest == 366 && longest == 367);
+  TriggerGenerator::set_fine_density_ends(false);
+}
+
 void TestClockedNoonSilence() {
   test_checker.Start("TestClockedNoonSilence");
   TriggerGenerator generator;
@@ -513,6 +557,7 @@ int main() {
   TestLatchedNoonSilence();
   TestRegularDensityRate();
   TestRandomDensityRate();
+  TestFineDensityEnds();
   TestClockedNoonSilence();
   TestClockProbability();
   TestClockDivisions();

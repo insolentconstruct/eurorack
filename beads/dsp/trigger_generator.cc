@@ -44,6 +44,9 @@ const float kDividerResetInterval = 4.0f;  // s
 const float kAudioRateInterval = 1 / 48.0f;  // Hz
 const int kMaxElapsed = (1 << 29) - 256;  // Samples, 3.1 h at 48 kHz.
 
+/* static */
+bool TriggerGenerator::fine_density_ends_;
+
 void TriggerGenerator::Init(float sample_rate) {
   one_hertz_ = 1.0f / sample_rate;
 
@@ -314,7 +317,8 @@ void TriggerGenerator::Render(
     if (density < 0.48f) {
       RenderPulseTrain(
           merged_gate_flags,
-          max_pulse_frequency_ * SemitonesToRatio(-density * 192.0f) * fm,
+          max_pulse_frequency_ * \
+              SemitonesToRatio(-EndDistance(density) * 192.0f) * fm,
           false,
           out,
           size);
@@ -322,7 +326,7 @@ void TriggerGenerator::Render(
       RenderPulseTrain(
           merged_gate_flags,
           0.5f * max_pulse_frequency_ * \
-              SemitonesToRatio(-(1.0f - density) * 192.0f) * fm,
+              SemitonesToRatio(-EndDistance(1.0f - density) * 192.0f) * fm,
           true,
           out,
           size);

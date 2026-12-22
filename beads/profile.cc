@@ -94,6 +94,9 @@ const FeatureDefinition kFeatureDefinitions[FEATURE_LAST] = {
   { 2, kNoField, false, false, true, true },  // Manual delay.
   { 4, kNoField, false, false, false, false },  // Reverb decay.
   { 2, kNoField, false, false, false, false },  // Time cv range.
+  { 0, kReservedField, false, false, false, false },  // Reserved.
+  { 0, kReservedField, false, false, false, false },  // Reserved.
+  { 2, kNoField, false, false, false, false },  // Density range.
 };
 
 const volatile uint8_t kProfileBlock[kProfileSize]

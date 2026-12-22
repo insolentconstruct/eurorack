@@ -96,6 +96,9 @@ const char* const kOptionNames[] = {
   "Manual delay toggle",
   "Reverb decay",
   "TIME CV range",
+  "Reserved",
+  "Reserved",
+  "DENSITY ends",
 };
 const char* const kOptionKnobNames[] = { "FEEDBACK", "DRY/WET", "REVERB" };
 // Each indicated page value, in page order.
