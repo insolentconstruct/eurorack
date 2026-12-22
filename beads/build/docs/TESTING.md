@@ -25,9 +25,9 @@ audio-update trials for #454 stopped early.
 
 - **CPU:** peak callback / full interrupt cycles of the Granular, resonator and
   reverb patches by quality: Scorched cassette (24 kHz) 49,190 / 50,360
-  against a 95,095-cycle limit; Bright digital
+  against a 95,095-cycle limit; Sunny tape
   (48 kHz) 60,170 / 61,572 against 104,215; Cold digital (32 kHz)
-  61,399 / 62,606 against 99,655; Sunny tape (48 kHz) 70,166 / 71,658
+  61,399 / 62,606 against 99,655; Bright digital (48 kHz) 70,166 / 71,658
   against 104,215. Plaits peaked at 80,013 / 81,436 cycles against 104,215
   at 48 kHz; all 72 model windows passed. Oliverb, now at 32 kHz for every
   quality, peaked at 22,549 / 23,654 against 99,655.
@@ -50,6 +50,10 @@ audio-update trials for #454 stopped early.
 - **Audio update (#454):** 11 trials through a stackable cable and 6 through a
   direct cable all locked and received all 8 packets of a deliberately cut
   test update before its designed stop; none stopped early as in #454.
+- **Crash cue:** on 2026-12-10, on the RC2 custom image, a deliberate one-byte
+  fault froze the module clock, with [A] driven red and the three mix LEDs lit.
+  The watchdog restarted the module about 2.1 s later. This was measured by
+  reading registers over SWD, not checked by eye.
 - **Return:** the custom firmware was restored and verified; calibration and its
   copy were byte-identical to their starting values and were never written.
 
@@ -71,25 +75,25 @@ workload rows; the last two rows are the click controls, which also passed.
 |---|---|---|
 | Abyss, Scorched cassette | RC1 timing | Pass: 24 kHz; callback / full interrupt peak 18,996 / 19,985 cycles |
 | Oliverb, Scorched cassette | RC1 timing | Pass: 24 kHz; callback / full interrupt peak 18,692 / 22,651 cycles |
-| Abyss, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 32,541 / 33,675 cycles |
-| Oliverb, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 34,980 / 36,216 cycles |
+| Abyss, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 32,541 / 33,675 cycles |
+| Oliverb, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 34,980 / 36,216 cycles |
 | Abyss, Cold digital | RC1 timing | Pass: 32 kHz; callback / full interrupt peak 23,751 / 24,774 cycles |
 | Oliverb, Cold digital | RC1 timing | Pass: 32 kHz; callback / full interrupt peak 25,610 / 26,675 cycles |
 | Resonator in feedback, Scorched cassette | RC1 timing | Pass: 24 kHz; callback / full interrupt peak 49,268 / 50,339 cycles |
 | Bloom with feedback, Scorched cassette | RC1 timing | Pass: 24 kHz; callback / full interrupt peak 46,747 / 47,859 cycles; click scan clean, L / R 0.299 / 0.281 FS, 0 candidates |
-| Resonator after grains, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 63,438 / 64,703 cycles; click scan clean, L / R 0.227 / 0.182 FS, 0 candidates |
-| Resonator Chord, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 51,240 / 52,499 cycles; click scan clean, L / R 0.186 / 0.185 FS, 0 candidates |
-| Bloom with feedback, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 59,695 / 60,992 cycles; click scan clean, L / R 0.264 / 0.204 FS, 0 candidates |
+| Resonator after grains, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 63,438 / 64,703 cycles; click scan clean, L / R 0.227 / 0.182 FS, 0 candidates |
+| Resonator Chord, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 51,240 / 52,499 cycles; click scan clean, L / R 0.186 / 0.185 FS, 0 candidates |
+| Bloom with feedback, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 59,695 / 60,992 cycles; click scan clean, L / R 0.264 / 0.204 FS, 0 candidates |
 | Resonator in feedback, Cold digital | RC1 timing | Pass: 32 kHz; callback / full interrupt peak 54,016 / 55,179 cycles |
 | Bloom with feedback, Cold digital | RC1 timing | Pass: 32 kHz; callback / full interrupt peak 51,269 / 52,383 cycles; click scan clean, L / R 0.232 / 0.193 FS, 0 candidates |
-| Resonator after grains, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 68,110 / 69,388 cycles; click scan clean, L / R 0.268 / 0.215 FS, 0 candidates |
-| Resonator Chord, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 70,944 / 72,258 cycles; click scan clean, L / R 0.196 / 0.226 FS, 0 candidates |
-| Bloom with feedback, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 60,301 / 61,569 cycles; click scan clean, L / R 0.244 / 0.269 FS, 0 candidates |
+| Resonator after grains, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 68,110 / 69,388 cycles; click scan clean, L / R 0.268 / 0.215 FS, 0 candidates |
+| Resonator Chord, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 70,944 / 72,258 cycles; click scan clean, L / R 0.196 / 0.226 FS, 0 candidates |
+| Bloom with feedback, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 60,301 / 61,569 cycles; click scan clean, L / R 0.244 / 0.269 FS, 0 candidates |
 | Plaits, Clouds-style reverb, normal buffer (24 models, 3 banks) | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 80,495 / 81,825 cycles |
 | Plaits, Clouds-style reverb, trimmed buffer (24 models) | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 80,833 / 82,113 cycles |
 | Plaits, Plate reverb, trimmed buffer (24 models) | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 80,419 / 81,713 cycles |
-| Dry control, Sunny tape, no grains | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 29,973 / 31,285 cycles; click scan clean, L / R 0.414 / 0.201 FS, 0 candidates |
-| Alternate grain stealing, Sunny tape | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 67,171 / 68,445 cycles; click scan clean, L / R 0.268 / 0.240 FS, 0 candidates |
+| Dry control, Bright digital, no grains | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 29,973 / 31,285 cycles; click scan clean, L / R 0.414 / 0.201 FS, 0 candidates |
+| Alternate grain stealing, Bright digital | RC1 timing | Pass: 48 kHz; callback / full interrupt peak 67,171 / 68,445 cycles; click scan clean, L / R 0.268 / 0.240 FS, 0 candidates |
 
 SAI TX checks were clean before and after every measurement. A flag left by the
 48 to 24 kHz rate change was cleared before measurement; RX stayed clear.
