@@ -2920,6 +2920,29 @@ void TestBandwidthProfile() {
   CHECK(!(processor.options_ & flag));
 }
 
+// A reconfigure empties the filter: here into Abyss and back, at the same
+// quality (#413).
+void TestBandwidthReconfigure() {
+  test_checker.Start("TestBandwidthReconfigure");
+  extern uint8_t active_processor_mode;
+  Rig r(false, false);
+  const uint8_t pair[] = { FEATURE_BANDWIDTH, 1 };
+  BootWithProfile(&r, pair, 1);
+  PotsAdc::values_[POTS_ADC_CHANNEL_SIZE_AMOUNT] = 0;
+  r.Settle();
+  CHECK(!processor.bandwidth_filter_.bypassed());
+  const Processor::Media media = processor.media();
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_ABYSS);
+  r.Settle();
+  CHECK(active_processor_mode == PROCESSOR_ABYSS);
+  CHECK(processor.bandwidth_filter_.bypassed());
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+  r.Settle();
+  CHECK(active_processor_mode == PROCESSOR_GRANULAR);
+  CHECK(processor.media() == media);
+  CHECK(!processor.bandwidth_filter_.bypassed());
+}
+
 // Each flash operation of a save sees one calibration in use: fine TIME CV
 // follows the TIME channel's (#481).
 int fine_time_mismatches = 0;
@@ -6294,6 +6317,7 @@ int main() {
   TestCallbackCvRouting();
   TestFineTimeCvProfile();
   TestBandwidthProfile();
+  TestBandwidthReconfigure();
   TestPitchChain();
   TestQuantizedPitchChain();
   TestPitchScaleForgets();

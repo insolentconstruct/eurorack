@@ -567,19 +567,12 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   }
 
   // After the diffuser, outside the feedback loop. Delay mode has its own
-  // filter, and is reached where the wet side is silent.
-  if (options_ & OPTION_FLAG_GRAIN_BANDWIDTH) {
-    // A new quality or mono starts it afresh, here: Configure is stock code.
-    const uint8_t format = uint8_t(media_ * 2 + mono_);
-    if (!filtering || format != bandwidth_format_) {
-      bandwidth_filter_.Reset();
-      bandwidth_format_ = format;
-    }
-    if (filtering) {
-      const float target = filter_knob ? DelayFilterDetent(
-          0.5f * (1.0f + input_parameters.size.attenuverter)) - 0.5f : 0.0f;
-      bandwidth_filter_.Process(target, sr, out, size);
-    }
+  // filter, and is reached where the wet side is silent: this one keeps its
+  // state meanwhile.
+  if (filtering) {
+    const float target = filter_knob ? DelayFilterDetent(
+        0.5f * (1.0f + input_parameters.size.attenuverter)) - 0.5f : 0.0f;
+    bandwidth_filter_.Process(target, sr, out, size);
   }
 
   const float wet_fade = SmoothStep(
@@ -631,6 +624,10 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
 }
 
 #if !defined(BEADS_FIXED_REVERB_DECAY) && !defined(BEADS_EXTENDED_REVERB)
+void Processor::ResetBandwidth() {
+  bandwidth_filter_.Reset();
+}
+
 void Processor::set_output_division(int division) {
   CONSTRAIN(division, 1, 16);
   // Init clears the flag, so the first configuration resets the divider.

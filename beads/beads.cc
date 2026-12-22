@@ -979,6 +979,7 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
   gain_control.Init(float(sr), SoftClipping(media), reset_gain_control);
   normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
   event_delay.Init();
+  processor.ResetBandwidth();
 
   if (active_processor_mode == PROCESSOR_ABYSS) {
     processor.ResetDelayTransition();

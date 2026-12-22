@@ -146,8 +146,7 @@ class Processor {
   // Granular: the delay mode's bandwidth control on the grains, on SIZE's
   // attenurandomizer while SIZE CV is unpatched.
   inline void set_grain_bandwidth(bool enabled) {
-    bandwidth_filter_.Reset();
-    bandwidth_format_ = 0;
+    bandwidth_filter_.Init();
     SetOption(OPTION_FLAG_GRAIN_BANDWIDTH, enabled);
   }
   // Delay mode: FEEDBACK has a unity notch and the loop keeps its bass.
@@ -215,6 +214,9 @@ class Processor {
     }
   }
   void Configure(Media media, bool mono);
+  // Empties the Bandwidth filter after a reconfigure. Not part of Configure():
+  // any code added to processor.cc changes how GCC builds the stock renderers.
+  void ResetBandwidth();
   
   inline Media media() const { return media_; }
   inline bool mono() const { return mono_; }
@@ -764,8 +766,6 @@ class Processor {
   // Last, so the members above keep their offsets.
   PitchQuantizer resonator_quantizer_;
   BandwidthFilter bandwidth_filter_;
-  // The quality and mono the filter last ran at.
-  uint8_t bandwidth_format_;
 
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };

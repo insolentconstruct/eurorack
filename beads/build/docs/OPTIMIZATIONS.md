@@ -212,10 +212,10 @@ Audio differs by about -87 dBFS RMS at 16-bit, peaks -35 dBFS at 4-bit.
 against the previous build with the same profile: with no other options,
 output and instructions per audio block are identical, and the stock
 `Processor::Process` paths disassemble the same. With TIME scan and the gentle
-mix law the output is identical and a block runs 0 to 10 more instructions. The
+mix law the output is identical and a block runs 0 to 12 more instructions. The
 options block is larger by the inlined filter. With **Grains too** and the knob
 at noon the filter returns before any per-sample work; a steady block still
-runs 71 to 127 more instructions than with the same other options, and 306 more
+runs 57 to 113 more instructions than with the same other options, and 294 more
 than stock when it is the only option, as any option switches to the options
 block. Cycles and stack are not
 measured ([TESTING.md](TESTING.md#grain-bandwidth-timing-not-yet-measured)).

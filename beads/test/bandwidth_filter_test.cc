@@ -185,7 +185,7 @@ void TestBandwidthOffHashes() {
 // Gain in dB of a settled filter at one control position.
 float Gain(float offset, float frequency, float sample_rate) {
   BandwidthFilter filter;
-  filter.Reset();
+  filter.Init();
   const size_t size = size_t(sample_rate) / 4000;
   const int blocks = 1600;
   double in_energy = 0.0;
@@ -256,7 +256,7 @@ bool FilterBlock(BandwidthFilter* filter, float target, float amplitude,
 void TestBandwidthBypass() {
   test_checker.Start("TestBandwidthBypass");
   BandwidthFilter filter;
-  filter.Reset();
+  filter.Init();
   FloatFrame frames[12];
   int sample = 0;
   CHECK(FilterBlock(&filter, 0.0f, 0.5f, &sample, frames));
@@ -308,8 +308,8 @@ void TestBandwidthCutoffRamp() {
   for (int phase = 0; phase < 16; ++phase) {
     BandwidthFilter still;
     BandwidthFilter moved;
-    still.Reset();
-    moved.Reset();
+    still.Init();
+    moved.Init();
     FloatFrame a[12];
     FloatFrame b[12];
     int sample = phase;
@@ -379,38 +379,6 @@ Rig* BandwidthRig(float attenuverter) {
   r->parameters.size.attenuverter = attenuverter;
   r->Run(4000);
   return r;
-}
-
-// The first block after a quality or mono change starts the filter afresh.
-void TestBandwidthConfigure() {
-  test_checker.Start("TestBandwidthConfigure");
-  for (int mono = 0; mono < 2; ++mono) {
-    for (int media = 0; media < 4; ++media) {
-      // The rig already runs in stereo at this quality.
-      if (!mono && media == Processor::MEDIA_DIGITAL) {
-        continue;
-      }
-      Rig* r = BandwidthRig(-0.6f);
-      CHECK(!r->processor.bandwidth_filter_.bypassed());
-      r->processor.Configure(Processor::Media(media), mono);
-      // No grain input: Configure ends the grains and none start.
-      r->seed = SEED_BUTTON_STATE_OFF;
-      r->density.base = 0.5f;
-      r->amplitude = 0.0f;
-      std::vector<FloatFrame> audio = r->Capture(1);
-      // One step of the ramp from bypass.
-      CHECK(fabsf(r->processor.bandwidth_filter_.offset_) < 0.006f);
-      const std::vector<FloatFrame> rest = r->Capture(400);
-      audio.insert(audio.end(), rest.begin(), rest.end());
-      float peak = 0.0f;
-      for (size_t i = 0; i < audio.size(); ++i) {
-        peak = std::max(peak, std::max(fabsf(audio[i].l), fabsf(audio[i].r)));
-      }
-      printf("residual after Configure %d %d: %g\n", media, mono, peak);
-      CHECK(peak < 1.0e-6f);
-      delete r;
-    }
-  }
 }
 
 void CheckSteps(const char* name, float event, float reference) {
@@ -491,32 +459,45 @@ void TestBandwidthClicks() {
     }
     delete r;
   }
-  // Delay entry and exit have no larger steps than without the filter.
-  for (int manual = 0; manual < 2; ++manual) {
-    float event[2][2];
-    float settled[2][2];
-    for (int on = 0; on < 2; ++on) {
-      Rig* r = new Rig;
-      r->processor.set_grain_bandwidth(on);
-      // At noon without the filter, so SIZE is not randomized either way.
-      r->parameters.size.attenuverter = on ? -0.6f : 0.0f;
-      r->density.base = 0.0f;
-      r->manual = manual;
-      r->Run(8000);
-      for (int delay = 1; delay >= 0; --delay) {
-        Steps steps(r);
-        r->delay_requested = delay;
-        r->parameters.size.base = delay && !manual ? 1.0f : 0.5f;
-        steps.Run(r, 14000);
-        steps.Finish(r);
-        event[on][delay] = steps.event;
-        settled[on][delay] = steps.settled;
+  // Delay entry and exit have no larger steps than without the filter, also
+  // with the reverb fed by the grains.
+  for (int reverb = 0; reverb < 2; ++reverb) {
+    for (int manual = 0; manual < 2; ++manual) {
+      float event[2][2];
+      float settled[2][2];
+      for (int on = 0; on < 2; ++on) {
+        Rig* r = new Rig;
+        r->processor.set_grain_bandwidth(on);
+        r->processor.set_reverb_on_grains(reverb);
+        r->mix.reverb_amount = reverb ? 0.6f : 0.0f;
+        // At noon without the filter, so SIZE is not randomized either way.
+        r->parameters.size.attenuverter = on ? -0.6f : 0.0f;
+        r->density.base = 0.0f;
+        r->manual = manual;
+        r->Run(8000);
+        for (int delay = 1; delay >= 0; --delay) {
+          Steps steps(r);
+          r->delay_requested = delay;
+          r->parameters.size.base = delay && !manual ? 1.0f : 0.5f;
+          steps.Run(r, 14000);
+          steps.Finish(r);
+          event[on][delay] = steps.event;
+          settled[on][delay] = steps.settled;
+          // The filter is left as it was for the delay's fade.
+          if (on && delay) {
+            CHECK(r->processor.delay_mode_transition_ > 0.0f);
+            CHECK(!r->processor.bandwidth_filter_.bypassed());
+          }
+        }
+        delete r;
       }
-      delete r;
-    }
-    for (int delay = 0; delay < 2; ++delay) {
-      CheckSteps(manual ? "manual delay" : "delay", event[1][delay],
-          std::max(event[0][delay], std::max(settled[0][delay], dry)));
+      for (int delay = 0; delay < 2; ++delay) {
+        char name[48];
+        snprintf(name, sizeof(name), "%s %s%s", manual ? "manual delay" : "delay",
+            delay ? "entry" : "exit", reverb ? ", reverb on grains" : "");
+        CheckSteps(name, event[1][delay],
+            std::max(event[0][delay], std::max(settled[0][delay], dry)));
+      }
     }
   }
 }
@@ -537,7 +518,7 @@ void TestBandwidthHandoffs() {
   CHECK(filter.bypassed());
   r->parameters.size.attenuverter = -0.6f;
   r->Run(101);
-  // Delay: off from the first delay block, on again from bypass.
+  // Delay: the filter does not run, and resumes where it was.
   r->parameters.size.base = 1.0f;
   int blocks = 0;
   while (r->processor.delay_mode_transition_ <= 0.0f && blocks < 8000) {
@@ -545,20 +526,17 @@ void TestBandwidthHandoffs() {
     ++blocks;
   }
   CHECK(r->processor.delay_mode_transition_ > 0.0f);
-  r->Run(1);
-  CHECK(filter.bypassed());
+  const float held = filter.offset_;
+  r->parameters.size.attenuverter = 0.6f;
   r->Run(4000);
-  CHECK(filter.bypassed());
+  CHECK(filter.offset_ == held);
+  r->parameters.size.attenuverter = -0.6f;
   r->parameters.size.base = 0.5f;
   r->Run(8000);
   CHECK(!filter.bypassed());
-  // Spectral clears it.
-  r->processor.set_spectral(true);
-  r->processor.Configure(r->processor.media(), false);
-  r->Run(1);
+  // Reset, as after a reconfigure, it ramps in from bypass.
+  r->processor.ResetBandwidth();
   CHECK(filter.bypassed());
-  r->processor.set_spectral(false);
-  r->processor.Configure(r->processor.media(), false);
   r->Run(1);
   CHECK(!filter.bypassed());
   CHECK(filter.offset_ > -0.006f);
@@ -637,7 +615,6 @@ int main(int argc, char** argv) {
     { "TestBandwidthNoResonance", TestBandwidthNoResonance },
     { "TestBandwidthBypass", TestBandwidthBypass },
     { "TestBandwidthCutoffRamp", TestBandwidthCutoffRamp },
-    { "TestBandwidthConfigure", TestBandwidthConfigure },
     { "TestBandwidthClicks", TestBandwidthClicks },
     { "TestBandwidthHandoffs", TestBandwidthHandoffs },
     { "TestBandwidthKnob", TestBandwidthKnob },

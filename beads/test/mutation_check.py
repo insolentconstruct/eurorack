@@ -1072,9 +1072,6 @@ cases = [
   ('TestBandwidthHandoffs', 'bandwidth_filter', 'beads/dsp/processor_options.cc',
     '      delay_mode_transition_ <= 0.0f;\n  const bool filter_knob',
     '      true;\n  const bool filter_knob'),
-  ('TestBandwidthHandoffs', 'bandwidth_filter', 'beads/dsp/processor_options.cc',
-    '!filtering || format != bandwidth_format_',
-    'format != bandwidth_format_'),
   ('TestBandwidthFrozen', 'bandwidth_filter', 'beads/dsp/processor_options.cc',
     'bandwidth_filter_.Process(target, sr, out, size);',
     'bandwidth_filter_.Process(0.0f * target, sr, out, size);'),
@@ -1088,10 +1085,14 @@ cases = [
     'beads/dsp/bandwidth_filter.h',
     'if (wet_ == 0.0f) {\n      g = filter_[0].g();',
     'if (true) {\n      g = filter_[0].g();'),
-  ('TestBandwidthConfigure', 'bandwidth_filter',
-    'beads/dsp/processor_options.cc',
-    '!filtering || format != bandwidth_format_',
-    '!filtering'),
+  ('TestBandwidthReconfigure', 'firmware', 'beads/beads.cc',
+    '  processor.ResetBandwidth();\n',
+    ''),
+  # A reset on delay entry.
+  ('TestBandwidthClicks', 'bandwidth_filter', 'beads/dsp/processor_options.cc',
+    '  if (filtering) {\n    const float target',
+    '  if (!filtering) {\n    bandwidth_filter_.Reset();\n  } else {\n'
+    '    const float target'),
   ('TestContinuousDelayPlayback', 'delay_mode', 'beads/dsp/processor.cc',
     'delay_mode_ != DELAY_MODE_NEVER &&\n'
     '      parameters.size.base > threshold ? 1.0f : -1.0f;',

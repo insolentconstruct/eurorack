@@ -45,6 +45,13 @@ class BandwidthFilter {
  public:
   BandwidthFilter() { }
 
+  // Sets the coefficients too.
+  void Init() {
+    filter_[0].Init();
+    filter_[1].Init();
+    Reset();
+  }
+
   void Reset() {
     offset_ = 0.0f;
     wet_ = 0.0f;
