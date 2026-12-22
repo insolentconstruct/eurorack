@@ -696,8 +696,8 @@ rates (130.8 Hz regular; random, a 65.4 Hz base and a mean of about 74 Hz)
 and the rates at 0.48 and 0.52 are unchanged. It applies to the grains, the
 three synths and Spectral's OUT R gate, and to DENSITY CV where it moves the
 knob position. With SEED patched and latched, the free clock of Sync, Add and
-Ignore follows it too; the clock divider does not. V/oct FM and delay mode are
-unchanged. The choice is Fixed only, with no panel slot or saved byte.
+Ignore follows it too; the clock divider does not. V/oct FM, delay mode,
+Oliverb (DENSITY is decay) and Abyss (DENSITY is diffusion) are unchanged. The choice is Fixed only, with no panel slot or saved byte.
 Earlier firmware uses its fallback profile if ID 58 is present.
 
 ### Grain stealing
