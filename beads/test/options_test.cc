@@ -4203,6 +4203,10 @@ void TestFixedWidthBeatsSavedWidth() {
   r.settings.set_stereo_width(200);
   r.settings.set_width_assigned(true);
   r.settings.SaveState();
+  Settings saved;
+  CHECK(saved.Init(false));
+  CHECK(saved.stereo_width() == 200);
+  CHECK(saved.width_assigned());
   SetFixed(&r, FEATURE_WIDTH, 1);
   CHECK(r.settings.stereo_width() == 1);
   CHECK(!r.settings.width_assigned());

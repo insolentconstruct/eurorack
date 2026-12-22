@@ -86,7 +86,7 @@ Turn it on before you engage **FREEZE**: Snap can only use hits heard while reco
 
 Spreads the grains at random between left and right. Fully CCW is stock. Once width is on, the assignable CV input can control it: tap **[M]** until all three mix LEDs pulse.
 
-**Hygrostat.** For centred grains (no random panning), set Stereo width to **Always use this value** with value **1**. Stereo recordings keep their left and right. To start centred but still widen on the module, choose **Change on the module** with value **1**. A width you have already saved on the module wins over that starting value: hold **SEED** at power-on to reset the settings (calibration is kept).
+**Hygrostat.** For centred grains (no random panning), set Stereo width to **Always use this value** with value **1**. Stereo recordings keep their left and right.
 
 ### Diffusion
 
