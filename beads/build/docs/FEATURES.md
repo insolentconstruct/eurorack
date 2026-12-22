@@ -59,7 +59,7 @@ Plaits, Rings, Spectral and the resonator follow the scale too. The wavetable sy
 Changes what the **PITCH** attenurandomizer does when turned CCW.
 
 * **Fifths and octaves** picks random pitches from the fifths and octaves around the **PITCH** setting.
-* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW. A note counts when it is at least half a semitone from the last one kept, so a repeated note adds nothing. The list empties when you leave Recent notes, unplug **PITCH** or the synth starts.
+* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW. A note counts when it is at least half a semitone from the last one kept, so a repeated note adds nothing. The list empties when you leave Recent notes, unplug **PITCH** or the synth starts. While Oliverb is active the list is kept, even if you unplug **PITCH** and plug it back before leaving.
 
 > Patch a slow sequence into **PITCH** and choose Recent notes: the grains play chords made of the notes you've just heard.
 
@@ -102,7 +102,7 @@ Plays one grain at a time. It works best with the sharp envelopes on the left of
 
 *Hold [A] and press FREEZE*
 
-Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. Granular only; in the wavetable synth it only releases **FREEZE**.
+Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. Works in Granular and the wavetable synth.
 
 ### Frozen feedback
 
@@ -194,7 +194,7 @@ Replaces the grains with another effect. The change happens when you close the p
 * **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
 * **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
 
-Switching to Abyss, or between Granular and Spectral, clears the recording. Switching to Oliverb and back keeps it, unless you change the quality in between.
+Switching to Abyss, or between Granular and Spectral, clears the recording. Switching to Oliverb and back keeps it, unless you change the quality, or switch the inputs between mono and stereo, in between.
 
 | Control | Spectral | Oliverb |
 |---|---|---|
@@ -245,7 +245,7 @@ The [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentat
 
 ### Rings
 
-While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it; with nothing patched in **SEED**, a new note on the **PITCH** CV input strums it too.
+While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. With nothing patched in **SEED** and a cable in the **PITCH** CV input, a change of the resulting pitch strums it too; with Pitch scale on, CV values that snap to the same note give no new strum.
 
 | Knob | Controls |
 |---|---|
