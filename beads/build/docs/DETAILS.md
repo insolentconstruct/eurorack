@@ -60,6 +60,17 @@ While the Plaits synth plays, hold [A] and press FREEZE to step the bank. The fa
 
 Green and red are Plaits' two original banks, described in the [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/); yellow holds the eight models added in [Plaits 1.2](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/firmware/).
 
+## Voice into grains
+
+The voice starts and stops as the synth does (after 10 s without input, or a **[A]** hold with Manual start) and follows the same rules:
+
+* It never starts while FREEZE is held, and FREEZE during the fade cancels the start; the wait begins again. A frozen recording saved before loads into the grains at power-on, and the voice waits until FREEZE is released.
+* While FREEZE is held, patching an input, changing Synth or Processor, or a manual stop waits or is dropped, as for the synth. A manual start or stop pressed then is not run later.
+* While it plays, choosing another **Synth** swaps straight to it, and choosing Plaits swaps back. Changing Processor leaves the voice.
+* Autosave is off. A thaw that could not be saved (low supply) is still retried; once saved, the old recording no longer restores.
+* **[A]** + **FREEZE** and **[A]** + **SEED** do what they do for the grains; there is no bank step. As after any **[A]** chord, the knobs turned before **[A]** is released set their usual values.
+* The resonator is tuned by the grains' pitch, not the voice's root.
+
 ## Delay mode
 
 Delay mode: Auto (Stock) enters delay at SIZE fully clockwise. Disabled keeps granular playback there. Wide/smooth filter retains delay with a neutral middle and no resonant boost at either end. SIZE CV and its attenurandomizer control the filter. DRY/WET on page 2 selects these values in thirds; [A] shows steady green / yellow / red respectively. The saved default is Auto (Stock). This does not affect wavetable synth mode.

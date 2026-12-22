@@ -4,6 +4,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Prototype, off by default: a profile can replace the six Plaits voices
+  with one voice recorded by the grains in mono Sunny tape (feature 61,
+  [Voice into grains](docs/FEATURES.md#voice-into-grains)). SHAPE plays its
+  TIMBRE and PITCH its root. Its CPU use is not measured on a module.
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.

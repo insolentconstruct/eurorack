@@ -88,7 +88,8 @@ void GestureController::OnChord(uint8_t slot) {
 
 bool GestureController::OnReleased(const Event& e) {
   if (uint32_t(e.data) >= kSelfPlayHoldTime) {
-    if (!DoAction(ACTION_HOLD)) {
+    // While the voice plays, a hold only starts or stops it.
+    if (!DoAction(ACTION_HOLD) && !ui_->grain_voice_) {
       State* state = settings_->mutable_state();
       if (state->gain != 0) {
         state->gain = 0;

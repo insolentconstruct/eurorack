@@ -167,6 +167,7 @@ void Ui::Init(
   processor_warning_ = false;
   no_input_ = false;
   synth_mode_ = false;
+  grain_voice_ = false;
   playable_synths_ = SynthMask(true, true, false);
   playing_synth_ = SYNTH_BEADS;
   synth_fault_ = false;
@@ -514,7 +515,9 @@ void Ui::UpdateLeds() {
         } else if (adjusting_diffusion) {
           leds_.set_meter(0.05f + 0.94f * settings_->diffusion());
         } else {
-          Leds::Color media_color = media_palette_[state.media];
+          // The voice records in Sunny tape, whatever quality is saved.
+          Leds::Color media_color = media_palette_[grain_voice_
+              ? int(Processor::MEDIA_CLEAN_TAPE) : int(state.media)];
           const float brightness = overwrite_reserve_ * \
               (state.monophonic_mode ? 0.5f : 1.0f);
           leds_.set_media(media_color, brightness);
@@ -682,7 +685,10 @@ void Ui::UpdateLeds() {
   }
 
   if (mode_ != MODE_FACTORY_TEST && !showing_storage_status()) {
-    if (gain_control_->adjusting()) {
+    if (grain_voice_) {
+      // The input meter breathes while the voice is recorded.
+      leds_.set(LED_VU_METER, triangle);
+    } else if (gain_control_->adjusting()) {
       leds_.set(LED_VU_METER, (system_clock.milliseconds() & 128) ? 128 : 0);
     } else {
       leds_.set(LED_VU_METER, gain_control_->vu_meter());
@@ -868,9 +874,14 @@ void Ui::OnSwitchReleased(const Event& e) {
             NextCalibrationStep();
           } else {
             if (!gestures_.OnReleased(e)) {
-              State* state = settings_->mutable_state();
-              state->media = (state->media + 3) % 4;
-              settings_->SaveState();
+              if (grain_voice_) {
+                // One recorder: a quality step is refused.
+                gestures_.WarnProcessor();
+              } else {
+                State* state = settings_->mutable_state();
+                state->media = (state->media + 3) % 4;
+                settings_->SaveState();
+              }
             }
           }
         } else {

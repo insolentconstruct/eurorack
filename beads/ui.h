@@ -214,6 +214,8 @@ class Ui {
   
   inline void set_no_input(bool no_input) { no_input_ = no_input; }
   inline void set_synth_mode(bool synth_mode) { synth_mode_ = synth_mode; }
+  // The grains are recording the voice.
+  inline void set_grain_voice(bool grain_voice) { grain_voice_ = grain_voice; }
   // The synths Synth offers, as SynthMask bits.
   inline void set_playable_synths(uint8_t playable) {
     playable_synths_ = playable;
@@ -282,6 +284,7 @@ class Ui {
   
   bool no_input_;
   bool synth_mode_;
+  volatile bool grain_voice_;
   uint8_t playable_synths_;
   uint8_t playing_synth_;
   bool synth_fault_;
