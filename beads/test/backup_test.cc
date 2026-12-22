@@ -1292,6 +1292,41 @@ void TestBackupRetryStateExhausted() {
   CHECK(!after.Boot());
 }
 
+// A word programmed without error that reads back wrong: the frozen flag is
+// not saved and nothing is erased again until the next freeze.
+void TestMiswrittenBackup() {
+  test_checker.Start("TestMiswrittenBackup");
+  // The header, then the first, a middle and the last audio word.
+  const uint32_t words[] = { 0, 32, 32 * 1000, uint32_t(kAudio) };
+  for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
+    for (int bad = 0; bad < 2; ++bad) {
+      Wipe();
+      Rig r;
+      r.Boot();
+      processor.Configure(Processor::MEDIA_DIGITAL, false);
+      Fill(8);
+      TestFlash().miswritten_word = bad ? 0x08100000 + words[i] : 0;
+      CHECK(r.Freeze(0));
+      TestFlash().miswritten_word = 0;
+      Run(r, true, 640000);
+      CHECK(test_erases == 6);
+      CHECK(r.settings.state().frozen == !bad);
+      if (bad) {
+        // The next freeze saves, after the usual doubled wait.
+        r.backup.Process(false);
+        Run(r, true, 20000);
+        while (r.backup.busy()) {
+          r.backup.Process(true);
+        }
+        CHECK(r.settings.state().frozen);
+        CHECK(test_erases == 12);
+      }
+      Rig after;
+      CHECK(after.Boot() && Restored(8));
+    }
+  }
+}
+
 void OnUnmaskedRead(int) {
   printf("ERROR: %s: unmasked read of a damaged flash word\n",
       test_checker.test());
@@ -1414,5 +1449,6 @@ int main() {
   TestBackupRetryStateExhausted();
   TestSupplyDropBackup();
   TestStagedOptionsKept();
+  TestMiswrittenBackup();
   return test_checker.failures() ? 1 : 0;
 }

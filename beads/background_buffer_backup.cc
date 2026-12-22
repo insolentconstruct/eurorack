@@ -314,6 +314,12 @@ void BackgroundBufferBackup::WriteBlock() {
         ScheduleRetry();
         return;
       }
+      // A word can program without an error and still read back wrong. No
+      // retry, which would erase again: the next freeze saves.
+      if (!Flash::Read(Sector<8>::start, &header, sizeof(header)) ||
+          !Valid(header)) {
+        return;
+      }
       saved_trimmed_frames_ = header.trimmed_frames;
       // The buffer is complete; only the frozen flag still needs saving.
       commit_pending_ = true;

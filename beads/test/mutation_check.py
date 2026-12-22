@@ -1733,6 +1733,9 @@ cases = [
     '      return false;',
     '            Sector<8>::start + kFlashWordSize + uint32_t(i), block, size)) {\n'
     '      return true;'),
+  ('TestMiswrittenBackup', 'backup', 'beads/background_buffer_backup.cc',
+    '          !Valid(header)) {',
+    '          false) {'),
   ('TestFrozenNoReads', 'backup', 'beads/background_buffer_backup.cc',
     '        saved_trimmed_frames_ = header.trimmed_frames;\n        *processor_',
     '        saved_trimmed_frames_ = 0;\n        *processor_'),
