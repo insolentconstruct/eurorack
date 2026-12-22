@@ -318,19 +318,19 @@ void BackgroundBufferBackup::WriteBlock() {
       // A word can program without an error and still read back wrong. No
       // retry, which would erase again: the next freeze saves.
       released_ = false;
-      if (!Flash::Read(Sector<8>::start, &header, sizeof(header)) ||
-          !Valid(header)) {
-        // The main loop misses a gate that drops and rises during the check.
-        if (released_) {
-          Process(false);
-        }
-        return;
+      if (Flash::Read(Sector<8>::start, &header, sizeof(header)) &&
+          Valid(header)) {
+        saved_trimmed_frames_ = header.trimmed_frames;
+        // The buffer is complete; only the frozen flag still needs saving.
+        commit_pending_ = true;
+        retry_count_ = 0;
+        CommitSave();
       }
-      saved_trimmed_frames_ = header.trimmed_frames;
-      // The buffer is complete; only the frozen flag still needs saving.
-      commit_pending_ = true;
-      retry_count_ = 0;
-      CommitSave();
+      // The main loop misses a gate that drops and rises during the check or
+      // the commit.
+      if (released_) {
+        Process(false);
+      }
     }
   }
 }

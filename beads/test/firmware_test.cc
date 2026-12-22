@@ -2522,30 +2522,33 @@ void PulseFreezeGate() {
 }
 
 // The main loop sees only the latest block, so a gate that drops and rises
-// during a failing read-back is remembered: that new freeze is saved. A gate
-// held through it is not saved again.
-void TestFailedBackupGatePulse() {
-  test_checker.Start("TestFailedBackupGatePulse");
-  for (int pulse = 0; pulse < 2; ++pulse) {
-    Rig r(false, false);
-    r.Settle();
-    const uint32_t erases = TestFlashErases();
-    TestFlash().miswritten_word = 0x08100000 + 32;
-    gate_rig = pulse ? &r : NULL;
-    TestFlash().on_read = &PulseFreezeGate;
-    test_freeze_input = true;
-    r.Tick(1, false);
-    // Just past the first backup, before the doubled wait ends.
-    r.Advance(36000);
-    TestFlash().on_read = NULL;
-    TestFlash().miswritten_word = 0;
-    CHECK(!gate_rig);
-    CHECK(!background_buffer_backup.busy());
-    CHECK(TestFlashErases() - erases == 6);
-    CHECK(!settings.state().frozen);
-    r.Advance(640000);
-    CHECK(TestFlashErases() - erases == (pulse ? 12 : 6));
-    CHECK(settings.state().frozen == bool(pulse));
+// during the read-back is remembered, whether it passes or fails: that new
+// freeze is saved after the usual wait. A gate held through it is not saved
+// again.
+void TestReadBackGatePulse() {
+  test_checker.Start("TestReadBackGatePulse");
+  for (int bad = 0; bad < 2; ++bad) {
+    for (int pulse = 0; pulse < 2; ++pulse) {
+      Rig r(false, false);
+      r.Settle();
+      const uint32_t erases = TestFlashErases();
+      TestFlash().miswritten_word = bad ? 0x08100000 + 32 : 0;
+      gate_rig = pulse ? &r : NULL;
+      TestFlash().on_read = &PulseFreezeGate;
+      test_freeze_input = true;
+      r.Tick(1, false);
+      // Just past the first backup, before the doubled wait ends.
+      r.Advance(36000);
+      TestFlash().on_read = NULL;
+      TestFlash().miswritten_word = 0;
+      CHECK(!gate_rig);
+      CHECK(!background_buffer_backup.busy());
+      CHECK(TestFlashErases() - erases == 6);
+      CHECK(settings.state().frozen == (!bad && !pulse));
+      r.Advance(640000);
+      CHECK(TestFlashErases() - erases == (pulse ? 12 : 6));
+      CHECK(settings.state().frozen == (!bad || pulse));
+    }
   }
 }
 
@@ -6352,7 +6355,7 @@ int main() {
   TestThawPendingAcrossEngines();
   TestLowSupplyThawInOtherEngines();
   TestFailedBackupLed();
-  TestFailedBackupGatePulse();
+  TestReadBackGatePulse();
   TestLegacyPackedStereoBackup();
   TestRestoredBufferEnd();
   TestPlaitsSynthSelection();
