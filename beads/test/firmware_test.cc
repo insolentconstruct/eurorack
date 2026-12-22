@@ -4623,6 +4623,40 @@ void TestResonestorEdges() {
   CHECK(resonestor.voice() == !voice);
 }
 
+// A pulse still in the delay when the SEED cable comes out never plays.
+void TestResonestorReplug() {
+  test_checker.Start("TestResonestorReplug");
+  extern Resonestor resonestor;
+  Rig r(false, false);
+  r.seed_patched = true;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+  r.Settle();
+  // Control the detector's decision independently of the audio callback.
+  normalization_detector.Stop();
+  bool& normalized = normalization_detector.normalized_[
+      NORMALIZATION_DETECTOR_CHANNEL_SEED];
+  normalized = false;
+  const int voice = resonestor.voice();
+  test_seed_input = true;
+  r.Block();
+  CHECK(resonestor.voice() == voice);
+
+  r.seed_patched = false;
+  test_seed_input = false;
+  normalization_detector.prescaler_count_ = 1;
+  normalization_detector.decision_count_ =
+      NormalizationDetector::kProbeSequenceDuration - 1;
+  normalization_detector.mismatch_count_[NORMALIZATION_DETECTOR_CHANNEL_SEED]
+      = 0;
+  r.Block();
+  CHECK(normalized);
+  normalization_detector.Stop();
+  r.seed_patched = true;
+  normalized = false;
+  r.Tick(20, true);
+  CHECK(resonestor.voice() == voice);
+}
+
 // The Resonestor through the firmware: SEED plucks it with silent inputs at
 // every quality, and it hands over to Abyss, back, and to Granular.
 void TestResonestorCallback() {
@@ -6191,7 +6225,13 @@ void TestPagePreviewSeedLatchAndTimeScan() {
   PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 0;
 }
 
-float AbyssMix(Ui::MixParameter parameter, float cv);
+void AbyssMixes(float cv, float* mix);
+
+float AbyssMix(Ui::MixParameter parameter, float cv) {
+  float mix[Ui::MIX_PARAMETER_LAST];
+  AbyssMixes(cv, mix);
+  return mix[parameter];
+}
 
 void TestAbyssAssignFallback() {
   test_checker.Start("TestAbyssAssignFallback");
@@ -6403,6 +6443,7 @@ int main() {
   TestEffectResonatorAssignment();
   TestResonestorCallback();
   TestResonestorEdges();
+  TestResonestorReplug();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
   TestManualDelayAction();

@@ -288,8 +288,9 @@ void Resonestor::Render(FloatFrame* in_out, size_t size) {
   while (size--) {
     engine_.Start(&c);
 
-    burst_time_--;
+    // Tested before counting down: the shortest burst is still one sample.
     float burst_gain = burst_time_ > 0.0f ? 1.0f : 0.0f;
+    burst_time_--;
 
     float random = Random::GetFloat() * 2.0f - 1.0f;
     // Burst noise through a comb and a low-pass.

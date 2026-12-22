@@ -470,7 +470,26 @@ void TestMixRamp() {
   }
 }
 
+// Six octaves up, where a period is a few samples, a pluck is still heard.
+void TestShortBurst() {
+  test_checker.Start("TestShortBurst");
+  const float times[] = { 0.0f, 0.5f, 1.0f };
+  for (size_t i = 0; i < 3; ++i) {
+    printf("burst %d Hz, pitch +72, TIME:peak dB:", kRates[i]);
+    for (size_t t = 0; t < 3; ++t) {
+      Scene s = DefaultScene();
+      s.controls.pitch = 72.0f;
+      s.controls.burst = times[t];
+      const double peak = Peak(Render(kRates[i], s));
+      printf(" %.2f:%.1f", times[t], Db(peak));
+      CHECK(peak > 1e-3);
+    }
+    printf("\n");
+  }
+}
+
 int main(void) {
+  TestShortBurst();
   TestNewVoice();
   TestOneSide();
   TestTaps();

@@ -27,7 +27,7 @@ THE SOFTWARE.
 
 Abyss is a deep reverb that can bloom, swell and shimmer. It takes the place of the grains.
 
-To select it, open the options, go to page 3, and turn **FEEDBACK** fully CW: **[A]** pulses red. Abyss needs the memory that holds your recording, so it erases the live one. When you go back to Granular, a recording saved with **FREEZE** comes back.
+To select it, open the options, go to page 3, and turn **FEEDBACK** to about 2 o'clock, the fourth of five positions: **[A]** pulses red. Abyss needs the memory that holds your recording, so it erases the live one. When you go back to Granular, a recording saved with **FREEZE** comes back.
 
 | Control | What it does |
 | --- | --- |

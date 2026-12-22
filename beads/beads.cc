@@ -777,15 +777,18 @@ RandomizedParameter AbyssParameter(PotsAdcChannel knob,
   return parameter;
 }
 
-float AbyssMix(Ui::MixParameter parameter, float cv) {
-  const State& state = settings.state();
+// FEEDBACK, DRY/WET and REVERB with the assignable CV, routed by one read of
+// its destination and amounts: SysTick changes them while this runs.
+void AbyssMixes(float cv, float* mix) {
   const uint8_t destination = ui.abyss_cv_destination();
-  const float amount = destination == 3
-      ? float(state.assignable_cv_amount[parameter]) / 256.0f
-      : float(destination == parameter);
-  float value = ui.mix_parameter(parameter) * 1.005f + cv * amount;
-  CONSTRAIN(value, 0.0f, 1.0f);
-  return value;
+  uint8_t amounts[Ui::MIX_PARAMETER_LAST];
+  memcpy(amounts, settings.state().assignable_cv_amount, sizeof(amounts));
+  for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
+    const float amount = destination == 3
+        ? float(amounts[i]) / 256.0f : float(destination == i);
+    mix[i] = ui.mix_parameter(Ui::MixParameter(i)) * 1.005f + cv * amount;
+    CONSTRAIN(mix[i], 0.0f, 1.0f);
+  }
 }
 
 void RenderAbyss(
@@ -898,14 +901,16 @@ void RenderAbyss(
       ? 0.0f : cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
   controls.diffusion = diffusion.value();
   const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
-  controls.gravity = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
+  float mix[Ui::MIX_PARAMETER_LAST];
+  AbyssMixes(cv, mix);
+  controls.gravity = mix[Ui::MIX_PARAMETER_FEEDBACK];
   RandomizedParameter pitch = AbyssParameter(POTS_ADC_CHANNEL_PITCH,
       POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
       NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
   pitch.base = AbyssPitchPosition() * 24.0f;
   controls.pitch = pitch.value(NULL, 0, 24.0f, false) / 24.0f;
-  controls.tone = AbyssMix(Ui::MIX_PARAMETER_REVERB, cv);
-  controls.mix = AbyssMix(Ui::MIX_PARAMETER_DRY_WET, cv);
+  controls.tone = mix[Ui::MIX_PARAMETER_REVERB];
+  controls.mix = mix[Ui::MIX_PARAMETER_DRY_WET];
 
 #ifdef DWT_CALIBRATION
   const uint32_t start = dwt_calibration::Read();
@@ -951,9 +956,11 @@ void RenderResonestor(
       ? 0.0f : cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
   controls.decay = decay.value();
   const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
-  controls.harmonics = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
-  controls.spread = AbyssMix(Ui::MIX_PARAMETER_REVERB, cv);
-  controls.mix = AbyssMix(Ui::MIX_PARAMETER_DRY_WET, cv);
+  float mix[Ui::MIX_PARAMETER_LAST];
+  AbyssMixes(cv, mix);
+  controls.harmonics = mix[Ui::MIX_PARAMETER_FEEDBACK];
+  controls.spread = mix[Ui::MIX_PARAMETER_REVERB];
+  controls.mix = mix[Ui::MIX_PARAMETER_DRY_WET];
 
 #ifdef DWT_CALIBRATION
   const uint32_t start = dwt_calibration::Read();
