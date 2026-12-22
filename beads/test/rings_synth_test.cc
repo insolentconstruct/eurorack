@@ -723,6 +723,77 @@ void TestRingsRandomWalk() {
   }
 }
 
+static float rendered_position;
+void PositionRender(void* context, RingsSynthControls* controls, float* out,
+                    float* aux, size_t size) {
+  rendered_position = controls->patch.position;
+  HostRender(context, controls, out, aux, size);
+}
+// Largest position step between blocks, and largest output second difference
+// at a block's first sample. SHAPE moves by the walk or by a CV LFO.
+void ShapeSteps(int zone, bool lfo, float* step, float* jump) {
+  static uint16_t reverb_buffer[32768];
+  memset(reverb_buffer, 0, sizeof(reverb_buffer));
+  Ram ram(0);
+  stmlib::Random::Seed(1);
+  RingsSynth synth;
+  synth.Init(reverb_buffer);
+  synth.set_entries(&HostInit, &HostConfigure, &PositionRender);
+  synth.InitVoices(ram.bytes, CoreSize(), NULL, (zone + 0.5f) / 12.0f);
+  Parameters p;
+  memset(&p, 0, sizeof(p));
+  p.time.base = p.size.base = p.shape.base = 0.5f;
+  p.shape.attenuverter = 1.0f;
+  p.shape.has_cv = lfo;
+  ModulatedParameter density;
+  memset(&density, 0, sizeof(density));
+  density.base = 0.5f;
+  Processor::MixParameters mix;
+  memset(&mix, 0, sizeof(mix));
+  mix.dry_wet = 0.8f;
+  mix.feedback = (zone + 0.5f) / 12.0f;
+  bool freeze[kRingsBlockSize];
+  std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+  FloatFrame out[kRingsBlockSize];
+  float previous = 0.0f;
+  float slope = 0.0f;
+  float position = 0.0f;
+  *step = *jump = 0.0f;
+  for (int block = 0; block < 32000; ++block) {
+    // Full scale at the walk's clockwise rate.
+    p.shape.cv = 0.5f * sinf(2.0f * float(M_PI) * 4.04f * block / 4000.0f);
+    synth.Render(block % 2000 ? SEED_BUTTON_STATE_OFF : SEED_BUTTON_STATE_ON,
+        NULL, freeze, Synth::RESOLUTION_16_BIT, density, p, mix, out,
+        kRingsBlockSize);
+    if (block) {
+      *step = max(*step, fabsf(rendered_position - position));
+    }
+    position = rendered_position;
+    for (size_t i = 0; i < kRingsBlockSize; ++i) {
+      const float next = out[i].l - previous;
+      if (!i) {
+        *jump = max(*jump, fabsf(next - slope));
+      }
+      slope = next;
+      previous = out[i].l;
+    }
+  }
+}
+
+// The SHAPE walk steps position once per block, as CV does: no further, and
+// with no larger jump in the output, than a full-scale LFO at its rate into
+// SHAPE CV, in every model and FX.
+void TestRingsShapeStep() {
+  test_checker.Start("TestRingsShapeStep");
+  for (int zone = 0; zone < kNumRingsZones; ++zone) {
+    float walk_step, walk_jump, lfo_step, lfo_jump;
+    ShapeSteps(zone, false, &walk_step, &walk_jump);
+    ShapeSteps(zone, true, &lfo_step, &lfo_jump);
+    CHECK(walk_step > 0.001f && walk_step <= lfo_step);
+    CHECK(walk_jump <= 1.25f * lfo_jump);
+  }
+}
+
 // RINGS-SYNTH-PLAN.md section 7: every availability against each selection.
 void TestSynthChoice() {
   test_checker.Start("TestSynthChoice");
@@ -767,6 +838,7 @@ int main() {
   TestRingsSynthApp();
   TestRingsPitchHysteresis();
   TestRingsRandomWalk();
+  TestRingsShapeStep();
   TestSynthChoice();
   return test_checker.failures() ? 1 : 0;
 }

@@ -31,7 +31,10 @@
 #include <cstring>
 #include <vector>
 
+#include "stmlib/utils/random.h"
+
 #include "beads/dsp/fx/abyss.h"
+#include "beads/dsp/randomized_parameter.h"
 #include "beads/test/test_checker.h"
 
 using namespace beads;
@@ -419,6 +422,58 @@ void TestFrozenDc(int rate) {
   }
 }
 
+// Largest second difference of the output, a step detector for a smooth input.
+// which: 0 nothing moves, 1 SHAPE walk, 2 SIZE walk, 3 SIZE knob jumps.
+float Roughness(int which) {
+  Abyss abyss;
+  InitAbyss(&abyss, 48000);
+  RandomWalkModulation walk;
+  walk.Init(1.01f / 48000.0f);
+  stmlib::Random::Seed(1);
+  RandomizedParameter p;
+  p.base = 0.5f;
+  p.attenuverter = 1.0f;
+  p.has_cv = false;
+  p.cv = 0.0f;
+  Abyss::Controls c = { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 1.0f };
+  const bool freeze[12] = { false };
+  float previous = 0.0f;
+  float slope = 0.0f;
+  float largest = 0.0f;
+  float phase = 0.0f;
+  for (int n = 0; n < 8 * 48000; n += 12) {
+    if (which == 1) c.drift = p.value(&walk, 12, 1.0f, true);
+    if (which == 2) c.decay = p.value(&walk, 12, 1.0f, true);
+    if (which == 3) c.decay = (n / 24000) & 1 ? 1.0f : 0.2f;
+    FloatFrame in[12];
+    FloatFrame out[12];
+    for (int i = 0; i < 12; ++i) {
+      phase += 2.0f * float(M_PI) * 100.0f / 48000.0f;
+      in[i].l = in[i].r = 0.2f * sinf(phase);
+    }
+    abyss.Process(c, freeze, in, out, 12);
+    for (int i = 0; i < 12; ++i) {
+      const float next = out[i].l - previous;
+      // After a second the lines are full.
+      if (n >= 48000) {
+        largest = fmaxf(largest, fabsf(next - slope));
+      }
+      slope = next;
+      previous = out[i].l;
+    }
+  }
+  return largest;
+}
+
+// The SHAPE and SIZE walks and a knob jump reach the output without steps.
+void TestAbyssRamp() {
+  test_checker.Start("TestAbyssRamp");
+  // Nothing moving: 4e-6. Stepping once per block: 5e-5, and 4e-3 at a jump.
+  CHECK(Roughness(1) < 1.5e-5f);
+  CHECK(Roughness(2) < 1.5e-5f);
+  CHECK(Roughness(3) < 1e-3f);
+}
+
 int main() {
   for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
     TestFrozenDc(kRates[i]);
@@ -426,6 +481,7 @@ int main() {
   TestAbyss();
   TestPitch();
   TestAbyssFold();
+  TestAbyssRamp();
   for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
     TestRightImpulse(kRates[i]);
     TestDry(kRates[i]);

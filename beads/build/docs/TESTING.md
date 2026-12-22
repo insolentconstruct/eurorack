@@ -433,7 +433,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/trigger.mk` | Grain triggering with sanitizers: free-running rates at both ends of DENSITY, silence at noon (free and clocked), clock probability and divisions, SEED and gate enabling, one grain per press or gate at noon, density FM, and SEED latch Sync as a hard sync (a grain per edge, also with a clock faster than DENSITY's rate and at noon); Sync and Add edges as regular as a clock; hours without an edge keep the divider arithmetic in range and still resynchronize |
 | `beads/test/granular.mk` | Grain playback and attenurandomizers with sanitizers: TIME, direction, SIZE, SHAPE, the PITCH notches and the smooth PITCH law, patched and unpatched knob laws, random distributions and the shared random stream; through the processor, parameters fixed at grain start, envelopes, voice stealing and the grain count, PITCH CV response, random pan, and CV channel separation; monophonic grains fading earlier grains; quantized grain pitch and trimmed-window reads; Recent notes grains; the first grain after hours without one steals as after a ten-second pause |
 | `beads/test/delay.mk` | Frozen delay with sanitizers: clocked delay with short and start-up clock intervals, free-running delay with FM from −0.7 to +0.5, slice changes only at slice boundaries, every clock divider ratio, and the clock's idle counter stopping at its limit; every tap reads a valid delay. Also DENSITY and its CV, the secondary tap, SEED clocking and its crossfade, TIME multipliers, SHAPE envelopes (one shape per sample, equal to the stock per-tap envelopes) and TIME's random modulation |
-| `beads/test/abyss.mk` | Impulse delay, tail decay, FREEZE retention, onset shaping, shimmer and dry bypass at 48, 32 and 24 kHz. No DC held while frozen (a chord, and a 30 Hz worst case). PITCH notch, subtle detune, fifth and octave in both directions. |
+| `beads/test/abyss.mk` | Impulse delay, tail decay, FREEZE retention, onset shaping, shimmer and dry bypass at 48, 32 and 24 kHz. No DC held while frozen (a chord, and a 30 Hz worst case). PITCH notch, subtle detune, fifth and octave in both directions. Moving SHAPE and SIZE leave no step in the output. |
 | `beads/test/oliverb.mk` | Oliverb at Parasites' 32 kHz: shimmer settings that held at 24 or 48 kHz die away, a setting Parasites holds still self-oscillates, FREEZE holds, and an output hash equal to the earlier 32 kHz path |
 | `beads/test/backup.mk` | Frozen-buffer save format byte by byte; no save before 10 s of FREEZE and a clean cancel; stock saves are not restored; out-of-range headers refused when loading; corrupted audio or header refused on saves carrying the CRC tag; power lost at 428 points (including half-erased sectors) never restores a partial save; flash errors at 103 points abandon cleanly; trimmed and empty buffer saves, older saves, invalid lengths and trim under a FREEZE gate; settings saved during a save; the backoff after finished and cut-short saves and slow FREEZE cycles, its cap and resets, across the clock wrapping and after a restored frozen buffer |
 | `beads/test/wavetable.mk` | Synth mode with sanitizers: last-bank, last-wave reads stay inside the table, and the guard row matches the last wave; the FM bank's four frequency ratios; FEEDBACK's bank selection and its hysteresis; dry/wet, FREEZE, the output resolution of each quality, 1 V/octave and pitch spread, and the dry sine level at octaves from C3 to C9; quantized synth grains; stereo width in rendered grains (Stock, zero, small and full displacement, CV clamped at both ends, grains keep the width they started with); the first grain after hours without one steals as after a ten-second pause |
@@ -454,7 +454,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 
 | Program | Tests | Assertion sites |
 |---|---:|---:|
-| abyss | 9 | 44 |
+| abyss | 10 | 47 |
 | attack | 5 | 24 |
 | backup | 34 | 247 |
 | clouds | 5 | 17 |
@@ -480,7 +480,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **609** | **4,999** |
+| **Total** | **610** | **5,002** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -649,8 +649,8 @@ External checks; scripts and results are not in this repository.
 
 ## Totals and release builds
 
-The 26 host programs in the table below hold 609 named test sections and
-4,999 assertion sites; the mutation check has 1,319 deliberate fault patterns.
+The 26 host programs in the table below hold 610 named test sections and
+5,002 assertion sites; the mutation check has 1,322 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
