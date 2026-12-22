@@ -189,12 +189,22 @@ GestureController::plaits_bank_cues_[kNumPlaitsBanks] = {
   { { 255, 255, 0 }, PULSE_STEADY },
 };
 
+// A refusal warning keeps the LEDs until both of its flashes have finished.
+bool GestureController::double_flash_running() const {
+  return cue_time_ && cue_.pulses == PULSE_DOUBLE &&
+      uint32_t(system_clock.milliseconds() - cue_time_) <
+          kOptionsSecondFlashEnd;
+}
+
 void GestureController::StepPlaitsBank() {
   const uint8_t bank = uint8_t(
       (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) %
           settings_->profile().Values(FEATURE_PLAITS_BANK));
   settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);
   SaveOptions();
+  if (double_flash_running()) {
+    return;
+  }
   // Past three banks the colours repeat until Hygrostat's bank colours.
   cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];
   cue_time_ = system_clock.milliseconds();
@@ -206,6 +216,9 @@ void GestureController::StepRingsPolyphony() {
           kFeatureDefinitions[FEATURE_RINGS_POLYPHONY].values);
   settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);
   SaveOptions();
+  if (double_flash_running()) {
+    return;
+  }
   // Rings' colours: green, yellow, red for one, two, four voices.
   cue_.color = kOptionColors[polyphony];
   cue_.pulses = PULSE_STEADY;
@@ -220,16 +233,14 @@ void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
   ui_->processor_busy_ = busy;
   if (ui_->processor_cue_pending_ && !busy &&
       active == settings_->processor_mode()) {
-    const uint32_t now = system_clock.milliseconds();
     // Let both warning flashes finish before showing the destination.
-    if (cue_time_ && cue_.pulses == PULSE_DOUBLE &&
-        uint32_t(now - cue_time_) < kOptionsSecondFlashEnd) {
+    if (double_flash_running()) {
       return;
     }
     const OptionValue cue = FindOptionValue(FEATURE_PROCESSOR, active);
     cue_.color = cue.color;
     cue_.pulses = cue.pulses;
-    cue_time_ = now;
+    cue_time_ = system_clock.milliseconds();
     ui_->processor_cue_pending_ = false;
   }
 }

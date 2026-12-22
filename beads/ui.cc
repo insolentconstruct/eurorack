@@ -301,7 +301,7 @@ void Ui::Poll() {
       options_.stage() != Options::STAGE_DRAIN && !storage_status;
   // Capture the pair on its debounced press, before dispatch can split it.
   // A released partner acts again under a held [A], as stock does.
-  if (media_chord_ != SWITCH_LAST && switches_.up(media_chord_)) {
+  if (media_chord_ != SWITCH_LAST && switches_.released(media_chord_)) {
     media_chord_ = SWITCH_LAST;
   }
   if (media_chord_ == SWITCH_LAST && accept_switch_events &&

@@ -4062,6 +4062,13 @@ void TestSimultaneousMediaFreeze() {
   }
 }
 
+// The driver reports released() after seven polls, and a press from there
+// never passes through up().
+void ReleaseSevenPolls(Rig* r, Switch s) {
+  test_down[s] = false;
+  r->Tick(7, true);
+}
+
 // As in stock, each press of the partner while [A] stays held acts again, and
 // releasing [A] afterwards does nothing.
 void TestMediaChordRepeat() {
@@ -4080,7 +4087,7 @@ void TestMediaChordRepeat() {
     r.Down(SWITCH_MEDIA);
     for (int press = 1; press <= 3; ++press) {
       r.Down(SWITCH_FREEZE);
-      r.Up(SWITCH_FREEZE);
+      ReleaseSevenPolls(&r, SWITCH_FREEZE);
       CHECK(r.settings.FeatureValue(steps[i]) == (from + press) % values);
     }
     const uint32_t writes = test_writes;
@@ -4103,11 +4110,40 @@ void TestMediaChordRepeat() {
   for (int press = 1; press <= 3; ++press) {
     r.Down(SWITCH_SEED);
     CHECK(!r.ui.seed_button_state_);
-    r.Up(SWITCH_SEED);
+    ReleaseSevenPolls(&r, SWITCH_SEED);
     CHECK(r.settings.state().monophonic_mode == (mono ^ (press & 1)));
   }
   r.Up(SWITCH_MEDIA);
   CHECK(r.settings.state().media == media);
+}
+
+// A step chorded during a refusal warning lets both red flashes finish.
+void TestMediaChordKeepsWarning() {
+  test_checker.Start("TestMediaChordKeepsWarning");
+  const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
+  const ProfileFeature steps[] = {
+    FEATURE_PLAITS_BANK, FEATURE_RINGS_POLYPHONY
+  };
+  for (size_t i = 0; i < sizeof(synths) / sizeof(synths[0]); ++i) {
+    Rig r(false);
+    r.ui.set_synth_mode(true);
+    r.ui.set_playing_synth(synths[i]);
+    const int from = r.settings.FeatureValue(steps[i]);
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_SEED);  // Monophonic grains are refused in these synths.
+    const uint32_t warning_time = r.ui.gestures_.cue_time_;
+    CHECK(r.ui.gestures_.cue_.pulses == PULSE_DOUBLE);
+    r.Up(SWITCH_SEED);
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.settings.FeatureValue(steps[i]) == from + 1);
+    CHECK(r.ui.gestures_.cue_.pulses == PULSE_DOUBLE);
+    CHECK(r.ui.gestures_.cue_time_ == warning_time);
+    r.Up(SWITCH_FREEZE);
+    r.Tick(kOptionsSecondFlashEnd, true);
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.ui.gestures_.cue_.pulses == PULSE_STEADY);
+    CHECK(r.ui.gestures_.cue_time_ != warning_time);
+  }
 }
 
 void TestSpectralSynthPrecedence() {
@@ -6072,6 +6108,7 @@ int main() {
   TestSimultaneousMediaSeed();
   TestSimultaneousMediaFreeze();
   TestMediaChordRepeat();
+  TestMediaChordKeepsWarning();
   TestAmountSavedByAction();
   TestAudioPatchDetection();
   TestFrozenStateChangeGuard();
