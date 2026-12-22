@@ -403,50 +403,32 @@ void Ui::Poll() {
   }
   
   const bool previewing = options_.stage() != Options::STAGE_INACTIVE;
-  reverb_character_ = previewing
-      ? options_.Value(FEATURE_REVERB) : settings_->reverb_character();
+  reverb_character_ = ShownValue(FEATURE_REVERB, previewing);
   if (reverb_character_ <= REVERB_CLOUDS) {
     clouds_style_ = reverb_character_ == REVERB_CLOUDS;
   }
-  synth_ = previewing ? options_.Value(FEATURE_SYNTH) : settings_->synth();
-  delay_mode_ = previewing
-      ? DelayMode(options_.Value(FEATURE_DELAY)) : settings_->delay_mode();
-  evolving_feedback_ = previewing
-      ? options_.Value(FEATURE_FROZEN) : settings_->evolving_feedback();
-  attack_mode_ = previewing
-      ? AttackMode(options_.Value(FEATURE_ATTACKS)) : settings_->attack_mode();
+  synth_ = ShownValue(FEATURE_SYNTH, previewing);
+  delay_mode_ = DelayMode(ShownValue(FEATURE_DELAY, previewing));
+  evolving_feedback_ = ShownValue(FEATURE_FROZEN, previewing);
+  attack_mode_ = AttackMode(ShownValue(FEATURE_ATTACKS, previewing));
   stereo_width_ = settings_->stereo_width();
-  const PitchScale pitch_scale = previewing
-      ? PitchScale(options_.Value(FEATURE_PITCH)) : settings_->pitch_scale();
+  const PitchScale pitch_scale =
+      PitchScale(ShownValue(FEATURE_PITCH, previewing));
   if (pitch_scale != pitch_scale_) {
     ForgetQuantizedNotes();  // Before the audio callback can see the scale.
     pitch_scale_ = pitch_scale;
   }
-  intervals_mode_ = previewing
-      ? RandomIntervals(options_.Value(FEATURE_INTERVALS))
-      : settings_->random_intervals();
+  intervals_mode_ = RandomIntervals(
+      ShownValue(FEATURE_INTERVALS, previewing));
   random_intervals_ = intervals_mode_ != RANDOM_INTERVALS_OFF;
-  output_limiter_mode_ = previewing
-      ? OutputLimiterMode(options_.Value(FEATURE_LIMITER))
-      : settings_->output_limiter_mode();
-  gain_ceiling_ = previewing
-      ? options_.Value(FEATURE_GAIN_CEILING)
-      : settings_->FeatureValue(FEATURE_GAIN_CEILING);
-  resonator_ = previewing
-      ? options_.Value(FEATURE_RESONATOR)
-      : settings_->FeatureValue(FEATURE_RESONATOR);
-  resonator_material_ = previewing
-      ? options_.Value(FEATURE_RESONATOR_MATERIAL)
-      : settings_->FeatureValue(FEATURE_RESONATOR_MATERIAL);
-  resonator_ring_ = previewing
-      ? options_.Value(FEATURE_RESONATOR_RING)
-      : settings_->FeatureValue(FEATURE_RESONATOR_RING);
-  seed_latch_ = previewing
-      ? options_.Value(FEATURE_SEED_LATCH)
-      : settings_->FeatureValue(FEATURE_SEED_LATCH);
-  time_scan_ = previewing
-      ? options_.Value(FEATURE_TIME_SCAN)
-      : settings_->FeatureValue(FEATURE_TIME_SCAN);
+  output_limiter_mode_ = OutputLimiterMode(
+      ShownValue(FEATURE_LIMITER, previewing));
+  gain_ceiling_ = ShownValue(FEATURE_GAIN_CEILING, previewing);
+  resonator_ = ShownValue(FEATURE_RESONATOR, previewing);
+  resonator_material_ = ShownValue(FEATURE_RESONATOR_MATERIAL, previewing);
+  resonator_ring_ = ShownValue(FEATURE_RESONATOR_RING, previewing);
+  seed_latch_ = ShownValue(FEATURE_SEED_LATCH, previewing);
+  time_scan_ = ShownValue(FEATURE_TIME_SCAN, previewing);
   // Where the resonator cannot run, the CV goes back to FEEDBACK.
   if (!resonator_available()) {
     resonator_assigned_ = false;

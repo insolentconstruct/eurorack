@@ -248,6 +248,11 @@ class Ui {
   void OnSwitchReleased(const stmlib::Event& e);
 
   void UpdateLeds();
+  // An open options page previews its own value.
+  inline int ShownValue(ProfileFeature feature, bool previewing) const {
+    return previewing
+        ? options_.Value(feature) : settings_->FeatureValue(feature);
+  }
   void NextCalibrationStep();
 
   inline bool chord_modifier(Switch s) const {
