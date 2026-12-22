@@ -41,21 +41,24 @@ if [[ "$mode" == --wav ]]; then
   name=${RELEASE_NAME:-drizzlet-dev}
   [[ "$name" =~ ^drizzlet-[A-Za-z0-9._-]+$ ]] || { echo "RELEASE_NAME must match drizzlet-[A-Za-z0-9._-]+" >&2; exit 2; }
   build_image=${BEADS_BUILD_IMAGE:-drizzlet}
-  docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
+  docker run --rm --network none --user "$(id -u):$(id -g)" \
     --mount "type=bind,src=$root,dst=/src,readonly" --mount "type=bind,src=$out,dst=/out" "$build_image" \
     nice -n 10 bash beads/build/build.sh /out
   encoder_start=$SECONDS
-  docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" -w /src \
+  # An arm64 image keeps the amd64 Python the encoder runs on under /opt/amd64.
+  docker run --rm --network none --user "$(id -u):$(id -g)" -w /src \
     --mount "type=bind,src=$root,dst=/src,readonly" --mount "type=bind,src=$out,dst=/out" -e PYTHONPATH=/src "$build_image" \
-    nice -n 10 /usr/bin/qemu-x86_64-static \
-    -cpu SandyBridge,-avx,-x2apic,-tsc-deadline /usr/bin/python3 \
+    nice -n 10 bash -c 'amd64=; [[ -x /opt/amd64/usr/bin/python3 ]] && amd64=/opt/amd64
+      lib=$amd64/usr/lib/x86_64-linux-gnu
+      exec /usr/bin/qemu-x86_64-static ${amd64:+-L $amd64 -E LD_LIBRARY_PATH=$lib/blas:$lib/lapack} \
+        -cpu SandyBridge,-avx,-x2apic,-tsc-deadline $amd64/usr/bin/python3 "$@"' encoder \
     stm_audio_bootloader/qpsk/encoder.py \
     -t stm32h7 -k -s 48000 -b 12000 -c 6000 -p 256 /out/image.bin
   echo "Pinned-CPU encoding (including container startup): $((SECONDS - encoder_start)) seconds"
   mv "$out/image.wav" "$out/$name.wav"
   # Check the WAV against the tested file.
   echo "$(cut -c1-64 "$root/beads/build/expected-wav.sha256")  $name.wav" | (cd "$out" && sha256sum -c -)
-  docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
+  docker run --rm --network none --user "$(id -u):$(id -g)" \
     --mount "type=bind,src=$root,dst=/src,readonly" --mount "type=bind,src=$out,dst=/out" -e RELEASE_NAME="$name" "$build_image" \
     nice -n 10 python3 beads/build/tools/release.py /out
   exit 0

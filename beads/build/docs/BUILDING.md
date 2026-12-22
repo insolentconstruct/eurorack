@@ -1,6 +1,6 @@
 # Building Drizzlet
 
-From the repository root on an amd64 host with Docker, using the published build image:
+From the repository root on an amd64 or arm64 host with Docker, using the published build image:
 
 ```sh
 git submodule update --init stmlib stm_audio_bootloader
@@ -10,11 +10,13 @@ bash beads/build/build.sh "$PWD/artifacts" --wav
 ```
 
 This repository's CI builds that image from `beads/build/Dockerfile`, with the same pinned toolchain hashes.
+On arm64, GCC 4.9 and the WAV encoder run emulated, so the host needs binfmt support for i386 (and for amd64 to build the image); Docker Desktop has both.
+The published digest above is amd64 only, so arm64 builds the image from source.
 
 To build the image from source instead, replace the pull and tag with:
 
 ```sh
-docker build --platform linux/amd64 --target compiler -t drizzlet beads/build
+docker build --target compiler -t drizzlet beads/build
 ```
 
 The first image build downloads two pinned compilers, GCC 9 for the firmware and GCC 4.9 to reproduce Mutable Instruments' bootloader exactly, and pinned Debian packages, so it takes a while; later builds reuse the image.

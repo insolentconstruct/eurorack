@@ -12,6 +12,9 @@ on:
     paths: ['beads/**', 'clouds/**', 'plaits/**', 'rings/**', 'stmlib', 'stm_audio_bootloader', '.gitmodules', '.github/workflows/beads.yml']
 permissions:
   contents: read
+env:
+  # Registers the i386 (GCC 4.9.3) and amd64 (WAV encoder) emulation an arm64 host needs.
+  BINFMT_IMAGE: tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
 concurrency:
   # Each tagged release build gets its own group, so it is never cancelled.
   group: ${{ github.workflow }}-${{ startsWith(github.ref, 'refs/tags/') && github.run_id || github.ref }}
@@ -24,7 +27,7 @@ jobs:
       rings-out: ${{ steps.emulator-inputs.outputs.rings-out }}
     env:
       # Published by the image job below from drizzlet 90496334, whose recipe hash this is;
-      # used only while this checkout's recipe matches. Update both from the image job's summary.
+      # used only while this checkout's recipe matches. Update both from the image-manifest job's summary.
       TOOLCHAIN_IMAGE: ghcr.io/insolentconstruct/mi-toolchain@sha256:193a7cd574a9bbda350d4c7006e45263d1210369d307dd56e55a95482e706568
       TOOLCHAIN_RECIPE: 7881893d9984543c63e0bf89398317ef224ce7f1af1500d53c9253c8016935fa
     steps:
@@ -162,9 +165,29 @@ jobs:
             artifacts/objects/*/objects.txt
             artifacts/objects/*/link.txt
             artifacts/objects/*/*.map
+  build-arm64:
+    # A second architecture must give the same pinned firmware and WAV hashes.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          submodules: false
+          persist-credentials: false
+      - name: Initialize only Beads dependencies
+        run: git submodule update --init stmlib stm_audio_bootloader
+      - name: Register i386 and amd64 emulation
+        run: docker run --rm --privileged "$BINFMT_IMAGE" --install 386,amd64
+      - name: Build the arm64 compiler and encoder
+        run: docker build --target compiler -t drizzlet beads/build
+      - name: Build hashes, new WAV, vendor decode proof and deterministic zip
+        run: bash beads/build/build.sh "$PWD/artifacts" --wav
+      - name: Build the unchanged 4.9.3 golden app
+        run: bash beads/build/golden.sh "$PWD/golden"
   compare-emulator:
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -209,7 +232,7 @@ jobs:
         run: '"$RUNNER_TEMP/emu/bin/python" beads/test/rings_emu/rings_compare.py rings-out'
   release-emulator:
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -259,8 +282,16 @@ jobs:
   image:
     # Publishes the build image after a green build on drizzlet, so users can pull it.
     if: github.event_name == 'push' && github.ref == 'refs/heads/drizzlet' && github.repository == 'insolentconstruct/eurorack'
-    needs: [build, compare-emulator, release-emulator]
-    runs-on: ubuntu-24.04
+    needs: [build, build-arm64, compare-emulator, release-emulator]
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -272,11 +303,14 @@ jobs:
           persist-credentials: false
       - name: Initialize only Beads dependencies
         run: git submodule update --init stmlib stm_audio_bootloader
+      - name: Register i386 and amd64 emulation
+        if: matrix.arch == 'arm64'
+        run: docker run --rm --privileged "$BINFMT_IMAGE" --install 386,amd64
       # No local archives: the Dockerfile downloads both toolchains and checks their pinned hashes.
       - name: Build the image
         run: |
           recipe=$( (cd beads/build && sha256sum Dockerfile .dockerignore) | sha256sum | cut -c1-64)
-          docker build --platform linux/amd64 --target compiler --label "org.beads.recipe=$recipe" -t drizzlet beads/build
+          docker build --target compiler --label "org.beads.recipe=$recipe" -t drizzlet beads/build
           echo "Recipe \`$recipe\`" >> "$GITHUB_STEP_SUMMARY"
       # The build job may use a pulled image, so prove this one reproduces the pinned hashes.
       - name: Check the image reproduces the firmware and WAV hashes
@@ -286,16 +320,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
           SHA: ${{ github.sha }}
+          ARCH: ${{ matrix.arch }}
         run: |
           image=ghcr.io/insolentconstruct/mi-toolchain
           docker login ghcr.io -u "$ACTOR" --password-stdin <<< "$GH_TOKEN"
-          for tag in gcc9-2020q2 "$SHA"; do
-            docker tag drizzlet "$image:$tag"
-            docker push "$image:$tag"
-          done
-          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:gcc9-2020q2")
-          echo "Pushed $digest"
-          echo "Pushed \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          docker tag drizzlet "$image:$SHA-$ARCH"
+          docker push "$image:$SHA-$ARCH"
+  image-manifest:
+    # One multi-arch tag, only once both architectures reproduced the hashes.
+    needs: image
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      packages: write
+    steps:
+      - name: Join the two images and push the tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+        run: |
+          image=ghcr.io/insolentconstruct/mi-toolchain
+          docker login ghcr.io -u "$ACTOR" --password-stdin <<< "$GH_TOKEN"
+          docker buildx imagetools create -t "$image:gcc9-2020q2" -t "$image:$SHA" \
+            "$image:$SHA-amd64" "$image:$SHA-arm64"
+          digest=$(docker buildx imagetools inspect "$image:$SHA" --format '{{.Manifest.Digest}}')
+          echo "Pushed $image@$digest"
+          echo "Pushed \`$image@$digest\`" >> "$GITHUB_STEP_SUMMARY"
   release-gate:
     if: startsWith(github.ref, 'refs/tags/drizzlet-')
     needs: [build, compare-emulator, release-emulator]
