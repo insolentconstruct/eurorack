@@ -45,6 +45,10 @@
 #include "beads/dsp/rings_synth.h"
 #include "beads/test/rings_core_host.h"
 #include "beads/test/test_checker.h"
+// Both resource headers define it; the effects do not use it.
+#undef LUT_SINE_SIZE
+#include "rings/dsp/fx/chorus.h"
+#include "rings/dsp/fx/ensemble.h"
 
 using namespace beads;
 using namespace rings;
@@ -780,7 +784,7 @@ void ShapeSteps(int zone, bool lfo, float* step, float* jump) {
   }
 }
 
-// The SHAPE walk steps position once per block, as CV does: no further, and
+// The SHAPE walk updates position once per block, as CV does: no further, and
 // with no larger jump in the output, than a full-scale LFO at its rate into
 // SHAPE CV, in every model and FX.
 void TestRingsShapeStep() {
@@ -791,6 +795,52 @@ void TestRingsShapeStep() {
     ShapeSteps(zone, true, &lfo_step, &lfo_jump);
     CHECK(walk_step > 0.001f && walk_step <= lfo_step);
     CHECK(walk_jump <= 1.25f * lfo_jump);
+  }
+}
+
+// Largest output step at a block's first sample and inside a block, with the
+// effect's amount (on DC) or depth (on a sine) changing every block.
+template<typename Fx>
+void FxSteps(bool depth, float* boundary, float* within) {
+  static uint16_t buffer[32768];
+  Fx fx;
+  fx.Init(buffer);
+  float previous = 0.0f;
+  *boundary = *within = 0.0f;
+  int n = 0;
+  for (int block = 0; block < 4000; ++block) {
+    const float position = block & 1 ? 0.55f : 0.5f;
+    fx.set_amount(depth ? 1.0f : position);
+    fx.set_depth(depth ? position : 0.5f);
+    float left[kRingsBlockSize];
+    float right[kRingsBlockSize];
+    for (size_t i = 0; i < kRingsBlockSize; ++i, ++n) {
+      left[i] = right[i] = depth
+          ? 0.5f * sinf(2.0f * float(M_PI) * 200.0f * n / 48000.0f)
+          : 0.5f;
+    }
+    fx.Process(left, right, kRingsBlockSize);
+    for (size_t i = 0; i < kRingsBlockSize; ++i) {
+      const float step = fabsf(left[i] - previous);
+      previous = left[i];
+      // The delay line has filled.
+      if (block >= 200) {
+        float* largest = i ? within : boundary;
+        *largest = max(*largest, step);
+      }
+    }
+  }
+}
+
+// The chorus and the ensemble ramp amount and depth across the block.
+void TestRingsFxRamp() {
+  test_checker.Start("TestRingsFxRamp");
+  for (int depth = 0; depth < 2; ++depth) {
+    float boundary, within;
+    FxSteps<rings::Chorus>(depth, &boundary, &within);
+    CHECK(within > 0.0f && boundary <= 1.05f * within);
+    FxSteps<rings::Ensemble>(depth, &boundary, &within);
+    CHECK(within > 0.0f && boundary <= 1.05f * within);
   }
 }
 
@@ -839,6 +889,7 @@ int main() {
   TestRingsPitchHysteresis();
   TestRingsRandomWalk();
   TestRingsShapeStep();
+  TestRingsFxRamp();
   TestSynthChoice();
   return test_checker.failures() ? 1 : 0;
 }
