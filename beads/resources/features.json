@@ -1135,6 +1135,20 @@
       "actions": [],
       "stateless": false,
       "touches_synth": true
+    },
+    {
+      "id": 58,
+      "symbol": "DENSITY_RANGE",
+      "name": "DENSITY ends",
+      "issue": 28,
+      "values": [{"name": "Stock"}, {"name": "Fine"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
     }
   ],
   "plaits_models": [

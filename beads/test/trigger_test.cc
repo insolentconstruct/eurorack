@@ -139,6 +139,107 @@ void TestRandomDensityRate() {
   CHECK(fast > 1360 && fast < 1600);
 }
 
+// Mean pulses per second of the unlatched, free-running clock.
+float Rate(float density) {
+  int shortest, longest;
+  const int samples = kSampleRate * 200;
+  return Count(SEED_BUTTON_STATE_LOCKED, density, 0, 0,
+      samples, &shortest, &longest, false) * float(kSampleRate) / samples;
+}
+
+void TestFineDensityEnds() {
+  test_checker.Start("TestFineDensityEnds");
+  // Stock and fine rates agree at both ends and at the noon edges.
+  const float same[] = { 0.0f, 1.0f, 0.4799f, 0.5201f };
+  for (int i = 0; i < 4; ++i) {
+    TriggerGenerator::set_fine_density_ends(false);
+    const float stock = Rate(same[i]);
+    TriggerGenerator::set_fine_density_ends(true);
+    CHECK(std::abs(Rate(same[i]) / stock - 1.0f) < 0.02f);
+  }
+  // A quarter turn from either end: 3.84 octaves below stock, 1.92 fine.
+  const float quarter[] = { 0.24f, 0.76f };
+  const float end[] = { 0.0f, 1.0f };
+  for (int i = 0; i < 2; ++i) {
+    TriggerGenerator::set_fine_density_ends(false);
+    const float stock = log2f(Rate(end[i]) / Rate(quarter[i]));
+    TriggerGenerator::set_fine_density_ends(true);
+    const float fine = log2f(Rate(end[i]) / Rate(quarter[i]));
+    CHECK(std::abs(stock - 3.84f) < 0.1f);
+    CHECK(std::abs(fine - 1.92f) < 0.1f);
+  }
+  // Toward noon the rate only falls, on the regular side.
+  float previous = 1e6f;
+  for (int i = 0; i < 48; ++i) {
+    const float rate = Rate(i * 0.01f);
+    CHECK(rate < previous);
+    previous = rate;
+  }
+  // The end rate is stock's: 130.8 Hz.
+  int shortest, longest;
+  Count(SEED_BUTTON_STATE_LOCKED, 0, 0, 0,
+      kSampleRate, &shortest, &longest, false);
+  CHECK(shortest == 366 && longest == 367);
+  TriggerGenerator::set_fine_density_ends(false);
+}
+
+// Ten seconds of triggers with SEED latched and SEED patched.
+void Latched(SeedButtonState state, float density, int period,
+    bool* trigger) {
+  TriggerGenerator generator;
+  generator.Init(kSampleRate);
+  Random::Seed(1234567);
+  for (int i = 0; i < kSampleRate * 10; ++i) {
+    const int phase = period ? i % period : 1;
+    GateFlags flags = !period ? GATE_FLAG_LOW
+        : (phase == 0 ? GateFlags(GATE_FLAG_RISING | GATE_FLAG_HIGH)
+            : (phase < 48 ? GATE_FLAG_HIGH : GATE_FLAG_LOW));
+    TriggerGenerator::Output o;
+    generator.Render(state, &flags, density, 0, 0, &o, 1);
+    trigger[i] = o.trigger;
+  }
+}
+
+void TestFineDensityEndsPatched() {
+  test_checker.Start("TestFineDensityEndsPatched");
+  static bool stock[kSampleRate * 10];
+  static bool fine[kSampleRate * 10];
+  // Sync, Add and Ignore run the free clock, which follows the option.
+  const SeedButtonState free_running[] = {
+    SEED_BUTTON_STATE_SYNC, SEED_BUTTON_STATE_ADD, SEED_BUTTON_STATE_IGNORE
+  };
+  // Ten seconds between edges, then one a second.
+  const int periods[] = { 0, kSampleRate };
+  for (int j = 0; j < 3; ++j) {
+    for (int p = 0; p < 2; ++p) {
+      int count[2] = { 0, 0 };
+      for (int on = 0; on < 2; ++on) {
+        TriggerGenerator::set_fine_density_ends(on);
+        Latched(free_running[j], 0.24f, periods[p], stock);
+        for (int i = 0; i < kSampleRate * 10; ++i) {
+          count[on] += stock[i];
+        }
+      }
+      CHECK(count[0] > 0 && count[1] > count[0] * 3);
+    }
+  }
+  // A patched, latched SEED in clock divider mode does not.
+  const float densities[] = { 0.0f, 0.24f, 0.76f, 1.0f };
+  for (int j = 0; j < 4; ++j) {
+    TriggerGenerator::set_fine_density_ends(false);
+    Latched(SEED_BUTTON_STATE_LOCKED, densities[j], 480, stock);
+    TriggerGenerator::set_fine_density_ends(true);
+    Latched(SEED_BUTTON_STATE_LOCKED, densities[j], 480, fine);
+    int count = 0;
+    for (int i = 0; i < kSampleRate * 10; ++i) {
+      CHECK(stock[i] == fine[i]);
+      count += stock[i];
+    }
+    CHECK(count > 0);
+  }
+  TriggerGenerator::set_fine_density_ends(false);
+}
+
 void TestClockedNoonSilence() {
   test_checker.Start("TestClockedNoonSilence");
   TriggerGenerator generator;
@@ -513,6 +614,8 @@ int main() {
   TestLatchedNoonSilence();
   TestRegularDensityRate();
   TestRandomDensityRate();
+  TestFineDensityEnds();
+  TestFineDensityEndsPatched();
   TestClockedNoonSilence();
   TestClockProbability();
   TestClockDivisions();

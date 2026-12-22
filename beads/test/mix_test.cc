@@ -823,6 +823,32 @@ void TestOptionsBlockMatchesStock() {
   }
 }
 
+// Spectral's OUT R gate follows the trigger clock, so DENSITY ends too.
+void TestSpectralGateDensityEnds() {
+  test_checker.Start("TestSpectralGateDensityEnds");
+  int edges[2] = { 0, 0 };
+  for (int fine = 0; fine < 2; ++fine) {
+    TriggerGenerator::set_fine_density_ends(fine);
+    Init(false);
+    processor.set_spectral(true);
+    processor.Configure(Processor::MEDIA_DIGITAL, false);
+    density.base = 0.24f;
+    mix.output_gate = true;
+    bool previous = false;
+    for (int block = 0; block < 4000; ++block) {
+      processor.Buffer();
+      Process();
+      for (int i = 0; i < 12; ++i) {
+        const bool gate = output[i].r < 0.0f;
+        edges[fine] += gate && !previous;
+        previous = gate;
+      }
+    }
+  }
+  TriggerGenerator::set_fine_density_ends(false);
+  CHECK(edges[0] > 0 && edges[1] > edges[0] * 3);
+}
+
 void TestOutputDivision() {
   test_checker.Start("TestOutputDivision");
   FloatFrame reference[120];
@@ -884,6 +910,7 @@ int main() {
   TestSendMixOtherProcessors();
   TestSendMix();
   TestOutputDivision();
+  TestSpectralGateDensityEnds();
   TestFeedbackRecording();
   TestDryWetEndpoints();
   TestMonoRecordingStereoOutput();

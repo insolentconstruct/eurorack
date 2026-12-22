@@ -11,7 +11,7 @@ Features marked **Hygrostat** have no control on the standard release: you choos
 | | |
 |---|---|
 | **Grains** | [Pitch scale](#pitch-scale) · [Random pitch steps](#random-pitch-steps) · [Attacks](#attacks) · [Stereo width](#stereo-width) · [Diffusion](#diffusion) · [Monophonic grains](#monophonic-grains) · [Buffer trim](#buffer-trim) · [Frozen feedback](#frozen-feedback) |
-| **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
+| **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [DENSITY ends](#density-ends) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
 | **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
 | **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#synth-and-rings-polyphony) |
 | **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb input](#reverb-input) |
@@ -136,6 +136,10 @@ What a cable in the **SEED** input does while **SEED** is latched.
 ### SEED at power-on
 
 **Hygrostat.** **Unlatched** starts with **SEED** off, so grains wait for a press, a gate or a hit (see [Attacks](#attacks)).
+
+### DENSITY ends
+
+**Hygrostat.** **Fine** gives the fast ends of **DENSITY** twice the knob travel, to set audio-rate grains more precisely. The fastest rates stay the same, and Fine meets the stock rates again only at the edges of the 12 o'clock zone, 48% and 52% of the knob's travel. Everywhere between an end and that edge, grains come faster than stock at the same knob position. It also applies to the free-running clock while a latched, patched **SEED** is set to Sync, Add or Ignore, and to the gate Spectral can send to **OUT R**. Fine has no effect when a patched **SEED** divides a clock, in delay mode, in Oliverb (**DENSITY** sets the decay) or in Abyss (it sets the diffusion).
 
 ### TIME modulation
 

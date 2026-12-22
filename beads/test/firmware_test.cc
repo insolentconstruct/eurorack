@@ -2913,6 +2913,71 @@ void CheckFineTimeCv() {
   }
 }
 
+// Boot hands the DENSITY ends choice to every trigger generator.
+void TestDensityEndsProfile() {
+  test_checker.Start("TestDensityEndsProfile");
+  Rig r(false, false);
+  for (int boot = 0; boot < 3; ++boot) {
+    const uint8_t pair[] = { FEATURE_DENSITY_RANGE, uint8_t(boot & 1) };
+    BootWithProfile(&r, pair, 1);
+    CHECK(!settings.profile_locked());
+    CHECK(TriggerGenerator::fine_density_ends_ == (boot == 1));
+  }
+}
+
+// One block of output a millisecond at a DENSITY knob reading.
+std::vector<int32_t> DensityEndsOutput(
+    ProcessorMode mode, bool delay, uint16_t density, bool fine) {
+  extern uint8_t active_processor_mode;
+  stmlib::Random::Seed(1);
+  Rig r(false, false);
+  TriggerGenerator::set_fine_density_ends(fine);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = density;
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
+  if (delay) {
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
+  }
+  settings.SetFeatureValue(FEATURE_PROCESSOR, mode);
+  r.Settle();
+  r.Tick(1400, true);  // The fade into delay mode takes longer.
+  CHECK(active_processor_mode == mode);
+  CHECK(processor.delay_active() == delay);
+  std::vector<int32_t> output;
+  bool sounding = false;
+  for (int ms = 0; ms < 2000; ++ms) {
+    r.audio = ms / 3 % 2 ? 0x10000000 : -0x10000000;
+    r.Tick(1, true);
+    for (size_t i = 0; i < codec.block_size_; ++i) {
+      output.push_back(r.out[i].l);
+      sounding = sounding || r.out[i].l != 0;
+    }
+  }
+  CHECK(sounding);
+  TriggerGenerator::set_fine_density_ends(false);
+  return output;
+}
+
+// Fine changes the grains only: DENSITY means something else in these modes.
+void TestDensityEndsExclusions() {
+  test_checker.Start("TestDensityEndsExclusions");
+  // A quarter turn up from CCW, where Fine reads as stock does at an eighth.
+  const uint16_t quarter = 15728;
+  const uint16_t eighth = 7864;
+  CHECK(DensityEndsOutput(PROCESSOR_GRANULAR, false, quarter, false) !=
+      DensityEndsOutput(PROCESSOR_GRANULAR, false, quarter, true));
+  const ProcessorMode modes[] = {
+    PROCESSOR_GRANULAR, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+  };
+  for (int i = 0; i < 3; ++i) {
+    const bool delay = modes[i] == PROCESSOR_GRANULAR;
+    const std::vector<int32_t> stock =
+        DensityEndsOutput(modes[i], delay, quarter, false);
+    CHECK(stock == DensityEndsOutput(modes[i], delay, quarter, true));
+    // Control: these modes do hear the move Fine would have made.
+    CHECK(stock != DensityEndsOutput(modes[i], delay, eighth, false));
+  }
+}
+
 void TestFineTimeCvProfile() {
   test_checker.Start("TestFineTimeCvProfile");
   Rig r(false, false);
@@ -6272,6 +6337,8 @@ int main() {
   TestStorageRepair();
   TestFailedBufferLoad();
   TestCallbackCvRouting();
+  TestDensityEndsProfile();
+  TestDensityEndsExclusions();
   TestFineTimeCvProfile();
   TestPitchChain();
   TestQuantizedPitchChain();
