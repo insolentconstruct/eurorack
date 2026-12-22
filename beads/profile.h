@@ -209,10 +209,10 @@ class Profile {
   ProfileFeature Amount(uint8_t slot) const;
   ProfileFeature Action(uint8_t slot) const;
 
-#ifdef PLAITS_BLOBS
   // How many values a feature takes: its definition's, or the bank count.
   uint8_t Values(ProfileFeature feature) const;
 
+#ifdef PLAITS_BLOBS
   // The banks' model IDs: the profile's, or the stock 3 x 8.
   inline uint8_t num_plaits_banks() const { return num_plaits_banks_; }
   inline const uint8_t* plaits_bank(uint8_t bank) const {
