@@ -139,7 +139,7 @@ What a cable in the **SEED** input does while **SEED** is latched.
 
 ### DENSITY ends
 
-**Hygrostat.** **Fine** gives the fast ends of **DENSITY** twice the knob travel, to set audio-rate grains more precisely. The fastest rates and the slow rates near 12 o'clock stay the same; the travel in between is quicker.
+**Hygrostat.** **Fine** gives the fast ends of **DENSITY** twice the knob travel, to set audio-rate grains more precisely. The fastest rates and the slow rates near 12 o'clock stay the same; the travel in between is quicker. It also applies to the free-running clock while a latched, patched **SEED** is set to Sync, Add or Ignore, and to the gate Spectral can send to **OUT R**. A patched **SEED** that divides a clock is unchanged.
 
 ### TIME modulation
 

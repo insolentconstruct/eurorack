@@ -692,9 +692,11 @@ or saved byte. Earlier firmware uses its fallback profile if ID 55 is present.
 Hygrostat feature ID 58 chooses Stock or Fine (#28). The grain rate falls
 16 octaves per unit of knob travel from each end of DENSITY. Fine falls 8
 octaves per unit over the outer 0.24 and 24 over the next 0.24, so the end
-rates (130.8 Hz regular, 65.4 Hz random) and the rates at 0.48 and 0.52 are
-unchanged. It applies to the grains and the three synths, and to DENSITY CV
-where it moves the knob position; V/oct FM, a clocked SEED and delay mode are
+rates (130.8 Hz regular; random, a 65.4 Hz base and a mean of about 74 Hz)
+and the rates at 0.48 and 0.52 are unchanged. It applies to the grains, the
+three synths and Spectral's OUT R gate, and to DENSITY CV where it moves the
+knob position. With SEED patched and latched, the free clock of Sync, Add and
+Ignore follows it too; the clock divider does not. V/oct FM and delay mode are
 unchanged. The choice is Fixed only, with no panel slot or saved byte.
 Earlier firmware uses its fallback profile if ID 58 is present.
 

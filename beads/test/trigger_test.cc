@@ -183,6 +183,63 @@ void TestFineDensityEnds() {
   TriggerGenerator::set_fine_density_ends(false);
 }
 
+// Ten seconds of triggers with SEED latched and SEED patched.
+void Latched(SeedButtonState state, float density, int period,
+    bool* trigger) {
+  TriggerGenerator generator;
+  generator.Init(kSampleRate);
+  Random::Seed(1234567);
+  for (int i = 0; i < kSampleRate * 10; ++i) {
+    const int phase = period ? i % period : 1;
+    GateFlags flags = !period ? GATE_FLAG_LOW
+        : (phase == 0 ? GateFlags(GATE_FLAG_RISING | GATE_FLAG_HIGH)
+            : (phase < 48 ? GATE_FLAG_HIGH : GATE_FLAG_LOW));
+    TriggerGenerator::Output o;
+    generator.Render(state, &flags, density, 0, 0, &o, 1);
+    trigger[i] = o.trigger;
+  }
+}
+
+void TestFineDensityEndsPatched() {
+  test_checker.Start("TestFineDensityEndsPatched");
+  static bool stock[kSampleRate * 10];
+  static bool fine[kSampleRate * 10];
+  // Sync, Add and Ignore run the free clock, which follows the option.
+  const SeedButtonState free_running[] = {
+    SEED_BUTTON_STATE_SYNC, SEED_BUTTON_STATE_ADD, SEED_BUTTON_STATE_IGNORE
+  };
+  // Ten seconds between edges, then one a second.
+  const int periods[] = { 0, kSampleRate };
+  for (int j = 0; j < 3; ++j) {
+    for (int p = 0; p < 2; ++p) {
+      int count[2] = { 0, 0 };
+      for (int on = 0; on < 2; ++on) {
+        TriggerGenerator::set_fine_density_ends(on);
+        Latched(free_running[j], 0.24f, periods[p], stock);
+        for (int i = 0; i < kSampleRate * 10; ++i) {
+          count[on] += stock[i];
+        }
+      }
+      CHECK(count[0] > 0 && count[1] > count[0] * 3);
+    }
+  }
+  // A patched, latched SEED in clock divider mode does not.
+  const float densities[] = { 0.0f, 0.24f, 0.76f, 1.0f };
+  for (int j = 0; j < 4; ++j) {
+    TriggerGenerator::set_fine_density_ends(false);
+    Latched(SEED_BUTTON_STATE_LOCKED, densities[j], 480, stock);
+    TriggerGenerator::set_fine_density_ends(true);
+    Latched(SEED_BUTTON_STATE_LOCKED, densities[j], 480, fine);
+    int count = 0;
+    for (int i = 0; i < kSampleRate * 10; ++i) {
+      CHECK(stock[i] == fine[i]);
+      count += stock[i];
+    }
+    CHECK(count > 0);
+  }
+  TriggerGenerator::set_fine_density_ends(false);
+}
+
 void TestClockedNoonSilence() {
   test_checker.Start("TestClockedNoonSilence");
   TriggerGenerator generator;
@@ -558,6 +615,7 @@ int main() {
   TestRegularDensityRate();
   TestRandomDensityRate();
   TestFineDensityEnds();
+  TestFineDensityEndsPatched();
   TestClockedNoonSilence();
   TestClockProbability();
   TestClockDivisions();
