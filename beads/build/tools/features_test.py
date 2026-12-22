@@ -107,7 +107,9 @@ assert frozen['features'][53] == {
     'id': 54, 'symbol': 'REVERB_DECAY',
     'values': ['Coupled (stock)', 'Short', 'Medium', 'Long']}
 assert frozen['features'][54:] == [{
-    'id': 55, 'symbol': 'TIME_CV_RANGE', 'values': ['Stock', 'Fine (1/8)']}]
+    'id': 55, 'symbol': 'TIME_CV_RANGE', 'values': ['Stock', 'Fine (1/8)']}, {
+    'id': 56, 'symbol': 'BANDWIDTH',
+    'values': ['Delay only (stock)', 'Grains too']}]
 assert not frozen['reserved']
 RESONATOR = '"id": 41,\n      "symbol": "RESONATOR"'
 faults = [

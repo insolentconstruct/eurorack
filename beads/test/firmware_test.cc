@@ -2900,6 +2900,26 @@ void BootWithProfile(Rig* r, const uint8_t* pairs, size_t count) {
   FlashProfile(factory_profile);
 }
 
+// Bandwidth reaches the grains only if a profile sets it (#413).
+void TestBandwidthProfile() {
+  test_checker.Start("TestBandwidthProfile");
+  Rig r(false, false);
+  const uint16_t flag = Processor::OPTION_FLAG_GRAIN_BANDWIDTH;
+  r.Settle();
+  CHECK(!(processor.options_ & flag));
+  uint8_t pair[] = { FEATURE_BANDWIDTH, 1 };
+  BootWithProfile(&r, pair, 1);
+  CHECK(!settings.profile_locked());
+  CHECK(processor.options_ & flag);
+  // A value from later firmware refuses the whole profile.
+  pair[1] = 2;
+  BootWithProfile(&r, pair, 1);
+  CHECK(!(processor.options_ & flag));
+  pair[1] = 0;
+  BootWithProfile(&r, pair, 1);
+  CHECK(!(processor.options_ & flag));
+}
+
 // Each flash operation of a save sees one calibration in use: fine TIME CV
 // follows the TIME channel's (#481).
 int fine_time_mismatches = 0;
@@ -6273,6 +6293,7 @@ int main() {
   TestFailedBufferLoad();
   TestCallbackCvRouting();
   TestFineTimeCvProfile();
+  TestBandwidthProfile();
   TestPitchChain();
   TestQuantizedPitchChain();
   TestPitchScaleForgets();

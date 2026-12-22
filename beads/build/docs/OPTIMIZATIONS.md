@@ -207,6 +207,15 @@ Audio differs by about -87 dBFS RMS at 16-bit, peaks -35 dBFS at 4-bit.
 
 **Attack template (prototyped, not measured).** Templating the granular paths on the attack setting was prototyped but not kept: attacks already cost nothing when Off (worst block 84,434 against 84,643 without the feature).
 
+**Grain bandwidth (ID 56), Delay only.** Release ELF in an emulator
+(instructions, not cycles), 10 granular, spectral, synth and UI scenarios
+against the previous build with the same profile: with no other options,
+output and instructions per audio block are identical, and the stock
+`Processor::Process` paths disassemble the same. With TIME scan and the gentle
+mix law the output is identical and a block runs 0 to 9 more instructions. The
+options block is larger by the inlined filter. Cycles and stack are not
+measured ([TESTING.md](TESTING.md#grain-bandwidth-timing-not-yet-measured)).
+
 **Untried ideas** (none fits the rules below): whole-block rendering per granular grain (changes the sound through feedback and per-sample triggers); delay versus granular as a per-block template (1.7k slower); the local-sum idea in the multitap delay (not the peak).
 
 ## Method

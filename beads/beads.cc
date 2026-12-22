@@ -1089,6 +1089,7 @@ void Init() {
   processor.set_output_division(
       1 << settings.FeatureValue(FEATURE_OUTPUT_DIVISION));
   processor.set_reverb_on_grains(settings.FeatureValue(FEATURE_REVERB_INPUT));
+  processor.set_grain_bandwidth(settings.FeatureValue(FEATURE_BANDWIDTH));
   // 0, the default, is the 2021/2024 grain stealing; 1 is the 2026 source's.
   const bool legacy_stealing = !settings.FeatureValue(FEATURE_GRAIN_STEALING);
   processor.set_legacy_stealing(legacy_stealing);

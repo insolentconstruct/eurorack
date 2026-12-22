@@ -59,6 +59,19 @@ audio-update trials for #454 stopped early.
 
 All 26 host test programs pass and all 1,269 deliberate faults are detected.
 
+### Grain bandwidth timing (not yet measured)
+
+The cycles of Bandwidth's **Grains too** have not been measured on any board. A later timing
+build needs these rows, each against a matched row with **Delay only**. The
+filter is switched on by a profile (feature ID 56), and the existing callback
+and interrupt counters cover it.
+
+| Rows | Load |
+|---|---|
+| Bright digital, Cold digital, Scorched cassette | 32 grains, SIZE attenurandomizer fully clockwise; pass limits as for that rate |
+| Sunny tape, tape scratch in use | Peak cycles and stack use |
+| Resonator after grains, reverb and diffuser on | The knob sweeping end to end while SIZE CV is plugged and unplugged |
+
 ### Release candidate 1
 
 **TL;DR:** all 19 timing checks passed on 2026-12-03, with zero dropped
@@ -450,6 +463,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/storage.mk` | Damaged settings: an uncorrectable flash error at each calibration and settings record the firmware reads, bad checks, blank sectors with and without the calibration copy, interrupted saves and rewrites; nothing written while damaged; the SEED repair, the calibration it keeps, failed erases and programs, and power lost at each repair step; a calibration copy in one sector after every erase and program of a save; State as stock writes it, with older releases' bytes 10–23 ignored; each saved option's record byte, dormant values and the not-set rule; the optional start quality (#287): once per new profile, over stock and older saves, after a settings reset, never over a frozen recording, and the saved profile identity; a recalibration reported as refused, with nothing written, while writes are locked |
 | `beads/test/record.mk` | The options record in sector 14: appends, record before State, the unsigned checksum, other versions and bad tags, sizes or checksums, torn slots, a full journal; power cut at each compaction step; compaction refused unless the settings sector's calibration is readable, usable and in use; a stale mirror refreshed; the factory-calibration guard; an implausible settings sector with a cut at every recalibration step; SEED resets through append or compaction; low supply; gestures across reboots; Beta 3 downgrades and recalibration; foreign records in either sector (stock's overwrite and boot fault, kept from the design study); a record slot that never programs, compacted once per power-up, with a cut at each step |
 | `beads/test/power_cut.mk` | Power cut at every erase and program of each save that erases a sector (rollover, compaction, recalibration, a recalibration from the copy alone, a boot restore, an RC1 journal with no free slot, a stale copy calibration, a staged restore, restores from factory values and a stock recalibration, a stock sector's rollover), clean or tearing the operation: never the defaults, [A]'s refusal cue exactly when the reboot loses the options, a second boot agrees and leaves nothing pending, a calibration stays in flash, the next save works, and stock reads, appends and recalibrates over the result; stock reads the calibration carrying the snapshot (#447, #453); the save's read-back answering as a boot from flash, staged records included, and only under a usable calibration; a boot with no usable calibration keeping [A] quiet |
+| `beads/test/bandwidth_filter.mk` | The grain bandwidth filter with sanitizers: cutoffs and no resonance at every rate; exact passthrough at the centre with nothing kept from before; no larger steps on a sweep, a SIZE CV plug or delay entry; the knob leaving SIZE and pan unrandomized; with Delay only, output identical to the previous build, with and without other options |
 | `beads/test/resonator.mk` | The modal resonator with sanitizers: the bank alone (the fundamental rings, decays, modes at 0.49 of the rate silent, the mono sum equal to both halves); tuning by PITCH and CV (not randomness), Recent notes, Pitch scale and the range clamp at every rate; its level on full-scale noise and strikes; after the grains (recording and dry unchanged) and before the buffer (resonance recorded, dry unchanged); Off and spectral identical to the stock block; strikes from Snap and trigger and Snap hits only; every quality, mono, stereo and delay mode finite and bounded; a full-scale sine at a mode held under its ceiling at every rate; every option played identically through the resonator's instance of the options block; Spectral restarting it from silence; the curated Material and Ring time values (defaults equal to the fixed resonator, bit for bit; each Ring time rings longer; Materials within 4 dB of String), Amount exact, controls kept across a rate change; the strike, SEED's and a hit's alike (level from silence), its edge policy (button and jack as one gate, latched jack edges, no strike when turned on held) and, through the block, none in delay mode, a hit striking as SEED does, one per block with both, and none heard before the buffer while frozen |
 
 | Program | Tests | Assertion sites |
@@ -457,12 +471,13 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | abyss | 9 | 44 |
 | attack | 5 | 24 |
 | backup | 34 | 247 |
+| bandwidth_filter | 8 | 40 |
 | clouds | 5 | 17 |
 | codec | 9 | 82 |
 | delay | 14 | 50 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 107 | 1,057 |
+| firmware | 108 | 1,062 |
 | gain | 8 | 40 |
 | granular | 30 | 134 |
 | mix | 14 | 73 |
@@ -480,7 +495,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **608** | **4,993** |
+| **Total** | **615** | **5,022** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -649,8 +664,8 @@ External checks; scripts and results are not in this repository.
 
 ## Totals and release builds
 
-The 26 host programs in the table below hold 608 named test sections and
-4,993 assertion sites; the mutation check has 1,312 deliberate fault patterns.
+The 27 host programs in the table below hold 615 named test sections and
+5,022 assertion sites; the mutation check has 1,323 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),

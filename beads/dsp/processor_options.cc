@@ -374,11 +374,21 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   Parameters scanned;
   const bool scan = (options_ & OPTION_FLAG_TIME_SCAN) && !spectral_ &&
       delay_mode_transition_ <= 0.0f && !input_parameters.time.has_cv;
-  if (scan) {
+  // Decided once per block, for the knob and the filter alike.
+  const bool filtering = (options_ & OPTION_FLAG_GRAIN_BANDWIDTH) && !spectral_ &&
+      delay_mode_transition_ <= 0.0f;
+  const bool filter_knob = filtering && !input_parameters.size.has_cv;
+  if (scan || filter_knob) {
     scanned = input_parameters;
-    time_scan_.Process(float(size) / sr, &scanned.time);
+    if (scan) {
+      time_scan_.Process(float(size) / sr, &scanned.time);
+    }
+    // The knob tunes the filter instead of randomizing SIZE and pan.
+    if (filter_knob) {
+      scanned.size.attenuverter = 0.0f;
+    }
   }
-  const Parameters& parameters = scan ? scanned : input_parameters;
+  const Parameters& parameters = scan || filter_knob ? scanned : input_parameters;
   const float delay_mode = delay_mode_transition_ > 0.0f;
   const float threshold = delay_mode ? 0.98f : 0.99f;
   const float direction = !spectral_ && delay_mode_ != DELAY_MODE_NEVER &&
@@ -553,6 +563,18 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     }
     if (diffusion_ > 0.0f && !delay_mode) {
       diffuser_.Process(out, size);
+    }
+  }
+
+  // After the diffuser, outside the feedback loop. Delay mode has its own
+  // filter, and is reached where the wet side is silent.
+  if (options_ & OPTION_FLAG_GRAIN_BANDWIDTH) {
+    if (filtering) {
+      const float target = filter_knob ? DelayFilterDetent(
+          0.5f * (1.0f + input_parameters.size.attenuverter)) - 0.5f : 0.0f;
+      bandwidth_filter_.Process(target, sr, out, size);
+    } else {
+      bandwidth_filter_.Reset();
     }
   }
 

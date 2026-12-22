@@ -38,6 +38,7 @@
 #include "beads/dsp/modulated_parameter.h"
 #include "beads/dsp/spectral_processor.h"
 #include "beads/dsp/time_scan.h"
+#include "beads/dsp/bandwidth_filter.h"
 #include "beads/dsp/fx/diffuser.h"
 #include "beads/dsp/fx/feedback_diffuser.h"
 #include "beads/dsp/fx/reverb.h"
@@ -141,6 +142,12 @@ class Processor {
   // Reverb on the grains before the dry/wet mix, as in Clouds.
   inline void set_reverb_on_grains(bool grains) {
     SetOption(OPTION_FLAG_REVERB_ON_GRAINS, grains);
+  }
+  // Granular: the delay mode's bandwidth control on the grains, on SIZE's
+  // attenurandomizer while SIZE CV is unpatched.
+  inline void set_grain_bandwidth(bool enabled) {
+    bandwidth_filter_.Reset();
+    SetOption(OPTION_FLAG_GRAIN_BANDWIDTH, enabled);
   }
   // Delay mode: FEEDBACK has a unity notch and the loop keeps its bass.
   inline void set_unity_feedback(bool unity) {
@@ -491,6 +498,7 @@ class Processor {
     OPTION_FLAG_OUTPUT_DIVISION = 256,
     OPTION_FLAG_SEND_MIX = 512,
     OPTION_FLAG_RESONATOR_CHORD = 1024,
+    OPTION_FLAG_GRAIN_BANDWIDTH = 2048,
     kResonatorFlags = OPTION_FLAG_RESONATOR_GRAINS | OPTION_FLAG_RESONATOR_INPUT
   };
 
@@ -754,6 +762,7 @@ class Processor {
   float grain_level_;
   // Last, so the members above keep their offsets.
   PitchQuantizer resonator_quantizer_;
+  BandwidthFilter bandwidth_filter_;
 
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };
