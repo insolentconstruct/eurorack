@@ -3240,9 +3240,14 @@ cases = [
     'pending_freeze_press_ = true;',
     'queue_.AddEvent(CONTROL_SWITCH, i, 0);'),
   ('TestSimultaneousMediaFreeze', 'options', 'beads/ui.cc',
-    'switches_.up(SWITCH_MEDIA) &&\n      switches_.up(media_chord_)',
-    '(switches_.up(SWITCH_MEDIA) || switches_.up(media_chord_))'),
-  ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
+    'media_chord_ != SWITCH_LAST && switches_.up(media_chord_)',
+    'media_chord_ != SWITCH_LAST &&\n'
+    '      (switches_.up(SWITCH_MEDIA) || switches_.up(media_chord_))'),
+  ('TestMediaChordRepeat', 'options', 'beads/ui.cc',
+    'media_chord_ != SWITCH_LAST && switches_.up(media_chord_)',
+    'media_chord_ != SWITCH_LAST && switches_.up(SWITCH_MEDIA) &&\n'
+    '      switches_.up(media_chord_)'),
+  ('TestOptionsSavedOutsidePage','options', 'beads/settings.cc',
     '  options_refused_ = false;\n  ++options_save_generation_;\n  return true;',
     '  options_refused_ = false;\n  return true;'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/ui.cc',

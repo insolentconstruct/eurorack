@@ -339,10 +339,12 @@ void TestSimultaneousMediaSeed() {
         r.Up(first);
       }
       r.Up(second);
+      // SEED pressed again under a held [A] is a second chord.
+      const int chords = !order && dispatch[i] != 8 ? 2 : 1;
       CHECK(r.settings.state().media == media);
-      CHECK(r.settings.state().monophonic_mode);
+      CHECK(r.settings.state().monophonic_mode == (chords == 1));
       CHECK(r.ui.seed_button_locked_);
-      CHECK(test_writes == writes + 1);
+      CHECK(test_writes == writes + chords);
       r.feedback = 0.9f;
       r.Tick(25, true);
       CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
@@ -350,7 +352,7 @@ void TestSimultaneousMediaSeed() {
       r.Down(SWITCH_MEDIA);
       r.Up(SWITCH_MEDIA);
       CHECK(r.settings.state().media == (media + 3) % 4);
-      CHECK(test_writes == writes + 2);
+      CHECK(test_writes == writes + chords + 1);
     }
   }
 }
@@ -4060,6 +4062,54 @@ void TestSimultaneousMediaFreeze() {
   }
 }
 
+// As in stock, each press of the partner while [A] stays held acts again, and
+// releasing [A] afterwards does nothing.
+void TestMediaChordRepeat() {
+  test_checker.Start("TestMediaChordRepeat");
+  const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
+  const ProfileFeature steps[] = {
+    FEATURE_PLAITS_BANK, FEATURE_RINGS_POLYPHONY
+  };
+  for (size_t i = 0; i < sizeof(synths) / sizeof(synths[0]); ++i) {
+    Rig r(false);
+    r.ui.set_synth_mode(true);
+    r.ui.set_playing_synth(synths[i]);
+    const int values = kFeatureDefinitions[steps[i]].values;
+    const int from = r.settings.FeatureValue(steps[i]);
+    const uint8_t media = r.settings.state().media;
+    r.Down(SWITCH_MEDIA);
+    for (int press = 1; press <= 3; ++press) {
+      r.Down(SWITCH_FREEZE);
+      r.Up(SWITCH_FREEZE);
+      CHECK(r.settings.FeatureValue(steps[i]) == (from + press) % values);
+    }
+    const uint32_t writes = test_writes;
+    const int restarts = r.gain.restarts;
+    r.Tick(1700, true);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.state().media == media);
+    CHECK(test_writes == writes);
+    CHECK(r.gain.restarts == restarts);
+    CHECK(!r.ui.freeze_button_state_);
+    r.Down(SWITCH_FREEZE);
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.freeze_button_state_);
+    CHECK(r.settings.FeatureValue(steps[i]) == (from + 3) % values);
+  }
+  Rig r(false);
+  const uint8_t media = r.settings.state().media;
+  const bool mono = r.settings.state().monophonic_mode;
+  r.Down(SWITCH_MEDIA);
+  for (int press = 1; press <= 3; ++press) {
+    r.Down(SWITCH_SEED);
+    CHECK(!r.ui.seed_button_state_);
+    r.Up(SWITCH_SEED);
+    CHECK(r.settings.state().monophonic_mode == (mono ^ (press & 1)));
+  }
+  r.Up(SWITCH_MEDIA);
+  CHECK(r.settings.state().media == media);
+}
+
 void TestSpectralSynthPrecedence() {
   test_checker.Start("TestSpectralSynthPrecedence");
   const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
@@ -6021,6 +6071,7 @@ int main() {
   TestMonophonicGesture();
   TestSimultaneousMediaSeed();
   TestSimultaneousMediaFreeze();
+  TestMediaChordRepeat();
   TestAmountSavedByAction();
   TestAudioPatchDetection();
   TestFrozenStateChangeGuard();
