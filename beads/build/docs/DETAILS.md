@@ -152,6 +152,11 @@ Hold [A] and press FREEZE while Plaits plays to step banks or while Rings plays 
 
 Stock settings and calibration carry over, and so do RC1's Drizzlet options, except settings the new profile fixes, turns off or doesn't offer; Drizzlet options, width and diffusion from Beta 3 and earlier reset to profile defaults. A frozen recording saved by stock firmware is not restored after upgrading, even one an earlier Drizzlet restored but never froze again; record it elsewhere first to keep it. Drizzlet's frozen buffers still load in stock. Disable monophonic grains before downgrading. Stock ignores Drizzlet options and loads trimmed buffers full-length; Beta 3 and earlier read new settings as stock. After a return to stock, two rare cases can roll stock saves back to older values when Drizzlet is reinstalled: saves made after a power cut that Drizzlet hadn't finished handling, and saves after a stock recalibration that measures exactly the old values.
 
+Known limits:
+
+- If power is cut, or a save is refused for low voltage, while an ASSIGN destination change is being saved, ASSIGN can come back routed to FEEDBACK at full amount. Reselect the destination with steady power ([#511](https://github.com/insolentconstruct/eurorack/issues/511)).
+- Switching to stock or Tuneup and back: Drizzlet's options can reset or revert to an older copy, and an ASSIGN destination chosen in the other firmware can be replaced by your earlier Drizzlet choice. Calibration is not at risk.
+
 ## Reset and recovery
 
 Hold SEED at power-on only to reset settings; valid calibration is kept.
