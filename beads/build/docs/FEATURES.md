@@ -59,7 +59,7 @@ Plaits, Rings, Spectral and the resonator follow the scale too. The wavetable sy
 Changes what the **PITCH** attenurandomizer does when turned CCW.
 
 * **Fifths and octaves** picks random pitches from the fifths and octaves around the **PITCH** setting.
-* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW. A note counts when it is at least half a semitone from the last one kept, so a repeated note adds nothing. The list empties when you leave Recent notes, unplug **PITCH** or the synth starts. While Oliverb is active the list is kept, even if you unplug **PITCH** and plug it back before leaving.
+* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW. The list empties when you leave Recent notes, unplug **PITCH** or the synth starts. While Oliverb is active the list is kept, even if you unplug **PITCH** and plug it back before leaving.
 
 > Patch a slow sequence into **PITCH** and choose Recent notes: the grains play chords made of the notes you've just heard.
 
@@ -102,7 +102,7 @@ Plays one grain at a time. It works best with the sharp envelopes on the left of
 
 *Hold [A] and press FREEZE*
 
-Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. In the wavetable synth it also restarts the recording, but the synth keeps playing its wavetable.
+Forgets what was recorded and starts again from now. Press **FREEZE** a moment later and the grains stay within what you've just played, rather than the whole buffer. Granular only.
 
 ### Frozen feedback
 
