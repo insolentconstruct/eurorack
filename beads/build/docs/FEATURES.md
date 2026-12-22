@@ -13,7 +13,7 @@ Features marked **Hygrostat** have no control on the standard release: you choos
 | **Grains** | [Pitch scale](#pitch-scale) · [Random pitch steps](#random-pitch-steps) · [Attacks](#attacks) · [Stereo width](#stereo-width) · [Diffusion](#diffusion) · [Monophonic grains](#monophonic-grains) · [Buffer trim](#buffer-trim) · [Frozen feedback](#frozen-feedback) |
 | **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
 | **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
-| **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#synth-and-rings-polyphony) |
+| **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#rings) |
 | **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb input](#reverb-input) |
 | **Levels** | [Mix law](#mix-law) · [Limiter](#limiter) · [Input gain](#input-gain) · [Synth output level](#synth-output-level) |
 | **Panel** | [Options pages](#options-pages) · [[A] gestures](#a-gestures-in-profiles) · [Start in quality](#start-in-quality) · [LEDs](#leds) |
@@ -244,6 +244,32 @@ While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and pre
 The [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/) describes the green and red banks, and the [Plaits 1.2 notes](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/firmware/) the yellow one.
 
 **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
+
+### Rings
+
+While Rings plays, **FEEDBACK** picks the model and the knobs are those of Rings.
+
+| Knob | Controls |
+|---|---|
+| **TIME** | Structure; also picks the chord in the two chord models |
+| **SIZE** | Brightness |
+| **SHAPE** | Position |
+| **DRY/WET** | Damping: further CW rings longer |
+| **PITCH** | The note; C3 at noon with no CV |
+| **REVERB** | Reverb |
+
+**SEED**, its gates and **DENSITY** strum notes as they play grains. With a cable in **PITCH** CV and none in **SEED**, a quick change of more than 0.4 semitone also strums. **FREEZE** holds the longest decay, and strums still play.
+
+The **PITCH** attenurandomizer has no effect in Rings. Those of **TIME**, **SIZE** and **SHAPE**, with no CV patched, keep the setting jittering rather than changing it once per note.
+
+From fully CCW to fully CW, **FEEDBACK** selects, in twelve equal steps:
+
+* **Resonators:** modal resonator, sympathetic strings, inharmonic string, FM voice, chords of sympathetic strings, string and reverb.
+* **Disastrous peace**, a string synth, with one of six effects: formant filter, chorus, reverb, second formant filter, ensemble, second reverb.
+
+In Disastrous peace, **SIZE** sets the tone, **SHAPE** the amount of effect and **DRY/WET** the envelope: the decay up to noon, then the attack too. Fully CW drones.
+
+The [Rings manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/rings/manual/) describes the models and what structure and position do in each.
 
 ### Synth and Rings polyphony
 
