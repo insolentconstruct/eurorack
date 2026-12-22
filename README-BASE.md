@@ -4,7 +4,8 @@ This branch starts at the vanilla source in `origin/master` (`f4cfa76`).
 It carries bug fixes, flash and start-up protections, short output fades,
 a reproducible compiler kit and six audio-preserving CPU optimizations.
 Controls, gestures, settings layout and default sound follow that source,
-except grain stealing, which follows the 2021 and 2024 firmware; a
+except grain stealing, which follows the 2021 and 2024 firmware, and a knob
+held again before it has caught up, which keeps the value being played; a
 copy of the calibration and the settings is also kept in bank 2 sector 6, which
 stock firmware leaves unused. Options that master compiles out stay compiled out.
 
@@ -55,6 +56,7 @@ Changes from master, one line per change:
 - Bound the SEED clock divider's counters: hours without an edge no longer overflow them; shorter gaps are unchanged ([#451](https://github.com/insolentconstruct/eurorack/issues/451)).
 - End audio-rate SEED clock tracking 83 ms (four periods at 48 Hz) after the clock stops, or when SEED is unlatched or delay mode runs: grains no longer fire on indefinitely ([#469](https://github.com/insolentconstruct/eurorack/issues/469)).
 - Clear the SEED event delay when the jack is unplugged: a replug no longer fires a grain from a stale gate ([#475](https://github.com/insolentconstruct/eurorack/issues/475)).
+- **Behaviour fix:** a knob held again (with [A] or [M]) and turned before it has caught up keeps the value being played; it then catches up from the knob's new position instead of jumping to where the knob was when held ([#586](https://github.com/insolentconstruct/eurorack/issues/586)).
 - Initialize dummy grain triggers: background CPU padding no longer reads undefined fields ([#34](https://github.com/insolentconstruct/eurorack/issues/34)).
 - **Behaviour change:** steal grains as the 2021 and 2024 firmware does: from 5 ms between grains the list is re-sorted and the grains closest to their end are taken; the vanilla source takes the next one in turn below 25 ms. With grains 5 ms to just under 25 ms apart, desktop renders of dense random patches are 0.3 to 1.1 dB louder than with the vanilla source; the sort costs CPU there ([#237](https://github.com/insolentconstruct/eurorack/issues/237)).
 - Hold the grain interval at 2^30 samples (6.2 h at 48 kHz) once per audio block: after about 12 hours without a grain it no longer overflows, so the next grain no longer steals as if grains were arriving fast, with a negative fade; shorter pauses are unchanged ([#504](https://github.com/insolentconstruct/eurorack/issues/504)).
