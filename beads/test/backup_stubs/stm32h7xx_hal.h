@@ -107,7 +107,7 @@ inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
     dst[i] &= src[i];
   }
   if (TestFlash().miswritten_word && address == TestFlash().miswritten_word) {
-    dst[0] &= dst[0] - 1;
+    dst[0] ^= 1;
   }
   TestFlashEndOperation();
   if (test_stale_flags) {

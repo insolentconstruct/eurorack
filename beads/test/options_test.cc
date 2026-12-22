@@ -735,6 +735,17 @@ void TestBackupLedAndRestore() {
   r.backup.busy_ = false;
   r.Tick(1, true);
   CHECK(r.ui.leds_.intensity_[LED_FREEZE] == 255);
+  // A failed backup is dim, with "FREEZE during saves" on or off.
+  for (int setting = 0; setting < 2; ++setting) {
+    r.settings.SetFeatureValue(FEATURE_SAVE_FREEZE, setting);
+    r.backup.failed_ = true;
+    r.Tick(1, true);
+    CHECK(r.ui.leds_.intensity_[LED_FREEZE] == 128);
+    r.backup.failed_ = false;
+    r.Tick(1, true);
+    CHECK(r.ui.leds_.intensity_[LED_FREEZE] == 255);
+  }
+  r.settings.SetFeatureValue(FEATURE_SAVE_FREEZE, 0);
   r.Down(SWITCH_ASSIGN);
   r.Down(SWITCH_FREEZE);
   CHECK(r.ui.leds_.intensity_[LED_FREEZE] == 16);
@@ -4348,6 +4359,10 @@ void TestBetaOptionsLeds() {
   freeze.backup.busy_ = true;
   freeze.Tick(1, true);
   CHECK(freeze.ui.leds_.intensity_[LED_FREEZE] == 255);
+  freeze.backup.failed_ = true;
+  freeze.Tick(1, true);
+  CHECK(freeze.ui.leds_.intensity_[LED_FREEZE] == 128);
+  freeze.backup.failed_ = false;
 
   const int percentages[] = { 100, 66, 33, 15 };
   for (int level = 0; level < 4; ++level) {

@@ -59,6 +59,8 @@ class BackgroundBufferBackup {
   
   inline bool busy() const { return remaining_bytes_ || remaining_sectors_; }
   inline bool saving() const { return busy() || retry_pending_; }
+  // The last backup read back wrong, and FREEZE has not been released.
+  inline bool failed() const { return failed_; }
   
   // One flash word; the stock firmware reads tag to mono only. padding and
   // reserved are zero; trimmed_frames and overhang are ignored by stock
@@ -101,6 +103,7 @@ class BackgroundBufferBackup {
   bool save_started_;
   bool previous_freeze_state_;
   volatile bool retry_pending_;
+  volatile bool failed_;
   // A thaw save refused for a low supply, retried once it recovers, up to
   // kMaxBackupRetries times, as backups are.
   bool thaw_pending_;

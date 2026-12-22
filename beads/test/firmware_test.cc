@@ -2479,6 +2479,133 @@ void TestLowSupplyThawInOtherEngines() {
   }
 }
 
+// Freezes with the given flash word miswritten (0: none) and waits until the
+// backup is written.
+void SaveFrozenBuffer(Rig* r, uint32_t miswritten_word) {
+  TestFlash().miswritten_word = miswritten_word;
+  ui.freeze_button_state_ = true;
+  r->Tick(1, false);
+  r->Advance(60000);
+  TestFlash().miswritten_word = 0;
+}
+
+// A backup that reads back wrong leaves FREEZE dim until it is released, with
+// "FREEZE during saves" off or on. Nothing is erased again.
+void TestFailedBackupWarning() {
+  test_checker.Start("TestFailedBackupWarning");
+  const uint32_t kAudio = kDelayBufferSizeBits / 8;
+  // None, the header, then the first, a middle and the last audio word.
+  const uint32_t words[] = {
+    0, 0x08100000, 0x08100000 + 32, 0x08100000 + 32 * 1000,
+    0x08100000 + kAudio
+  };
+  for (int setting = 0; setting < 2; ++setting) {
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
+      const bool bad = words[i] != 0;
+      const uint8_t saving = setting ? 255 : 128;
+      Rig r(false, false);
+      settings.SetFeatureValue(FEATURE_SAVE_FREEZE, setting);
+      r.Settle();
+      uint32_t erases = TestFlashErases();
+      TestFlash().miswritten_word = words[i];
+      ui.freeze_button_state_ = true;
+      r.Tick(1, false);
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      r.Advance(10100);
+      CHECK(background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == saving);
+      r.Advance(640000);
+      CHECK(!background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == (bad ? 128 : 255));
+      CHECK(settings.state().frozen == !bad);
+      CHECK(TestFlashErases() - erases == 6);
+      TestFlash().miswritten_word = 0;
+      ui.freeze_button_state_ = false;
+      r.Tick(1, false);
+      r.Advance(1);
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 0);
+      CHECK(!background_buffer_backup.failed());
+      // The next freeze saves as usual, after the doubled wait. A state save
+      // reapplies the profile, so the setting is set again.
+      settings.SetFeatureValue(FEATURE_SAVE_FREEZE, setting);
+      ui.freeze_button_state_ = true;
+      r.Tick(1, false);
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      r.Advance(20100);
+      CHECK(background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == saving);
+      r.Advance(40000);
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      CHECK(settings.state().frozen);
+    }
+  }
+}
+
+// An engine change in the pass that releases FREEZE ends the warning, also
+// when a gate raises FREEZE again before the codec pauses.
+void TestFailedBackupEngineChange() {
+  test_checker.Start("TestFailedBackupEngineChange");
+  extern uint8_t active_processor_mode;
+  const ProcessorMode engines[] = {
+    PROCESSOR_OLIVERB, PROCESSOR_ABYSS, PROCESSOR_SPECTRAL
+  };
+  for (size_t i = 0; i < sizeof(engines) / sizeof(engines[0]); ++i) {
+    for (int gate = 0; gate < 2; ++gate) {
+      Rig r(false, false);
+      r.Settle();
+      SaveFrozenBuffer(&r, 0x08100000);
+      CHECK(background_buffer_backup.failed());
+      ui.freeze_button_state_ = false;
+      r.Tick(1, false);
+      settings.SetFeatureValue(FEATURE_PROCESSOR, engines[i]);
+      // No backup pass until the new engine is in.
+      for (int n = 0; n < 4000 && active_processor_mode != engines[i]; ++n) {
+        SysTick_Handler();
+        MonitorStateChange();
+        r.Block();
+      }
+      CHECK(active_processor_mode == engines[i]);
+      // Low at the state-change guard; the gate rises before the main loop.
+      test_freeze_input = gate;
+      r.Block();
+      CHECK(ui.freeze_led_state() == bool(gate));
+      RunMainLoop();
+      test_freeze_input = false;
+      ui.freeze_button_state_ = true;
+      r.Tick(1, false);
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+    }
+  }
+  // A suspended backup ends the warning too.
+  Rig r(false, false);
+  background_buffer_backup.failed_ = true;
+  background_buffer_backup.set_suspended(true);
+  background_buffer_backup.Process(false);
+  CHECK(!background_buffer_backup.failed());
+}
+
+// So does the synth, entered in the pass that releases FREEZE.
+void TestFailedBackupSynthEntry() {
+  test_checker.Start("TestFailedBackupSynthEntry");
+  extern float& reverb_style_gain;
+  Rig r(false, true);
+  r.left = false;
+  r.Settle();
+  CHECK(normalization_detector.no_input() && !synth_mode);
+  SaveFrozenBuffer(&r, 0x08100000);
+  CHECK(background_buffer_backup.failed() && !synth_mode);
+  ui.freeze_button_state_ = false;
+  r.Tick(1, false);
+  synth_mode_start_time = system_clock.milliseconds();
+  for (int i = 0; i < 10000; ++i) SysTick_Handler();
+  reverb_style_gain = 0.0f;
+  MonitorStateChange();
+  CHECK(synth_mode);
+  ui.freeze_button_state_ = true;
+  r.Tick(1, false);
+  CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+}
+
 void TestSpectralEngine() {
   test_checker.Start("TestSpectralEngine");
   extern float& reverb_style_gain;
@@ -6281,6 +6408,9 @@ int main() {
   TestSelfPlayFrozenBackup();
   TestThawPendingAcrossEngines();
   TestLowSupplyThawInOtherEngines();
+  TestFailedBackupWarning();
+  TestFailedBackupEngineChange();
+  TestFailedBackupSynthEntry();
   TestLegacyPackedStereoBackup();
   TestRestoredBufferEnd();
   TestPlaitsSynthSelection();

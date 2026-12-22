@@ -74,6 +74,7 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   previous_freeze_state_ = false;
   retry_count_ = 0;
   retry_pending_ = false;
+  failed_ = false;
   thaw_pending_ = false;
   thaw_retries_ = 0;
   thaw_time_ = 0;
@@ -318,6 +319,7 @@ void BackgroundBufferBackup::WriteBlock() {
       // retry, which would erase again: the next freeze saves.
       if (!Flash::Read(Sector<8>::start, &header, sizeof(header)) ||
           !Valid(header)) {
+        failed_ = true;
         return;
       }
       saved_trimmed_frames_ = header.trimmed_frames;
@@ -330,6 +332,9 @@ void BackgroundBufferBackup::WriteBlock() {
 }
 
 void BackgroundBufferBackup::Process(bool freeze_state) {
+  if (!freeze_state) {
+    failed_ = false;
+  }
   if (suspended_) {
     if (!freeze_state) {
       RetryThaw();  // Oliverb and Abyss.
