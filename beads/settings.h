@@ -279,6 +279,12 @@ class Settings {
 
   inline bool resonator_assigned() const { return cv_target_ == 3; }
 
+  // Fixed on by the profile. Off ignores the entry's value.
+  inline bool resonator_fixed_on() const {
+    const ProfileEntry& e = profile_.entry(FEATURE_RESONATOR);
+    return e.state == PROFILE_FIXED && e.value;
+  }
+
   // Clears any other target in the same store.
   inline void set_resonator_assigned(bool assigned) {
     cv_target_ = assigned ? 3 : 0;

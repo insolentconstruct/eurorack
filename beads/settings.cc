@@ -382,7 +382,7 @@ void Settings::NormalizeOptions() {
   // the resonator off drops damping; a profile may fix it on.
   const bool resonator = profile_.adjustable(FEATURE_RESONATOR)
       ? values_[FEATURE_RESONATOR]
-      : profile_.entry(FEATURE_RESONATOR).value;
+      : resonator_fixed_on();
   cv_target_ = width_assigned() && stereo_width() &&
       profile_.adjustable(FEATURE_WIDTH) ? 1
       : (diffusion_assigned() && diffusion_assignable() &&
@@ -572,7 +572,7 @@ void Settings::PackRecord() {
       (dormant_destination_ == 1 && !profile_.adjustable(FEATURE_WIDTH)) ||
       (dormant_destination_ == 2 && !profile_.adjustable(FEATURE_DIFFUSION)) ||
       (dormant_destination_ == 3 && !profile_.adjustable(FEATURE_RESONATOR) &&
-          !profile_.entry(FEATURE_RESONATOR).value)
+          !resonator_fixed_on())
       ? dormant_destination_ : cv_target_;
 }
 

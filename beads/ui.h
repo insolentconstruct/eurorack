@@ -78,7 +78,8 @@ class Ui {
       Settings* settings,
       GainControl* gain_control,
       Calibrator* calibrator,
-      BackgroundBufferBackup* background_buffer_backup);
+      BackgroundBufferBackup* background_buffer_backup,
+      void (*publish_controls)() = NULL);
   void LoadOptions();
   void Poll();
   void DoEvents();
@@ -312,6 +313,7 @@ class Ui {
   volatile bool options_save_refused_;
   volatile uint32_t options_save_time_;
   bool retry_options_save_;
+  void (*publish_controls_)();
   uint32_t refused_save_generation_;
   int options_save_page_;
   // Entry-only request: main discards events queued before options entry.

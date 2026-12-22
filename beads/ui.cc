@@ -117,7 +117,9 @@ void Ui::Init(
     Settings* settings,
     GainControl* gain_control,
     Calibrator* calibrator,
-    BackgroundBufferBackup* background_buffer_backup) {
+    BackgroundBufferBackup* background_buffer_backup,
+    void (*publish_controls)()) {
+  publish_controls_ = publish_controls;
   leds_.Init();
   // Clear the updater's power-on frame: steady white means no app started.
   leds_.Write();
@@ -892,7 +894,17 @@ void Ui::OnSwitchReleased(const Event& e) {
           break;
         }
         if (pot_touched || gestures_.StepAssignment()) {
+          // The save holds up the main loop: the damping the CV just left or
+          // joined goes with the new routing first.
+          if (publish_controls_) {
+            publish_controls_();
+          }
           settings_->SaveState();
+          // As a page's commit, a refused save is tried once more.
+          if (settings_->options_refused()) {
+            RefuseOptionsSave();
+            retry_options_save_ = true;
+          }
         }
       }
       break;

@@ -1959,12 +1959,18 @@ void TestProfileNewAssignment() {
   }
 }
 
-// A profile that fixes the resonator Off keeps the damping target dormant;
-// one that fixes it on keeps it assigned.
+// A profile that fixes the resonator Off, or turns it off whatever value it
+// carries, keeps the damping target dormant; one that fixes it on keeps it
+// assigned.
 void TestProfileDampingTarget() {
   test_checker.Start("TestProfileDampingTarget");
   uint8_t b[kProfileSize];
-  for (int on = 0; on < 2; ++on) {
+  const struct { uint8_t state, value; bool on; } cases[] = {
+    { PROFILE_FIXED, 0, false },
+    { PROFILE_FIXED, 1, true },
+    { PROFILE_OFF, 1, false },
+  };
+  for (int c = 0; c < 3; ++c) {
     Wipe();
     Settings s;
     s.Init(false);
@@ -1975,16 +1981,16 @@ void TestProfileDampingTarget() {
     for (int i = 0; i < b[5]; ++i) {
       uint8_t* entry = b + 16 + 6 * i;
       if (entry[0] == FEATURE_RESONATOR) {
-        entry[1] = PROFILE_FIXED;
-        entry[2] = on;
+        entry[1] = cases[c].state;
+        entry[2] = cases[c].value;
         entry[3] = entry[4] = entry[5] = 0;
       }
     }
     ProfileChecksum(b);
     Settings fixed;
     CHECK(fixed.Init(false, b));
-    CHECK(fixed.profile().entry(FEATURE_RESONATOR).state == PROFILE_FIXED);
-    CHECK(fixed.resonator_assigned() == bool(on));
+    CHECK(fixed.profile().entry(FEATURE_RESONATOR).state == cases[c].state);
+    CHECK(fixed.resonator_assigned() == cases[c].on);
     fixed.SaveState();
     CHECK(fixed.stored_record_.cv_target == 3);
     CHECK(s.Init(false) && s.resonator_assigned());

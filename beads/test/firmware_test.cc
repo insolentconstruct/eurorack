@@ -4411,6 +4411,30 @@ void TestEffectResonatorAssignment() {
   }
 }
 
+// What the resonator holds at each flash operation of a tap's save, while the
+// main loop is busy writing.
+int damping_checks;
+bool damping_matches;
+void CheckDampingRoute() {
+  float damping = kResonatorRingTimes[1];
+  if (settings.resonator_assigned()) {
+    damping += cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
+    CONSTRAIN(damping, 0.0f, 0.9995f);
+  }
+  ++damping_checks;
+  damping_matches = damping_matches &&
+      processor.resonator_controls_.damping == damping;
+}
+
+void TapAssignCheckingRoute(Rig* r) {
+  damping_checks = 0;
+  damping_matches = true;
+  TestFlash().after_operation = &CheckDampingRoute;
+  TapAssign(r);
+  TestFlash().after_operation = NULL;
+  CHECK(damping_checks && damping_matches);
+}
+
 void TestResonatorDampingCv() {
   test_checker.Start("TestResonatorDampingCv");
   Rig r(false, false);
@@ -4457,8 +4481,11 @@ void TestResonatorDampingCv() {
     lit = lit || led[Ui::MIX_PARAMETER_FEEDBACK] > 128;
   }
   CHECK(lit);
-  // Next tap: FEEDBACK again, and the CV moves it.
-  TapAssign(&r);
+  // Next tap: FEEDBACK again, and the CV moves it. The resonator lets go of
+  // the CV before the save, and takes it up before its save.
+  r.cv[CV_ADC_CHANNEL_ASSIGN] = 20000;
+  r.Tick(200, true);
+  TapAssignCheckingRoute(&r);
   CHECK(!ui.resonator_assigned());
   CHECK(settings.state().assignable_cv_destination == 0);
   r.Tick(200, true);
@@ -4466,7 +4493,7 @@ void TestResonatorDampingCv() {
   // The synths, where it does not run, return the CV to FEEDBACK.
   TapAssign(&r);
   TapAssign(&r);
-  TapAssign(&r);
+  TapAssignCheckingRoute(&r);
   CHECK(ui.resonator_assigned());
   ui.set_synth_mode(true);
   SysTick_Handler();

@@ -6097,6 +6097,24 @@ void TestDampingTargetStorage() {
   CHECK(width.settings.width_assigned());
   CHECK(test_writes - writes == tap_writes);
 
+  // A tap refused for a low supply is retried once it is back.
+  Rig dip(false);
+  dip.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
+  CHECK(dip.settings.SaveOptions());
+  dip.ui.set_resonator_available(true);
+  dip.settings.mutable_state()->assignable_cv_destination = 2;
+  dip.settings.SaveState();
+  dip.Tick(20, true);
+  TestFlash().supply_low = true;
+  dip.Tap();
+  CHECK(dip.ui.resonator_assigned());
+  CHECK(dip.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  dip.Tick(1100, true);
+  CHECK(!dip.ui.options_save_refused_);
+  Settings retried;
+  CHECK(retried.Init(false) && retried.resonator_assigned());
+
   Rig off(false);
   off.settings.record_.cv_target = 3;
   CHECK(off.settings.chunk_storage_.SaveRecord());

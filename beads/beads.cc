@@ -150,8 +150,10 @@ void SetResonatorAvailable() {
       processor.resonator_available());
 }
 
+// Oliverb and Abyss keep the controls they left.
 void UpdateResonator() {
-  if (!ui.resonator()) {
+  if (!ui.resonator() || oliverb_mode ||
+      active_processor_mode == PROCESSOR_ABYSS) {
     return;
   }
   const ResonatorMaterial& material = kResonatorMaterials[
@@ -1034,7 +1036,8 @@ void Init() {
       &ui, delay_buffer_1, kBank0Size);
   background_buffer_backup.Init(&processor, &settings);
 
-  ui.Init(&settings, &gain_control, &calibrator, &background_buffer_backup);
+  ui.Init(&settings, &gain_control, &calibrator, &background_buffer_backup,
+      &UpdateResonator);
   
   factory_test.Init(
       &cv_reader,
@@ -1135,9 +1138,7 @@ void MonitorStateChange() {
   if (transition.RetryCodec()) {
     return;
   }
-  if (!oliverb_mode && active_processor_mode != PROCESSOR_ABYSS) {
-    UpdateResonator();
-  }
+  UpdateResonator();
   seed_latch_mode = ui.seed_latch();
   seed_latch_enabled = seed_latch_mode != 0;
   gain_control.set_attenuation(settings.FeatureValue(FEATURE_ATTENUATION));
