@@ -688,6 +688,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessReverb)(
     float reverb, FloatFrame* out, size_t size) {
   const bool caveman = media_ != MEDIA_DIGITAL;
   reverb_.set_mix(reverb * reverb * Reverb::mix_top(0.9f));
+  reverb_.set_detector_mix(reverb * reverb * 0.9f);
 #ifndef BEADS_FIXED_REVERB_DECAY
   const float reverb_time = reverb * reverb * reverb;
 #endif  // BEADS_FIXED_REVERB_DECAY

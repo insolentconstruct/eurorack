@@ -4155,6 +4155,61 @@ void TestMixOptionsProfile() {
   CHECK(processor.options_ == 0);
 }
 
+// Bloom's onsets change its tank feedback: Full wet leaves what drives them.
+void TestReverbFullWetBloomDecay() {
+  test_checker.Start("TestReverbFullWetBloomDecay");
+  // The granular engine, plain and with a mix option, and the three synths.
+  for (int scenario = 0; scenario < 5; ++scenario) {
+    const int engine = scenario < 4 ? scenario : 0;
+    uint64_t traces[2];
+    for (int full = 0; full < 2; ++full) {
+      Rig r(false, engine > 0);
+      settings.set_synth(engine > 0);
+      settings.SaveState();
+      const uint8_t pairs[] = {
+        FEATURE_REVERB, REVERB_BLOOM,
+        FEATURE_REVERB_FULL_WET, uint8_t(full),
+        uint8_t(engine ? FEATURE_SYNTH : FEATURE_MIX_LAW),
+        uint8_t(engine ? engine - 1 : scenario == 4)
+      };
+      BootWithProfile(&r, pairs, 3);
+      CHECK(!settings.profile_locked());
+      Random::Seed(1);
+      if (engine) {
+        r.StartAutomatic();
+      } else {
+        r.Settle();
+      }
+      PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 52000;
+      uint64_t hash = 14695981039346656037ull;
+      float heard = 0.0f;
+      for (int ms = 0; ms < 1000; ++ms) {
+        r.audio = (ms / 200) & 1
+            ? int32_t(4.0e8f * sinf(float(ms) * 0.7f)) : 0;
+        r.Tick(1, true);
+        const Reverb::CharacterState* states[] = {
+          &processor.reverb_character_, &synth.reverb_character_,
+          &plaits_synth.reverb_character_, &rings_synth.reverb_character_
+        };
+        for (int i = 0; i < 4; ++i) {
+          uint32_t words[3];
+          memcpy(&words[0], &states[i]->peak, 4);
+          memcpy(&words[1], &states[i]->baseline, 4);
+          memcpy(&words[2], &states[i]->density, 4);
+          for (int j = 0; j < 3; ++j) {
+            hash = (hash ^ words[j]) * 1099511628211ull;
+          }
+          heard = std::max(heard, states[i]->peak);
+        }
+      }
+      CHECK(heard > 0.001f);
+      traces[full] = hash;
+    }
+    CHECK(traces[0] == traces[1]);
+  }
+  Reverb::set_full_wet(false);
+}
+
 // Full wet is a power-on profile choice (#38) for the granular engine and
 // the synths. Omitted and Stock sound the same.
 void TestReverbFullWetProfile() {
@@ -6607,6 +6662,7 @@ int main() {
   TestPlaitsBankProfile();
   TestMixOptionsProfile();
   TestReverbFullWetProfile();
+  TestReverbFullWetBloomDecay();
   TestSendMixProfile();
   TestOutputDivisionProfile();
   TestGrainStealingProfile();

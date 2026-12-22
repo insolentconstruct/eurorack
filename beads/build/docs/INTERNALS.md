@@ -687,7 +687,11 @@ Full wet raises the top of the mix from 0.90 and 0.80 to 1.0, so no dry
 signal is left at maximum. The whole REVERB curve scales with it, so there is
 also a little more reverb at lower settings. It applies to every reverb
 character; Oliverb and Abyss are unaffected. Decay is unchanged, coupled to
-REVERB or fixed by ID 54. The choice is Fixed only, with no panel slot or
+REVERB or fixed by ID 54: Bloom's onset detector keeps listening at the stock
+send level, so its density and feedback match Stock. With Reverb input on
+Grains (ID 33) or Mix law on Send (ID 32), the direct signal is mixed back
+after the reverb; the reverb return is fully wet, but the output still carries
+direct input wherever DRY/WET leaves it. The choice is Fixed only, with no panel slot or
 saved byte. Off and omitted entries select Stock. Firmware without ID 59 uses
 its fallback profile if this entry is present.
 

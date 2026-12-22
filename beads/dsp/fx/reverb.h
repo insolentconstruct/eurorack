@@ -78,6 +78,7 @@ class Reverb {
     dry_ = 0.0f;
     wet_ = 0.0f;
     send_ = 0.0f;
+    detector_send_ = 0.0f;
   }
 
   void RenderCharacter(CharacterState& state, FloatFrame* in_out, size_t size);
@@ -109,7 +110,9 @@ class Reverb {
   static inline void set_full_wet(bool full_wet) { full_wet_ = full_wet; }
   static inline float mix_top(float stock) { return full_wet_ ? 1.0f : stock; }
 
-  inline void set_mix(float mix) { mix_ = mix; }
+  inline void set_mix(float mix) { mix_ = detector_mix_ = mix; }
+  // The mix whose send Bloom listens to, so Full wet leaves its decay.
+  inline void set_detector_mix(float mix) { detector_mix_ = mix; }
   inline void set_time(float reverb_time) { reverb_time_ = reverb_time; }
   inline void set_lp(float lp) { lp_ = lp; }
   inline void Clear() { engine_.Clear(); }
@@ -128,6 +131,8 @@ class Reverb {
   float wet_;
   float dry_;
   float send_;
+  float detector_mix_;
+  float detector_send_;
   float reverb_time_;
   float lp_;
   

@@ -317,7 +317,7 @@ Changing it clears the reverb tail.
 
 ### Reverb full wet
 
-**Hygrostat.** At maximum, **REVERB** normally leaves a little of the dry signal. **Full wet** removes it, in every reverb character and in the synths. The decay doesn't change.
+**Hygrostat.** At maximum, **REVERB** normally leaves a little of the dry signal. **Full wet** removes it, in every reverb character and in the synths. The decay doesn't change. With [Reverb input](#reverb-input) on **Grains**, or [Mix law](#mix-law) on **Send**, the direct input joins after the reverb, so **Full wet** doesn't remove it: **DRY/WET** sets how much you hear.
 
 ### Reverb input
 

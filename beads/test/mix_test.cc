@@ -314,6 +314,7 @@ void TestReverbFullWetLevel() {
           memset(reverb_buffer, 0, sizeof(reverb_buffer));
           reverb.Init(reverb_buffer, 48000.0f);
           reverb.set_mix(Reverb::mix_top(0.9f));
+          reverb.set_detector_mix(0.9f);
           reverb.set_time(decays[d]);
           reverb.set_lp(d ? 0.4f : 0.6f);
           Limiter limiter;
