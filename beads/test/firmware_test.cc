@@ -6716,6 +6716,49 @@ void TestGrainVoiceGrainOptions() {
   CHECK(NewestNote(99.0f) != 99.0f);
 }
 
+bool MarkedHistory() {
+  return processor.processor_clean_tape_.previous_sample_.l != 0.0f ||
+      processor.processor_digital_.previous_sample_.l != 0.0f;
+}
+
+void MarkHistory() {
+  processor.processor_clean_tape_.previous_sample_.l = 0.5f;
+  processor.processor_digital_.previous_sample_.l = 0.5f;
+}
+
+// Entering and leaving the voice drops the signal held in the feedback path,
+// so the cleared tape starts clean; a quality change keeps it, as stock.
+void TestGrainVoiceHistory() {
+  test_checker.Start("TestGrainVoiceHistory");
+  Rig r(false, true);
+  BootVoice(&r);
+  r.Settle();
+  MarkHistory();
+  synth_mode_start_time = system_clock.milliseconds();
+  for (int i = 0; i < 10000; ++i) SysTick_Handler();
+  for (int i = 0; i < 2000 && !grain_voice_playing; ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(grain_voice_playing && !MarkedHistory());
+  r.Settle();
+  MarkHistory();
+  r.left = true;
+  for (int i = 0; i < 2000 && grain_voice_playing; ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(!grain_voice_playing && !MarkedHistory());
+  r.Settle();
+  MarkHistory();
+  processor.processor_vintage_digital_.previous_sample_.l = 0.5f;
+  settings.mutable_state()->media = Processor::MEDIA_VINTAGE_DIGITAL;
+  for (int i = 0; i < 2000 &&
+      processor.media() != Processor::MEDIA_VINTAGE_DIGITAL; ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
+  CHECK(MarkedHistory());
+}
+
 // Autosave is off with the voice; a recording saved before is kept, and a
 // thaw refused for a low supply is still saved, after which it no longer
 // restores.
@@ -6956,6 +6999,7 @@ int main() {
   TestGrainVoiceManualStart();
   TestGrainVoiceSynthChange();
   TestGrainVoiceScaleOncePerBlock();
+  TestGrainVoiceHistory();
   TestGrainVoiceGrainOptions();
   TestGrainVoiceBackup();
   TestGrainVoiceStartChord();

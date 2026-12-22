@@ -97,6 +97,17 @@ class GranularProcessor {
   inline int max_delay_times_ratio() const {
     return max_delay * ratio;
   }
+
+  // The signal still in the feedback path and the rate converters, which
+  // Reset leaves. Codec paused.
+  inline void ClearHistory() {
+    previous_sample_.l = previous_sample_.r = 0.0f;
+    for (size_t i = 0; i < 2; ++i) {
+      dc_blocker_[i].Reset();
+      src_down_[i].Init();
+      src_up_[i].Init();
+    }
+  }
   
   inline void Trim(bool mono) {
     if (mono) {

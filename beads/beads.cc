@@ -1026,6 +1026,10 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control,
     transition.EndClockTracking();
   }
   synth_mode = new_synth_mode;
+  // Into or out of the voice only: a quality change keeps it, as stock does.
+  if (new_grain_voice != grain_voice_playing) {
+    processor.ClearHistory();
+  }
   grain_voice_playing = new_grain_voice;
   ui.set_grain_voice(new_grain_voice);
   synth_fade = false;
