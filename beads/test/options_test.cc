@@ -4197,6 +4197,17 @@ void SetFixed(Rig* r, ProfileFeature feature, uint8_t value) {
   ApplyCustomProfile(r, b);
 }
 
+void TestFixedWidthBeatsSavedWidth() {
+  test_checker.Start("TestFixedWidthBeatsSavedWidth");
+  Rig r(false);
+  r.settings.set_stereo_width(200);
+  r.settings.set_width_assigned(true);
+  r.settings.SaveState();
+  SetFixed(&r, FEATURE_WIDTH, 1);
+  CHECK(r.settings.stereo_width() == 1);
+  CHECK(!r.settings.width_assigned());
+}
+
 void TestDefaultLedIdentity() {
   test_checker.Start("TestDefaultLedIdentity");
   Rig r(false);
@@ -5988,6 +5999,7 @@ int main() {
   TestDiffusionAssignCycle();
   TestWidthToDiffusionTarget();
   TestPlaybackStorage();
+  TestFixedWidthBeatsSavedWidth();
   TestCloudsStorage();
   TestFrozenFeedbackStorage();
   TestAttackStorage();
