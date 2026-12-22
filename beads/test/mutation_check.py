@@ -3252,6 +3252,10 @@ cases = [
     'media_chord_ != SWITCH_LAST && switches_.released(media_chord_)',
     'media_chord_ != SWITCH_LAST && switches_.up(media_chord_)'),
   ('TestMediaChordKeepsWarning', 'options', 'beads/gesture_controller.cc',
+    'ShowCue(cue.color, cue.pulses);\n    return true;',
+    'cue_.color = cue.color;\n    cue_.pulses = cue.pulses;\n'
+    '    cue_time_ = system_clock.milliseconds();\n    return true;'),
+  ('TestMediaChordKeepsWarning', 'options', 'beads/gesture_controller.cc',
     'return cue_time_ && cue_.pulses == PULSE_DOUBLE &&',
     'return false && cue_.pulses == PULSE_DOUBLE &&'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
@@ -3463,8 +3467,8 @@ cases = [
     '    if (false) {\n'
     '      StepRingsPolyphony();'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
-    '  cue_.color = kOptionColors[polyphony];',
-    '  cue_.color = kOptionColors[0];'),
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);',
+    '  ShowCue(kOptionColors[0], PULSE_STEADY);'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);\n'
     '  SaveOptions();',

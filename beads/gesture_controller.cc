@@ -196,18 +196,25 @@ bool GestureController::double_flash_running() const {
           kOptionsSecondFlashEnd;
 }
 
+// A routine cue never cuts off a running warning.
+void GestureController::ShowCue(
+    const Leds::Color& color, PulsePattern pulses) {
+  if (!double_flash_running()) {
+    cue_.color = color;
+    cue_.pulses = pulses;
+    cue_time_ = system_clock.milliseconds();
+  }
+}
+
 void GestureController::StepPlaitsBank() {
   const uint8_t bank = uint8_t(
       (settings_->FeatureValue(FEATURE_PLAITS_BANK) + 1) %
           settings_->profile().Values(FEATURE_PLAITS_BANK));
   settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);
   SaveOptions();
-  if (double_flash_running()) {
-    return;
-  }
   // Past three banks the colours repeat until Hygrostat's bank colours.
-  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];
-  cue_time_ = system_clock.milliseconds();
+  const BankCue& cue = plaits_bank_cues_[bank % kNumPlaitsBanks];
+  ShowCue(cue.color, cue.pulses);
 }
 
 void GestureController::StepRingsPolyphony() {
@@ -216,13 +223,8 @@ void GestureController::StepRingsPolyphony() {
           kFeatureDefinitions[FEATURE_RINGS_POLYPHONY].values);
   settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);
   SaveOptions();
-  if (double_flash_running()) {
-    return;
-  }
   // Rings' colours: green, yellow, red for one, two, four voices.
-  cue_.color = kOptionColors[polyphony];
-  cue_.pulses = PULSE_STEADY;
-  cue_time_ = system_clock.milliseconds();
+  ShowCue(kOptionColors[polyphony], PULSE_STEADY);
 }
 
 void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
@@ -308,9 +310,7 @@ bool GestureController::DoAction(uint8_t slot) {
   } else if (feature == FEATURE_MANUAL_DELAY) {
     if (!ui_->synth_mode_ && ui_->processor_mode() == PROCESSOR_GRANULAR) {
       manual_delay_requested_ = !manual_delay_requested_;
-      cue_.color = kOptionColors[manual_delay_requested_ ? 1 : 0];
-      cue_.pulses = PULSE_STEADY;
-      cue_time_ = system_clock.milliseconds();
+      ShowCue(kOptionColors[manual_delay_requested_ ? 1 : 0], PULSE_STEADY);
     }
     return true;
   } else if (feature == FEATURE_TRIM) {
@@ -342,9 +342,7 @@ bool GestureController::DoAction(uint8_t slot) {
     ui_->options_.PublishGesture(feature, value);
     SaveOptions();
     const OptionValue cue = FindOptionValue(feature, value);
-    cue_.color = cue.color;
-    cue_.pulses = cue.pulses;
-    cue_time_ = system_clock.milliseconds();
+    ShowCue(cue.color, cue.pulses);
     return true;
   }
   return false;

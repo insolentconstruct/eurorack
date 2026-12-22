@@ -4144,6 +4144,23 @@ void TestMediaChordKeepsWarning() {
     CHECK(r.ui.gestures_.cue_.pulses == PULSE_STEADY);
     CHECK(r.ui.gestures_.cue_time_ != warning_time);
   }
+  // Nor does an option toggle's cue cut it off.
+  Rig r(false);
+  uint8_t b[kProfileSize];
+  CustomProfile(b, FEATURE_FROZEN, 0, 0, ACTION_SEED);
+  ApplyCustomProfile(&r, b);
+  r.ui.gestures_.WarnProcessor();
+  const uint32_t warning_time = r.ui.gestures_.cue_time_;
+  const uint8_t frozen = r.settings.FeatureValue(FEATURE_FROZEN);
+  r.Down(SWITCH_MEDIA);
+  r.Down(SWITCH_SEED);
+  CHECK(r.settings.FeatureValue(FEATURE_FROZEN) != frozen);
+  CHECK(r.ui.gestures_.cue_.pulses == PULSE_DOUBLE);
+  CHECK(r.ui.gestures_.cue_time_ == warning_time);
+  r.Up(SWITCH_SEED);
+  r.Tick(kOptionsSecondFlashEnd, true);
+  r.Down(SWITCH_SEED);
+  CHECK(r.ui.gestures_.cue_time_ != warning_time);
 }
 
 void TestSpectralSynthPrecedence() {
