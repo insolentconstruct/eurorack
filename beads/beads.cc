@@ -61,6 +61,7 @@ using namespace stmlib;
 
 #ifdef BEADS_EXTENDED_AUDIO
 extern Abyss abyss;
+extern beads::RandomWalkModulation abyss_modulation[4];
 extern beads::Limiter abyss_limiter;
 extern CvReader cv_reader;
 extern GainControl gain_control;
@@ -121,6 +122,8 @@ PlaitsRegion plaits_region;
 uint8_t playable_synths;
 EngineTransition transition;
 Abyss abyss;
+// TIME, SIZE, SHAPE and PITCH: smooth movement, as the Plaits drone.
+RandomWalkModulation abyss_modulation[4];
 beads::Limiter abyss_limiter;
 Processor processor;
 Oliverb oliverb;
@@ -836,13 +839,16 @@ void ProcessAbyss(
   Abyss::Controls controls;
   controls.room = AbyssParameter(POTS_ADC_CHANNEL_TIME,
       POTS_ADC_CHANNEL_TIME_AMOUNT, CV_ADC_CHANNEL_TIME,
-      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV).value();
+      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV)
+      .value(&abyss_modulation[0], size, 1.0f, true);
   controls.decay = AbyssParameter(POTS_ADC_CHANNEL_SIZE,
       POTS_ADC_CHANNEL_SIZE_AMOUNT, CV_ADC_CHANNEL_SIZE,
-      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV).value();
+      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV)
+      .value(&abyss_modulation[1], size, 1.0f, true);
   controls.drift = AbyssParameter(POTS_ADC_CHANNEL_SHAPE,
       POTS_ADC_CHANNEL_SHAPE_AMOUNT, CV_ADC_CHANNEL_SHAPE,
-      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV).value();
+      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV)
+      .value(&abyss_modulation[2], size, 1.0f, true);
   ModulatedParameter diffusion;
   diffusion.base = cv_reader.pot(POTS_ADC_CHANNEL_DENSITY);
   diffusion.cv = normalization_detector.normalized(
@@ -855,7 +861,8 @@ void ProcessAbyss(
       POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
       NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
   pitch.base = AbyssPitchPosition() * 24.0f;
-  controls.pitch = pitch.value(NULL, 0, 24.0f, false) / 24.0f;
+  controls.pitch =
+      pitch.value(&abyss_modulation[3], size, 24.0f, false) / 24.0f;
   controls.tone = AbyssMix(Ui::MIX_PARAMETER_REVERB, cv);
   controls.mix = AbyssMix(Ui::MIX_PARAMETER_DRY_WET, cv);
 
@@ -984,6 +991,9 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
     processor.ResetDelayTransition();
     processor.ClearReverb();
     abyss.Init(delay_buffer_1, delay_buffer_2, float(sr));
+    for (int i = 0; i < 4; ++i) {
+      abyss_modulation[i].Init(1.01f / float(sr));
+    }
     abyss_limiter.Init(
         1.0f / (float(sr) * kReverbLimiterRelease), kReverbLimiterThreshold);
   }

@@ -655,6 +655,74 @@ void TestRingsSynthApp() {
   CHECK(render_calls == calls && out[0].l == 0.0f && out[0].r == 0.0f);
 }
 
+static Patch rendered_patch;
+
+void PatchRender(void* context, RingsSynthControls* controls, float* out,
+                 float* aux, size_t size) {
+  rendered_patch = controls->patch;
+  fill(&out[0], &out[size], 0.0f);
+  fill(&aux[0], &aux[size], 0.0f);
+}
+
+// TIME, SIZE and SHAPE attenurandomizers move smoothly (#570).
+void TestRingsRandomWalk() {
+  test_checker.Start("TestRingsRandomWalk");
+  float Patch::*const control[3] = {
+      &Patch::structure, &Patch::brightness, &Patch::position };
+  static uint16_t reverb_buffer[32768];
+  Ram ram(kPoison);
+  ModulatedParameter density;
+  memset(&density, 0, sizeof(density));
+  density.base = 0.5f;
+  Processor::MixParameters mix;
+  memset(&mix, 0, sizeof(mix));
+  bool freeze[kRingsBlockSize];
+  std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+  FloatFrame out[kRingsBlockSize];
+  // Unpatched CW, unpatched CCW, CV with CCW; then CV with CW.
+  for (int pass = 0; pass < 4; ++pass) {
+    RingsSynth synth;
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    Parameters p;
+    memset(&p, 0, sizeof(p));
+    RandomizedParameter* parameter[3] = { &p.time, &p.size, &p.shape };
+    for (int i = 0; i < 3; ++i) {
+      parameter[i]->base = 0.5f;
+      parameter[i]->attenuverter = pass == 0 ? 1.0f : pass == 3 ? 0.4f : -1.0f;
+      parameter[i]->has_cv = pass >= 2;
+      parameter[i]->cv = 0.5f;
+    }
+    float previous[3], low[3], high[3], step[3] = { 0 };
+    // Eight seconds: two periods of the slow walk.
+    for (int block = 0; block < 32000; ++block) {
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+      for (int i = 0; i < 3; ++i) {
+        const float value = rendered_patch.*control[i];
+        if (!block) {
+          previous[i] = low[i] = high[i] = value;
+        }
+        step[i] = max(step[i], fabsf(value - previous[i]));
+        low[i] = min(low[i], value);
+        high[i] = max(high[i], value);
+        previous[i] = value;
+      }
+    }
+    for (int i = 0; i < 3; ++i) {
+      CHECK(step[i] < 0.01f);
+      if (pass < 3) {
+        CHECK(high[i] - low[i] > 0.1f);
+      } else {
+        // Clockwise, the CV is only attenuated, as before.
+        CHECK(low[i] == high[i]);
+        CHECK(fabsf(low[i] - 0.7f) < 1e-6f);
+      }
+    }
+  }
+}
+
 // RINGS-SYNTH-PLAN.md section 7: every availability against each selection.
 void TestSynthChoice() {
   test_checker.Start("TestSynthChoice");
@@ -698,6 +766,7 @@ int main() {
   TestPitchBound();
   TestRingsSynthApp();
   TestRingsPitchHysteresis();
+  TestRingsRandomWalk();
   TestSynthChoice();
   return test_checker.failures() ? 1 : 0;
 }

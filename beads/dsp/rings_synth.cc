@@ -49,6 +49,10 @@ void RingsSynth::Init() {
   target_.polyphony = 1;
   target_.fx = kRingsDefaultFx;
   chord_ = 0;
+  // As the Plaits drone.
+  structure_modulation_.Init(1.01f / kSynthSampleRate);
+  brightness_modulation_.Init(1.01f / kSynthSampleRate);
+  position_modulation_.Init(1.01f / kSynthSampleRate);
 }
 
 void RingsSynth::Init(uint16_t* reverb_buffer) {
@@ -193,9 +197,9 @@ void RingsSynth::RenderBlock(
 
   ComputeControls(
       pitch,
-      p.time.value(),
-      p.size.value(),
-      p.shape.value(),
+      p.time.value(&structure_modulation_, size, 1.0f, true),
+      p.size.value(&brightness_modulation_, size, 1.0f, true),
+      p.shape.value(&position_modulation_, size, 1.0f, true),
       mix_parameters.dry_wet,
       sustain,
       trigger,

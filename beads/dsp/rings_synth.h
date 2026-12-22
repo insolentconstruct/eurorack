@@ -219,6 +219,10 @@ class RingsSynth {
   Reverb::CharacterState reverb_character_;
   // Last, so the members above keep their offsets.
   PitchQuantizer pitch_quantizer_;
+  // TIME, SIZE and SHAPE attenurandomizers.
+  RandomWalkModulation structure_modulation_;
+  RandomWalkModulation brightness_modulation_;
+  RandomWalkModulation position_modulation_;
 
   DISALLOW_COPY_AND_ASSIGN(RingsSynth);
 };
