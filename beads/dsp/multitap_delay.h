@@ -62,7 +62,7 @@ class MultitapDelay {
     filter_[0].Reset();
     filter_[1].Reset();
   }
-  
+
   template<typename DelayLineType>
   inline void Render(
       const DelayLineType* delay_line,
