@@ -24,7 +24,8 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Control extremes, poisoned outputs and warm reset under ASan/UBSan.
+// Control extremes, poisoned outputs, warm reset and pitches past the ratio
+// table under ASan/UBSan.
 
 #include <cmath>
 #include <cstdio>
@@ -33,8 +34,45 @@
 #include "stmlib/utils/random.h"
 
 #include "beads/blob/models/shakers_engine.h"
+#include "beads/dsp/pitch_quantizer.h"
+#include "beads/test/test_checker.h"
+
+// Notes whose distance from the reference leaves the pitch ratio table
+// (the sanitizer checks the index).
+void TestPitchOutsideTable() {
+  test_checker.Start("TestPitchOutsideTable");
+  // A one-degree scale with a 128-semitone period takes PITCH at -78 down
+  // to -128.
+  beads::PitchScaleDefinition scale = { };
+  scale.id = beads::PITCH_SCALE_FIFTHS;
+  scale.size = 1;
+  scale.period = 128.0f;
+  beads::ConfigurePitchScales(&scale, 1, true);
+  const float low = beads::QuantizePitch(-78.0f, beads::PITCH_SCALE_FIFTHS);
+  CHECK(low == -128.0f);
+  // From Plaits' root note of 48; 192 is the highest a scale reaches.
+  const float notes[] = { 48.0f + low, 192.0f };
+  plaits::Shakers engine;
+  stmlib::BufferAllocator allocator(NULL, 0);
+  engine.Init(&allocator);
+  engine.Reset();
+  plaits::EngineParameters parameters;
+  memset(&parameters, 0, sizeof(parameters));
+  parameters.trigger = plaits::TRIGGER_RISING_EDGE;
+  float out[24];
+  float aux[24];
+  bool already_enveloped = false;
+  for (int i = 0; i < 2; ++i) {
+    parameters.note = notes[i];
+    engine.Render(parameters, out, aux, 24, &already_enveloped);
+    for (size_t j = 0; j < 24; ++j) {
+      CHECK(std::isfinite(out[j]) && std::isfinite(aux[j]));
+    }
+  }
+}
 
 int main() {
+  TestPitchOutsideTable();
   plaits::Shakers engine;
   stmlib::BufferAllocator allocator(NULL, 0);
   engine.Init(&allocator);
@@ -73,5 +111,5 @@ int main() {
     }
   }
   printf("Shakers: control extremes and warm reset OK\n");
-  return 0;
+  return test_checker.failures() ? 1 : 0;
 }
