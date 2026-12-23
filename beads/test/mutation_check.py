@@ -210,6 +210,9 @@ cases = [
   ('TestRingsControlSmoothing', 'rings_synth', 'beads/dsp/rings_synth.cc',
     'const float kRingsControlCoefficient = 0.005f;',
     'const float kRingsControlCoefficient = 0.01f;'),
+  ('TestRingsControlSmoothing', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'smoothed_[0] < 0.0f ? 1.0f : kRingsControlCoefficient;',
+    'smoothed_[0] < 0.0f ? 1.0f : 1.0f;'),
   ('TestRingsShapeStep', 'rings_synth', 'beads/dsp/rings_synth.cc',
     'const float kRingsControlCoefficient = 0.005f;',
     'const float kRingsControlCoefficient = 1.0f;'),
@@ -4182,6 +4185,10 @@ cases = [
   ('TestRestoredBufferEnd', 'firmware', 'beads/background_buffer_backup.cc',
     '            &header.overhang[sizeof(header.overhang)],',
     '            &header.overhang[0],'),
+  # #586: a hold during catch-up keeps the value being played.
+  ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
+    'if (!was_catching_up_) {',
+    'if (true) {'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

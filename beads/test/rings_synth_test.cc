@@ -731,7 +731,7 @@ void TestRingsRandomWalk() {
 }
 
 // A knob step follows Rings' 50 ms time constant (rings/cv_scaler.cc:51), and
-// patching a jack while the tail sounds glides to the new setting.
+// patching or unplugging a jack while the tail sounds glides to the new setting.
 void TestRingsControlSmoothing() {
   test_checker.Start("TestRingsControlSmoothing");
   float Patch::*const control[3] = {
@@ -790,6 +790,37 @@ void TestRingsControlSmoothing() {
       CHECK(step[i] < kRingsControlStep);
       // Rings stops structure short of 1.
       CHECK(fabsf(previous[i] - (jack ? 0.5f : 1.0f)) < 1e-3f);
+    }
+    if (!jack) {
+      continue;
+    }
+    // A CV to the far end from the walk, then the cable unplugged.
+    for (int i = 0; i < 3; ++i) {
+      parameter[i]->cv = -0.5f;
+    }
+    for (int block = 0; block < 4000; ++block) {
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+    }
+    for (int i = 0; i < 3; ++i) {
+      previous[i] = rendered_patch.*control[i];
+      CHECK(previous[i] < 1e-3f);
+      parameter[i]->has_cv = false;
+      step[i] = 0.0f;
+    }
+    for (int block = 0; block < 400; ++block) {
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+      for (int i = 0; i < 3; ++i) {
+        const float value = rendered_patch.*control[i];
+        step[i] = max(step[i], fabsf(value - previous[i]));
+        previous[i] = value;
+      }
+    }
+    for (int i = 0; i < 3; ++i) {
+      CHECK(step[i] < kRingsControlStep);
+      // Far enough that an unsmoothed return would have stepped.
+      CHECK(previous[i] > 0.5f);
     }
   }
 }
@@ -879,7 +910,7 @@ void Edges(int zone, const vector<Trajectory>& t, float* walk, float* jack) {
   }
 }
 
-// The walk, then a cable plugged and unplugged while tails sound: no larger step
+// The walk, then CV jumps on patched inputs while tails sound: no larger step
 // at a block's edge than stock Rings' smoothing gives, in every
 // FEEDBACK zone. The stock path updates every 24 samples, on this core's blocks
 // of 12.
@@ -920,7 +951,7 @@ void TestRingsShapeStep() {
     }
     for (int block = 0; block < kStockBlocks; ++block) {
       for (int i = 0; i < 3; ++i) {
-        // The attenurandomizer's walk; then a cable, to the far end.
+        // The attenurandomizer's walk; then CV jumps, to the far end and back.
         raw[block].value[i] = block < kJackBlock
             ? unpatched.value(&modulation[i], kRingsBlockSize, 1.0f, true)
             : (block - kJackBlock) / 701 % 2
@@ -944,7 +975,7 @@ void TestRingsShapeStep() {
       }
     }
   }
-  // The cable moves every setting far.
+  // The CV jump moves every setting far.
   for (int i = 0; i < 3; ++i) {
     const float before = raw[kJackBlock - 1].value[i];
     CHECK(fabsf(raw[kJackBlock].value[i] - before) >= 0.5f);
@@ -959,7 +990,7 @@ void TestRingsShapeStep() {
     CHECK(walk[0] == walk[1] && jack[0] == jack[1]);
     CHECK(walk[2] > 0.0f && walk[2] <= walk[0]);
     CHECK(jack[2] <= jack[0]);
-    // Unfiltered, the cable steps the effects' gains and coefficients.
+    // Unfiltered, the CV jumps step the effects' gains and coefficients.
     if (zone >= kNumRingsModels) {
       CHECK(jack[3] > 2.0f * jack[0]);
     }
