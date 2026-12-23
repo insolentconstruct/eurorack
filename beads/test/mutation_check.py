@@ -52,6 +52,9 @@ render_reverb = (
 mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
+  ('TestFreezeTimerAfterPause', 'firmware', 'beads/background_buffer_backup.cc',
+    '    if ((now - freeze_start_time_) >= backup_delay_ &&\n',
+    '    if (false &&\n'),
   ('TestFreezeTimerAfterPause', 'firmware', 'beads/beads.cc',
     '  background_buffer_backup.RestartFreezeTimer();\n', ''),
   ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',

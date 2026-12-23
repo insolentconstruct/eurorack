@@ -456,6 +456,17 @@ void TestFreezeTimerAfterPause() {
     background_buffer_backup.Process(ui.freeze_led_state());
     CHECK(!background_buffer_backup.previous_freeze_state_);
     CHECK(TestFlashErases() == erases);
+
+    // Held on, the save starts when the full delay has passed, not before.
+    const uint32_t delay = background_buffer_backup.backup_delay_;
+    for (uint32_t ms = 0; ms < delay - 100; ++ms) SysTick_Handler();
+    background_buffer_backup.Process(ui.freeze_led_state());
+    CHECK(!background_buffer_backup.previous_freeze_state_);
+    CHECK(TestFlashErases() == erases);
+    for (int ms = 0; ms < 100; ++ms) SysTick_Handler();
+    background_buffer_backup.Process(ui.freeze_led_state());
+    CHECK(background_buffer_backup.previous_freeze_state_);
+    CHECK(TestFlashErases() > erases);
     test_freeze_input = false;
   }
 }
