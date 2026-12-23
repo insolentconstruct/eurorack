@@ -55,7 +55,8 @@ class MutationNeededTest(unittest.TestCase):
         check=True, capture_output=True, text=True).stdout
 
   def test_only_markdown_skips_the_shards(self):
-    self.assertEqual(self.needed('README.md', 'beads/build/docs/A.md'),
+    self.assertEqual(self.needed('README.md', 'beads/build/docs/A.md',
+        'caf\u00e9.md'),
         'full=false\n')
 
   def test_anything_else_runs_the_shards(self):

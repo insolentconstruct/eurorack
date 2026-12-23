@@ -10,7 +10,7 @@ on:
   workflow_call:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    # No paths filter: it would also block the full-mutation label.
+    paths: ['beads/**', 'plaits/**', 'clouds/**', 'stmlib', '.github/workflows/beads-mutation.yml']
 permissions:
   contents: read
 concurrency:
