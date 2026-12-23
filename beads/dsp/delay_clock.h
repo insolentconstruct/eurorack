@@ -79,7 +79,7 @@ class DelayClock {
     jitter_sensitivity_ = 1.0f;
     schedule_change_ = true;
   }
-  
+
   void Update(float interval, float lp_coefficient) {
     ONE_POLE(interval_[0], interval, lp_coefficient);
     interval_[1] = interval_[0];
