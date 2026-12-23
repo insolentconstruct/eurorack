@@ -4168,6 +4168,29 @@ void TestMediaChordKnob() {
   }
 }
 
+// A single open sample on [A] as the chord runs: the debouncer then reports
+// a new press, which holds the knobs again.
+void TestMediaChordBounce() {
+  test_checker.Start("TestMediaChordBounce");
+  Rig r(false);
+  r.settings.set_stereo_width(128);
+  r.settings.mutable_state()->assignable_cv_destination = 2;
+  r.settings.set_width_assigned(true);
+  r.Down(SWITCH_MEDIA);
+  test_down[SWITCH_FREEZE] = true;
+  r.Tick(8, false);
+  test_down[SWITCH_MEDIA] = false;
+  r.Tick(1, false);
+  test_down[SWITCH_MEDIA] = true;
+  r.ui.DoEvents();
+  r.Up(SWITCH_FREEZE);
+  r.pot = 0.9f;
+  r.Tick(20, true);
+  CHECK(r.settings.stereo_width() ==
+      1 + int((0.9f - 0.13f) / 0.87f * 254.0f + 0.5f));
+  CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_DRY_WET) == 0.5f);
+}
+
 // A step chorded during a refusal warning shows its own confirmation.
 void TestMediaChordStepDuringWarning() {
   test_checker.Start("TestMediaChordStepDuringWarning");
@@ -6159,6 +6182,7 @@ int main() {
   TestSimultaneousMediaFreeze();
   TestMediaChordRepeat();
   TestMediaChordKnob();
+  TestMediaChordBounce();
   TestMediaChordStepDuringWarning();
   TestAmountSavedByAction();
   TestAudioPatchDetection();
