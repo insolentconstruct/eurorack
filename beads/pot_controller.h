@@ -111,7 +111,10 @@ class PotController {
         
       case POT_STATE_LOCKING:
         if (fabsf(value_ - previous_value_) > 0.03f) {
-          stored_value_ = previous_value_;
+          // While catching up, the value being played is not the knob position.
+          if (!was_catching_up_) {
+            stored_value_ = previous_value_;
+          }
           hidden_parameter_ = value_;
           state_ = POT_STATE_HIDDEN_PARAMETER;
           previous_value_ = value_;
