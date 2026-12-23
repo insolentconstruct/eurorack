@@ -87,6 +87,7 @@ void Ui::Init(
   
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     assignable_cv_pot_[i].Init(1.0f, 0.0f);
+    knob_button_[i] = SWITCH_ASSIGN;
   }
 }
 
@@ -155,13 +156,14 @@ void Ui::Poll() {
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     PotController* p = &assignable_cv_pot_[i];
     p->ProcessUIRate();
-    if (p->editing_hidden_parameter()) {
+    const Switch button = knob_button_[i];
+    if (p->editing_hidden_parameter() && chord_modifier(button)) {
       State* state = settings_->mutable_state();
-      if (chord_modifier(SWITCH_MEDIA)) {
+      if (button == SWITCH_MEDIA) {
         // Big hack to prevent the long press detection to fire!
         press_time_[SWITCH_MEDIA] = system_clock.milliseconds();
         state->gain = 1.0f + p->hidden_parameter() * 255.0f;
-      } else if (chord_modifier(SWITCH_ASSIGN)) {
+      } else {
         state->assignable_cv_destination = 3;
         state->assignable_cv_amount[i] = p->hidden_parameter() * 256.0f;
       }
@@ -411,17 +413,41 @@ void Ui::OnSwitchPressed(const Event& e) {
       break;
       
     case SWITCH_MEDIA:
-      assignable_cv_pot_[0].Lock();
+      HoldKnob(0, SWITCH_MEDIA);
       break;
       
     case SWITCH_ASSIGN:
       for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-        assignable_cv_pot_[i].Lock();
+        HoldKnob(i, SWITCH_ASSIGN);
       }
       break;
     
     default:
       break;
+  }
+}
+
+void Ui::HoldKnob(int i, Switch button) {
+  // A held knob stays with its button until that button lets it go.
+  if (!assignable_cv_pot_[i].held()) {
+    knob_button_[i] = button;
+    assignable_cv_pot_[i].Lock();
+  }
+}
+
+void Ui::ReleaseKnobs(Switch button) {
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    if (knob_button_[i] == button) {
+      assignable_cv_pot_[i].Unlock();
+    }
+  }
+  // The other button, pressed during this hold and still down, takes over.
+  const Switch other = button == SWITCH_MEDIA ? SWITCH_ASSIGN : SWITCH_MEDIA;
+  if (!ignore_release_[other] && !switches_.up(other)) {
+    const int knobs = other == SWITCH_ASSIGN ? MIX_PARAMETER_LAST : 1;
+    for (int i = 0; i < knobs; ++i) {
+      HoldKnob(i, other);
+    }
   }
 }
 
@@ -494,7 +520,7 @@ void Ui::OnSwitchReleased(const Event& e) {
           // Save the manual gain settings.
           settings_->SaveState();
         }
-        assignable_cv_pot_[0].Unlock();
+        ReleaseKnobs(SWITCH_MEDIA);
       }
       break;
 
@@ -502,10 +528,10 @@ void Ui::OnSwitchReleased(const Event& e) {
       {
         bool pot_touched = false;
         for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-          pot_touched = pot_touched || \
-              assignable_cv_pot_[i].editing_hidden_parameter();
-          assignable_cv_pot_[i].Unlock();
+          pot_touched = pot_touched || (knob_button_[i] == SWITCH_ASSIGN &&
+              assignable_cv_pot_[i].editing_hidden_parameter());
         }
+        ReleaseKnobs(SWITCH_ASSIGN);
         if (!pot_touched) {
           State* state = settings_->mutable_state();
           state->assignable_cv_destination = \

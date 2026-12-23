@@ -1774,6 +1774,66 @@ void TestGrainIntervalLimit() {
       int(kMaxCodecBlockSize));
 }
 
+// A knob stays with the button that holds it while [A] and [M] overlap (#605).
+void TestKnobOwner() {
+  test_checker.Start("TestKnobOwner");
+  uint16_t* knob = &PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK];
+  const State& state = settings.state();
+  // [M] goes down as [A] is let go, with and without a gain edit, and with
+  // FREEZE pressed during the [A] hold or not.
+  for (int freeze = 0; freeze < 2; ++freeze) {
+    for (int edit = 0; edit < 2; ++edit) {
+      Rig r;
+      r.Tick(600);
+      const uint8_t media = state.media;
+      test_down[SWITCH_MEDIA] = true;
+      r.Tick(20);
+      if (freeze) {
+        test_down[SWITCH_FREEZE] = true;
+        r.Tick(20);
+        test_down[SWITCH_FREEZE] = false;
+        r.Tick(20);
+      }
+      if (edit) {
+        *knob = 40000;
+        r.Tick(50);
+        CHECK(state.gain != 0);
+      }
+      const uint8_t gain = state.gain;
+      const uint8_t destination = state.assignable_cv_destination;
+      const uint8_t amount = state.assignable_cv_amount[0];
+      test_down[SWITCH_ASSIGN] = true;
+      r.Tick(4);
+      test_down[SWITCH_MEDIA] = false;
+      r.Tick(30);
+      CHECK(state.assignable_cv_destination == destination);
+      CHECK(state.assignable_cv_amount[0] == amount);
+      CHECK(state.media == (edit ? media : (media + 3) % 4));
+      const float feedback = ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK);
+      *knob = 20000;
+      r.Tick(50);
+      CHECK(state.assignable_cv_destination == 3);
+      CHECK(state.assignable_cv_amount[0] != amount);
+      CHECK(ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == feedback);
+      CHECK(state.gain == gain);
+    }
+  }
+  // [A] goes down as [M] is let go.
+  Rig r;
+  r.Tick(600);
+  test_down[SWITCH_ASSIGN] = true;
+  r.Tick(20);
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(4);
+  test_down[SWITCH_ASSIGN] = false;
+  r.Tick(30);
+  const uint8_t amount = state.assignable_cv_amount[0];
+  *knob = 40000;
+  r.Tick(50);
+  CHECK(state.gain != 0);
+  CHECK(state.assignable_cv_amount[0] == amount);
+}
+
 int main() {
   InitTestFpu();
   setbuf(stdout, NULL);
@@ -1817,5 +1877,6 @@ int main() {
   TestFreezeAtBoot();
   TestLiveFreezeKeepsSynthTimer();
   TestLowSupplyThawInSynthMode();
+  TestKnobOwner();
   return test_checker.failures() ? 1 : 0;
 }

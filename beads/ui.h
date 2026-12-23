@@ -160,6 +160,8 @@ class Ui {
   }
   
  private:
+  void HoldKnob(int i, Switch button);
+  void ReleaseKnobs(Switch button);
   bool chord_modifier(Switch button) const {
     return switches_.pressed(button) && !suppressed_press_[button];
   }
@@ -200,6 +202,7 @@ class Ui {
   BackgroundBufferBackup* background_buffer_backup_;
   
   PotController assignable_cv_pot_[MIX_PARAMETER_LAST];
+  Switch knob_button_[MIX_PARAMETER_LAST];  // Whose hold each knob is in.
   uint32_t storage_status_time_;
 
   static const Leds::Color media_palette_[4];

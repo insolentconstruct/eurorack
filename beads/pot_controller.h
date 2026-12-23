@@ -69,8 +69,12 @@ class PotController {
     offset_ = offset;
   }
   
+  inline bool held() const {
+    return state_ == POT_STATE_LOCKING || state_ == POT_STATE_HIDDEN_PARAMETER;
+  }
+
   inline void Lock() {
-    if (state_ == POT_STATE_LOCKING || state_ == POT_STATE_HIDDEN_PARAMETER) {
+    if (held()) {
       return;
     }
     was_catching_up_ = state_ == POT_STATE_CATCHING_UP;

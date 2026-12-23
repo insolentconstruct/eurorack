@@ -1080,6 +1080,11 @@ cases = [
     '      *mutable_item(max_delay / ItemType::bundle_size + i) = item(i);',
     '      *mutable_item(max_delay / ItemType::bundle_size + i) = item(i + 1);'),
   # #586: a hold during catch-up keeps the value being played.
+  # #605: a knob stays with the button that holds it.
+  ('TestKnobOwner', 'firmware', 'beads/ui.cc',
+    'if (!assignable_cv_pot_[i].held()) {', 'if (true) {'),
+  ('TestKnobOwner', 'firmware', 'beads/ui.cc',
+    '      HoldKnob(i, other);', ''),
   ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
     'if (!was_catching_up_) {',
     'if (true) {'),
