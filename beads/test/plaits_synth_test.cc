@@ -512,9 +512,11 @@ uint32_t HeldNotes(int model, bool sweep) {
 // would cut the word off and load a word bank in all six voices.
 void TestSpeechKeepsHarmonics() {
   test_checker.Start("TestSpeechKeepsHarmonics");
-  CHECK(PlaitsSynth::LatchesHarmonics(15));
-  CHECK(PlaitsSynth::LatchesHarmonics(99));
-  CHECK(!PlaitsSynth::LatchesHarmonics(8));
+  // Speech Sounds (98) has no words to cut off, so it follows TIME.
+  for (int model = 0; model < 100; ++model) {
+    CHECK(PlaitsSynth::LatchesHarmonics(model) ==
+        (model == 15 || model == 99));
+  }
   CHECK(HeldNotes(15, false) == HeldNotes(15, true));
   // The control: another model hears the sweep.
   CHECK(HeldNotes(8, false) != HeldNotes(8, true));

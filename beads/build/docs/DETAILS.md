@@ -49,8 +49,7 @@ Drizzlet can play six Mutable Instruments Plaits voices in place of the wavetabl
 - TIME, SIZE and SHAPE are Plaits' HARMONICS, TIMBRE and MORPH.
 - DRY/WET sets decay and FREEZE sustains, through Plaits' low-pass gate. As on Plaits, models with their own envelope bypass it: string, modal, drums, six-operator FM, square-wave chords and speech words.
 - SEED, SEED gates and DENSITY play notes as they play grains; each note takes the next of six voices. At DENSITY noon with SEED unpatched, the last voice drones until SEED plays a note.
-- The knobs and CVs of TIME, SIZE and SHAPE act on notes while they sound, as on Plaits, and each note keeps the random offsets its attenurandomizers gave it. As on Plaits, a 6-op FM note keeps the patch TIME picked when it was triggered, and a square-wave chords and arpeggios note keeps the chord TIME picked and the arpeggio pattern SIZE picked (in a drone both are live). Speech and LPC Words notes keep their TIME until the next note, so a word is not cut off; a drone follows TIME in every model.
-- The inharmonic string and string machine models follow the knobs and CV exactly as on Plaits. On a ringing string, moving TIME (dispersion) can switch the feedback tap at once; the string machine sets its filter and chorus from SIZE each block without smoothing, so a CV step is heard as a step.
+- The knobs and CVs of TIME, SIZE and SHAPE act on notes while they sound, as on Plaits, and each note keeps the random offsets its attenurandomizers gave it. The table below lists what each model reads live.
 - PITCH and its CV move the newest note while it sounds; earlier notes keep their pitch. The PITCH attenurandomizer offsets each note. Pitch scale applies; Random pitch steps does not.
 - REVERB, quality and stereo width work as usual.
 
@@ -61,6 +60,111 @@ While the Plaits synth plays, hold [A] and press FREEZE to step the bank. The fa
 - Yellow: filtered waveforms, phase distortion, three six-operator FM preset banks, wave terrain, string machine, square-wave chords and arpeggios.
 
 Green and red are Plaits' two original banks, described in the [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/); yellow holds the eight models added in [Plaits 1.2](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/firmware/).
+
+### Controls on a sounding note
+
+What each model does when a knob or CV moves. **live**: the sounding note changes. **note**: read when a note starts, so the next note takes it. **none**: no effect. Models 0-23 read their controls as stock Plaits does with TRIG patched; 28-99 are not in stock Plaits and read them as their own code does. Drizzlet differs only for Speech and LPC Words, whose notes keep TIME so a word is not cut off. A drone reads every control live.
+
+After **live**, a setting that switches instead of gliding is named, with (h) where it has hysteresis. Switches do not crossfade, apart from Speech's three synths, though a few glide briefly.
+
+| ID | Model | TIME | SIZE | SHAPE | Drizzlet differs |
+|---:|---|---|---|---|---|
+| 0 | VA + VCF | live | live | live |  |
+| 1 | Phase Distortion | live | live | live |  |
+| 2 | 6-Op FM Bank A | note (drone: patch (h)) | live | live (drone: LFO steps) |  |
+| 3 | 6-Op FM Bank B | note (drone: patch (h)) | live | live (drone: LFO steps) |  |
+| 4 | 6-Op FM Bank C | note (drone: patch (h)) | live | live (drone: LFO steps) |  |
+| 5 | Wave Terrain | live | live | live |  |
+| 6 | String Machine | live: chord (h) | live: chorus taps step | live |  |
+| 7 | Chiptune | note (drone: chord (h)) | note | live |  |
+| 8 | Virtual Analog | live | live | live |  |
+| 9 | Waveshaping | live | live | live |  |
+| 10 | Two-op FM | live | live | live |  |
+| 11 | Granular Formant | live | live | live |  |
+| 12 | Harmonic Oscillator | live | live | live |  |
+| 13 | Wavetable | live | live | live |  |
+| 14 | Chords | live: chord (h) | live | live |  |
+| 15 | Speech | live: synth crossfade, then word bank (h) | live | live | TIME: note |
+| 16 | Swarm | live | live | live: grain pitch law |  |
+| 17 | Filtered Noise | live | live | live |  |
+| 18 | Particle Noise | live | live | live |  |
+| 19 | Inharmonic String | live: feedback tap | live | live |  |
+| 20 | Modal Resonator | live | live | live |  |
+| 21 | Analog Bass Drum | live | live | live |  |
+| 22 | Analog Snare | live | live | live |  |
+| 23 | Analog Hi-hat | live | live | live |  |
+| 28 | Natural Speech | live (drone: word bank (h)) | live | note (drone: frame) |  |
+| 29 | Glisson | live | live: grain count | live |  |
+| 30 | GENDY | live: breakpoint count | live | live |  |
+| 31 | Scanned | live | live (drone: noise point) | live |  |
+| 32 | Pulsar | live | live | live |  |
+| 33 | Loopback | live | live | live |  |
+| 34 | Lockstep | live: PLL ratio | live | live |  |
+| 35 | Tapfield | live: register length | live | live |  |
+| 36 | Phase Weave | live | live | live |  |
+| 37 | Sideband Bank | live: partial count | live | live: partial count |  |
+| 38 | Attractor | live | live | live |  |
+| 39 | Undertow | live | live | live |  |
+| 40 | Reed Pipe | live | live | live |  |
+| 41 | Phase Flock | live | live | live |  |
+| 42 | Rulefield | live: automaton rule | live | live |  |
+| 43 | Spectral Spiral | live | none | live |  |
+| 44 | Z Filter | live: filter type (h) | live | live |  |
+| 45 | Toy | live: bit pattern | live | live |  |
+| 46 | CSaw | live | live | live |  |
+| 47 | Ring Mod | live | live | live |  |
+| 48 | Fold | live | live | live |  |
+| 49 | Buzz | live | live | live |  |
+| 50 | Dual Sync | live | live | live |  |
+| 51 | Granular Cloud | live | live | live |  |
+| 52 | Morph | live | live | live |  |
+| 53 | Noise Bank | live: algorithm (h) | live | live: quantize levels |  |
+| 54 | Particle Burst | live | live | live |  |
+| 55 | Saw Square | live | live | live |  |
+| 56 | Saw Swarm | live | live | live |  |
+| 57 | Vowel | live | live | live |  |
+| 58 | Harmonics | live | live | live |  |
+| 59 | VOSIM | live | live | live |  |
+| 60 | Plucked | note | live | note |  |
+| 61 | Blown | live | live | live |  |
+| 62 | Struck Bell | live | live | note |  |
+| 63 | Struck Drum | live | live | live |  |
+| 64 | Kick | live | live | live |  |
+| 65 | Snare | note | live | live |  |
+| 66 | Cymbal | live | live | live |  |
+| 67 | Wave Scan | live: wave mode (h) | live | live: wave bank (h) |  |
+| 68 | Wave Paraphonic | live: chord (h) | live | live |  |
+| 69 | Fluted | live: delay ratio steps | live | live |  |
+| 70 | Question Mark | live | live | live |  |
+| 71 | Virtual Analog Variant | live | live | live |  |
+| 72 | Bowed | live: bow position steps | live | live |  |
+| 73 | Sub Osc | live | live | live |  |
+| 74 | Digital Modulation | live: frame, at the next symbol | live | live |  |
+| 75 | Saw Comb | live | live | live |  |
+| 76 | Vowel FOF | live | live | live |  |
+| 77 | Raw FM | live | live | live |  |
+| 78 | Triple | live | live | live |  |
+| 79 | Bytebeat | live: formula value | live: formula value | live: formula |  |
+| 80 | Diatonic Chord | live: chord, voices | live | live |  |
+| 81 | Scale Stack | live: degree span | live | live |  |
+| 82 | Wavetable Diatonic Chord | live: chord, voices | live | live |  |
+| 83 | Wavetable Scale Stack | live: degree span | live | live |  |
+| 84 | Shakers | live: instrument, clearing it | live: ratchets start | live |  |
+| 85 | Brass | live: lip partial | live | live |  |
+| 86 | Helix | live: chord (h) | live | live |  |
+| 87 | Skins | live | live | live |  |
+| 88 | Circuit Zaps | live | live | live |  |
+| 89 | Metalwork | note | live | live |  |
+| 90 | Analog Clap | live | live | live |  |
+| 91 | Analog Percussion | live | live | live |  |
+| 92 | Freshets Formant | live | live | live |  |
+| 93 | BubbleTime | live: timing zone (h) | live | live: chord or interval (h) |  |
+| 94 | ZxPhase48k | live: logic zone (h), feedback tap | live: PWM sweep and rate | live: noise mode (h), detune |  |
+| 95 | ZxPulse48k | live: chord (h) | live | live: arp mode (h), clock divider |  |
+| 96 | Acid | live | live | live |  |
+| 97 | Supersaw Chords | live: chord (h) | live | live |  |
+| 98 | Speech Sounds | live | live | live |  |
+| 99 | LPC Words | live: word bank (h), restarting the word | live | note | TIME: note |
 
 ## Delay mode
 

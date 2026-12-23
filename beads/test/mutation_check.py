@@ -173,6 +173,12 @@ cases = [
     '      arpeggiator_.Clock(chords_.num_notes());\n'
     '    }\n'
     '    if (parameters.trigger & TRIGGER_RISING_EDGE) {'),
+  ('TestModelControls', 'plaits_controls', 'beads/blob/models/metalwork_engine.cc',
+    '  if (parameters.trigger & TRIGGER_RISING_EDGE) {',
+    '  if (true) {'),
+  ('TestModelControls', 'plaits_controls',
+    'beads/blob/models/bytebeat_engine.cc',
+    'parameters.morph', '0.5f'),
   ('TestClippedDrawKept', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
     'return x.value(NULL, 0, 1.0f, !x.has_cv);', 'return x.value();'),
   ('TestClippedDrawKept', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
@@ -4197,7 +4203,8 @@ for name, suite, source, before, after in cases:
 suite_costs = {
   'attack': (27, 2, 13), 'clouds': (28, 24, 14), 'delay': (4, 4, 4),
   'delay_mode': (26, 8, 23), 'firmware': (32, 5, 27), 'granular': (25, 2, 21),
-  'mix': (27, 2, 18), 'options': (4, 3, 4), 'plaits_synth': (6, 2, 2),
+  'mix': (27, 2, 18), 'options': (4, 3, 4), 'plaits_controls': (15, 17, 17),
+  'plaits_synth': (6, 2, 2),
   'processor': (24, 18, 17), 'resonator': (23, 3, 21), 'spectral': (38, 11, 11),
 }
 
