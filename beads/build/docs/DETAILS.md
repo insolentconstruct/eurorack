@@ -35,7 +35,7 @@ With PITCH modulation at zero, Abyss PITCH is off near noon. Either side adds su
 
 Oliverb is Parasites' Oliverb adapted for Beads, a modulated pitch-shifting reverb. It always runs at Parasites' 32 kHz; the quality sets input clipping and the quality to return to. TIME sets pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls modulation rate and REVERB controls modulation depth. FREEZE holds the loop while pitch shift and modulation continue. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold.
 
-Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. At DENSITY noon with SEED unpatched, the last voice drones. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
+Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
 
 Synth start selects Automatic (Stock), starting after ten seconds with both inputs unpatched, or Manual. With inputs unpatched and FREEZE off, hold [A] about a second and a half and release to start; repeat to stop. Patching an input stops it once FREEZE is off. With an input patched, the same hold restarts automatic gain. The hold acts on release, and not at all if a knob or button was used while [A] was down.
 
@@ -48,7 +48,7 @@ Drizzlet can play six Mutable Instruments Plaits voices in place of the wavetabl
 - FEEDBACK selects one of eight models in the current bank.
 - TIME, SIZE and SHAPE are Plaits' HARMONICS, TIMBRE and MORPH.
 - DRY/WET sets decay and FREEZE sustains, through Plaits' low-pass gate. As on Plaits, models with their own envelope bypass it: string, modal, drums, six-operator FM, square-wave chords and speech words.
-- SEED, SEED gates and DENSITY play notes as they play grains; each note takes the next of six voices. At DENSITY noon with SEED unpatched, the last voice drones until SEED plays a note.
+- SEED, SEED gates and DENSITY play notes as they play grains; each note takes the next of six voices. As in the wavetable synth's grains, DENSITY at noon with SEED unpatched plays no new notes; a SEED press still plays one (after power-on, the first press only releases the SEED latch). Square-wave chords have no decay: each note sounds until its voice takes another, at noon too.
 - PITCH, its CV and its attenurandomizer set each note's pitch. Pitch scale applies; Random pitch steps does not.
 - REVERB, quality and stereo width work as usual.
 
@@ -66,7 +66,7 @@ Delay mode: Auto (Stock) enters delay at SIZE fully clockwise. Disabled keeps gr
 
 ## Stereo width
 
-Hold [A] and turn DRY/WET to set grain width; release to save. At the bottom of the knob it is Stock; turn upwards to enable width, reaching full random spread clockwise. Minimum width preserves stereo position and centres mono. Each grain retains its pan, even at maximum DENSITY. The Plaits drone and Rings' stereo spread follow width changes while they sound. [A] meters green through yellow to red; tapping [A] alone changes quality. Once width is enabled, tap [M] past the three stock destinations to WIDTH, with all mix LEDs pulsing; CV input 7 then adds width. Custom assignments work. Stock retains routing and pan rounding.
+Hold [A] and turn DRY/WET to set grain width; release to save. At the bottom of the knob it is Stock; turn upwards to enable width, reaching full random spread clockwise. Minimum width preserves stereo position and centres mono. Each grain retains its pan, even at maximum DENSITY. Rings' stereo spread follows width changes while it sounds. [A] meters green through yellow to red; tapping [A] alone changes quality. Once width is enabled, tap [M] past the three stock destinations to WIDTH, with all mix LEDs pulsing; CV input 7 then adds width. Custom assignments work. Stock retains routing and pan rounding.
 
 ## Grain diffusion
 
@@ -236,7 +236,7 @@ Oliverb always runs at Parasites' 32 kHz. In Oliverb the quality sets input clip
 
 If a Hygrostat profile assigns Processor to [A]+SEED or [A]+FREEZE, hold [A] and press the assigned button to switch to Spectral. Repeat to return to the previous engine. After booting into Spectral, the shortcut returns to Granular. Each selection saves. Once the new engine is ready, [A] shows its Processor colour, then returns to quality. Two red flashes signal a refused switch, for example while FREEZE is held or an engine is switching. During Plaits or Rings play, [A]+FREEZE still steps the bank or polyphony. While [A] stays held, SEED and FREEZE can be pressed again without re-holding [A]; a new action's colour replaces a red warning that is still flashing.
 
-Synth Plaits plays six Plaits voices instead of the wavetable synth: FEEDBACK picks one of the eight models in the current bank, TIME, SIZE and SHAPE set HARMONICS, TIMBRE and MORPH, DRY/WET sets the decay and FREEZE sustains, except for models with their own envelope. With DENSITY at noon and SEED unpatched the last voice drones until SEED plays a note. The models in each bank are listed in "Plaits synth" above.
+Synth Plaits plays six Plaits voices instead of the wavetable synth: FEEDBACK picks one of the eight models in the current bank, TIME, SIZE and SHAPE set HARMONICS, TIMBRE and MORPH, DRY/WET sets the decay and FREEZE sustains, except for models with their own envelope. The models in each bank are listed in "Plaits synth" above.
 
 Synth Rings, with the Rings synth installed, plays Rings' resonator. While it plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red). Its knobs and twelve models are listed under [Rings](FEATURES.md#rings).
 
@@ -244,7 +244,7 @@ Synth start Manual: the synth never starts by itself. It needs both audio inputs
 
 Limiter Off lets loud peaks clip.
 
-Stereo width is not on the pages: hold [A] and turn DRY/WET, then release [A] to save. Fully CCW is Stock; turn clockwise to spread the grains wider, up to a full random spread fully CW. New grains take the new width; the Plaits drone and Rings follow it while they sound. When width is on, short presses of [M] add WIDTH after the three mix destinations of the assignable CV input (7); all three mix LEDs pulse together for WIDTH.
+Stereo width is not on the pages: hold [A] and turn DRY/WET, then release [A] to save. Fully CCW is Stock; turn clockwise to spread the grains wider, up to a full random spread fully CW. New grains take the new width; Rings follows it while it sounds. When width is on, short presses of [M] add WIDTH after the three mix destinations of the assignable CV input (7); all three mix LEDs pulse together for WIDTH.
 
 ## Reporting an options problem
 

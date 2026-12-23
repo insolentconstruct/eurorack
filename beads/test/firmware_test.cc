@@ -2336,6 +2336,8 @@ void TestPlaitsSynthSelection() {
     settings.set_synth(plaits);
     settings.SaveState();
     r.Reboot(false);
+    // DENSITY at noon would play nothing.
+    PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
     CHECK(ui.synth() == bool(plaits));
     r.Settle();
     CHECK(!synth_mode);
@@ -2378,6 +2380,7 @@ void TestPlaitsSynthSelection() {
       }
     }
   }
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
 }
 
 // A square wave in, with a main loop step and a SysTick every four blocks.
@@ -3131,6 +3134,8 @@ void TestSynthStopClearsReverb() {
         settings.set_synth(plaits);
         ui.LoadOptions();
         PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 60000;
+        // DENSITY at noon would play nothing.
+        PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
         StartSelfPlay(&r, path == 1);
         CHECK(synth_mode);
         r.Tick(500, true);
@@ -3163,6 +3168,7 @@ void TestSynthStopClearsReverb() {
       }
     }
   }
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
 }
 
 void TestPitchNotchLaw() {
@@ -3727,7 +3733,7 @@ void TestAttackTriggers() {
     CHECK(!processor.delay_controller_.test_synchronized());
   }
   PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 32768;
-  // The wavetable synth plays its grains, and Plaits drones at noon.
+  // The wavetable synth plays its grains, and Plaits is silent at noon.
   for (int plaits = 0; plaits < 2; ++plaits) {
     Rig s(false, true);
     settings.set_attack_mode(ATTACK_MODE_SNAP_AND_TRIGGER);
@@ -3739,7 +3745,7 @@ void TestAttackTriggers() {
     CHECK(synth_mode);
     if (plaits) {
       RunBlocks(&s, 100);
-      CHECK(plaits_synth.drone_);
+      const int voice = plaits_synth.active_voice_;
       // Hits on an input patched while FREEZE keeps the synth playing.
       ui.set_freeze_button_state(true);
       s.left = s.right = true;
@@ -3750,7 +3756,7 @@ void TestAttackTriggers() {
         RunBlocks(&s, 4);
         s.audio = 0x1000000;
         RunBlocks(&s, 1200);
-        CHECK(synth_mode && plaits_synth.drone_);
+        CHECK(synth_mode && plaits_synth.active_voice_ == voice);
       }
       ui.set_freeze_button_state(false);
     } else {
@@ -3936,12 +3942,37 @@ void StartPlaits(Rig* r) {
   r->Settle();
 }
 
-// The model the drone plays with FEEDBACK at this pot value.
+// The model a SEED press plays with FEEDBACK at this pot value.
 int PlaitsModel(Rig* r, uint16_t feedback) {
   PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = feedback;
   r->Tick(50, true);
-  CHECK(synth_mode && plaits_synth.drone_);
+  // Twice: SEED is latched at power-on, and the first press releases it.
+  for (int press = 0; press < 2; ++press) {
+    test_down[SWITCH_SEED] = true;
+    r->Tick(50, true);
+    test_down[SWITCH_SEED] = false;
+    r->Tick(50, true);
+  }
+  CHECK(synth_mode);
   return plaits_synth.patch_[plaits_synth.active_voice_].model;
+}
+
+// Whether half a second of output stays below -100 dBFS.
+bool Silent(Rig* r) {
+  bool silent = true;
+  for (int ms = 0; ms < 500; ++ms) {
+    // As Rig::Tick, checking all four callbacks.
+    RunMainLoop();
+    for (int block = 0; block < 4; ++block) {
+      r->Block();
+      for (size_t i = 0; i < codec.block_size_; ++i) {
+        silent = silent && fabs(double(r->out[i].l)) < 21475.0 &&
+            fabs(double(r->out[i].r)) < 21475.0;
+      }
+    }
+    SysTick_Handler();
+  }
+  return silent;
 }
 
 // Plaits banks (#190): a blank sector plays green; [A]+FREEZE steps red,
@@ -3954,6 +3985,15 @@ void TestPlaitsBankProfile() {
   settings.set_synth(SYNTH_PLAITS);
   settings.SaveState();
   StartPlaits(&r);
+  // DENSITY at noon with SEED latched plays nothing, nor does the first press,
+  // which only releases the latch.
+  const int idle_voice = plaits_synth.active_voice_;
+  CHECK(Silent(&r));
+  test_down[SWITCH_SEED] = true;
+  CHECK(Silent(&r));
+  test_down[SWITCH_SEED] = false;
+  CHECK(Silent(&r));
+  CHECK(synth_mode && plaits_synth.active_voice_ == idle_voice);
   CHECK(PlaitsModel(&r, 65535) == 15);
   CHECK(PlaitsModel(&r, 0) == 8);
   test_down[SWITCH_FREEZE] = true;
