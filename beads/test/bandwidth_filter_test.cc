@@ -529,6 +529,9 @@ void TestBandwidthHandoffs() {
     ++blocks;
   }
   CHECK(r->processor.delay_mode_transition_ > 0.0f);
+  // The last block of grains has opened the filter with the mode fade: the
+  // reset removes nothing from the reverb input.
+  CHECK(filter.wet_ < 1.0e-5f);
   r->Run(4000);
   CHECK(filter.bypassed());
   r->parameters.size.has_cv = true;
@@ -585,6 +588,33 @@ void TestBandwidthKnob() {
     CHECK(grains == off_grains);
     KnobHash(false, 0.6f * side, &grains);
     CHECK(grains != off_grains);
+  }
+}
+
+uint32_t SpectralHash(int value, int media, int mono) {
+  Rig* r = new Rig;
+  r->processor.set_bandwidth(value);
+  r->processor.set_spectral(true);
+  r->processor.Configure(Processor::Media(media), mono);
+  r->frequency = 6000.0f;
+  r->parameters.size.attenuverter = -1.0f;
+  const std::vector<FloatFrame> audio = r->Capture(3000);
+  // Silence would match silence.
+  if (!value) {
+    CHECK(MaxStep(audio, 1) > 0.001f);
+  }
+  delete r;
+  return Hash(2166136261u, audio);
+}
+
+void TestBandwidthSpectral() {
+  test_checker.Start("TestBandwidthSpectral");
+  for (int media = 0; media < 4; ++media) {
+    for (int mono = 0; mono < 2; ++mono) {
+      const uint32_t off = SpectralHash(0, media, mono);
+      CHECK(SpectralHash(1, media, mono) == off);
+      CHECK(SpectralHash(2, media, mono) == off);
+    }
   }
 }
 
@@ -703,6 +733,7 @@ int main(int argc, char** argv) {
     { "TestBandwidthClicks", TestBandwidthClicks },
     { "TestBandwidthHandoffs", TestBandwidthHandoffs },
     { "TestBandwidthKnob", TestBandwidthKnob },
+    { "TestBandwidthSpectral", TestBandwidthSpectral },
     { "TestBandwidthFrozen", TestBandwidthFrozen },
     { "TestBandwidthInput", TestBandwidthInput },
 #endif  // BANDWIDTH_GOLDEN_CAPTURE

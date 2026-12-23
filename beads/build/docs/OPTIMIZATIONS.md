@@ -213,11 +213,12 @@ against the previous build with the same profile: with no other options,
 output and instructions per audio block are identical, and the stock
 `Processor::Process` paths disassemble the same. With the gentle mix law, alone
 or with TIME scan, the output is identical and a block runs 0 to 16 more
-instructions; with Send mix, 0 to 11 more. The options block is larger by the
+instructions; with Send mix, up to 13 more (some FREEZE fade blocks, up to 47
+fewer). The options block is larger by the
 inlined filters. With **Grains
 too** and the knob at noon a filter returns before any per-sample work; a
-steady block still runs 307 more instructions than stock when it is the only
-option (444 with **Grains and input**), as any option switches to the options
+steady block still runs 308 more instructions than stock when it is the only
+option (441 with **Grains and input**), as any option switches to the options
 block. Cycles and stack are not
 measured ([TESTING.md](TESTING.md#grain-bandwidth-timing-not-yet-measured)).
 

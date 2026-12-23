@@ -498,18 +498,16 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     FloatFrame resonated[resonator ? size : 1];
     const FloatFrame* recorded = in;
     // Ahead of the recording and the resonator; the dry signal is not filtered.
-    const bool filter_input =
-        filtering && (options_ & OPTION_FLAG_INPUT_BANDWIDTH);
-    FloatFrame filtered[filter_input ? size : 1];
-    if (filter_input) {
+    // dry_signal holds the copy: it is free until the grains have read it.
+    if (filtering && (options_ & OPTION_FLAG_INPUT_BANDWIDTH)) {
       // Exact bypass 1 ms before delay mode, so the recording has no step.
       const float limit = std::max(
           -kBandwidthSlewRate * (delay_mode_transition_ + 0.001f), 0.0f);
       float target = bandwidth;
       CONSTRAIN(target, -limit, limit);
-      copy(&in[0], &in[size], &filtered[0]);
-      input_bandwidth_filter_.Process(target, sr, filtered, size);
-      recorded = filtered;
+      copy(&in[0], &in[size], &dry_signal[0]);
+      input_bandwidth_filter_.Process(target, sr, dry_signal, size);
+      recorded = dry_signal;
     }
     if (resonator && !resonator_before_bloom &&
         (options_ & OPTION_FLAG_RESONATOR_INPUT)) {
@@ -585,13 +583,14 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     }
   }
 
-  // After the diffuser, outside the feedback loop.
-  if (filtering) {
-    bandwidth_filter_.Process(bandwidth, sr, out, size);
-  }
-
   const float wet_fade = SmoothStep(
       std::min(1.0f, fabsf(delay_mode_transition_) / kDelayModeFadeTime));
+
+  // After the diffuser, outside the feedback loop. It opens with the mode fade,
+  // so that the reset in delay mode removes nothing from the reverb input.
+  if (filtering) {
+    bandwidth_filter_.Process(bandwidth * wet_fade, sr, out, size);
+  }
 
   // Dry/wet balance; the gentle law makes the wet side linear.
   const float post_gain_dry = 0.75f;
