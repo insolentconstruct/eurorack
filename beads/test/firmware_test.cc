@@ -881,6 +881,17 @@ void TestCueAtTickZero() {
         ui.leds_.intensity_[LED_ASSIGN_1 + i] == 255;
   }
   CHECK(lit < pages);
+  // The delay cue alone, on the zero tick: red for 150 ms.
+  settings.SetFeatureValue(FEATURE_DELAY_CUE, 1);
+  ui.gestures_.cue_active_ = false;
+  system_clock.Init();
+  ui.set_delay_active(!ui.delay_active_);
+  r.Tick(149, false);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+        !ui.leds_.intensity_[LED_MEDIA_G]);
+  r.Tick(1, false);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] != 255 ||
+        ui.leds_.intensity_[LED_MEDIA_G]);
 }
 
 void TestFaultCue() {
