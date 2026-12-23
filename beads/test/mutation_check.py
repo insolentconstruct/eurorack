@@ -1083,6 +1083,9 @@ cases = [
   ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
     'if (!was_catching_up_) {',
     'if (true) {'),
+  # Unlocking a knob that is not held changes nothing.
+  ('TestUnlockUnheld', 'pot', 'beads/pot_controller.h',
+    '} else if (state_ == POT_STATE_LOCKING) {', '} else {'),
 
 
 ]
