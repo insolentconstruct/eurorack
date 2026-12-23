@@ -321,12 +321,15 @@ void TestVoiceAllocation() {
 // releases the latch, and after the last note decays.
 void TestNoonSilent() {
   test_checker.Start("TestNoonSilent");
-  for (int model = 0; model < kNumPlaitsModels; ++model) {
+  // Every model at the shortest decay, then square-wave chords (7) at the
+  // longest, as DRY/WET does not reach their hold.
+  for (int run = 0; run <= kNumPlaitsModels; ++run) {
+    const int model = run < kNumPlaitsModels ? run : 7;
     Reset();
     Controls c;
     c.mix.feedback = ModelCentre(model);
     c.mix.reverb_amount = 0.0f;
-    c.mix.dry_wet = 0.0f;
+    c.mix.dry_wet = run < kNumPlaitsModels ? 0.0f : 1.0f;
     FloatFrame out[kBlockSize];
     // Power-on, the first press, a note at noon, long after it.
     double energy[4] = { };
