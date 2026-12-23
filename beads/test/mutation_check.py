@@ -2156,6 +2156,13 @@ cases = [
   ('TestSteppedDivisionsSunnyTape', 'delay_mode',
     'beads/dsp/granular_processor.h',
     'output |= *in;', 'output |= j == 0 && *in;'),
+  ('TestSteppedDivisionsGrains', 'delay_mode',
+    'beads/dsp/processor_options.cc',
+    'trigger_generator_.Render(\n        seed_button_state,\n'
+    '        seed_input,\n        density.base,',
+    'trigger_generator_.Render(\n        seed_button_state,\n'
+    '        seed_input,\n'
+    '        options_ & OPTION_FLAG_STEPPED_DIVISIONS ? 0.6f : density.base,'),
   ('TestSteppedDivisionsProcessor', 'delay_mode',
     'beads/dsp/processor_options.cc',
     'if (options_ & OPTION_FLAG_STEPPED_DIVISIONS) {', 'if (false) {'),

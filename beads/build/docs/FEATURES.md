@@ -175,7 +175,7 @@ What a cable in the **SEED** input does while **SEED** is latched.
 
 ### Clocked divisions
 
-**Hygrostat.** With a clocked or tapped delay, turning **DENSITY** normally blends from one division of the clock to the next, so both can sound at once. **Stepped** plays one division at a time, with a short fade between them. CV on **DENSITY** steps the same way. Turning past several divisions passes through each of them. **FREEZE** loops play as on stock, blending too. In Sunny tape, **FREEZE** stops recording on the 24 kHz sample grid, as on stock. If **FREEZE** rises on the second sample of a 48 kHz pair, playback uses the first sample's live division mix for that one 24 kHz frame.
+**Hygrostat.** With a clocked or tapped delay, turning **DENSITY** normally blends from one division of the clock to the next, so both can sound at once. **Stepped** plays one division at a time, with a short fade between them. CV on **DENSITY** steps the same way. Turning past several divisions passes through each of them. **FREEZE** loops play as on stock, blending too: **FREEZE** during a fade between divisions cuts it over to that blend at once. In Sunny tape, **FREEZE** stops recording on the 24 kHz sample grid, as on stock. If **FREEZE** rises on the second sample of a 48 kHz pair, playback uses the first sample's live division mix for that one 24 kHz frame.
 
 ### Delay feedback
 

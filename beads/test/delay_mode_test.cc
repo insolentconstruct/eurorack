@@ -1856,6 +1856,31 @@ void TestSteppedDivisionsSunnyTape() {
   }
 }
 
+// Grains while DENSITY and its CV move, with FREEZE.
+std::vector<float> SteppedGrains(bool stepped) {
+  stmlib::Random::Seed(11);
+  Rig r;
+  r.processor.set_stepped_divisions(stepped);
+  r.processor.Configure(Processor::MEDIA_DIGITAL, false);
+  r.parameters.size.base = 0.3f;
+  r.amplitude = 0.25f;
+  std::vector<float> audio;
+  for (int i = 0; i < 6000; ++i) {
+    r.density.base = i < 2000 ? 0.85f : (i < 4000 ? 0.95f : 0.172f);
+    r.density.cv = i >= 1000 && i < 3000 ? 0.07f : 0.0f;
+    r.frozen = i >= 5000;
+    r.Block(&audio);
+  }
+  return audio;
+}
+
+void TestSteppedDivisionsGrains() {
+  test_checker.Start("TestSteppedDivisionsGrains");
+  const std::vector<float> stock = SteppedGrains(false);
+  CHECK(Rms(stock) > 0.01f);
+  CHECK(SteppedGrains(true) == stock);
+}
+
 int main(int argc, char** argv) {
   setbuf(stdout, NULL);
   const HostTest tests[] = {
@@ -1893,6 +1918,7 @@ int main(int argc, char** argv) {
     { "TestSteppedDivisionsThaw", TestSteppedDivisionsThaw },
     { "TestSteppedDivisionsSunnyTape", TestSteppedDivisionsSunnyTape },
     { "TestSteppedDivisionsProcessor", TestSteppedDivisionsProcessor },
+    { "TestSteppedDivisionsGrains", TestSteppedDivisionsGrains },
   };
   const int result = RunHostTests(argc, argv, tests,
       sizeof(tests) / sizeof(tests[0]));
