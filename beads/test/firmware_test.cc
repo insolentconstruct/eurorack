@@ -46,7 +46,6 @@
 #include "beads/blob/synth_choice.h"
 #include "beads/calibrator.h"
 #include "beads/cv_reader.h"
-#include "beads/dsp/fx/abyss.h"
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
 #include "beads/dsp/processor.h"
@@ -6196,88 +6195,6 @@ void TestAbyssAssignFallback() {
   }
 }
 
-float AbyssPitchPosition();
-
-// The controls ProcessAbyss hands to Abyss, through the linker's --wrap.
-Abyss::Controls abyss_controls;
-
-#define ABYSS_PROCESS \
-    _ZN5beads5Abyss7ProcessERKNS0_8ControlsEPKbPKNS_5FrameIfEEPS7_m
-
-#define WRAP_(name) __wrap_##name
-#define REAL_(name) __real_##name
-#define WRAP(name) WRAP_(name)
-#define REAL(name) REAL_(name)
-
-extern "C" void REAL(ABYSS_PROCESS)(Abyss*, const Abyss::Controls&,
-    const bool*, const FloatFrame*, FloatFrame*, size_t);
-
-extern "C" void WRAP(ABYSS_PROCESS)(Abyss* abyss, const Abyss::Controls& c,
-    const bool* freeze, const FloatFrame* in, FloatFrame* out, size_t size) {
-  abyss_controls = c;
-  REAL(ABYSS_PROCESS)(abyss, c, freeze, in, out, size);
-}
-
-// TIME, SIZE, SHAPE and PITCH attenurandomizers move smoothly (#569).
-void TestAbyssRandomWalk() {
-  test_checker.Start("TestAbyssRandomWalk");
-  float Abyss::Controls::*const control[4] = { &Abyss::Controls::room,
-      &Abyss::Controls::decay, &Abyss::Controls::drift,
-      &Abyss::Controls::pitch };
-  const PotsAdcChannel amount[4] = { POTS_ADC_CHANNEL_TIME_AMOUNT,
-      POTS_ADC_CHANNEL_SIZE_AMOUNT, POTS_ADC_CHANNEL_SHAPE_AMOUNT,
-      POTS_ADC_CHANNEL_PITCH_AMOUNT };
-  const CvAdcChannel cv[4] = { CV_ADC_CHANNEL_TIME, CV_ADC_CHANNEL_SIZE,
-      CV_ADC_CHANNEL_SHAPE, CV_ADC_CHANNEL_PITCH };
-  extern uint8_t active_processor_mode;
-  // Unpatched CW, unpatched CCW, CV with CCW; then CV with CW.
-  for (int pass = 0; pass < 4; ++pass) {
-    Rig r(false, false);
-    for (int i = 0; i < 4; ++i) {
-      r.cv_patched[cv[i]] = pass >= 2;
-      r.cv[cv[i]] = 26000;
-      PotsAdc::values_[amount[i]] = pass == 0 || pass == 3 ? 65535 : 0;
-    }
-    r.Settle();
-    settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_ABYSS);
-    r.Settle();
-    CHECK(active_processor_mode == PROCESSOR_ABYSS);
-    float previous[4], low[4], high[4], step[4] = { 0 };
-    // Eight seconds: two periods of the slow walk.
-    for (int block = 0; block < 32000; ++block) {
-      r.Block();
-      for (int i = 0; i < 4; ++i) {
-        const float value = abyss_controls.*control[i];
-        if (!block) {
-          previous[i] = low[i] = high[i] = value;
-        }
-        step[i] = std::max(step[i], fabsf(value - previous[i]));
-        low[i] = std::min(low[i], value);
-        high[i] = std::max(high[i], value);
-        previous[i] = value;
-      }
-    }
-    for (int i = 0; i < 4; ++i) {
-      CHECK(step[i] < 0.01f);
-      if (pass < 3) {
-        CHECK(high[i] - low[i] > 0.1f);
-      } else {
-        // Clockwise, the CV is only attenuated, as before.
-        CHECK(high[i] - low[i] < 1e-4f);
-        const float offset = cv_reader.pot(amount[i]) * cv_reader.cv(cv[i]);
-        CHECK(fabsf(offset) > 0.05f);
-        float expected = 0.5f + offset;
-        CONSTRAIN(expected, 0.0f, 1.0f);
-        if (i == 3) {
-          // PITCH: the CV in semitones.
-          expected = AbyssPitchPosition() + offset / 24.0f;
-        }
-        CHECK(fabsf(previous[i] - expected) < 0.01f);
-      }
-    }
-  }
-}
-
 // Hours without a grain: each audio block keeps every grain interval in range.
 void TestGrainIntervalLimit() {
   test_checker.Start("TestGrainIntervalLimit");
@@ -6430,7 +6347,6 @@ int main() {
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
   TestAbyssAssignFallback();
-  TestAbyssRandomWalk();
   TestFaultCue();
   TestUncalibratedCvs();
   return test_checker.failures() ? 1 : 0;

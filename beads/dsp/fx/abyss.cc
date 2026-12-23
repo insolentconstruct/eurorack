@@ -230,8 +230,7 @@ float Abyss::Shift(const float* samples, float* phase,
 void Abyss::Process(const Controls& c, const bool* freeze,
     const FloatFrame* in, FloatFrame* out, size_t size) {
   const float room_target = 0.24f + 0.76f * c.room;
-  const bool first_block = room_ < 0.0f;
-  if (first_block) {
+  if (room_ < 0.0f) {
     room_ = room_target;
     wet_ = c.mix;
   }
@@ -292,17 +291,6 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     length[i] = line_time[i] * sample_rate_;
     phase_step[i] = drift_rate[i] * (0.3f + 2.7f * c.drift) * seconds;
   }
-  // Depth and gains move the output directly: ramp them over the block.
-  if (first_block) {
-    depth_ = depth;
-    copy(gain, gain + kLines, gain_);
-  }
-  const float ramp = 1.0f / float(size);
-  const float depth_step = (depth - depth_) * ramp;
-  float gain_step[kLines];
-  for (int i = 0; i < kLines; ++i) {
-    gain_step[i] = (gain[i] - gain_[i]) * ramp;
-  }
   for (int i = 0; i < kDiffusionStages; ++i) {
     diffusion_delay[i] = int(diffuser_time[i] * sample_rate_);
   }
@@ -329,7 +317,6 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float right = Diffuse(3, Diffuse(2, feedback_input * in[i].r,
         diffusion_delay[2], intensity), diffusion_delay[3], intensity);
 
-    depth_ += depth_step;
     float taps[kLines];
     for (int j = 0; j < kLines; ++j) {
       phase_[j] += phase_step[j];
@@ -347,7 +334,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
       if (frozen_ == 1.0f) {
         tap = Read(lines_[j], line_size, write, frozen_delay_[j]);
       } else {
-        tap = Read(lines_[j], line_size, write, delay + depth_ * triangle);
+        tap = Read(lines_[j], line_size, write, delay + depth * triangle);
         if (frozen_ > 0.0f) {
           const float held = Read(lines_[j], line_size, write, frozen_delay_[j]);
           tap += frozen_ * (held - tap);
@@ -400,8 +387,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
       const float excitation = j & 1 ? right : left;
       const float sign = j & 2 ? -1.0f : 1.0f;
       float sample = input_gain * sign * excitation
-          + (1.0f - frozen_) * (gain_[j] += gain_step[j]) * damped
-          + frozen_ * tap;
+          + (1.0f - frozen_) * gain[j] * damped + frozen_ * tap;
       CONSTRAIN(sample, -4.0f, 4.0f);
       lines_[j][j == 0 ? pitch_write_ : write_] = sample;
     }
@@ -443,8 +429,6 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     }
     diffusion_write_ = (diffusion_write_ + 1) & (kDiffuserSize - 1);
   }
-  depth_ = depth;
-  copy(gain, gain + kLines, gain_);
 }
 
 }  // namespace beads

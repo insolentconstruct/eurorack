@@ -25,5 +25,5 @@
 # -----------------------------------------------------------------------------
 #
 TARGET = abyss_test
-CC_FILES = abyss_test.cc abyss.cc units.cc random.cc resources.cc
+CC_FILES = abyss_test.cc abyss.cc units.cc
 include beads/test/host.mk
