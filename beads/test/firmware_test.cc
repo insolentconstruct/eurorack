@@ -844,6 +844,56 @@ void TestUncalibratedCvs() {
   CHECK(cv_reader.cv(CV_ADC_CHANNEL_PITCH) > 1.0f);
 }
 
+// A cue starting on the clock's zero tick shows for its full length.
+void TestCueAtTickZero() {
+  test_checker.Start("TestCueAtTickZero");
+  Rig r(false, true);
+  r.Settle();
+  system_clock.Init();
+  ui.gestures_.WarnProcessor();
+  ui.FlashOptionsPage(0);
+  ui.set_delay_active(!ui.delay_active_);
+  // The stale cue pass in the same millisecond leaves them current.
+  ui.cue_age_time_ = -1000;
+  ui.DoEvents();
+  CHECK(ui.gestures_.cue_active() && ui.options_flash_active_);
+  CHECK(ui.delay_cue_active_);
+  CHECK(!ui.gestures_.cue_time() && !ui.options_flash_time_);
+  CHECK(!ui.delay_cue_time_);
+  // The options page flash lights its knobs for 100 ms, to the last one.
+  r.Tick(1, true);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] == 255);  // The refusal.
+  CHECK(!ui.leds_.intensity_[LED_MEDIA_G]);
+  r.Tick(98, true);
+  CHECK(system_clock.milliseconds() == 99);
+  int lit = 0, pages = 0;
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    if (kOptionPages[0].leds & (1 << i)) {
+      ++pages;
+      lit += ui.leds_.intensity_[LED_ASSIGN_1 + i] == 255;
+    }
+  }
+  CHECK(pages && lit == pages);
+  r.Tick(1, true);
+  lit = 0;
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    lit += (kOptionPages[0].leds & (1 << i)) &&
+        ui.leds_.intensity_[LED_ASSIGN_1 + i] == 255;
+  }
+  CHECK(lit < pages);
+  // The delay cue alone, on the zero tick: red for 150 ms.
+  settings.SetFeatureValue(FEATURE_DELAY_CUE, 1);
+  ui.gestures_.cue_active_ = false;
+  system_clock.Init();
+  ui.set_delay_active(!ui.delay_active_);
+  r.Tick(149, false);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+        !ui.leds_.intensity_[LED_MEDIA_G]);
+  r.Tick(1, false);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] != 255 ||
+        ui.leds_.intensity_[LED_MEDIA_G]);
+}
+
 void TestFaultCue() {
   test_checker.Start("TestFaultCue");
   Rig r(false, true);
@@ -5341,10 +5391,10 @@ void TestSpectralRoundTrips() {
           PressMediaChord(&r, button);
           CHECK(settings.processor_mode() == target);
           CHECK(test_writes == writes + 2);
-          CHECK(ui.processor_cue_pending_ && !ui.gestures_.cue_time());
+          CHECK(ui.processor_cue_pending_ && !ui.gestures_.cue_active());
           r.Tick(300, true);
           CHECK(ui.active_processor_ == target && !transition.busy());
-          CHECK(!ui.processor_cue_pending_ && ui.gestures_.cue_time());
+          CHECK(!ui.processor_cue_pending_ && ui.gestures_.cue_active());
           const OptionValue expected = FindOptionValue(FEATURE_PROCESSOR, target);
           CHECK(ui.gestures_.cue().pulses == expected.pulses);
           CHECK(ui.leds_.intensity_[LED_MEDIA_R] == expected.color.r);
@@ -6347,6 +6397,7 @@ int main() {
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
   TestAbyssAssignFallback();
+  TestCueAtTickZero();
   TestFaultCue();
   TestUncalibratedCvs();
   return test_checker.failures() ? 1 : 0;
