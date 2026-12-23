@@ -261,6 +261,8 @@ cases = [
     '    processor.ClearHistory();\n', ''),
   ('TestGrainVoiceHistory', 'firmware', 'beads/beads.cc',
     'if (new_grain_voice != grain_voice_playing) {', 'if (true) {'),
+  ('TestGrainVoiceHistory', 'firmware', 'beads/dsp/granular_processor.h',
+    '    multitap_delay_.ResetFilters();\n', ''),
   ('TestGrainVoiceBackup', 'firmware', 'beads/beads.cc',
     'set_suspended(dedicated_reverb || new_grain_voice);',
     'set_suspended(dedicated_reverb);'),

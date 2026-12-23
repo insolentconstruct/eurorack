@@ -267,6 +267,7 @@ A prototype, off unless a Hygrostat profile turns it on; its CPU use has not bee
 * **PITCH** (knob and CV, 1 V/octave) is the voice's root. Its attenurandomizer scatters the grains' pitch.
 * **TIME**, **SIZE**, **DENSITY**, **FEEDBACK**, **DRY/WET**, **REVERB**, **SEED** and **FREEZE** work as for the grains. The dry signal is the voice, which plays on whatever SEED does.
 * Tapping **[A]** flashes red: your quality returns with the input. Nothing is autosaved, and the tape is cleared when the voice stops.
+* Holding **[A]** and turning **FEEDBACK** still sets the [input gain](#input-gain), heard once an input is patched.
 * The input level LED breathes and **[A]** shows Sunny tape's colour.
 * [Attacks](#attacks) finds no hits in the voice: **Snap** and **Snap and trigger** do nothing. [Recent notes](#random-pitch-steps) keeps no notes while it plays, so counter-clockwise **PITCH** scatters freely, as with no PITCH CV patched.
 

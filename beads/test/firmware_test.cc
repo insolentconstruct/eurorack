@@ -6718,12 +6718,17 @@ void TestGrainVoiceGrainOptions() {
 
 bool MarkedHistory() {
   return processor.processor_clean_tape_.previous_sample_.l != 0.0f ||
-      processor.processor_digital_.previous_sample_.l != 0.0f;
+      processor.processor_digital_.previous_sample_.l != 0.0f ||
+      processor.processor_clean_tape_.multitap_delay_.filter_[0].state_1_ !=
+          0.0f ||
+      processor.processor_digital_.multitap_delay_.filter_[1].state_2_ != 0.0f;
 }
 
 void MarkHistory() {
   processor.processor_clean_tape_.previous_sample_.l = 0.5f;
   processor.processor_digital_.previous_sample_.l = 0.5f;
+  processor.processor_clean_tape_.multitap_delay_.filter_[0].state_1_ = 0.5f;
+  processor.processor_digital_.multitap_delay_.filter_[1].state_2_ = 0.5f;
 }
 
 // Entering and leaving the voice drops the signal held in the feedback path,
