@@ -385,9 +385,6 @@ void Ui::Poll() {
     }
   }
 
-  if (!switches_.pressed(SWITCH_ASSIGN)) {
-    settings_->set_assignment_held(false);
-  }
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     PotController* p = &assignable_cv_pot_[i];
     if (!was_active && !options_.active() && p->editing_hidden_parameter()) {
@@ -396,7 +393,6 @@ void Ui::Poll() {
         gestures_.ProcessAmount(i, p,
             &press_time_[SWITCH_MEDIA]);
       } else if (chord_modifier(SWITCH_ASSIGN)) {
-        settings_->set_assignment_held(true);
         settings_->set_width_assigned(false);
         state->assignable_cv_destination = 3;
         state->assignable_cv_amount[i] = p->hidden_parameter() * 256.0f;
@@ -978,7 +974,11 @@ void Ui::DoEvents() {
       !settings_->write_locked() && !Flash::SupplyLow()) {
     // Bound unattended attempts if the storage itself fails.
     retry_options_save_ = false;
-    SaveOptions();
+    // Options only: [M] may be editing what State holds.
+    if (settings_->WriteOptions() && !settings_->state_refused()) {
+      options_save_refused_ = false;
+      FlashOptionsPage(options_save_page_);
+    }
   }
   if (queue_.idle_time() > 1000 && (mode_ == MODE_PANIC || mode_ == MODE_DISPLAY_AUTOSAVE)) {
     mode_ = MODE_NORMAL;

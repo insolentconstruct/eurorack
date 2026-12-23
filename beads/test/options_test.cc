@@ -6147,28 +6147,8 @@ void TestDampingTargetStorage() {
   Settings moved;
   CHECK(moved.Init(false) && moved.state().assignable_cv_destination == 2);
 
-  // Nothing saves an [M]+knob edit still held: not another writer of State,
-  // as the buffer backup's retry is, nor the release's own target change.
-  Rig held(false);
-  held.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
-  held.settings.set_resonator_assigned(true);
-  CHECK(held.settings.SaveState());
-  held.ui.set_resonator_available(true);
-  held.Tick(20, true);
-  held.Down(SWITCH_ASSIGN);
-  held.pot = 0.9f;
-  held.Tick(20, true);
-  CHECK(held.settings.state().assignable_cv_destination == 3);
-  CHECK(held.settings.SaveState());
-  Settings during;
-  CHECK(during.Init(false) && during.resonator_assigned());
-  CHECK(during.state().assignable_cv_destination == 0);
-  held.Up(SWITCH_ASSIGN);
-  Settings released;
-  CHECK(released.Init(false) && !released.target_assigned());
-  CHECK(released.state().assignable_cv_destination == 3);
-  // An options page's retry, falling due while [M] is held, with a State
-  // save owed.
+  // An options page's retry writes options only: not a State save owed, nor
+  // what [M] is editing when it falls due.
   Rig page(false);
   page.EnterPage(3);
   TestFlash().supply_low = true;
@@ -6185,11 +6165,14 @@ void TestDampingTargetStorage() {
   TestFlash().supply_low = false;
   page.Tick(1100, true);
   CHECK(!page.ui.retry_options_save_);
+  CHECK(page.ui.options_save_refused_);
   Settings retried_held;
   CHECK(retried_held.Init(false));
   CHECK(retried_held.state().assignable_cv_destination == 0);
   CHECK(retried_held.FeatureValue(FEATURE_BRIGHTNESS) == 3);
   page.Up(SWITCH_ASSIGN);
+  page.Tick(20, true);
+  CHECK(!page.ui.options_save_refused_);
   Settings after_release;
   CHECK(after_release.Init(false));
   CHECK(after_release.state().assignable_cv_destination == 3);

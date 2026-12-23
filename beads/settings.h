@@ -134,12 +134,14 @@ class Settings {
 
   // True when the current options are durable.
   bool SaveOptions();
+  // The options record alone, leaving a refused State save owed.
+  bool WriteOptions();
   inline uint32_t options_save_generation() const {
     return options_save_generation_;
   }
   // The last options save, a State save's included, was refused.
   inline bool options_refused() const { return options_refused_; }
-  // The last State save was: the next options save writes it too.
+  // The last State save was: the next SaveOptions writes it too.
   inline bool state_refused() const { return state_refused_; }
 
   inline OutputLimiterMode output_limiter_mode() const {
@@ -308,9 +310,6 @@ class Settings {
 
   CvRoute cv_route() const;
 
-  // An [M]+knob edit not yet released: saves keep the stored assignment.
-  inline void set_assignment_held(bool held) { assignment_held_ = held; }
-
   inline State* mutable_state() {
     return &state_;
   }
@@ -367,7 +366,6 @@ class Settings {
   void DefaultRecord(OptionsRecord* record) const;
   void LoadOptions();
   void PackRecord();
-  bool WriteOptions();
   void PackState();
   void ApplyProfile();
   uint8_t DefaultGain() const;
@@ -388,7 +386,6 @@ class Settings {
   uint32_t options_save_generation_;
   bool options_refused_;
   bool state_refused_;
-  volatile bool assignment_held_;
   bool record_durable_;  // The stored record is what boot loads.
   Profile profile_;
   bool profile_locked_;
