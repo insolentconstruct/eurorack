@@ -283,7 +283,10 @@ void Shakers::Render(
   const float sound_decay = RateCorrect(p.sound_decay);
 
   // The note transposes every resonance. Retuning per block rather than per
-  note_ratio_ = SemitonesToRatio(parameters.note - kShakersReferenceNote);
+  float semitones = parameters.note - kShakersReferenceNote;
+  // Inside SemitonesToRatio's table, as NoteToFrequency keeps it.
+  CONSTRAIN(semitones, -128.0f, 127.0f);
+  note_ratio_ = SemitonesToRatio(semitones);
   for (int i = 0; i < p.num_resonances; ++i) {
     float f = frequency_[i] * note_ratio_;
     CONSTRAIN(f, 1.0f, 0.49f * kSampleRate);
