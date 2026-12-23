@@ -6559,7 +6559,13 @@ void TestGrainVoiceMediaButton() {
   CHECK(settings.state().media == media && settings.state().gain == 20);
   CHECK(test_writes == writes && grain_voice_playing);
   CHECK(processor.media() == Processor::MEDIA_CLEAN_TAPE);
+  // Frozen with an input patched the voice plays on; a hold is stock's again.
+  PressFreeze(&r);
   r.left = true;
+  r.Settle();
+  r.HoldMedia(true);
+  CHECK(grain_voice_playing && settings.state().gain == 0);
+  PressFreeze(&r);
   r.Settle();
   CHECK(!grain_voice_playing && settings.state().media == media);
   CHECK(processor.media() == Processor::Media(media));

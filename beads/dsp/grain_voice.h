@@ -70,6 +70,7 @@ class GrainVoice {
   PlaitsVoice voice_;
   RandomWalkModulation timbre_modulation_;
   PitchQuantizer pitch_quantizer_;
+  float out_[plaits::kMaxBlockSize];  // Off the audio stack.
 
   DISALLOW_COPY_AND_ASSIGN(GrainVoice);
 };

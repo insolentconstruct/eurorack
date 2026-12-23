@@ -68,11 +68,10 @@ void GrainVoice::Render(
   patch.harmonics = patch.morph = 0.5f;
   patch.timbre = p->shape.value(&timbre_modulation_, size, 1.0f, true);
 
-  float out[size];
   voice_.Render(
-      patch, plaits::TRIGGER_UNPATCHED, false, 0.5f, 16, out, size);
+      patch, plaits::TRIGGER_UNPATCHED, false, 0.5f, 16, out_, size);
   for (size_t i = 0; i < size; ++i) {
-    in[i] = out[i] * kGrainVoiceGain;
+    in[i] = out_[i] * kGrainVoiceGain;
   }
 
   p->shape.base = delay ? 0.0f : kGrainVoiceShape;
