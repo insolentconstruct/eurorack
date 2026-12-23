@@ -188,6 +188,7 @@ void Ui::UpdateLeds() {
   triangle = triangle >= 256 ? 511 - triangle : triangle;
 
   bool adjusting_manual_gain = chord_modifier(SWITCH_MEDIA) && \
+      knob_button_[MIX_PARAMETER_FEEDBACK] == SWITCH_MEDIA && \
       assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].editing_hidden_parameter();
   
   switch (mode_) {
@@ -331,6 +332,7 @@ void Ui::OnSwitchPressed(const Event& e) {
     State* state = settings_->mutable_state();
     state->gate_output_mode = !state->gate_output_mode;
     settings_->SaveState();
+    // As stock, these [M] chords also end an [A] edit still releasing (#605).
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
       assignable_cv_pot_[i].Unlock();
     }
@@ -441,9 +443,11 @@ void Ui::ReleaseKnobs(Switch button) {
       assignable_cv_pot_[i].Unlock();
     }
   }
-  // The other button, pressed during this hold and still down, takes over.
+  // The other button, pressed during this hold and still down, takes over:
+  // not one already on its way up, whose tap this would swallow.
   const Switch other = button == SWITCH_MEDIA ? SWITCH_ASSIGN : SWITCH_MEDIA;
-  if (!ignore_release_[other] && !switches_.up(other)) {
+  if (!ignore_release_[other] &&
+      (switches_.pressed(other) || switches_.just_pressed(other))) {
     const int knobs = other == SWITCH_ASSIGN ? MIX_PARAMETER_LAST : 1;
     for (int i = 0; i < knobs; ++i) {
       HoldKnob(i, other);

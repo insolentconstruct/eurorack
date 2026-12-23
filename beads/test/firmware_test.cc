@@ -1818,20 +1818,57 @@ void TestKnobOwner() {
       CHECK(state.gain == gain);
     }
   }
-  // [A] goes down as [M] is let go.
+  // [A] goes down as [M] is let go, the press reported as the release is or
+  // before it.
+  for (int lead = 0; lead <= 4; lead += 4) {
+    Rig r;
+    r.Tick(600);
+    test_down[SWITCH_ASSIGN] = true;
+    r.Tick(20);
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(lead);
+    test_down[SWITCH_ASSIGN] = false;
+    r.Tick(30);
+    const uint8_t amount = state.assignable_cv_amount[0];
+    *knob = 40000;
+    r.Tick(50);
+    CHECK(state.gain != 0);
+    CHECK(state.assignable_cv_amount[0] == amount);
+  }
+  {
+    // [A] is tapped as [M] is let go: already on its way up at [M]'s release,
+    // it does not take the knob, and the tap steps the quality.
+    Rig r;
+    r.Tick(600);
+    const uint8_t media = state.media;
+    test_down[SWITCH_ASSIGN] = true;
+    r.Tick(20);
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(4);
+    test_down[SWITCH_ASSIGN] = false;
+    r.Tick(5);
+    test_down[SWITCH_MEDIA] = false;
+    r.Tick(3);
+    *knob = 40000;
+    r.Tick(30);
+    CHECK(state.media == (media + 3) % 4);
+  }
+  // While [M] still has the knob, a pressed [A] does not show the gain meter.
   Rig r;
   r.Tick(600);
+  uint8_t quality[3];
+  std::copy(&ui.leds_.intensity_[LED_MEDIA_R],
+      &ui.leds_.intensity_[LED_MEDIA_R] + 3, quality);
   test_down[SWITCH_ASSIGN] = true;
   r.Tick(20);
+  *knob = 40000;
+  r.Tick(50);
   test_down[SWITCH_MEDIA] = true;
   r.Tick(4);
   test_down[SWITCH_ASSIGN] = false;
-  r.Tick(30);
-  const uint8_t amount = state.assignable_cv_amount[0];
-  *knob = 40000;
-  r.Tick(50);
-  CHECK(state.gain != 0);
-  CHECK(state.assignable_cv_amount[0] == amount);
+  r.Tick(5);
+  CHECK(ui.assignable_cv_pot_[0].editing_hidden_parameter());
+  CHECK(std::equal(quality, quality + 3, &ui.leds_.intensity_[LED_MEDIA_R]));
 }
 
 int main() {
