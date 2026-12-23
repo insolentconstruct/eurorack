@@ -120,6 +120,7 @@ void ProcessGrainVoice(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 extern GrainVoice grain_voice;
 extern bool grain_voice_playing;
+void StartSelfPlay(bool voice);
 extern bool grain_voice_available;
 extern "C" void SysTick_Handler();
 
@@ -6550,6 +6551,19 @@ void TestGrainVoiceFreeze() {
   r.Advance(102);
   CHECK(grain_voice_playing);
 
+  // A gate after the last check, before the tape is cleared.
+  r.left = r.right = true;
+  r.Settle();
+  r.left = r.right = false;
+  TapeMark();
+  transition.Pause();
+  test_freeze_input = true;
+  StartSelfPlay(true);
+  CHECK(!grain_voice_playing && !TapeSilent());
+  test_freeze_input = false;
+  r.StartAutomatic();
+  CHECK(grain_voice_playing);
+
   // Frozen, an input patched: the voice plays on over the frozen tape.
   r.Settle();
   PressFreeze(&r);
@@ -6867,6 +6881,12 @@ void TestGrainVoiceMissingModel() {
   grain_voice_available = false;  // As the region loader finds it.
   r.StartAutomatic();
   CHECK(synth_mode && !grain_voice_playing && ui.synth_fault_);
+
+  // Where the six voices need that model too, another synth plays.
+  playable_synths = SynthMask(true, false, true);
+  ui.set_playable_synths(playable_synths);
+  r.Advance(2);
+  CHECK(ui.synth_fault_);
 }
 
 // Autosave is off with the voice; a recording saved before is kept, and a

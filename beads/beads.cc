@@ -1088,6 +1088,11 @@ void StartSelfPlay(bool voice) {
   if (background_buffer_backup.saving()) {
     background_buffer_backup.Process(false);
   }
+  // A FREEZE raised since the start was allowed keeps the recording.
+  if (ui.freeze_button_state() || freeze_input.Read()) {
+    ConfigureAndStartCodec(false, true);
+    return;
+  }
   processor.Configure(Processor::MEDIA_CLEAN_TAPE, true);
   grain_voice.Start(grain_voice_ram);
   ConfigureAndStartCodec(false, true, true);
@@ -1281,7 +1286,8 @@ void MonitorStateChange() {
       grain_voice_available && selected == SYNTH_PLAITS);
   const SynthEngine wanted = held ? transition.playing_synth() : selected;
   // A custom image can leave out the voice's model: the six voices play.
-  ui.set_synth_fault(selected == SYNTH_SILENT || (selected == SYNTH_PLAITS &&
+  // Without that model Plaits may not be playable either: go by the choice.
+  ui.set_synth_fault(selected == SYNTH_SILENT || (ui.synth() == SYNTH_PLAITS &&
       !grain_voice_available &&
       settings.FeatureValue(FEATURE_GRAIN_VOICE)));
   // FREEZE pressed or gated since the last block holds a handoff before it
