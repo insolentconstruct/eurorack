@@ -705,6 +705,8 @@ void TestRingsRandomWalk() {
           Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
       for (int i = 0; i < 3; ++i) {
         const float value = rendered_patch.*control[i];
+        // max() and min() would drop a NaN.
+        CHECK(value >= 0.0f && value <= 1.0f);
         if (block) {
           step[i] = max(step[i], fabsf(value - previous[i]));
         }
@@ -907,6 +909,9 @@ void Edges(int zone, const vector<Trajectory>& t, float* walk, float* jack) {
       *largest = max(*largest, fabsf(out[0] - held_out));
       *largest = max(*largest, fabsf(aux[0] - held_aux));
     }
+    // max() would drop a NaN.
+    CHECK(fabsf(out[0] - held_out) < 100.0f);
+    CHECK(fabsf(aux[0] - held_aux) < 100.0f);
   }
 }
 
