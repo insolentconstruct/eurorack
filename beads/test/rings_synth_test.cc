@@ -784,9 +784,10 @@ void ShapeSteps(int zone, bool lfo, float* step, float* jump) {
   }
 }
 
-// The SHAPE walk updates position once per block, as CV does: no further, and
-// with no larger jump in the output, than a full-scale LFO at its rate into
-// SHAPE CV, in every model and FX.
+// The SHAPE walk updates position once per block, as CV does. In every model and
+// FX, its largest block step is bounded by that of a full-scale LFO at its rate
+// into SHAPE CV, and the left channel's largest second difference at a block's
+// first sample is within 1.25 times the LFO's.
 void TestRingsShapeStep() {
   test_checker.Start("TestRingsShapeStep");
   for (int zone = 0; zone < kNumRingsZones; ++zone) {
