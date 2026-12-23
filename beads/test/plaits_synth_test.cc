@@ -317,7 +317,8 @@ void TestVoiceAllocation() {
 }
 
 // DENSITY at noon with SEED unpatched plays nothing, as the granular
-// processor: silent from power-on, and after the last note decays.
+// processor: silent from power-on with SEED latched, through the press that
+// releases the latch, and after the last note decays.
 void TestNoonSilent() {
   test_checker.Start("TestNoonSilent");
   for (int model = 0; model < kNumPlaitsModels; ++model) {
@@ -326,22 +327,24 @@ void TestNoonSilent() {
     c.mix.feedback = ModelCentre(model);
     c.mix.reverb_amount = 0.0f;
     c.mix.dry_wet = 0.0f;
-    c.seed = SEED_BUTTON_STATE_OFF;
     FloatFrame out[kBlockSize];
-    double energy[3] = { };  // Power-on, a note at noon, long after it.
-    for (int phase = 0; phase < 3; ++phase) {
+    // Power-on, the first press, a note at noon, long after it.
+    double energy[4] = { };
+    for (int phase = 0; phase < 4; ++phase) {
       int voice = synth.active_voice_;
-      if (phase == 1) {
+      // SEED is latched at power-on, so the first press only releases it.
+      c.seed = phase == 0 ? SEED_BUTTON_STATE_LOCKED : SEED_BUTTON_STATE_OFF;
+      if (phase == 1 || phase == 2) {
         // Held: six-operator FM needs a gate longer than one block.
         c.seed = SEED_BUTTON_STATE_ON;
-        voice = (voice + 1) % kNumPlaitsVoices;
+        voice = (voice + (phase == 2)) % kNumPlaitsVoices;
       }
       for (int block = 0; block < 40000; ++block) {
-        if (block == 100) {
+        if (block == 100 && phase) {
           c.seed = SEED_BUTTON_STATE_OFF;
         }
         Block(c, out);
-        if (phase == 0 || (phase == 1 ? block < 400 : block >= 36000)) {
+        if (phase < 2 || (phase == 2 ? block < 400 : block >= 36000)) {
           for (size_t i = 0; i < kBlockSize; ++i) {
             energy[phase] += out[i].l * out[i].l + out[i].r * out[i].r;
           }
@@ -349,12 +352,13 @@ void TestNoonSilent() {
       }
       CHECK(synth.active_voice_ == voice);
     }
-    printf("Noon model %2d: %.3g, note %.3g, after %.3g\n",
-        model, energy[0], energy[1], energy[2]);
+    printf("Noon model %2d: %.3g, press %.3g, note %.3g, after %.3g\n",
+        model, energy[0], energy[1], energy[2], energy[3]);
     CHECK(energy[0] < 1e-6);
-    CHECK(energy[1] > 1e-3);
+    CHECK(energy[1] < 1e-6);
+    CHECK(energy[2] > 1e-3);
     // Square-wave chords (7) have no decay once clocked, as on Plaits.
-    CHECK(model == 7 ? energy[2] > 1.0 : energy[2] < 1e-4);
+    CHECK(model == 7 ? energy[3] > 1.0 : energy[3] < 1e-4);
   }
 }
 

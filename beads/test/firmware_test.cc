@@ -3957,6 +3957,19 @@ int PlaitsModel(Rig* r, uint16_t feedback) {
   return plaits_synth.patch_[plaits_synth.active_voice_].model;
 }
 
+// Whether half a second of output stays below -100 dBFS.
+bool Silent(Rig* r) {
+  bool silent = true;
+  for (int ms = 0; ms < 500; ++ms) {
+    r->Tick(1, true);
+    for (size_t i = 0; i < codec.block_size_; ++i) {
+      silent = silent && fabs(double(r->out[i].l)) < 21475.0 &&
+          fabs(double(r->out[i].r)) < 21475.0;
+    }
+  }
+  return silent;
+}
+
 // Plaits banks (#190): a blank sector plays green; [A]+FREEZE steps red,
 // yellow, green, keeps FREEZE, survives power cycles; profiles pick the start.
 void TestPlaitsBankProfile() {
@@ -3967,6 +3980,15 @@ void TestPlaitsBankProfile() {
   settings.set_synth(SYNTH_PLAITS);
   settings.SaveState();
   StartPlaits(&r);
+  // DENSITY at noon with SEED latched plays nothing, nor does the first press,
+  // which only releases the latch.
+  const int idle_voice = plaits_synth.active_voice_;
+  CHECK(Silent(&r));
+  test_down[SWITCH_SEED] = true;
+  CHECK(Silent(&r));
+  test_down[SWITCH_SEED] = false;
+  CHECK(Silent(&r));
+  CHECK(synth_mode && plaits_synth.active_voice_ == idle_voice);
   CHECK(PlaitsModel(&r, 65535) == 15);
   CHECK(PlaitsModel(&r, 0) == 8);
   test_down[SWITCH_FREEZE] = true;
