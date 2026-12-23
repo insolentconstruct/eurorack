@@ -39,9 +39,7 @@ CASES = [
     ('TestPage', 'ui', 'beads/ui.cc', 'b', 'c'),
 ] + [('TestGain', 'gain', 'beads/gain.cc', 'a', 'b')] * 45
 FILES = {
-    'beads/backup.cc': '', 'beads/ui.cc': '', 'beads/gain.cc': '',
-    'beads/other.cc': '', 'beads/dsp/grain.h': '',
-    'beads/dsp/pvoc/phase_vocoder.cc': '',
+    'beads/ui.cc': '',
     'beads/test/backup_test.cc': '#include "beads/test/ui_test.cc"\n',
     'beads/test/ui_test.cc': 'int main() {\n  TestUi();\n}\n',
     'beads/test/gain_test.cc': '',
@@ -64,33 +62,28 @@ class SelectTest(unittest.TestCase):
     (self.root / path).parent.mkdir(parents=True, exist_ok=True)
     (self.root / path).write_text(text)
 
-  def select(self, path, text='// Changed.\n', cases=CASES):
+  def select(self, path, text='// Changed.\n'):
     self.write(path, text)
-    return mutation_select.select(self.root, 'HEAD', cases)
+    subprocess.run(['git', 'add', '-N', '.'], cwd=self.root, check=True)
+    return mutation_select.select(self.root, 'HEAD', CASES)
 
-  def test_source_only_diff_selects_the_cases_that_mutate_it(self):
-    self.assertEqual(self.select('beads/ui.cc'), (None, [2, 3]))
+  def test_any_source_change_needs_all_shards(self):
+    for path in ('beads/ui.cc', 'beads/dsp/pvoc/phase_vocoder.cc',
+        'beads/resources/waves.bin', 'beads/test/ui.mk'):
+      with self.subTest(path):
+        self.assertIsNotNone(self.select(path)[0])
+        (self.root / path).write_text('')
+
+  def test_documentation_selects_nothing(self):
+    self.assertEqual(self.select('README.md'), (None, []))
 
   def test_deleted_call_in_main_selects_the_program(self):
     # ui_test.cc is part of the backup program too.
     self.assertEqual(self.select('beads/test/ui_test.cc',
         'int main() {\n}\n'), (None, [1, 2, 3]))
 
-  def test_unrelated_source_selects_nothing(self):
-    self.assertEqual(self.select('beads/other.cc'), (None, []))
-
-  def test_shared_header_needs_all_shards(self):
-    self.assertIsNotNone(self.select('beads/dsp/grain.h')[0])
-
-  def test_linked_dsp_source_needs_all_shards(self):
-    self.assertIsNotNone(self.select('beads/dsp/pvoc/phase_vocoder.cc')[0])
-
-  def test_missing_target_needs_all_shards(self):
-    cases = [('TestUi', 'ui', 'beads/gone.cc', 'a', 'b')]
-    self.assertIsNotNone(self.select('beads/other.cc', cases=cases)[0])
-
   def test_more_than_a_shard_needs_all_shards(self):
-    self.assertIsNotNone(self.select('beads/gain.cc')[0])
+    self.assertIsNotNone(self.select('beads/test/gain_test.cc')[0])
 
 
 if __name__ == '__main__':

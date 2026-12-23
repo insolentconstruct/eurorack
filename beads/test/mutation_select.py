@@ -26,20 +26,17 @@
 # -----------------------------------------------------------------------------
 """Picks the mutation cases a pull request must run, or asks for all shards.
 
-All shards run for a change to shared code or to the test harness. Otherwise
-the cases run that are new or changed, that mutate a changed file, or whose
-test program's file changed."""
+Only test files, documentation and the case list can change alone: any other
+change runs all shards. For those three, the cases run that are new or changed,
+or whose test program's file changed."""
 
 import ast
 import re
 import subprocess
 
-# A change here can stop any test from catching its fault.
-SHARED = re.compile(
-    r'(stmlib|\.gitmodules|\.github/workflows/beads-mutation\.yml|'
-    r'(clouds|plaits|rings)/.*|beads/.*\.h|beads/dsp/.*|'
-    r'beads/(.*/)?(makefile|[^/]*\.mk)|beads/resources[^/]*|'
-    r'beads/test/(?!.*(_test\.cc|\.md)$|mutation_check\.py$).*)$')
+# Anything else can stop a test from catching its fault.
+NARROW = re.compile(
+    r'(.*\.md|beads/test/\w+_test\.cc|beads/test/mutation_check\.py)$')
 HARNESS = 'beads/test/mutation_check.py'
 
 
@@ -69,8 +66,8 @@ def select(root, base, cases):
 
   changed = git('diff', '--name-only', '--no-renames', base).splitlines()
   for path in changed:
-    if SHARED.match(path):
-      return 'shared code or test harness: ' + path, []
+    if not NARROW.match(path):
+      return 'source or harness file: ' + path, []
 
   selected = set()
   if HARNESS in changed:
@@ -90,9 +87,8 @@ def select(root, base, cases):
   # Any edit of a test file, main() included, can stop its cases failing.
   for i, case in enumerate(cases, 1):
     test = 'beads/test/%s_test.cc' % case[1]
-    if not (root / case[2]).is_file() or not (root / test).is_file():
-      return 'case %d names a missing file' % i, []
-    if case[2] in changed or not set(changed).isdisjoint(sources(test)):
+    test = 'beads/test/%s_test.cc' % case[1]
+    if not set(changed).isdisjoint(sources(test)):
       selected.add(i)
 
   # A shard's worth of cases would not finish within this one job.

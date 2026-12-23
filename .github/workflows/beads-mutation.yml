@@ -10,7 +10,7 @@ on:
   workflow_call:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    paths: ['beads/**', 'plaits/**', 'clouds/**', 'rings/**', 'stmlib', '.gitmodules', '.github/workflows/beads-mutation.yml']
+    # No paths filter: it would also block the full-mutation label.
 permissions:
   contents: read
 concurrency:
@@ -19,10 +19,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # A pull request runs only the cases its diff affects, unless it has the
-  # full-mutation label or touches shared code or the harness.
+  # full-mutation label or changes more than tests, documentation and the case list.
   changed:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Up to a shard's number of cases, but from the slower suites.
+    timeout-minutes: 60
     outputs:
       full: ${{ steps.run.outputs.full || steps.all.outputs.full }}
     steps:
