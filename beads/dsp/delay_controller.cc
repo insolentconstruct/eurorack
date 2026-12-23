@@ -93,29 +93,12 @@ void DelayController::StepDensity(
   if (timing_gain_ <= TIMING_GAIN_STEPS) {
     synchronized = synchronized_;
   }
-  // Where the last block's ramp ended, before the target moves.
-  if (division_ >= 0.0f) {
-    division_ = DivisionEnd();
-  }
   float sum = density + cv;
   CONSTRAIN(sum, 0.0f, 1.0f);
   const int ratio = division_quantizer_.Process(sum);
-  // Unfreezing ramps from the blend FREEZE was playing.
-  if (freeze_) {
-    division_ = density_;
-  }
   if (!synchronized || division_ < 0.0f) {
     division_ = float(ratio) * (1.0f / float(kNumDelayRatios));
   }
-}
-
-inline float DelayController::DivisionEnd() const {
-  // A jump over several ratios passes through them at the same rate.
-  const float step = 1.0f / float(kNumDelayRatios * kDivisionRampBlocks);
-  float delta = float(division_quantizer_.quantized_value()) * \
-      (1.0f / float(kNumDelayRatios)) - division_;
-  CONSTRAIN(delta, -step, step);
-  return division_ + delta;
 }
 
 const float kRatio[kNumDelayRatios + 2] = {
@@ -329,8 +312,9 @@ void DelayController::RenderWithTimingFade(
 }
 
 // A stepped division replaces the blend, except where FREEZE is high: slices
-// keep their gain, so they are taken from the stock blend. A separate type
-// leaves the stock renderer's instructions as they were.
+// keep their gain, so they are taken from the stock blend, and the sample
+// where FREEZE falls ramps from it. A separate type leaves the stock
+// renderer's instructions as they were.
 template<bool stepped>
 struct DelayController::DivisionRamp {
   inline DivisionRamp(const DelayController& controller, size_t size) { }
@@ -339,14 +323,28 @@ struct DelayController::DivisionRamp {
 
 template<>
 struct DelayController::DivisionRamp<true> {
-  inline DivisionRamp(const DelayController& controller, size_t size)
-      : value(controller.division_),
-        step((controller.DivisionEnd() - value) / float(size)) { }
+  // A jump over several ratios passes through them at the same rate.
+  inline DivisionRamp(DelayController& controller, size_t size)
+      : position(&controller.division_),
+        value(controller.division_),
+        target(float(controller.division_quantizer_.quantized_value()) *
+            (1.0f / float(kNumDelayRatios))),
+        step(1.0f / float(kNumDelayRatios * kDivisionRampBlocks) /
+            float(size)) { }
+  inline ~DivisionRamp() { *position = value; }
   inline float Process(float blend, bool freeze) {
-    value += step;
-    return freeze ? blend : value;
+    if (freeze) {
+      value = blend;
+    } else {
+      float delta = target - value;
+      CONSTRAIN(delta, -step, step);
+      value += delta;
+    }
+    return value;
   }
+  float* position;
   float value;
+  float target;
   float step;
 };
 

@@ -317,8 +317,6 @@ class DelayController {
   template<bool stepped>
   struct DivisionRamp;
 
-  float DivisionEnd() const;
-
   template<bool crossfade, bool stepped>
   void RenderWithTimingFade(
       SeedButtonState seed_button_state,
@@ -389,7 +387,7 @@ class DelayController {
 
   // Stepped divisions, last so that other members keep their offsets.
   stmlib::HysteresisQuantizer2 division_quantizer_;
-  float division_;  // At the start of the next block.
+  float division_;  // Last played; negative until the first StepDensity.
 
   DISALLOW_COPY_AND_ASSIGN(DelayController);
 };

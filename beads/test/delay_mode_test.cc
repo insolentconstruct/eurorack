@@ -1435,13 +1435,15 @@ struct ClockedController {
   bool stepped;
   bool frozen;
   int freeze_from;  // Where in the next block FREEZE rises.
+  int freeze_to;  // Where in the next block it falls.
   bool locked_knob;  // SEED latched with nothing patched: knob timing.
   float cv;
   int sample;
   DelayController::Output taps[12];
 
   explicit ClockedController(bool step) : stepped(step), frozen(false),
-      freeze_from(0), locked_knob(false),
+      freeze_from(0), freeze_to(12),
+      locked_knob(false),
       cv(0.0f), sample(0) {
     memset(&position, 0, sizeof(position));
     memset(&shape, 0, sizeof(shape));
@@ -1455,7 +1457,7 @@ struct ClockedController {
     for (int i = 0; i < 12; ++i) {
       gates[i] = sample % 6000 == 0 ? stmlib::GATE_FLAG_RISING
                                     : stmlib::GATE_FLAG_LOW;
-      freeze[i] = frozen && i >= freeze_from;
+      freeze[i] = frozen && i >= freeze_from && i < freeze_to;
       ++sample;
     }
     const stmlib::GateFlags* input = locked_knob ? NULL : gates;
@@ -1468,6 +1470,7 @@ struct ClockedController {
           cv, 0.0f, position, shape, taps, 12);
     }
     freeze_from = 0;
+    freeze_to = 12;
     std::vector<int> delays;
     for (int i = 0; i < DelayController::NUM_TAPS; ++i) {
       if (taps[11].tap[i].gain > 0.001f) {
@@ -1649,6 +1652,57 @@ void TestSteppedDivisionsFreezeGate() {
   }
 }
 
+void TestSteppedDivisionsFreezePulse() {
+  test_checker.Start("TestSteppedDivisionsFreezePulse");
+  // FREEZE rising and falling within one block: stock's slices while high,
+  // then a fade from stock's blend back to one ratio.
+  const int pulses[][2] = { { 0, 6 }, { 3, 9 } };
+  for (int i = 0; i < 2; ++i) {
+    const int from = pulses[i][0];
+    const int to = pulses[i][1];
+    ClockedController off(false);
+    ClockedController on(true);
+    ClockedController live(true);
+    off.Settle(0.62f);
+    on.Settle(0.62f);
+    live.Settle(0.62f);
+    off.frozen = on.frozen = true;
+    off.freeze_from = on.freeze_from = from;
+    off.freeze_to = on.freeze_to = to;
+    off.Block(0.62f);
+    on.Block(0.62f);
+    live.Block(0.62f);
+    off.frozen = on.frozen = false;
+    int early = 0;
+    int frozen = 0;
+    float thaw = 0.0f;
+    for (int s = 0; s <= to; ++s) {
+      for (int t = 0; t < DelayController::NUM_TAPS; ++t) {
+        const DelayTap& tap = on.taps[s].tap[t];
+        if (s < from) {
+          early += tap.delay != live.taps[s].tap[t].delay ||
+              tap.gain != live.taps[s].tap[t].gain;
+        } else if (s < to) {
+          frozen += tap.delay != off.taps[s].tap[t].delay ||
+              tap.gain != off.taps[s].tap[t].gain;
+        } else {
+          thaw = std::max(thaw, fabsf(tap.gain - off.taps[s].tap[t].gain));
+        }
+      }
+    }
+    int blended = 0;
+    for (int j = 0; j < 41; ++j) {
+      blended += on.Block(0.62f).size() == 2;
+    }
+    printf("FREEZE %d to %d: %d before, %d frozen differ, thaw gain %g, "
+        "%d blocks\n", from, to, early, frozen, thaw, blended);
+    CHECK(!early && !frozen);
+    CHECK(thaw < 0.01f);
+    CHECK(blended > 4);
+    CHECK(Only(on.Block(0.62f), 3000));
+  }
+}
+
 void TestSteppedDivisionsThaw() {
   test_checker.Start("TestSteppedDivisionsThaw");
   // Knob and CV between 1/2 and 1/3: unfreezing never reaches 1/4.
@@ -1760,6 +1814,7 @@ int main(int argc, char** argv) {
     { "TestSteppedDivisionsClick", TestSteppedDivisionsClick },
     { "TestSteppedDivisionsFrozen", TestSteppedDivisionsFrozen },
     { "TestSteppedDivisionsFreezeGate", TestSteppedDivisionsFreezeGate },
+    { "TestSteppedDivisionsFreezePulse", TestSteppedDivisionsFreezePulse },
     { "TestSteppedDivisionsThaw", TestSteppedDivisionsThaw },
     { "TestSteppedDivisionsProcessor", TestSteppedDivisionsProcessor },
   };

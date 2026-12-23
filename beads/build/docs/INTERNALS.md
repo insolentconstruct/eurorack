@@ -762,7 +762,8 @@ restarts. The renderer therefore keeps stock's filtered DENSITY throughout,
 and the stepped position replaces it only for samples with FREEZE low.
 The stepped renderers are separate template instances, chosen once per block,
 so the stock ones carry no test for the option.
-Unfreezing ramps from the blend back to one ratio. Chosen at power-on, with no
+The sample where FREEZE falls ramps from
+the blend back to one ratio. Chosen at power-on, with no
 panel slot or saved byte. Earlier firmware uses its fallback profile if ID 57
 is present.
 
