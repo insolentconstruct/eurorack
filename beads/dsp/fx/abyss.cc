@@ -143,6 +143,8 @@ void Abyss::Init(
   fill(pitch_phase_, pitch_phase_ + kPitchVoices, 0.0f);
   detune_step_[0] = detune_step_[1] = 0.0f;
   fill(pitch_mix_, pitch_mix_ + kPitchMixes, 0.0f);
+  depth_ = 0.0f;
+  fill(gain_, gain_ + kLines, 0.0f);
   gravity_gain_ = 1.0f;
   was_frozen_ = false;
   write_ = 0;
@@ -292,13 +294,13 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     length[i] = line_time[i] * sample_rate_;
     phase_step[i] = drift_rate[i] * (0.3f + 2.7f * c.drift) * seconds;
   }
-  // Depth and gains move the output directly: ramp them over the block.
+  // Depth and gains move the output directly: slew the depth and ramp the
+  // gains over the block.
   if (first_block) {
     depth_ = depth;
     copy(gain, gain + kLines, gain_);
   }
   const float ramp = 1.0f / float(size);
-  const float depth_step = (depth - depth_) * ramp;
   float gain_step[kLines];
   for (int i = 0; i < kLines; ++i) {
     gain_step[i] = (gain[i] - gain_[i]) * ramp;
@@ -329,7 +331,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float right = Diffuse(3, Diffuse(2, feedback_input * in[i].r,
         diffusion_delay[2], intensity), diffusion_delay[3], intensity);
 
-    depth_ += depth_step;
+    ONE_POLE(depth_, depth, control_slew_);
     float taps[kLines];
     for (int j = 0; j < kLines; ++j) {
       phase_[j] += phase_step[j];
@@ -443,7 +445,6 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     }
     diffusion_write_ = (diffusion_write_ + 1) & (kDiffuserSize - 1);
   }
-  depth_ = depth;
   copy(gain, gain + kLines, gain_);
 }
 

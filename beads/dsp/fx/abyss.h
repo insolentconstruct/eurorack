@@ -123,7 +123,7 @@ class Abyss {
   float pitch_mix_[kPitchMixes];
   float detune_step_[kDetuneVoices];
   float gravity_gain_;
-  // The last block's drift depth and line gains: both ramp per sample.
+  // Drift depth, slewed, and the last block's line gains, ramped per sample.
   float depth_;
   float gain_[kLines];
   bool was_frozen_;
