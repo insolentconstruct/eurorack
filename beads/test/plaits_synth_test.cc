@@ -49,7 +49,7 @@
 using namespace beads;
 
 // GCC 12 to 14 on amd64 and arm64, -ffp-contract=off. Notes from a regular
-// SEED pulse train, then the drone with DENSITY at noon.
+// SEED pulse train.
 const uint32_t kNoteHashes[kNumPlaitsModels] = {
   0x2a2d2972, 0x877170b5, 0xc08556f5, 0x8a883e64,
   0x7707b2a5, 0x707f8c2a, 0xbbaf2a21, 0x2c51fa9c,
@@ -57,14 +57,6 @@ const uint32_t kNoteHashes[kNumPlaitsModels] = {
   0xc2099a1b, 0x9736e943, 0x0e7b8cbe, 0x2109bc86,
   0x3a9917f1, 0xbc92403f, 0x9500f71a, 0x71f98e78,
   0x1bc184c0, 0xe38220f5, 0x773a4f5a, 0xd80154f8
-};
-const uint32_t kDroneHashes[kNumPlaitsModels] = {
-  0x308767d4, 0xd33bb1f2, 0x73fd3dc2, 0xb39ab94e,
-  0x697b7678, 0x3393ec36, 0x81955cfa, 0x04b4df54,
-  0xd28d0da8, 0xf25eb15a, 0x7d7d6f57, 0x086d104d,
-  0x21b599bc, 0xcdf47484, 0xda4689e1, 0xa0f5c1bf,
-  0x1cae6339, 0x6740b0fa, 0x98eeb4e3, 0x093a4c92,
-  0xf8ddbb0e, 0xa08d1e70, 0x926e7d00, 0x19ecc742
 };
 
 const size_t kBlockSize = 12;
@@ -114,6 +106,15 @@ void Block(const Controls& c, FloatFrame* out) {
       c.p, c.mix, out, kBlockSize);
 }
 
+// One SEED press: at DENSITY noon it plays one note.
+void Play(Controls* c, FloatFrame* out) {
+  c->seed = SEED_BUTTON_STATE_OFF;
+  Block(*c, out);
+  c->seed = SEED_BUTTON_STATE_ON;
+  Block(*c, out);
+  c->seed = SEED_BUTTON_STATE_OFF;
+}
+
 // Banks in Plaits' order: green, red, yellow.
 const int kBankFirst[kNumPlaitsBanks] = { 8, 16, 0 };
 
@@ -138,11 +139,11 @@ bool GuardIntact() {
 }
 
 // Two seconds of one model; returns the hash of the output.
-uint32_t RenderModel(int model, bool drone, double* rms) {
+uint32_t RenderModel(int model, double* rms) {
   Reset();
   Controls c;
   c.mix.feedback = ModelCentre(model);
-  c.density.base = drone ? 0.5f : 0.3f;
+  c.density.base = 0.3f;
   c.p.pitch.attenuverter = 0.3f;
   uint32_t hash = 2166136261U;
   double energy = 0.0;
@@ -162,9 +163,8 @@ uint32_t RenderModel(int model, bool drone, double* rms) {
     }
   }
   CHECK(finite);
-  CHECK(synth.drone_ == drone);
-  // Notes reach every voice; the drone plays the first.
-  for (int v = 0; v < (drone ? 1 : kNumPlaitsVoices); ++v) {
+  // Notes reach every voice.
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
     CHECK(synth.voice_[v].model() == model);
   }
   *rms = sqrt(energy / double(2 * kBlocks * kBlockSize));
@@ -173,18 +173,15 @@ uint32_t RenderModel(int model, bool drone, double* rms) {
 
 void TestEveryModelRenders() {
   test_checker.Start("TestEveryModelRenders");
-  for (int drone = 0; drone < 2; ++drone) {
-    for (int model = 0; model < kNumPlaitsModels; ++model) {
-      double rms = 0.0;
-      double repeat_rms = 0.0;
-      const uint32_t hash = RenderModel(model, drone, &rms);
-      CHECK(hash == RenderModel(model, drone, &repeat_rms));
-      CHECK(GuardIntact());
-      printf("%s model %2d rms %.4f %08x\n", drone ? "Drone" : "Notes",
-          model, rms, hash);
-      CHECK(rms > 0.001);
-      CHECK(hash == (drone ? kDroneHashes[model] : kNoteHashes[model]));
-    }
+  for (int model = 0; model < kNumPlaitsModels; ++model) {
+    double rms = 0.0;
+    double repeat_rms = 0.0;
+    const uint32_t hash = RenderModel(model, &rms);
+    CHECK(hash == RenderModel(model, &repeat_rms));
+    CHECK(GuardIntact());
+    printf("Notes model %2d rms %.4f %08x\n", model, rms, hash);
+    CHECK(rms > 0.001);
+    CHECK(hash == kNoteHashes[model]);
   }
 }
 
@@ -291,10 +288,8 @@ void TestVoiceAllocation() {
   Reset();
   Controls c;
   FloatFrame out[kBlockSize];
-  // DENSITY at noon: the last voice drones until SEED plays a note.
   c.seed = SEED_BUTTON_STATE_OFF;
   Block(c, out);
-  CHECK(synth.drone_ && synth.active_voice_ == 0);
   for (int note = 1; note <= 8; ++note) {
     c.p.pitch.base = float(note);
     c.p.time.base = 0.1f * float(note);
@@ -305,7 +300,6 @@ void TestVoiceAllocation() {
     for (int i = 0; i < 100; ++i) {
       Block(c, out);
     }
-    CHECK(!synth.drone_);
     const int voice = note % kNumPlaitsVoices;
     CHECK(synth.active_voice_ == voice);
     CHECK(synth.voice_[voice].model() == note);
@@ -320,30 +314,48 @@ void TestVoiceAllocation() {
       CHECK(fabsf(synth.patch_[v].note - (kPlaitsRootNote + previous)) < 1e-4f);
     }
   }
-  // Leaving noon and coming back resumes the drone on the last voice, which
-  // then follows the knobs.
-  c.density.base = 0.6f;
-  Block(c, out);
-  CHECK(!synth.drone_);
-  c.density.base = 0.5f;
-  c.p.pitch.base = -5.0f;
-  c.mix.feedback = ModelCentre(20);
-  Block(c, out);
-  CHECK(synth.drone_ && synth.active_voice_ == 8 % kNumPlaitsVoices);
-  CHECK(synth.patch_[synth.active_voice_].model == 20);
-  CHECK(fabsf(synth.patch_[synth.active_voice_].note -
-      (kPlaitsRootNote - 5.0f)) < 1e-4f);
-  // A patched SEED input never drones.
-  stmlib::GateFlags seed[kBlockSize];
-  std::fill(&seed[0], &seed[kBlockSize], stmlib::GATE_FLAG_LOW);
-  bool freeze[kBlockSize] = { };
-  c.density.base = 0.6f;
-  synth.Render(c.seed, seed, freeze, Synth::RESOLUTION_16_BIT, c.density,
-      c.p, c.mix, out, kBlockSize);
-  c.density.base = 0.5f;
-  synth.Render(c.seed, seed, freeze, Synth::RESOLUTION_16_BIT, c.density,
-      c.p, c.mix, out, kBlockSize);
-  CHECK(!synth.drone_);
+}
+
+// DENSITY at noon with SEED unpatched plays nothing, as the granular
+// processor: silent from power-on, and after the last note decays.
+void TestNoonSilent() {
+  test_checker.Start("TestNoonSilent");
+  for (int model = 0; model < kNumPlaitsModels; ++model) {
+    Reset();
+    Controls c;
+    c.mix.feedback = ModelCentre(model);
+    c.mix.reverb_amount = 0.0f;
+    c.mix.dry_wet = 0.0f;
+    c.seed = SEED_BUTTON_STATE_OFF;
+    FloatFrame out[kBlockSize];
+    double energy[3] = { };  // Power-on, a note at noon, long after it.
+    for (int phase = 0; phase < 3; ++phase) {
+      int voice = synth.active_voice_;
+      if (phase == 1) {
+        // Held: six-operator FM needs a gate longer than one block.
+        c.seed = SEED_BUTTON_STATE_ON;
+        voice = (voice + 1) % kNumPlaitsVoices;
+      }
+      for (int block = 0; block < 40000; ++block) {
+        if (block == 100) {
+          c.seed = SEED_BUTTON_STATE_OFF;
+        }
+        Block(c, out);
+        if (phase == 1 ? block < 400 : block >= 36000) {
+          for (size_t i = 0; i < kBlockSize; ++i) {
+            energy[phase] += out[i].l * out[i].l + out[i].r * out[i].r;
+          }
+        }
+      }
+      CHECK(synth.active_voice_ == voice);
+    }
+    printf("Noon model %2d: %.3g, note %.3g, after %.3g\n",
+        model, energy[0], energy[1], energy[2]);
+    CHECK(energy[0] < 1e-6);
+    CHECK(energy[1] > 1e-3);
+    // Square-wave chords (7) have no decay once clocked, as on Plaits.
+    CHECK(model == 7 ? energy[2] > 1.0 : energy[2] < 1e-4);
+  }
 }
 
 // FEEDBACK picks one of eight models per bank (#190): green 8-15 at power-on,
@@ -365,7 +377,7 @@ void TestBankDetents() {
         c.mix.feedback = end ? 1.0f : 0.0f;
         Block(c, out);
         synth.set_bank(bank);
-        Block(c, out);
+        Play(&c, out);
         CHECK(synth.patch_[synth.active_voice_].model ==
             first + (end ? kPlaitsBankSize - 1 : 0));
       }
@@ -373,7 +385,7 @@ void TestBankDetents() {
       int steps = 0;
       for (int i = kSteps; i >= 0; --i) {
         c.mix.feedback = float(i) / kSteps;
-        Block(c, out);
+        Play(&c, out);
         const int selected = first + synth.model_quantizer_.quantized_value();
         if (selected != model) {
           CHECK(selected == model - 1);
@@ -496,134 +508,6 @@ void TestFreezeSustains() {
   }
   printf("Freeze from start %.3g\n", energy);
   CHECK(energy < 1e-6);
-}
-
-// On drone exit via DENSITY or SEED, the old voice decays through its gate
-// without steps larger than the drone's own (#354).
-void TestDroneStereoWidth() {
-  test_checker.Start("TestDroneStereoWidth");
-  Reset();
-  Controls controls;
-  controls.mix.reverb_amount = 0.0f;
-  FloatFrame out[kBlockSize];
-  for (int block = 0; block < 32; ++block) {
-    Block(controls, out);
-  }
-  CHECK(synth.drone_);
-  for (const FloatFrame& frame : out) {
-    CHECK(frame.l == frame.r);
-  }
-
-  synth.set_stereo_width(1.0f, true);
-  Block(controls, out);
-  float wide = 0.0f;
-  for (const FloatFrame& frame : out) {
-    wide = std::max(wide, fabsf(frame.l - frame.r));
-  }
-  CHECK(wide > 0.001f);
-  const int voice = synth.active_voice_;
-  const float left = synth.gain_l_[voice];
-  const float right = synth.gain_r_[voice];
-  Block(controls, out);
-  CHECK(synth.gain_l_[voice] == left && synth.gain_r_[voice] == right);
-
-  synth.set_stereo_width(0.5f, true);
-  Block(controls, out);
-  CHECK(fabsf((synth.gain_l_[voice] - synth.gain_r_[voice]) -
-      0.5f * (left - right)) < 0.00001f);
-
-  synth.set_stereo_width(0.0f, false);
-  Block(controls, out);
-  for (const FloatFrame& frame : out) {
-    CHECK(frame.l == frame.r);
-  }
-}
-
-void TestDroneEndDecays() {
-  test_checker.Start("TestDroneEndDecays");
-  for (int ending = 0; ending < 2; ++ending) {
-    Reset();
-    Controls c;
-    // Two-op FM with no modulation: a sine through the LPG.
-    c.mix.feedback = ModelCentre(10);
-    c.mix.reverb_amount = 0.0f;
-    c.p.size.base = 0.0f;
-    c.seed = SEED_BUTTON_STATE_OFF;
-    FloatFrame out[kBlockSize];
-    float previous = 0.0f;
-    float drone_step = 0.0f;
-    for (int block = 0; block < 2000; ++block) {
-      Block(c, out);
-      for (size_t i = 0; i < kBlockSize; ++i) {
-        if (block >= 1000) {
-          drone_step = std::max(drone_step, fabsf(out[i].l - previous));
-        }
-        previous = out[i].l;
-      }
-    }
-    CHECK(synth.drone_ && synth.active_voice_ == 0);
-    if (ending) {
-      c.seed = SEED_BUTTON_STATE_ON;
-    } else {
-      c.density.base = 0.3f;
-    }
-    float end_step = 0.0f;
-    for (int block = 0; block < 8; ++block) {
-      Block(c, out);
-      c.seed = SEED_BUTTON_STATE_OFF;
-      for (size_t i = 0; i < kBlockSize; ++i) {
-        end_step = std::max(end_step, fabsf(out[i].l - previous));
-        previous = out[i].l;
-      }
-    }
-    CHECK(!synth.drone_);
-    const float gate = synth.voice_[0].lpg_envelope_.gain();
-    printf("Drone end by %s: step %.4f (drone %.4f), gate %.3f\n",
-        ending ? "SEED" : "DENSITY", end_step, drone_step, gate);
-    CHECK(end_step < 1.5f * drone_step);
-    CHECK(gate > 0.9f);
-  }
-}
-
-void TestChiptuneDroneEnd() {
-  test_checker.Start("TestChiptuneDroneEnd");
-  for (int played = 0; played < 2; ++played) {
-    for (int ending = 0; ending < 2; ++ending) {
-      Reset();
-      Controls c;
-      c.mix.feedback = ModelCentre(7);
-      c.mix.reverb_amount = 0.0f;
-      c.mix.dry_wet = 0.0f;
-      c.p.size.base = 0.0f;
-      FloatFrame out[kBlockSize];
-      if (played) {
-        c.density.base = 0.3f;
-        c.seed = SEED_BUTTON_STATE_ON;
-        Block(c, out);
-      }
-      c.density.base = 0.5f;
-      c.seed = SEED_BUTTON_STATE_OFF;
-      for (int block = 0; block < 500; ++block) {
-        Block(c, out);
-      }
-      CHECK(synth.drone_);
-      const int voice = synth.active_voice_;
-      CHECK(synth.voice_[voice].model_ == 7);
-      if (ending) {
-        c.seed = SEED_BUTTON_STATE_ON;
-      } else {
-        c.density.base = 0.3f;
-      }
-      Block(c, out);
-      CHECK(!synth.drone_);
-      CHECK(synth.voice_[voice].level_ > 0.9f);
-      c.seed = SEED_BUTTON_STATE_OFF;
-      for (int block = 0; block < 2000; ++block) {
-        Block(c, out);
-      }
-      CHECK(synth.voice_[voice].level_ < 0.01f);
-    }
-  }
 }
 
 // Speech word banks as Mutable Instruments' synchronous Load decodes them:
@@ -913,51 +797,48 @@ void TestLastConsonant() {
   }
 }
 
-// The drone and new notes hold their note across a midpoint until 1/16 of a
+// New notes hold their note across a midpoint until 1/16 of a
 // step past it; a scale turned off and on again forgets it (#441).
 void TestPlaitsScaleReset() {
   test_checker.Start("TestPlaitsScaleReset");
-  for (int drone = 0; drone < 2; ++drone) {
-    Reset();
-    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
-    Controls c;
-    c.density.base = drone ? 0.5f : 0.3f;
-    FloatFrame out[kBlockSize];
-    // Chromatic, then Off and on again at the same pitch: a fresh note.
-    const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
-    const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
-    for (int i = 0; i < 5; ++i) {
-      if (i == 2 || i == 3) {
-        ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
-      }
-      synth.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
-      c.p.pitch.base = pitches[i];
-      // About 4.6 notes a second at DENSITY 0.3: a second holds several.
-      for (int block = 0; block < 4000; ++block) {
-        Block(c, out);
-      }
-      CHECK(synth.drone_ == bool(drone));
-      const PlaitsPatch& patch = synth.patch_[synth.active_voice_];
-      CHECK(fabsf(patch.note - kPlaitsRootNote - notes[i]) < 1e-4f);
+  Reset();
+  synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  Controls c;
+  c.density.base = 0.3f;
+  FloatFrame out[kBlockSize];
+  // Chromatic, then Off and on again at the same pitch: a fresh note.
+  const float pitches[5] = { 0.49f, 0.54f, 0.54f, 0.54f, 0.43f };
+  const float notes[5] = { 0.0f, 0.0f, 0.54f, 1.0f, 0.0f };
+  for (int i = 0; i < 5; ++i) {
+    if (i == 2 || i == 3) {
+      ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
     }
-    // Another scale for one block with no note in it also forgets the note.
-    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
-    c.p.pitch.base = 0.49f;
-    for (int block = 0; block < 4000; ++block) {
-      Block(c, out);
-    }
-    ForgetQuantizedNotes();
-    synth.set_pitch_scale(PITCH_SCALE_MAJOR);
-    c.p.pitch.base = 0.54f;
-    Block(c, out);
-    ForgetQuantizedNotes();
-    synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+    synth.set_pitch_scale(i == 2 ? PITCH_SCALE_OFF : PITCH_SCALE_CHROMATIC);
+    c.p.pitch.base = pitches[i];
+    // About 4.6 notes a second at DENSITY 0.3: a second holds several.
     for (int block = 0; block < 4000; ++block) {
       Block(c, out);
     }
     const PlaitsPatch& patch = synth.patch_[synth.active_voice_];
-    CHECK(fabsf(patch.note - kPlaitsRootNote - 1.0f) < 1e-4f);
+    CHECK(fabsf(patch.note - kPlaitsRootNote - notes[i]) < 1e-4f);
   }
+  // Another scale for one block with no note in it also forgets the note.
+  synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  c.p.pitch.base = 0.49f;
+  for (int block = 0; block < 4000; ++block) {
+    Block(c, out);
+  }
+  ForgetQuantizedNotes();
+  synth.set_pitch_scale(PITCH_SCALE_MAJOR);
+  c.p.pitch.base = 0.54f;
+  Block(c, out);
+  ForgetQuantizedNotes();
+  synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  for (int block = 0; block < 4000; ++block) {
+    Block(c, out);
+  }
+  const PlaitsPatch& patch = synth.patch_[synth.active_voice_];
+  CHECK(fabsf(patch.note - kPlaitsRootNote - 1.0f) < 1e-4f);
   synth.set_pitch_scale(PITCH_SCALE_OFF);
 }
 
@@ -973,11 +854,9 @@ int main() {
   TestPhonemesAfterWord();
   TestSharedWordBanks();
   TestVoiceAllocation();
+  TestNoonSilent();
   TestBankDetents();
   TestFreezeSustains();
-  TestChiptuneDroneEnd();
-  TestDroneStereoWidth();
-  TestDroneEndDecays();
   TestEveryModelRenders();
   TestQuantizationBounds();
   return test_checker.failures() ? 1 : 0;
