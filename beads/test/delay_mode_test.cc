@@ -522,12 +522,12 @@ void TestSeedLatchFade() {
   CHECK(feedback_ratio < 1.5f);
   CHECK(frozen_ratio < 1.5f);
 
-  // The firmware hands the Ignore latch option over with no input.
+  // The free-running latch option ignores a patched SEED input.
   Rig free_running;
   free_running.seed_input = kSeedLow;
   PrepareTappedDelay(&free_running, Processor::MEDIA_DIGITAL, 0);
   const float free_running_ratio = SeedStepRatio(
-      &free_running, SEED_BUTTON_STATE_LOCKED, NULL);
+      &free_running, SEED_BUTTON_STATE_IGNORE, kSeedLow);
   CHECK(!free_running.processor.delay_controller_.test_synchronized());
 
   // Unplugging and replugging SEED while latched.
@@ -725,6 +725,10 @@ void TestDelaySeedLatchClock() {
     CHECK(fabsf(periods[1] - 14400.0f) < 20.0f);
     CHECK(Rms(off) > 0.01f);
     CHECK(off != knob);
+    // A direct Ignore call keeps knob timing with a clock on SEED.
+    std::vector<float> ignore;
+    RunClockedLatch(SEED_BUTTON_STATE_IGNORE, true, options, &ignore, unused);
+    CHECK(ignore == knob);
     for (int mode = 0; mode < 2; ++mode) {
       std::vector<float> audio;
       float measured[2] = { 0.0f, 0.0f };
@@ -734,6 +738,61 @@ void TestDelaySeedLatchClock() {
           options, mode, measured[0], measured[1]);
       CHECK(audio == off);
       CHECK(measured[0] == periods[0] && measured[1] == periods[1]);
+    }
+  }
+}
+
+// The delay time after each of the two first edges that follow a switch from
+// knob timing, 100 blocks before the first. The clock period is 2000 blocks.
+void RunLatchHandoff(SeedButtonState seed, int options, float* before,
+    float* after) {
+  Rig r;
+  r.processor.set_delay_crossfade(options & 1);
+  r.processor.set_unity_feedback(options & 2);
+  r.processor.set_seed_latch_fade(options & 4);
+  r.processor.delay_mode_transition_ = -0.0001f;
+  r.seed = SEED_BUTTON_STATE_LOCKED;
+  r.seed_input = NULL;
+  r.Run(4000);
+  stmlib::GateFlags rise[12];
+  std::fill(&rise[0], &rise[12], stmlib::GATE_FLAG_HIGH);
+  rise[0] = stmlib::GateFlags(
+      stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING);
+  r.seed = seed;
+  const DelayClock& c = r.processor.delay_controller_.test_clock();
+  for (int edge = 0; edge < 2; ++edge) {
+    r.seed_input = kSeedLow;
+    r.Run(edge ? 1998 : 100);
+    if (!edge) {
+      *before = c.interval(c.new_interval_index());
+    }
+    r.seed_input = rise;
+    r.Run(1);
+    r.seed_input = kSeedLow;
+    r.Run(1);
+    after[edge] = c.interval(c.new_interval_index());
+  }
+}
+
+// From Ignore, Sync and Add need two edges before they adopt a period (#574).
+void TestDelaySeedLatchHandoff() {
+  test_checker.Start("TestDelaySeedLatchHandoff");
+  for (int options = 0; options < 8; ++options) {
+    for (int mode = 0; mode < 3; ++mode) {
+      const SeedButtonState seed = mode == 0 ? SEED_BUTTON_STATE_LOCKED
+          : (mode == 1 ? SEED_BUTTON_STATE_SYNC : SEED_BUTTON_STATE_ADD);
+      float before = 0.0f;
+      float after[2] = { 0.0f, 0.0f };
+      RunLatchHandoff(seed, options, &before, after);
+      printf("Options %d, mode %d: %.0f, edges %.0f %.0f\n",
+          options, mode, before, after[0], after[1]);
+      if (mode == 0) {
+        // Off is stock: the first edge ends a period it did not measure.
+        CHECK(after[0] < 1300.0f);
+      } else {
+        CHECK(after[0] == before);
+        CHECK(fabsf(after[1] - 24000.0f) < 20.0f);
+      }
     }
   }
 }
@@ -1468,6 +1527,7 @@ int main(int argc, char** argv) {
     { "TestSeedLatchFadeTransitions", TestSeedLatchFadeTransitions },
     { "TestSeedLatchFadeTaps", TestSeedLatchFadeTaps },
     { "TestSeedLatchFadeOff", TestSeedLatchFadeOff },
+    { "TestDelaySeedLatchHandoff", TestDelaySeedLatchHandoff },
     { "TestDelaySeedLatchClock", TestDelaySeedLatchClock },
     { "TestUnityFeedbackLaw", TestUnityFeedbackLaw },
     { "TestUnityFeedbackLoop", TestUnityFeedbackLoop },

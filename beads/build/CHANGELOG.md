@@ -11,7 +11,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - In delay mode, a clock patched into SEED sets the delay time with the
   SEED latch on Sync or Add too, as with it Off (#574). Before, they ran
   on DENSITY's free time. Only Ignore does that now. This changes how
-  patches latched on Sync or Add sound.
+  patches latched on Sync or Add sound. After Ignore, or a cable replugged
+  on Sync or Add, the delay time holds until a second clock edge.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

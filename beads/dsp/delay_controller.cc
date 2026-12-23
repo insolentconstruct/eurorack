@@ -303,7 +303,14 @@ void DelayController::RenderInternal(
   
   bool tap = (seed_button_state == SEED_BUTTON_STATE_ON) && \
       (seed_button_state_ == SEED_BUTTON_STATE_OFF);
-  seed_button_state_ = seed_button_state;
+  // Knob timing is stored as Ignore. The clock did not run during it, so
+  // Sync and Add take two edges to measure a period (#574). Off stays stock.
+  if (synchronized && seed_button_state >= SEED_BUTTON_STATE_SYNC &&
+      seed_button_state_ == SEED_BUTTON_STATE_IGNORE) {
+    clock_.Restart();
+  }
+  seed_button_state_ = synchronized
+      ? seed_button_state : SEED_BUTTON_STATE_IGNORE;
   
   while (size--) {
     float tap_ratio[NUM_RATIOS];
@@ -520,7 +527,7 @@ void DelayController::RenderKnobCrossfade(
       density_filter_.Process(density),
       size);
 
-  seed_button_state_ = seed_button_state;
+  seed_button_state_ = SEED_BUTTON_STATE_IGNORE;
 
   // A crossfade goes straight to the delay time at the end of the block.
   const bool glide = clock_.Crossfade(max(

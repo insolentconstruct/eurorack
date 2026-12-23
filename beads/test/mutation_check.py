@@ -4161,33 +4161,25 @@ cases = [
   ('TestRestoredBufferEnd', 'firmware', 'beads/background_buffer_backup.cc',
     '            &header.overhang[sizeof(header.overhang)],',
     '            &header.overhang[0],'),
-  ('TestDelaySeedLatchClock', 'delay_mode',
-    'beads/dsp/processor.cc',
-    'delay_controller_.Render(\n'
-    '        seed_button_state,\n'
-    '        seed_input,',
-    'delay_controller_.Render(\n'
-    '        seed_button_state,\n'
-    '        seed_button_state >= SEED_BUTTON_STATE_IGNORE ? '
-    'NULL : seed_input,'),
-  ('TestDelaySeedLatchClock', 'delay_mode',
-    'beads/dsp/processor_options.cc',
-    'delay_controller_.Render(\n'
-    '          seed_button_state,\n'
-    '          seed_input,',
-    'delay_controller_.Render(\n'
-    '          seed_button_state,\n'
-    '          seed_button_state >= SEED_BUTTON_STATE_IGNORE ? '
-    'NULL : seed_input,'),
-  ('TestDelaySeedLatchClock', 'delay_mode',
-    'beads/dsp/processor_options.cc',
-    'delay_controller_.RenderCrossfade(\n'
-    '          seed_button_state,\n'
-    '          seed_input,',
-    'delay_controller_.RenderCrossfade(\n'
-    '          seed_button_state,\n'
-    '          seed_button_state >= SEED_BUTTON_STATE_IGNORE ? '
-    'NULL : seed_input,'),
+  ('TestDelaySeedLatchClock', 'delay_mode', 'beads/dsp/processor.cc',
+    'free_running = seed_button_state == SEED_BUTTON_STATE_IGNORE;',
+    'free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;'),
+  ('TestDelaySeedLatchClock', 'delay_mode', 'beads/dsp/processor_options.cc',
+    'free_running = seed_button_state == SEED_BUTTON_STATE_IGNORE;',
+    'free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;'),
+  ('TestDelaySeedLatchClock', 'delay_mode', 'beads/dsp/processor.cc',
+    'free_running = seed_button_state == SEED_BUTTON_STATE_IGNORE;',
+    'free_running = false;'),
+  ('TestDelaySeedLatchHandoff', 'delay_mode', 'beads/dsp/delay_controller.cc',
+    '    clock_.Restart();', ''),
+  ('TestDelaySeedLatchHandoff', 'delay_mode', 'beads/dsp/delay_controller.cc',
+    'seed_button_state >= SEED_BUTTON_STATE_SYNC &&',
+    'seed_button_state >= SEED_BUTTON_STATE_LOCKED &&'),
+  ('TestDelaySeedLatchHandoff', 'delay_mode', 'beads/dsp/delay_controller.cc',
+    '  seed_button_state_ = SEED_BUTTON_STATE_IGNORE;\n\n'
+    '  // A crossfade goes straight',
+    '  seed_button_state_ = seed_button_state;\n\n'
+    '  // A crossfade goes straight'),
   ('TestDelaySeedLatchModes', 'firmware', 'beads/beads.cc',
     '      seed_input = NULL;', '      seed_input = seed;'),
 ]

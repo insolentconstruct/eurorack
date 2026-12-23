@@ -50,6 +50,9 @@ class DelayClock {
   
   void Process(bool tick, bool tap);
   
+  // The next edge starts a period instead of ending one.
+  inline void Restart() { next_interval_ = max_interval_; }
+  
   void Update(float interval, float lp_coefficient) {
     ONE_POLE(interval_[0], interval, lp_coefficient);
     interval_[1] = interval_[0];
