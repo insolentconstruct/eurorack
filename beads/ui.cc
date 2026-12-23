@@ -86,8 +86,13 @@ const uint32_t Ui::long_press_duration[SWITCH_LAST] = {
 };
 
 void Ui::FlashOptionsPage(int page) {
+  // SysTick draws the flash, and calls this too: the page and time change
+  // together.
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   options_flash_page_ = page;
   options_flash_time_ = CueStamp();
+  __set_PRIMASK(primask);
 }
 
 void Ui::RefuseOptionsSave() {
