@@ -43,6 +43,7 @@ void GestureController::Init(Ui* ui, Settings* settings) {
   ui_ = ui;
   settings_ = settings;
   cue_time_ = 0;
+  cue_active_ = false;
   ui_->return_processor_ = PROCESSOR_GRANULAR;
   ui_->active_processor_ = settings_->processor_mode();
   ui_->abyss_cv_destination_ = 0;
@@ -220,7 +221,7 @@ void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
       active == settings_->processor_mode()) {
     const uint32_t now = system_clock.milliseconds();
     // Let both warning flashes finish before showing the destination.
-    if (cue_time_ && cue_.pulses == PULSE_DOUBLE &&
+    if (cue_active_ && cue_.pulses == PULSE_DOUBLE &&
         uint32_t(now - cue_time_) < kOptionsSecondFlashEnd) {
       return;
     }
@@ -244,7 +245,8 @@ void GestureController::ShowCue(Leds::Color color, PulsePattern pulses) {
   __disable_irq();
   cue_.color = color;
   cue_.pulses = pulses;
-  cue_time_ = CueStamp();
+  cue_time_ = system_clock.milliseconds();
+  cue_active_ = true;
   __set_PRIMASK(primask);
 }
 
@@ -265,7 +267,7 @@ void GestureController::ToggleSpectral() {
   settings_->SetFeatureValue(FEATURE_PROCESSOR, next);
   SaveOptions();
   ui_->processor_cue_pending_ = true;
-  cue_time_ = 0;
+  cue_active_ = false;
 }
 
 bool GestureController::DoAction(uint8_t slot) {

@@ -66,6 +66,14 @@ static inline void AgeCue(uint32_t now, T* time) {
   }
 }
 
+// A cue with a flag is dropped instead.
+template<typename T>
+static inline void DropStaleCue(uint32_t now, uint32_t time, T* active) {
+  if (now - time >= kCueAgeLimit) {
+    *active = false;
+  }
+}
+
 // Marbles' 4:1 slow/fast blink ratio.
 static bool PulseLit(PulsePattern pulses, uint32_t elapsed) {
   const uint32_t phase = elapsed % kOptionsPulsePeriod;
@@ -91,7 +99,8 @@ void Ui::FlashOptionsPage(int page) {
   const uint32_t primask = __get_PRIMASK();
   __disable_irq();
   options_flash_page_ = page;
-  options_flash_time_ = CueStamp();
+  options_flash_time_ = system_clock.milliseconds();
+  options_flash_active_ = true;
   __set_PRIMASK(primask);
 }
 
@@ -140,6 +149,7 @@ void Ui::Init(
   options_.Init();
   flush_options_events_ = false;
   options_flash_time_ = 0;
+  options_flash_active_ = false;
   options_flash_page_ = 0;
   options_save_refused_ = false;
   options_save_time_ = 0;
@@ -160,6 +170,7 @@ void Ui::Init(
   pitch_on_notch_ = false;
   assign_modulation_ = 0.0f;
   delay_cue_time_ = 0;
+  delay_cue_active_ = false;
   boot_cue_time_ = system_clock.milliseconds();
   cue_age_time_ = boot_cue_time_;
   
@@ -529,7 +540,7 @@ void Ui::UpdateLeds() {
             leds_.set_media(cue);
           }
           if (led_features && settings_->FeatureValue(FEATURE_DELAY_CUE) &&
-              delay_cue_time_ &&
+              delay_cue_active_ &&
               uint32_t(system_clock.milliseconds() - delay_cue_time_) < 150) {
             const Leds::Color cue = { 255, 0, 0 };
             leds_.set_media(cue);
@@ -639,7 +650,7 @@ void Ui::UpdateLeds() {
   const PulsePattern pulses = gestures_.cue().pulses;
   const uint32_t cue_duration = pulses == PULSE_SLOW
       ? kOptionsSlowPeriod : kGestureCueTime;
-  if (gestures_.cue_time() && cue_elapsed < cue_duration &&
+  if (gestures_.cue_active() && cue_elapsed < cue_duration &&
       ((pulses == PULSE_DOUBLE && mode_ != MODE_FACTORY_TEST &&
             !showing_storage_status()) ||
         ((mode_ == MODE_NORMAL || mode_ == MODE_DISPLAY_AUTOSAVE) &&
@@ -675,7 +686,7 @@ void Ui::UpdateLeds() {
     leds_.set_media(color, PulseLit(indication.pulses, now) ? 1.0f : 0.0f);
   }
 
-  if (options_flash_time_ &&
+  if (options_flash_active_ &&
       uint32_t(system_clock.milliseconds() - options_flash_time_) <
           kOptionsFlashTime) {
     const uint8_t page_leds = kOptionPages[options_flash_page_].leds;
@@ -815,7 +826,7 @@ void Ui::OnSwitchPressed(const Event& e) {
 
 void Ui::NextCalibrationStep() {
   // A rejection blink may follow: it has the LEDs to itself.
-  gestures_.cue_time_ = 0;
+  gestures_.cue_active_ = false;
   switch (mode_) {
     case MODE_CALIBRATION_1:
       calibrator_->CalibrateOffsets();
@@ -916,7 +927,8 @@ void Ui::OnSwitchReleased(const Event& e) {
 void Ui::set_delay_active(bool active) {
   if (active != delay_active_) {
     delay_active_ = active;
-    delay_cue_time_ = CueStamp();
+    delay_cue_time_ = system_clock.milliseconds();
+    delay_cue_active_ = true;
   }
 }
 
@@ -1003,10 +1015,10 @@ void Ui::DoEvents() {
     __disable_irq();
     const uint32_t now = system_clock.milliseconds();
     cue_age_time_ = now;
-    AgeCue(now, &delay_cue_time_);
+    DropStaleCue(now, delay_cue_time_, &delay_cue_active_);
     AgeCue(now, &boot_cue_time_);
-    AgeCue(now, &gestures_.cue_time_);
-    AgeCue(now, &options_flash_time_);
+    DropStaleCue(now, gestures_.cue_time_, &gestures_.cue_active_);
+    DropStaleCue(now, options_flash_time_, &options_flash_active_);
     __set_PRIMASK(primask);
   }
 }
