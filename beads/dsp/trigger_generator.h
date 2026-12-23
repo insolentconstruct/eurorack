@@ -82,8 +82,12 @@ class TriggerGenerator {
     }
   }
 
+  // Another engine plays next: it must not finish a held OUT R gate later.
+  inline void DropGate() { hold_ = 0; }
+
   // OUT R: the gate, held at least 1 ms from an added grain (#581). Called
-  // after any gating of it, so a rejected edge cannot cut an accepted gate.
+  // after any gating of it, so a rejected edge cannot cut an accepted gate,
+  // and on every block, so the time runs while OUT R is audio.
   inline bool StretchGate(bool added, bool gate) {
     if (added && gate) {
       hold_ = min_gate_length_;

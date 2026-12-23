@@ -596,15 +596,16 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
 
   output_limiter_.ProcessOutput(out, size, output_limiter_mode_, sr);
 
-  if (mix_parameters.output_gate) {
-    if ((options_ & OPTION_FLAG_OUTPUT_DIVISION) && !delay_mode && !spectral_) {
-      DivideOutput(triggers, gate_out, size);
-    }
-    for (size_t i = 0; i < size; ++i) {
+  if (mix_parameters.output_gate &&
+      (options_ & OPTION_FLAG_OUTPUT_DIVISION) && !delay_mode && !spectral_) {
+    DivideOutput(triggers, gate_out, size);
+  }
+  for (size_t i = 0; i < size; ++i) {
+    const bool gate = trigger_generator_.StretchGate(
+        grain_triggers && grain_triggers[i].added, gate_out[i]);
+    if (mix_parameters.output_gate) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = trigger_generator_.StretchGate(
-          grain_triggers && grain_triggers[i].added, gate_out[i])
-          ? -0.8f : 0.0f;
+      out[i].r = gate ? -0.8f : 0.0f;
     }
   }
 }
