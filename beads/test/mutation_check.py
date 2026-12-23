@@ -1079,6 +1079,10 @@ cases = [
   ('TestRestoredBufferEnd', 'firmware', 'beads/dsp/delay_line.h',
     '      *mutable_item(max_delay / ItemType::bundle_size + i) = item(i);',
     '      *mutable_item(max_delay / ItemType::bundle_size + i) = item(i + 1);'),
+  # #586: a hold during catch-up keeps the value being played.
+  ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
+    'if (!was_catching_up_) {',
+    'if (true) {'),
 
 
 ]

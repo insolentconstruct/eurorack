@@ -1,7 +1,7 @@
 # Base tests
 
 Run `beads/test/run.sh OUTPUT_DIR` from the repository root. It wraps the
-build kit Docker image and runs thirteen suites, bidirectional stock storage
+build kit Docker image and runs fourteen suites, bidirectional stock storage
 compatibility, a golden audio hash and the optimization comparison.
 Most suites use address and undefined-behaviour sanitizers. Backup and storage
 use mapped flash models with injected failures. No module is needed.
