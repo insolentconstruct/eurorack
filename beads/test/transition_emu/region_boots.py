@@ -255,7 +255,7 @@ def main(argv):
   saved = {}
   for selected in (0, 1):
     warm.set_feature(te.FEATURE_SYNTH, selected)
-    warm.m.call('_ZN5beads8Settings9SaveStateEv', image.address('settings'))
+    warm.m.call('_ZN5beads8Settings9SaveStateEPVKb', image.address('settings'), 0)
     saved[selected] = bytes(warm.m.uc.mem_read(0x081c0000, 0x40000))
   saved_state = bytes(warm.m.uc.mem_read(warm.state, 24))
   results, failures = [], 0

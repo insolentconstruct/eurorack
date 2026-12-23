@@ -565,7 +565,7 @@ class Rig(object):
 def boot_saved_clouds(image, region):
   warm = Rig(image, region)
   warm.set_feature(FEATURE_REVERB, 1)
-  warm.m.call('_ZN5beads8Settings9SaveStateEv', image.address('settings'))
+  warm.m.call('_ZN5beads8Settings9SaveStateEPVKb', image.address('settings'), 0)
   storage = bytes(warm.m.uc.mem_read(0x081c0000, 0x40000))
   r = Rig(image, region, storage=storage)
   r.expect(r.ui_flag('clouds_style_'), 'saved Clouds reverb loaded')
