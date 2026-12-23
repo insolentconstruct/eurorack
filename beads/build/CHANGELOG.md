@@ -25,6 +25,13 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
+- The TIME, SIZE, SHAPE and PITCH attenurandomizers in Abyss move their
+  settings slowly and at random, as in the Plaits drone, instead of drawing
+  a new value every 0.25 ms (#569). With CV patched, counter-clockwise does
+  the same; clockwise is unchanged. Drift depth is now smoothed and decay
+  ramps over each block, so neither steps the level; the drift rate still
+  changes once per block (#615). PITCH stays within its
+  range when the knob and random movement add up.
 - The TIME, SIZE and SHAPE attenurandomizers in the Rings synth move their
   settings slowly and at random, as in the Plaits drone, instead of drawing
   a new value every 0.25 ms (#570). With CV patched, counter-clockwise does
