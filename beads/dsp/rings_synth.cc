@@ -41,6 +41,23 @@ using namespace std;
 
 // As the Plaits synth's model quantizer.
 const float kZoneHysteresis = 0.048f;
+// A quick knob turn: full travel in 1/4 s, at 4000 blocks a second.
+const float kRingsWalkSlew = 0.001f;
+
+// A setting as if on a knob: under its attenurandomizer it moves no faster
+// than a quick turn. -1: no position yet.
+static float SlewedValue(
+    const RandomizedParameter& parameter,
+    RandomWalkModulation* walk,
+    size_t size,
+    float* position) {
+  float value = parameter.value(walk, size, 1.0f, true);
+  if (*position >= 0.0f && parameter.randomness_amount() > 0.0f) {
+    CONSTRAIN(value, *position - kRingsWalkSlew, *position + kRingsWalkSlew);
+  }
+  *position = value;
+  return value;
+}
 
 void RingsSynth::Init() {
   zone_quantizer_.Init(kNumRingsZones, kZoneHysteresis, false);
@@ -53,6 +70,7 @@ void RingsSynth::Init() {
   structure_modulation_.Init(1.01f / kSynthSampleRate);
   brightness_modulation_.Init(1.01f / kSynthSampleRate);
   position_modulation_.Init(1.01f / kSynthSampleRate);
+  fill(&position_[0], &position_[3], -1.0f);
 }
 
 void RingsSynth::Init(uint16_t* reverb_buffer) {
@@ -197,9 +215,9 @@ void RingsSynth::RenderBlock(
 
   ComputeControls(
       pitch,
-      p.time.value(&structure_modulation_, size, 1.0f, true),
-      p.size.value(&brightness_modulation_, size, 1.0f, true),
-      p.shape.value(&position_modulation_, size, 1.0f, true),
+      SlewedValue(p.time, &structure_modulation_, size, &position_[0]),
+      SlewedValue(p.size, &brightness_modulation_, size, &position_[1]),
+      SlewedValue(p.shape, &position_modulation_, size, &position_[2]),
       mix_parameters.dry_wet,
       sustain,
       trigger,

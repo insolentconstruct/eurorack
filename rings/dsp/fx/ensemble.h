@@ -32,7 +32,6 @@
 #include "stmlib/stmlib.h"
 
 #include "stmlib/dsp/dsp.h"
-#include "stmlib/dsp/parameter_interpolator.h"
 
 #include "rings/dsp/fx/fx_engine.h"
 #include "rings/resources.h"
@@ -48,8 +47,6 @@ class Ensemble {
     engine_.Init(buffer);
     phase_1_ = 0;
     phase_2_ = 0;
-    previous_amount_ = 0.0f;
-    previous_depth_ = 0.0f;
   }
   
   void Process(float* left, float* right, size_t size) {
@@ -57,16 +54,10 @@ class Ensemble {
     E::DelayLine<Memory, 0> line_l;
     E::DelayLine<Memory, 1> line_r;
     E::Context c;
-    stmlib::ParameterInterpolator amount_modulation(
-        &previous_amount_, amount_, size);
-    stmlib::ParameterInterpolator depth_modulation(
-        &previous_depth_, depth_, size);
     
     while (size--) {
       engine_.Start(&c);
-      const float amount = amount_modulation.Next();
-      const float depth = depth_modulation.Next();
-      float dry_amount = 1.0f - amount * 0.5f;
+      float dry_amount = 1.0f - amount_ * 0.5f;
     
       // Update LFO.
       phase_1_ += 1.57e-05f;
@@ -86,8 +77,8 @@ class Ensemble {
       float fast_120 = lut_sine[(phi_2 + 1365) & 4095];
       float fast_240 = lut_sine[(phi_2 + 2730) & 4095];
       
-      float a = depth * 1.0f;
-      float b = depth * 0.1f;
+      float a = depth_ * 1.0f;
+      float b = depth_ * 0.1f;
       
       float mod_1 = slow_0 * a + fast_0 * b;
       float mod_2 = slow_120 * a + fast_120 * b;
@@ -105,13 +96,13 @@ class Ensemble {
       c.Interpolate(line_l, mod_2 + 1024, 0.33f);
       c.Interpolate(line_r, mod_3 + 1024, 0.33f);
       c.Write(wet, 0.0f);
-      *left = wet * amount + *left * dry_amount;
+      *left = wet * amount_ + *left * dry_amount;
       
       c.Interpolate(line_r, mod_1 + 1024, 0.33f);
       c.Interpolate(line_r, mod_2 + 1024, 0.33f);
       c.Interpolate(line_l, mod_3 + 1024, 0.33f);
       c.Write(wet, 0.0f);
-      *right = wet * amount + *right * dry_amount;
+      *right = wet * amount_ + *right * dry_amount;
       left++;
       right++;
     }
@@ -131,8 +122,6 @@ class Ensemble {
   
   float amount_;
   float depth_;
-  float previous_amount_;
-  float previous_depth_;
   
   float phase_1_;
   float phase_2_;

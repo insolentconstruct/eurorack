@@ -32,7 +32,6 @@
 #include "stmlib/stmlib.h"
 
 #include "stmlib/dsp/dsp.h"
-#include "stmlib/dsp/parameter_interpolator.h"
 
 #include "rings/dsp/fx/fx_engine.h"
 #include "rings/resources.h"
@@ -48,24 +47,16 @@ class Chorus {
     engine_.Init(buffer);
     phase_1_ = 0;
     phase_2_ = 0;
-    previous_amount_ = 0.0f;
-    previous_depth_ = 0.0f;
   }
   
   void Process(float* left, float* right, size_t size) {
     typedef E::Reserve<2047> Memory;
     E::DelayLine<Memory, 0> line;
     E::Context c;
-    stmlib::ParameterInterpolator amount_modulation(
-        &previous_amount_, amount_, size);
-    stmlib::ParameterInterpolator depth_modulation(
-        &previous_depth_, depth_, size);
     
     while (size--) {
       engine_.Start(&c);
-      const float amount = amount_modulation.Next();
-      const float depth = depth_modulation.Next();
-      float dry_amount = 1.0f - amount * 0.5f;
+      float dry_amount = 1.0f - amount_ * 0.5f;
     
       // Update LFO.
       phase_1_ += 4.17e-06f;
@@ -88,15 +79,15 @@ class Chorus {
       c.Read(*right, 0.5f);
       c.Write(line, 0.0f);
     
-      c.Interpolate(line, sin_1 * depth + 1200, 0.5f);
-      c.Interpolate(line, sin_2 * depth + 800, 0.5f);
+      c.Interpolate(line, sin_1 * depth_ + 1200, 0.5f);
+      c.Interpolate(line, sin_2 * depth_ + 800, 0.5f);
       c.Write(wet, 0.0f);
-      *left = wet * amount + *left * dry_amount;
+      *left = wet * amount_ + *left * dry_amount;
       
-      c.Interpolate(line, cos_1 * depth + 800 + cos_2 * 0, 0.5f);
-      c.Interpolate(line, cos_2 * depth + 1200, 0.5f);
+      c.Interpolate(line, cos_1 * depth_ + 800 + cos_2 * 0, 0.5f);
+      c.Interpolate(line, cos_2 * depth_ + 1200, 0.5f);
       c.Write(wet, 0.0f);
-      *right = wet * amount + *right * dry_amount;
+      *right = wet * amount_ + *right * dry_amount;
       left++;
       right++;
     }
@@ -116,8 +107,6 @@ class Chorus {
   
   float amount_;
   float depth_;
-  float previous_amount_;
-  float previous_depth_;
   
   float phase_1_;
   float phase_2_;
