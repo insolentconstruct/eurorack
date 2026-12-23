@@ -52,6 +52,8 @@ render_reverb = (
 mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
+  ('TestFreezeTimerAfterPause', 'firmware', 'beads/beads.cc',
+    '  background_buffer_backup.RestartFreezeTimer();\n', ''),
   ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
     '              delay_cue_active_ &&\n', '              delay_cue_time_ &&\n'),
   # A stamp one tick back, as 0's stand-in had, ends the flash early.
