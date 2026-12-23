@@ -4232,6 +4232,12 @@ cases = [
   ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
     'if (!was_catching_up_) {',
     'if (true) {'),
+  # A refused Manual synth start stops there.
+  ('TestSelfPlayHold', 'options', 'beads/gesture_controller.cc',
+    '      WarnProcessor();\n    }\n    return true;\n'
+    '  } else if (feature == FEATURE_PROCESSOR) {',
+    '      return false;\n    }\n    return true;\n'
+    '  } else if (feature == FEATURE_PROCESSOR) {'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

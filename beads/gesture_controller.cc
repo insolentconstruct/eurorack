@@ -315,10 +315,14 @@ bool GestureController::DoAction(uint8_t slot) {
     ui_->freeze_button_state_ = false;
     return true;
   } else if (feature == FEATURE_SYNTH_START &&
-      settings_->self_play_on_request() && ui_->no_input_ &&
-      ui_->processor_mode() == PROCESSOR_GRANULAR &&
-      !ui_->should_ignore_state_change()) {
-    self_play_requested_ = true;
+      settings_->self_play_on_request() && ui_->no_input_) {
+    // A refused start leaves the gain alone.
+    if (ui_->processor_mode() == PROCESSOR_GRANULAR &&
+        !ui_->should_ignore_state_change()) {
+      self_play_requested_ = true;
+    } else {
+      WarnProcessor();
+    }
     return true;
   } else if (feature == FEATURE_PROCESSOR) {
     ToggleSpectral();
