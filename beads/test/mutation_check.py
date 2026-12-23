@@ -2640,7 +2640,7 @@ cases = [
     'const float gain = amount_ * (1.0f / kResonatorHeadroom);',
     'const float gain = 1.0f / kResonatorHeadroom;'),
   ('TestResonatorControls', 'resonator', 'beads/dsp/processor_resonator.cc',
-    '    resonator_.set_damping(resonator_controls_.damping);\n', ''),
+    '    resonator_.set_damping(damping);\n', ''),
   ('TestResonatorControls', 'resonator', 'beads/dsp/processor_resonator.cc',
     '  if (resonator_controls_set_) {', '  if (false) {'),
   ('TestResonatorSeedEdges', 'resonator', 'beads/dsp/processor_resonator.cc',
@@ -3020,8 +3020,9 @@ cases = [
     '  resonator_ring_ = ShownValue(FEATURE_RESONATOR_RING, previewing);',
     '  resonator_ring_ = previewing\n'
     '      ? options_.Value(FEATURE_RESONATOR_RING) : 1;'),
-  ('TestResonatorDampingCv', 'firmware', 'beads/beads.cc',
-    '    c.damping += cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;\n', ''),
+  ('TestResonatorDampingCv', 'firmware', 'beads/dsp/processor_resonator.cc',
+    'resonator_controls_.damping + resonator_damping_cv_',
+    'resonator_controls_.damping'),
   ('TestResonatorDampingCv', 'firmware', 'beads/ui.h',
     'resonator_available_ && resonator_ && !synth_mode_',
     'resonator_available_ && resonator_'),
@@ -3076,11 +3077,11 @@ cases = [
     'const uint8_t* bytes = static_cast<const uint8_t*>(data);',
     'const int8_t* bytes = static_cast<const int8_t*>(data);'),
   ('TestRecordJournal', 'record', 'beads/settings.cc',
-    '  SaveOptions();\n  PackState();\n  bool skipped_for_low_supply = false;\n'
+    '  WriteOptions();\n  PackState();\n  bool skipped_for_low_supply = false;\n'
     '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);',
     '  PackState();\n  bool skipped_for_low_supply = false;\n'
     '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);\n'
-    '  SaveOptions();'),
+    '  WriteOptions();'),
   ('TestFactoryCaliGuard', 'record', 'beads/settings.cc',
     'const bool factory_values = loaded && \\',
     'const bool factory_values = false && \\'),
@@ -3264,8 +3265,8 @@ cases = [
     'ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 1) % 3;',
     'ui_->abyss_cv_destination_ = (ui_->abyss_cv_destination_ + 2) % 3;'),
   ('TestAbyssAssignFallback', 'firmware', 'beads/beads.cc',
-    'const uint8_t destination = ui.abyss_cv_destination();',
-    'const uint8_t destination = state.assignable_cv_destination;'),
+    '? ui.temporary_cv_destination() : route.destination;',
+    '? route.destination : route.destination;'),
   # Gesture characterization: hold timing and release suppression.
   ('TestGestureCharacterization', 'options', 'beads/gesture_controller.cc',
     '  if (uint32_t(e.data) >= kSelfPlayHoldTime) {',
@@ -3793,9 +3794,9 @@ cases = [
     '  if (false) {'),
   ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
     '      options_refused_ = !OptionsKept();\n      return false;\n    }\n'
-    '    start_quality_pending_ = false;\n    SaveOptions();',
+    '    start_quality_pending_ = false;\n    WriteOptions();',
     '      return false;\n    }\n'
-    '    start_quality_pending_ = false;\n    SaveOptions();'),
+    '    start_quality_pending_ = false;\n    WriteOptions();'),
   ('TestStartQualityRefusal', 'storage', 'beads/settings.cc',
     '      // The options wait for the start quality: lost unless boot loads them.\n'
     '      options_refused_ = !OptionsKept();',
@@ -4138,14 +4139,20 @@ cases = [
     '            &header.overhang[0],'),
   # The damping target: saved, idle where it can't run, kept off the mix.
   ('TestSpectralResonatorAssignment', 'firmware', 'beads/beads.cc',
-    '  const bool mix_assigned = !settings.target_assigned();',
+    '  const bool mix_assigned = !route.target;',
     '  const bool mix_assigned = !width_assigned && !diffusion_assigned;'),
+  ('TestCvRouteSnapshot', 'firmware', 'beads/beads.cc',
+    '  const bool mix_assigned = !route.target;',
+    '  const bool mix_assigned = !settings.target_assigned();'),
+  ('TestDampingRouteBlock', 'firmware', 'beads/beads.cc',
+    '      route.target == 3 ? assign_cv : 0.0f);',
+    '      0.0f);'),
   ('TestResonatorDampingCv', 'firmware', 'beads/gesture_controller.cc',
     '    settings_->set_resonator_assigned(true);',
     '    settings_->set_resonator_assigned(false);'),
-  ('TestEffectResonatorAssignment', 'firmware', 'beads/ui.h',
-    'return settings_->resonator_assigned() && resonator_available();',
-    'return settings_->resonator_assigned();'),
+  ('TestEffectResonatorAssignment', 'firmware', 'beads/gesture_controller.cc',
+    '    if (settings_->target_assigned()) {',
+    '    if (settings_->width_assigned() || settings_->diffusion_assigned()) {'),
   ('TestResonatorDampingCv', 'firmware', 'beads/settings.cc',
     'resonator_assigned() && resonator ? 3 : 0',
     'resonator_assigned() && !resonator ? 3 : 0'),
@@ -4155,19 +4162,14 @@ cases = [
   ('TestProfileDampingTarget', 'storage', 'beads/settings.cc',
     '          !resonator_fixed_on())\n',
     '          false)\n'),
-  ('TestResonatorDampingCv', 'firmware', 'beads/ui.cc',
-    '            publish_controls_();\n', ''),
+  ('TestDampingTargetStorage', 'options', 'beads/settings.cc',
+    '  if (!state_refused_) {',
+    '  if (true) {'),
   ('TestDampingTargetStorage', 'options', 'beads/ui.cc',
     '            retry_options_save_ = true;\n', ''),
   ('TestProfileDampingTarget', 'storage', 'beads/settings.h',
     'return e.state == PROFILE_FIXED && e.value;',
     'return e.value;'),
-  # A refused Manual synth start stops there.
-  ('TestSelfPlayHold', 'options', 'beads/gesture_controller.cc',
-    '      WarnProcessor();\n    }\n    return true;\n'
-    '  } else if (feature == FEATURE_PROCESSOR) {',
-    '      return false;\n    }\n    return true;\n'
-    '  } else if (feature == FEATURE_PROCESSOR) {'),
   ('TestWidthToDiffusionTarget', 'options', 'beads/gesture_controller.cc',
     '    settings_->set_diffusion_assigned(diffusion_heard);\n'
     '    if (!settings_->diffusion_assigned()) {\n',

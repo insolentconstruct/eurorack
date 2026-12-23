@@ -326,8 +326,7 @@ GESTURES = [
         "Wavetable synth (Manual)",
         "With Synth start on Manual, both inputs unplugged and FREEZE off, "
         "hold [A] for about a second and a half and release it to start or "
-        "stop it. With FREEZE on or outside Granular, [A] flashes red twice "
-        "and the input gain stays as it was.",
+        "stop it.",
         "Synth start Manual, no inputs, FREEZE off: hold [A] 1.5 s, release.",
     ),
 ]

@@ -916,7 +916,8 @@ held between 0 and 1. The next tap returns to FEEDBACK. The target is saved
 in the options record (`cv_target` 3, stock destination 0) and is idle while
 the resonator can't run, as diffusion is; turning the resonator off returns
 the CV to FEEDBACK. Earlier builds read it as FEEDBACK. The controls are
-updated once a millisecond.
+updated once a millisecond; the CV is added in the audio callback, which
+takes one copy of the whole route per block.
 
 Its own limiter stages it before the mix: a full-scale sine
 tuned to the fundamental or the second mode, C3 to C7, peaks at -6.0 to

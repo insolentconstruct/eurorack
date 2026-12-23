@@ -107,6 +107,7 @@ bool Settings::Init(bool recovery_mode,
     const volatile uint8_t* profile_block) {
   options_save_generation_ = 0;
   options_refused_ = false;
+  state_refused_ = false;
   profile_locked_ = !profile_.Init(profile_block);
   ConfigurePitchScales(&profile_.scale(0), profile_.scale_count(),
       profile_.custom_bank());
@@ -394,6 +395,20 @@ void Settings::NormalizeOptions() {
   __set_PRIMASK(primask);
 }
 
+// Masked: SysTick preempts the audio callback and edits these together.
+CvRoute Settings::cv_route() const {
+  CvRoute route;
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  route.target = cv_target_;
+  route.destination = state_.assignable_cv_destination;
+  for (int i = 0; i < 3; ++i) {
+    route.amount[i] = state_.assignable_cv_amount[i];
+  }
+  __set_PRIMASK(primask);
+  return route;
+}
+
 // Usually write options first, then append the stock State.
 bool Settings::SaveState() {
   if (start_quality_pending_) {
@@ -401,6 +416,7 @@ bool Settings::SaveState() {
     ApplyProfile();
     PackState();
     const bool saved = chunk_storage_.SaveState();
+    state_refused_ = !saved;
     CheckRecord();
     if (!saved) {
       // The options wait for the start quality: lost unless boot loads them.
@@ -408,13 +424,14 @@ bool Settings::SaveState() {
       return false;
     }
     start_quality_pending_ = false;
-    SaveOptions();
+    WriteOptions();
     return true;
   }
-  SaveOptions();
+  WriteOptions();
   PackState();
   bool skipped_for_low_supply = false;
   const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
+  state_refused_ = !saved;
   // A State save refused before touching flash cannot change what boot loads.
   if (!skipped_for_low_supply) {
     CheckRecord();
@@ -423,6 +440,19 @@ bool Settings::SaveState() {
 }
 
 bool Settings::SaveOptions() {
+  if (!state_refused_) {
+    return WriteOptions();
+  }
+  // A State save refused earlier goes with this one.
+  const bool saved = SaveState();
+  // A refused start quality has said what is lost (OptionsKept).
+  if (!saved && !start_quality_pending_) {
+    options_refused_ = true;
+  }
+  return saved && !options_refused_;
+}
+
+bool Settings::WriteOptions() {
   NormalizeOptions();
   ApplyProfile();
   // Make the start quality durable before recording the new profile identity.

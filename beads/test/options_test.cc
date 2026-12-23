@@ -1388,23 +1388,16 @@ void TestSelfPlayHold() {
   test_checker.Start("TestSelfPlayHold");
   for (int mode = 0; mode < 2; ++mode) {
     for (int no_input = 0; no_input < 2; ++no_input) {
-      for (int state = 0; state < 4; ++state) {
-        const bool frozen = state & 1;
-        const bool outside = state & 2;
+      for (int frozen = 0; frozen < 2; ++frozen) {
         Rig r(false);
         r.settings.set_self_play_on_request(mode);
-        if (outside) {
-          r.settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
-        }
         r.ui.set_no_input(no_input);
         r.ui.freeze_led_state_ = frozen;
-        r.Tick(8, true);
         r.settings.mutable_state()->gain = 123;
         uint32_t writes = test_writes;
         uint8_t media = r.settings.state().media;
-        // A Manual start that is refused leaves the gain alone and warns.
-        const bool request = mode && no_input && !state;
-        const bool refused = mode && no_input && state;
+        // While frozen, the hold restarts automatic gain as in stock.
+        const bool request = mode && no_input && !frozen;
         for (int hold = 0; hold < 2; ++hold) {
           // The hold acts on release (#289), however long it lasts.
           r.Down(SWITCH_MEDIA);
@@ -1413,17 +1406,13 @@ void TestSelfPlayHold() {
             r.Tick(1, true);
           }
           CHECK(!r.ui.self_play_requested());
-          const bool restart = !request && !refused;
-          CHECK(r.gain.restarts == (restart ? hold : 0));
+          CHECK(r.gain.restarts == (request ? 0 : hold));
           r.Up(SWITCH_MEDIA);
           CHECK(r.ui.self_play_requested() == request);
-          CHECK(r.gain.restarts == (restart ? hold + 1 : 0));
-          CHECK(r.settings.state().gain == (restart ? 0 : 123));
-          if (!restart) {
-            CHECK(test_writes == writes);
+          CHECK(r.gain.restarts == (request ? 0 : hold + 1));
+          if (request) {
+            CHECK(r.settings.state().gain == 123 && test_writes == writes);
           }
-          CHECK((r.ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
-              r.ui.gestures_.cue_.pulses == PULSE_DOUBLE) == refused);
           r.ui.ClearSelfPlayRequest();
           CHECK(!r.ui.self_play_requested());
           CHECK(r.settings.state().media == media);
@@ -6079,7 +6068,7 @@ void TestDampingTargetStorage() {
   r.Tick(20, true);
   uint32_t writes = test_writes;
   r.Tap();
-  CHECK(r.ui.resonator_assigned());
+  CHECK(r.settings.resonator_assigned());
   // As [M] taps to width: one State and one record.
   CHECK(test_writes > writes);
   const uint32_t tap_writes = test_writes - writes;
@@ -6107,13 +6096,51 @@ void TestDampingTargetStorage() {
   dip.Tick(20, true);
   TestFlash().supply_low = true;
   dip.Tap();
-  CHECK(dip.ui.resonator_assigned());
+  CHECK(dip.settings.resonator_assigned());
   CHECK(dip.ui.options_save_refused_);
   TestFlash().supply_low = false;
   dip.Tick(1100, true);
   CHECK(!dip.ui.options_save_refused_);
   Settings retried;
   CHECK(retried.Init(false) && retried.resonator_assigned());
+
+  // Off damping on to a custom mix while the supply is low: neither record
+  // takes it, and the retry writes both.
+  Rig custom(false);
+  custom.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
+  custom.settings.set_resonator_assigned(true);
+  CHECK(custom.settings.SaveState());
+  custom.ui.set_resonator_available(true);
+  custom.Tick(20, true);
+  TestFlash().supply_low = true;
+  custom.Down(SWITCH_ASSIGN);
+  custom.pot = 0.9f;
+  custom.Tick(20, true);
+  custom.Up(SWITCH_ASSIGN);
+  CHECK(custom.settings.state().assignable_cv_destination == 3);
+  CHECK(custom.ui.options_save_refused_);
+  // An options save alone does not clear the cue.
+  custom.Tick(20, true);
+  CHECK(custom.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  custom.Tick(1100, true);
+  CHECK(!custom.ui.options_save_refused_);
+  Settings both;
+  CHECK(both.Init(false) && !both.target_assigned());
+  CHECK(both.state().assignable_cv_destination == 3);
+  CHECK(!memcmp(both.state().assignable_cv_amount,
+      custom.settings.state().assignable_cv_amount, 3));
+  // State refused and the options unchanged: the same cue and retry.
+  Rig mix(false);
+  mix.Tick(20, true);
+  TestFlash().supply_low = true;
+  mix.Tap();
+  CHECK(mix.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  mix.Tick(1100, true);
+  CHECK(!mix.ui.options_save_refused_);
+  Settings moved;
+  CHECK(moved.Init(false) && moved.state().assignable_cv_destination == 1);
 
   Rig off(false);
   off.settings.record_.cv_target = 3;

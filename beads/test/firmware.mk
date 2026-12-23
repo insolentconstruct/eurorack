@@ -68,7 +68,7 @@ CC_FILES       = 		firmware_test.cc \
 STUBS = beads/test/firmware_stubs beads/test/common_stubs
 HOST_FLAGS = -DSTM32H7XX -Wno-int-to-pointer-cast $(PLAITS_FLAGS)
 include beads/test/host.mk
-
-$(BUILD_DIR)beads.o: EXTRA_FLAGS = -Dmain=BeadsMain
+# Call boundaries in the audio callback reach a hook in the test.
+$(BUILD_DIR)beads.o: EXTRA_FLAGS = -Dmain=BeadsMain -finstrument-functions
 # PowerOnObject clears storage before the replacement constructor runs.
 $(BUILD_DIR)firmware_test.o: EXTRA_FLAGS = -flifetime-dse=1

@@ -78,8 +78,7 @@ class Ui {
       Settings* settings,
       GainControl* gain_control,
       Calibrator* calibrator,
-      BackgroundBufferBackup* background_buffer_backup,
-      void (*publish_controls)() = NULL);
+      BackgroundBufferBackup* background_buffer_backup);
   void LoadOptions();
   void Poll();
   void DoEvents();
@@ -141,6 +140,11 @@ class Ui {
     freeze_led_state_ = freeze_button_state;
   }
   
+  // Abyss's own destination, while the CV has a Granular target.
+  inline uint8_t temporary_cv_destination() const {
+    return abyss_cv_destination_;
+  }
+
   inline uint8_t abyss_cv_destination() const {
     return settings_->target_assigned()
         ? abyss_cv_destination_ : settings_->state().assignable_cv_destination;
@@ -182,10 +186,6 @@ class Ui {
   inline uint8_t resonator() const { return resonator_; }
   inline uint8_t resonator_material() const { return resonator_material_; }
   inline uint8_t resonator_ring() const { return resonator_ring_; }
-  // The assignable CV moves the resonator's damping now.
-  inline bool resonator_assigned() const {
-    return settings_->resonator_assigned() && resonator_available();
-  }
   inline bool resonator_available() const {
     return resonator_available_ && resonator_ && !synth_mode_;
   }
@@ -313,7 +313,6 @@ class Ui {
   volatile bool options_save_refused_;
   volatile uint32_t options_save_time_;
   bool retry_options_save_;
-  void (*publish_controls_)();
   uint32_t refused_save_generation_;
   int options_save_page_;
   // Entry-only request: main discards events queued before options entry.
