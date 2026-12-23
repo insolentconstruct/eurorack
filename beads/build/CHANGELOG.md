@@ -7,6 +7,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A button or gesture flash that starts exactly as the millisecond counter
   wraps (after 49.7 days of power) now shows, and a new flash is never
   drawn for a tick with the last one's timing (#592).
+- **Behaviour change:** a knob held again with [A] or [M] and turned before
+  it has caught up with its parameter keeps the value being played and
+  catches up from where the knob now is. Before, as in the original
+  firmware, the next turn jumped to where the knob was when it was held:
+  after setting manual gain with [A] and [M], a second hold could make
+  feedback jump (#586).
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
