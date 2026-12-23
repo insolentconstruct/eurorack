@@ -274,6 +274,8 @@ cases = [
     ' && !play_grain_voice) {', ') {'),
   ('TestGrainVoiceGrainOptions', 'firmware', 'beads/beads.cc',
     '!synth_mode && !grain_voice_playing &&', '!synth_mode &&'),
+  ('TestGrainVoiceAbandonedExit', 'firmware', 'beads/beads.cc',
+    '  // Restarted, or nothing to restart after all: fade back in.\n  transition.Cancel();\n', ''),
   ('TestGrainVoiceHistory', 'firmware', 'beads/beads.cc',
     '    processor.ClearHistory();\n', ''),
   ('TestGrainVoiceHistory', 'firmware', 'beads/beads.cc',

@@ -6627,6 +6627,37 @@ void TestGrainVoiceMediaButton() {
   CHECK(settings.state().media != media);
 }
 
+// An input patched and pulled again while the main loop is held (a flash
+// erase does that) finds the voice faded out for a stop that no longer
+// applies: it fades back in.
+void TestGrainVoiceAbandonedExit() {
+  test_checker.Start("TestGrainVoiceAbandonedExit");
+  for (int i = 0; i < 2; ++i) {
+    Rig r(i, true);
+    BootVoice(&r);
+    if (i) {
+      r.Settle();
+      r.HoldMedia(true);
+      r.Settle();
+    } else {
+      r.StartAutomatic();
+    }
+    CHECK(grain_voice_playing);
+    r.left = true;
+    for (int ms = 0; ms < 1000 && !transition.codec_fade_; ++ms) {
+      r.Tick(1, false);
+      MainLoopStep();
+    }
+    CHECK(grain_voice_playing && transition.codec_fade_);
+    r.left = false;
+    r.Tick(500, false);
+    CHECK(transition.faded_out());
+    r.Settle();
+    CHECK(grain_voice_playing && !transition.codec_fade_);
+    CHECK(!transition.faded_out());
+  }
+}
+
 // Manual start and stop, under FREEZE dropped, by button and gate.
 void TestGrainVoiceManualStart() {
   test_checker.Start("TestGrainVoiceManualStart");
@@ -7107,6 +7138,7 @@ int main() {
   TestGrainVoiceIgnoresSeed();
   TestGrainVoiceFreeze();
   TestGrainVoiceRepatch();
+  TestGrainVoiceAbandonedExit();
   TestGrainVoiceMediaButton();
   TestGrainVoiceManualStart();
   TestGrainVoiceSynthChange();
