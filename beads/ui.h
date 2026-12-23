@@ -88,7 +88,7 @@ class Ui {
   void FlushEvents();
   // The rejection blink has the LEDs to itself: no gesture cue over it.
   void Panic() {
-    gestures_.cue_time_ = 0;
+    gestures_.cue_active_ = false;
     mode_ = MODE_PANIC;
   }
   // At power-up: damaged storage, or the result of its repair.
@@ -294,6 +294,7 @@ class Ui {
   bool pitch_on_notch_;
   float assign_modulation_;
   uint32_t delay_cue_time_;
+  bool delay_cue_active_;
   uint32_t boot_cue_time_;
   uint32_t cue_age_time_;
   bool seed_led_state_;
@@ -309,6 +310,7 @@ class Ui {
   float mix_pot_value_[MIX_PARAMETER_LAST];
   Options options_;
   volatile uint32_t options_flash_time_;
+  volatile bool options_flash_active_;
   volatile int options_flash_page_;
   volatile bool options_save_refused_;
   volatile uint32_t options_save_time_;
