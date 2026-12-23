@@ -119,24 +119,29 @@ void DelayController::Render(
     const RandomizedParameter& shape,
     Output* out,
     size_t size) {
-  // One tail call through a pointer, so the fade test adds no work.
+  const bool wait = WaitsForClock(seed_button_state, external_input);
+  const SeedButtonState state = wait
+      ? SEED_BUTTON_STATE_LOCKED : seed_button_state;
+  const stmlib::GateFlags* input = wait ? NULL : external_input;
+  // One call through a pointer, so the fade test adds no work.
   RenderFn fn = &DelayController::RenderWithTimingFade<false>;
   if (timing_gain_ == TIMING_FADE_OFF) {
-    if (seed_button_state == SEED_BUTTON_STATE_LOCKED && !external_input) {
+    if (state == SEED_BUTTON_STATE_LOCKED && !input) {
       fn = &DelayController::RenderInternal<false>;
     } else {
       fn = &DelayController::RenderInternal<true>;
     }
   }
   (this->*fn)(
-      seed_button_state,
-      external_input,
+      state,
+      input,
       freeze,
       density,
       linear_fm,
       exponential_fm,
       position,
       shape, out, size);
+  ListenForClock(seed_button_state, external_input, size);
 }
 
 void DelayController::RenderCrossfade(
@@ -150,23 +155,28 @@ void DelayController::RenderCrossfade(
     const RandomizedParameter& shape,
     Output* out,
     size_t size) {
+  const bool wait = WaitsForClock(seed_button_state, external_input);
+  const SeedButtonState state = wait
+      ? SEED_BUTTON_STATE_LOCKED : seed_button_state;
+  const stmlib::GateFlags* input = wait ? NULL : external_input;
   RenderFn fn = &DelayController::RenderWithTimingFade<true>;
   if (timing_gain_ == TIMING_FADE_OFF) {
-    if (seed_button_state == SEED_BUTTON_STATE_LOCKED && !external_input) {
+    if (state == SEED_BUTTON_STATE_LOCKED && !input) {
       fn = &DelayController::RenderKnobCrossfade;
     } else {
       fn = &DelayController::RenderInternal<true>;
     }
   }
   (this->*fn)(
-      seed_button_state,
-      external_input,
+      state,
+      input,
       freeze,
       density,
       linear_fm,
       exponential_fm,
       position,
       shape, out, size);
+  ListenForClock(seed_button_state, external_input, size);
 }
 
 template<bool crossfade>
@@ -303,11 +313,11 @@ void DelayController::RenderInternal(
   
   bool tap = (seed_button_state == SEED_BUTTON_STATE_ON) && \
       (seed_button_state_ == SEED_BUTTON_STATE_OFF);
-  // Knob timing is stored as Ignore. The clock did not run during it, so
-  // Sync and Add take two edges to measure a period (#574). Off stays stock.
+  // Knob timing is stored as Ignore. Leaving it, Sync and Add take over with
+  // the period heard meanwhile (#574). Off stays stock.
   if (synchronized && seed_button_state >= SEED_BUTTON_STATE_SYNC &&
       seed_button_state_ == SEED_BUTTON_STATE_IGNORE) {
-    clock_.Restart();
+    clock_.Resume();
   }
   seed_button_state_ = synchronized
       ? seed_button_state : SEED_BUTTON_STATE_IGNORE;

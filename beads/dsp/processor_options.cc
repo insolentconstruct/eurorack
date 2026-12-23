@@ -403,7 +403,8 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   const bool synchronized = seed_button_state != SEED_BUTTON_STATE_IGNORE &&
       (seed_button_state != SEED_BUTTON_STATE_LOCKED || seed_input);
   const float tap_gain = unity
-      ? delay_controller_.tap_gain(synchronized)
+      ? delay_controller_.tap_gain(synchronized &&
+          !delay_controller_.WaitsForClock(seed_button_state, seed_input))
       : 1.0f;
   if (delay_mode) {
     trigger_generator_.EndClockTracking();

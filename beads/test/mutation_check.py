@@ -4171,7 +4171,7 @@ cases = [
     'free_running = seed_button_state == SEED_BUTTON_STATE_IGNORE;',
     'free_running = false;'),
   ('TestDelaySeedLatchHandoff', 'delay_mode', 'beads/dsp/delay_controller.cc',
-    '    clock_.Restart();', ''),
+    '    clock_.Resume();', ''),
   ('TestDelaySeedLatchHandoff', 'delay_mode', 'beads/dsp/delay_controller.cc',
     'seed_button_state >= SEED_BUTTON_STATE_SYNC &&',
     'seed_button_state >= SEED_BUTTON_STATE_LOCKED &&'),
@@ -4180,6 +4180,12 @@ cases = [
     '  // A crossfade goes straight',
     '  seed_button_state_ = seed_button_state;\n\n'
     '  // A crossfade goes straight'),
+  ('TestDelaySeedLatchHandoff', 'delay_mode', 'beads/dsp/delay_controller.h',
+    'seed_button_state_ == SEED_BUTTON_STATE_IGNORE && !clock_.heard();',
+    'false;'),
+  ('TestDelaySeedLatchHandoff', 'delay_mode', 'beads/dsp/delay_controller.h',
+    'clock_.Listen(*external_input++ & stmlib::GATE_FLAG_RISING);',
+    'clock_.Listen(false);'),
   ('TestDelaySeedLatchModes', 'firmware', 'beads/beads.cc',
     '      seed_input = NULL;', '      seed_input = seed;'),
 ]

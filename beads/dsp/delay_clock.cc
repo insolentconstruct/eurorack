@@ -55,6 +55,7 @@ void DelayClock::Init(float sample_rate) {
   max_interval_ = int(sample_rate * 4.0f);
   
   rotate_ = 0;
+  Restart();
 }
 
 void DelayClock::Process(bool tick, bool tap) {

@@ -742,58 +742,104 @@ void TestDelaySeedLatchClock() {
   }
 }
 
-// The delay time after each of the two first edges that follow a switch from
-// knob timing, 100 blocks before the first. The clock period is 2000 blocks.
-void RunLatchHandoff(SeedButtonState seed, int options, float* before,
-    float* after) {
-  Rig r;
-  r.processor.set_delay_crossfade(options & 1);
-  r.processor.set_unity_feedback(options & 2);
-  r.processor.set_seed_latch_fade(options & 4);
-  r.processor.delay_mode_transition_ = -0.0001f;
-  r.seed = SEED_BUTTON_STATE_LOCKED;
-  r.seed_input = NULL;
-  r.Run(4000);
-  stmlib::GateFlags rise[12];
-  std::fill(&rise[0], &rise[12], stmlib::GATE_FLAG_HIGH);
-  rise[0] = stmlib::GateFlags(
-      stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING);
-  r.seed = seed;
-  const DelayClock& c = r.processor.delay_controller_.test_clock();
-  for (int edge = 0; edge < 2; ++edge) {
-    r.seed_input = kSeedLow;
-    r.Run(edge ? 1998 : 100);
-    if (!edge) {
-      *before = c.interval(c.new_interval_index());
-    }
-    r.seed_input = rise;
-    r.Run(1);
-    r.seed_input = kSeedLow;
-    r.Run(1);
-    after[edge] = c.interval(c.new_interval_index());
+// A latched delay with its clock-timed length, to drive edge by edge.
+struct HandoffRig {
+  explicit HandoffRig(int options) {
+    r.processor.set_delay_crossfade(options & 1);
+    r.processor.set_unity_feedback(options & 2);
+    r.processor.set_seed_latch_fade(options & 4);
+    r.processor.delay_mode_transition_ = -0.0001f;
+    r.mix.feedback = 0.82f;
+    r.parameters.shape.base = 0.5f;
+    r.density.base = 0.30f;
+    Run(SEED_BUTTON_STATE_LOCKED, 4000);
+    std::fill(&rise[0], &rise[12], stmlib::GATE_FLAG_HIGH);
+    rise[0] = stmlib::GateFlags(
+        stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING);
   }
-}
 
-// From Ignore, Sync and Add need two edges before they adopt a period (#574).
+  // Blocks without an edge. LOCKED has no cable, as the firmware's Ignore.
+  void Run(SeedButtonState seed, int blocks) {
+    r.seed = seed;
+    r.seed_input = seed == SEED_BUTTON_STATE_LOCKED ? NULL : kSeedLow;
+    for (int i = 0; i < blocks; ++i) {
+      r.Block(&audio);
+    }
+  }
+
+  // A block with an edge, after blocks without.
+  void Edge(SeedButtonState seed, int after) {
+    Run(seed, after);
+    r.seed_input = rise;
+    r.Block(&audio);
+  }
+
+  float interval() const {
+    const DelayClock& c = r.processor.delay_controller_.test_clock();
+    return c.interval(c.new_interval_index());
+  }
+
+  Rig r;
+  stmlib::GateFlags rise[12];
+  std::vector<float> audio;
+};
+
+// From knob timing, Sync and Add change nothing until a second edge, then take
+// the period between the two, including edges during the latch fade (#574).
 void TestDelaySeedLatchHandoff() {
   test_checker.Start("TestDelaySeedLatchHandoff");
   for (int options = 0; options < 8; ++options) {
-    for (int mode = 0; mode < 3; ++mode) {
-      const SeedButtonState seed = mode == 0 ? SEED_BUTTON_STATE_LOCKED
-          : (mode == 1 ? SEED_BUTTON_STATE_SYNC : SEED_BUTTON_STATE_ADD);
-      float before = 0.0f;
-      float after[2] = { 0.0f, 0.0f };
-      RunLatchHandoff(seed, options, &before, after);
-      printf("Options %d, mode %d: %.0f, edges %.0f %.0f\n",
-          options, mode, before, after[0], after[1]);
-      if (mode == 0) {
-        // Off is stock: the first edge ends a period it did not measure.
-        CHECK(after[0] < 1300.0f);
-      } else {
-        CHECK(after[0] == before);
-        CHECK(fabsf(after[1] - 24000.0f) < 20.0f);
+    for (int mode = 0; mode < 2; ++mode) {
+      const SeedButtonState seed = mode
+          ? SEED_BUTTON_STATE_ADD : SEED_BUTTON_STATE_SYNC;
+      // First edge at once, inside the latch fade, or after it.
+      for (int first = 2; first <= 100; first += 98) {
+        HandoffRig clocked(options);
+        HandoffRig knob(options);
+        const float held = clocked.interval();
+        clocked.Edge(seed, first);
+        clocked.Run(seed, 1999);
+        // The same blocks on Ignore.
+        knob.Run(SEED_BUTTON_STATE_IGNORE, first + 2000);
+        CHECK(clocked.audio == knob.audio);
+        CHECK(clocked.interval() == held);
+        clocked.Edge(seed, 0);
+        clocked.Run(seed, 100);
+        CHECK(clocked.interval() == 24000.0f);
+        CHECK(!(options & 4) ||
+            clocked.r.processor.delay_controller_.test_synchronized());
+        clocked.Edge(seed, 1899);
+        clocked.Run(seed, 100);
+        CHECK(clocked.interval() == 24000.0f);
       }
     }
+
+    // Off is stock: from Ignore its first edge ends a period it never heard.
+    HandoffRig off(options);
+    off.r.seed_input = kSeedLow;
+    off.r.Run(100);
+    off.r.seed_input = off.rise;
+    off.r.Run(1);
+    off.r.seed_input = kSeedLow;
+    off.r.Run(99);
+    CHECK(off.interval() > 700.0f && off.interval() < 1300.0f);
+
+    // A change queued during a clock crossfade does not survive Ignore.
+    HandoffRig queued(options);
+    queued.Run(SEED_BUTTON_STATE_SYNC, 100);
+    for (int i = 0; i < 3; ++i) {
+      queued.Edge(SEED_BUTTON_STATE_SYNC, 1999);
+    }
+    queued.Edge(SEED_BUTTON_STATE_SYNC, 1199);
+    queued.Edge(SEED_BUTTON_STATE_SYNC, 499);
+    queued.Run(SEED_BUTTON_STATE_LOCKED, 4000);
+    const float held = queued.interval();
+    queued.Run(SEED_BUTTON_STATE_SYNC, 4000);
+    CHECK(queued.interval() == held);
+    queued.Edge(SEED_BUTTON_STATE_SYNC, 0);
+    queued.Edge(SEED_BUTTON_STATE_SYNC, 1999);
+    queued.Run(SEED_BUTTON_STATE_SYNC, 100);
+    CHECK(queued.interval() == 24000.0f);
   }
 }
 
