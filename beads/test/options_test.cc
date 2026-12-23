@@ -1902,7 +1902,7 @@ void TestIgnoredSettingsSkipped() {
     r.Down(SWITCH_SEED);
     CHECK(bool(r.settings.state().monophonic_mode) == heard);
     CHECK(test_writes == writes + (heard ? 1 : 0));
-    CHECK(bool(r.ui.gestures_.cue_time()) == !heard);
+    CHECK(r.ui.gestures_.cue_active() == !heard);
     r.Up(SWITCH_SEED);
     r.Up(SWITCH_MEDIA);
   }
@@ -2923,7 +2923,7 @@ void TestOptionsIdleTimeout() {
     CHECK(r.ui.options_.preview_knob() == 1);
     CHECK(Idle(&r, 1980));
     CHECK(!Idle(&r, 20));
-    CHECK(r.ui.options_flash_time_);
+    CHECK(r.ui.options_flash_active_);
     r.Tick(10, true);
     CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
     CHECK(test_writes == writes);
@@ -5332,14 +5332,14 @@ void TestRefusalCueYieldsToPanic() {
   // A refusal cue already showing ends when the blink starts; the chord
   // during the blink is refused without one.
   r.ui.gestures_.WarnProcessor();
-  CHECK(r.ui.gestures_.cue_time());
+  CHECK(r.ui.gestures_.cue_active());
   r.ui.Panic();
   r.Down(SWITCH_MEDIA);
   r.Down(SWITCH_SEED);
   r.Up(SWITCH_SEED);
   r.Up(SWITCH_MEDIA);
   CHECK(r.settings.processor_mode() == PROCESSOR_GRANULAR);
-  CHECK(!r.ui.gestures_.cue_time());
+  CHECK(!r.ui.gestures_.cue_active());
   int lit = 0;
   for (int tick = 0; tick < 600; ++tick) {
     r.Tick(1, true);
@@ -5442,6 +5442,7 @@ void TestCueClampAfterTick() {
     }
     ++raised;
     CHECK(flashed_at && r.ui.options_flash_time_ == flashed_at);
+    CHECK(r.ui.options_flash_active_);
   }
   CHECK(raised > 4);
 }

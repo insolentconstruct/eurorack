@@ -52,6 +52,21 @@ render_reverb = (
 mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
+  ('TestFreezeTimerAfterPause', 'firmware', 'beads/background_buffer_backup.cc',
+    '    if ((now - freeze_start_time_) >= backup_delay_ &&\n',
+    '    if (false &&\n'),
+  ('TestFreezeTimerAfterPause', 'firmware', 'beads/beads.cc',
+    '  background_buffer_backup.RestartFreezeTimer();\n', ''),
+  ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
+    '              delay_cue_active_ &&\n', '              delay_cue_time_ &&\n'),
+  # A stamp one tick back, as 0's stand-in had, ends the flash early.
+  ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
+    'options_flash_time_ = system_clock.milliseconds();',
+    'options_flash_time_ = system_clock.milliseconds() - 1;'),
+  ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
+    'if (options_flash_active_ &&', 'if (options_flash_time_ &&'),
+  ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
+    'if (gestures_.cue_active() &&', 'if (gestures_.cue_time() &&'),
   ('TestSyncAddEdgeRegularity', 'trigger', 'beads/dsp/trigger_generator.cc',
     '          out[i & ~size_t(1)].regularity = 1.0f;\n',
     ''),
@@ -151,9 +166,9 @@ cases = [
     '  float pitch = p.pitch.value(NULL, 0, 24.0f, false);\n'
     '  if (pitch_scale_ != PITCH_SCALE_OFF) {\n'
     '    pitch = QuantizePitch(pitch, pitch_scale_);'),
-  ('TestPlaitsScaleReset', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
-    '      pitch = pitch_quantizer_.Process(pitch, pitch_scale_);',
-    '      pitch = QuantizePitch(pitch, pitch_scale_);'),
+  ('TestPitchOutsideTable', 'shakers_blob',
+    'beads/blob/models/shakers_engine.cc',
+    '  CONSTRAIN(semitones, -128.0f, 127.0f);\n', ''),
   ('TestSpectralPitchHysteresis', 'spectral', 'beads/dsp/spectral_processor.cc',
     '    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);',
     '    pitch = QuantizePitch(pitch, pitch_scale_);'),
@@ -220,6 +235,27 @@ cases = [
   ('TestAbyssEmptyBlock', 'abyss', 'beads/dsp/fx/abyss.cc',
     '  if (!size) {\n    return;\n  }\n  const float room_target',
     '  const float room_target'),
+  ('TestRingsRandomWalk', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'p.time.value(&structure_modulation_, size, 1.0f, true),',
+    'p.time.value(),'),
+  ('TestRingsRandomWalk', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'p.size.value(&brightness_modulation_, size, 1.0f, true),',
+    'p.size.value(),'),
+  ('TestRingsRandomWalk', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'p.shape.value(&position_modulation_, size, 1.0f, true),',
+    'p.shape.value(),'),
+  ('TestRingsControlSmoothing', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'const float kRingsControlCoefficient = 0.005f;',
+    'const float kRingsControlCoefficient = 0.01f;'),
+  ('TestRingsControlSmoothing', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'smoothed_[0] < 0.0f ? 1.0f : kRingsControlCoefficient;',
+    'smoothed_[0] < 0.0f ? 1.0f : 1.0f;'),
+  ('TestRingsShapeStep', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'const float kRingsControlCoefficient = 0.005f;',
+    'const float kRingsControlCoefficient = 1.0f;'),
+  ('TestRingsEntry', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'smoothed_[0] < 0.0f ? 1.0f : kRingsControlCoefficient;',
+    'kRingsControlCoefficient;'),
   ('TestOliverbRate', 'firmware', 'beads/beads.cc',
     ': oliverb_mode ? kOliverbSampleRate : int(processor.sample_rate());',
     ': int(processor.sample_rate());'),
@@ -1474,24 +1510,16 @@ cases = [
   ('TestVoiceAllocation', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
     'active_voice_ = (active_voice_ + 1) % kNumPlaitsVoices;',
     'active_voice_ = (active_voice_ + 1) % (kNumPlaitsVoices - 1);'),
-  ('TestVoiceAllocation', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
-    'drone_ = drone_ && noon && !trigger;',
-    'drone_ = drone_ && noon;'),
+  ('TestNoonSilent', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
+    '    const int voice_trigger =\n',
+    '    const int voice_trigger = (active && !seed_input\n'
+    '        ? plaits::TRIGGER_UNPATCHED : 0) |\n'),
   ('TestBankDetents', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
     'const float kModelHysteresis = 0.048f;',
     'const float kModelHysteresis = 0.06f;'),
   ('TestFreezeSustains', 'plaits_synth', 'beads/dsp/plaits_voice.cc',
     'sustain_level_ = level_;',
     'sustain_level_ = 0.0f;'),
-  ('TestDroneEndDecays', 'plaits_synth', 'beads/dsp/plaits_voice.cc',
-    'const bool drone_end = unpatched_ && !lpg_bypass;',
-    'const bool drone_end = false;'),
-  ('TestDroneEndDecays', 'plaits_synth', 'beads/dsp/plaits_voice.cc',
-    '      lpg_envelope_.ProcessPing(1.0f, 0.0f, 0.0f, hf);\n',
-    ''),
-  ('TestDroneEndDecays', 'plaits_synth', 'beads/dsp/plaits_voice.cc',
-    'for (int pass = 0; pass < 2; ++pass) {',
-    'for (int pass = 0; pass < 0; ++pass) {'),
   ('TestQuantizationBounds', 'plaits_synth', 'beads/dsp/plaits_voice.cc',
     'out[i] = float(int32_t(out[i] * scale_up)) * scale_down;',
     'out[i] = float(int32_t(out[i] * scale_up * 65536.0f)) * scale_down;'),
@@ -3278,15 +3306,14 @@ cases = [
     'media_chord_ != SWITCH_LAST && switches_.up(media_chord_)'),
   # A step's cue replaces a running warning.
   ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
-    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];',
-    '  if (cue_.pulses != PULSE_DOUBLE)\n'
-    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];'),
+    '  const BankCue& cue = plaits_bank_cues_[bank % kNumPlaitsBanks];\n'
+    '  ShowCue(cue.color, cue.pulses);',
+    '  const BankCue& cue = plaits_bank_cues_[bank % kNumPlaitsBanks];\n'
+    '  if (cue_.pulses != PULSE_DOUBLE) ShowCue(cue.color, cue.pulses);'),
   ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
-    '  cue_.color = kOptionColors[polyphony];\n'
-    '  cue_.pulses = PULSE_STEADY;',
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);',
     '  if (cue_.pulses == PULSE_DOUBLE) return;\n'
-    '  cue_.color = kOptionColors[polyphony];\n'
-    '  cue_.pulses = PULSE_STEADY;'),
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
     '  options_refused_ = false;\n  ++options_save_generation_;\n  return true;',
     '  options_refused_ = false;\n  return true;'),
@@ -3496,8 +3523,8 @@ cases = [
     '    if (false) {\n'
     '      StepRingsPolyphony();'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
-    '  cue_.color = kOptionColors[polyphony];',
-    '  cue_.color = kOptionColors[0];'),
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);',
+    '  ShowCue(kOptionColors[0], PULSE_STEADY);'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);\n'
     '  SaveOptions();',
@@ -3631,9 +3658,6 @@ cases = [
    '        (ReadCalibration(MIRROR_BASE, &data) != CHUNK_VALID ||\n            !Usable(data))) {',
    '        (ReadCalibration(MIRROR_BASE, &data) != CHUNK_VALID ||\n            !Usable(data)) &&\n'
    '        false) {'),
-  ('TestChiptuneDroneEnd', 'plaits_synth', 'beads/dsp/plaits_voice.cc',
-   '        (unpatched_ || chiptune_tail_);',
-   '        (unpatched_ || chiptune_tail_) && false;'),
   ('TestOptionsPendingProfileGesture', 'options', 'beads/gesture_controller.cc',
    '    const uint8_t current = ui_->options_.edited(feature)',
    '    const uint8_t current = false'),
@@ -3793,7 +3817,7 @@ cases = [
   ('TestRefusalCueYieldsToPanic', 'options', 'beads/gesture_controller.cc',
     '  if (ui_->mode_ == Ui::MODE_PANIC) {\n    return;', '  if (false) {\n    return;'),
   ('TestRefusalCueYieldsToPanic', 'options', 'beads/ui.h',
-    '    gestures_.cue_time_ = 0;\n', ''),
+    '    gestures_.cue_active_ = false;\n', ''),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '  if (chunk_storage_.Loads(record_)) {', '  if (false) {'),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
@@ -3816,18 +3840,18 @@ cases = [
     '  return saved;'),
   ('TestRejectionTakesTheLeds', 'options', 'beads/ui.cc',
     '  // A rejection blink may follow: it has the LEDs to itself.\n'
-    '  gestures_.cue_time_ = 0;\n', ''),
+    '  gestures_.cue_active_ = false;\n', ''),
   ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
     '  if (settings_->options_save_generation() != refused_save_generation_) {',
     '  if (true) {'),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
-    '  AgeCue(now, &delay_cue_time_);\n', ''),
+    '  DropStaleCue(now, delay_cue_time_, &delay_cue_active_);\n', ''),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
     '  AgeCue(now, &boot_cue_time_);\n', ''),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
-    '  AgeCue(now, &gestures_.cue_time_);\n', ''),
+    '  DropStaleCue(now, gestures_.cue_time_, &gestures_.cue_active_);\n', ''),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
-    '  AgeCue(now, &options_flash_time_);\n', ''),
+    '  DropStaleCue(now, options_flash_time_, &options_flash_active_);\n', ''),
   ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
     '  if (settings_->options_save_generation() != refused_save_generation_) {\n'
     '    retry_options_save_ = false;',
@@ -4007,9 +4031,6 @@ cases = [
   ('TestDiffuserReconfigure', 'processor', 'beads/dsp/processor.cc',
     '  attack_input_.Reset();\n  diffuser_.Init(diffuser_buffer_);',
     '  attack_input_.Reset();'),
-  ('TestDroneStereoWidth', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
-    '    SetPan(0.5f + (width_enabled_ ? stereo_width_ * drone_pan_ : 0.0f));\n',
-    ''),
   ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
     '      if (next_state_chunk_index_ == refused_state_chunk_index_ ||\n'
     '          !SupplyHeld(readings)) {',
@@ -4186,6 +4207,10 @@ cases = [
   ('TestRestoredBufferEnd', 'firmware', 'beads/background_buffer_backup.cc',
     '            &header.overhang[sizeof(header.overhang)],',
     '            &header.overhang[0],'),
+  # #586: a hold during catch-up keeps the value being played.
+  ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
+    'if (!was_catching_up_) {',
+    'if (true) {'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:
@@ -4395,6 +4420,9 @@ with tempfile.TemporaryDirectory(prefix='.mutation-', dir='beads/test') as tmp:
       elif name == 'TestQuantizationBounds':
         assert re.search(r'plaits_voice\.cc:\d+:\d+: runtime error: .* is '
             r'outside the range of representable values', failure), failure
+      elif name == 'TestPitchOutsideTable':
+        assert re.search(r'units\.h:\d+:\d+: runtime error: index ',
+            failure), failure
       elif name == 'TestReadIntoRecords':
         assert re.search(r'flash\.h:\d+:\d+: runtime error: store to '
             r'misaligned address', failure), failure

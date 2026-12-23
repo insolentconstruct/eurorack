@@ -23,6 +23,7 @@
 # See http://creativecommons.org/licenses/MIT/ for more information.
 #
 TARGET = shakers_blob_test
-CC_FILES = shakers_blob_test.cc shakers_engine.cc plaits_resources.cc units.cc random.cc
+CC_FILES = shakers_blob_test.cc shakers_engine.cc \
+	pitch_quantizer.cc plaits_resources.cc units.cc random.cc
 include beads/test/host.mk
 VPATH += beads/blob/models

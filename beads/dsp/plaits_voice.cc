@@ -148,7 +148,6 @@ void PlaitsVoice::Init(uint8_t* ram) {
   engines_ = new(ram) PlaitsEngines;
   model_ = -1;
   sustain_ = false;
-  unpatched_ = false;
   sustain_level_ = 0.0f;
   level_ = 0.0f;
   lpg_envelope_.Init();
@@ -209,12 +208,12 @@ void PlaitsVoice::Init(uint8_t* ram, const fm::Patch* fm_banks) {
     allocator.Free();
     r.get(i)->Init(&allocator);
   }
+  // Plaits' chiptune envelope, with the TIMBRE attenuverter at noon.
+  e.chiptune_engine.set_envelope_shape(0.0f);
 
   fm_banks_ = fm_banks;
   model_ = -1;
   sustain_ = false;
-  unpatched_ = false;
-  chiptune_tail_ = false;
   sustain_level_ = 0.0f;
   level_ = 0.0f;
   lpg_envelope_.Init();
@@ -269,7 +268,6 @@ void PlaitsVoice::Render(
 #endif  // PLAITS_BLOBS
 
   // FREEZE holds the gate at its level; a note started meanwhile opens it.
-  const bool unpatched = trigger & TRIGGER_UNPATCHED;
   if (trigger & TRIGGER_RISING_EDGE) {
     if (sustain) {
       sustain_level_ = 1.0f;
@@ -281,26 +279,8 @@ void PlaitsVoice::Render(
   }
   sustain_ = sustain;
 
-#ifndef PLAITS_BLOBS
-  // Keep Chiptune's drone voicing until its next note takes over.
-  if (patch.model == 7) {
-    chiptune_tail_ = !unpatched && !(trigger & TRIGGER_RISING_EDGE) &&
-        (unpatched_ || chiptune_tail_);
-    // Plaits' chiptune envelope, with the TIMBRE attenuverter at noon.
-    engines_->chiptune_engine.set_envelope_shape(
-        unpatched || chiptune_tail_ ? ChiptuneEngine::NO_ENVELOPE : 0.0f);
-  } else {
-    chiptune_tail_ = false;
-  }
-#endif  // PLAITS_BLOBS
-
   EngineParameters p;
   p.trigger = trigger;
-#ifndef PLAITS_BLOBS
-  if (chiptune_tail_) {
-    p.trigger = TRIGGER_UNPATCHED;
-  }
-#endif  // PLAITS_BLOBS
   p.note = patch.note;
   p.harmonics = patch.harmonics;
   p.timbre = patch.timbre;
@@ -319,10 +299,7 @@ void PlaitsVoice::Render(
     out[i] = float(int32_t(out[i] * scale_up)) * scale_down;
   }
 
-  const bool lpg_bypass = already_enveloped || unpatched;
-  // A drone ends as a note at its peak, decaying through the gate.
-  const bool drone_end = unpatched_ && !lpg_bypass;
-  unpatched_ = unpatched;
+  const bool lpg_bypass = already_enveloped;
 
   // Compute LPG parameters.
   if (!lpg_bypass) {
@@ -331,12 +308,6 @@ void PlaitsVoice::Render(
         SemitonesToRatio(-96.0f * decay);
     const float decay_tail = (20.0f * kBlockSize) / kSampleRate *
         SemitonesToRatio(-72.0f * decay + 12.0f * hf) - short_decay;
-    if (drone_end) {
-      // Fully open, with no decay yet.
-      lpg_envelope_.Trigger();
-      lpg_envelope_.ProcessPing(1.0f, 0.0f, 0.0f, hf);
-    }
-
     if (sustain) {
       lpg_envelope_.ProcessLP(sustain_level_, short_decay, decay_tail, hf);
     } else {
@@ -347,25 +318,12 @@ void PlaitsVoice::Render(
     lpg_envelope_.Init();
   }
   // The gate level last heard: a voice that never played holds silence.
-  level_ = lpg_bypass ? (unpatched ? 1.0f : 0.0f) : lpg_envelope_.gain();
+  level_ = lpg_bypass ? 0.0f : lpg_envelope_.gain();
 
   float gain = pp_s.out_gain;
   if (gain < 0.0f) {
     limiter_.Process(-gain, out, size);
     gain = 1.0f;
-  }
-  if (drone_end) {
-    // The open gate settles on the drone's level before it takes over.
-    float settle[kMaxBlockSize];
-    for (int pass = 0; pass < 2; ++pass) {
-      fill(&settle[0], &settle[size], out[0]);
-      lpg_.Process(
-          gain,
-          lpg_envelope_.frequency(),
-          lpg_envelope_.hf_bleed(),
-          settle,
-          size);
-    }
   }
   if (!lpg_bypass) {
     lpg_.Process(
