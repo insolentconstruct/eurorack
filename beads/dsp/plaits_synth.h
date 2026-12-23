@@ -171,13 +171,6 @@ class PlaitsSynth {
   float gain_l_[kNumPlaitsVoices];
   float gain_r_[kNumPlaitsVoices];
   int active_voice_;
-  bool noon_;
-  bool drone_;
-  float drone_pan_;
-
-  RandomWalkModulation harmonics_modulation_;
-  RandomWalkModulation timbre_modulation_;
-  RandomWalkModulation morph_modulation_;
 
   stmlib::HysteresisQuantizer2 model_quantizer_;
 #ifdef PLAITS_BLOBS

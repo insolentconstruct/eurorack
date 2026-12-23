@@ -991,6 +991,7 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
       oliverb_mode || active_processor_mode == PROCESSOR_ABYSS;
   processor.set_suspended(dedicated_reverb);
   background_buffer_backup.set_suspended(dedicated_reverb);
+  background_buffer_backup.RestartFreezeTimer();
   if (transition.reverb_character() > REVERB_CLOUDS) {
     processor.ResetReverbCharacter();
   }
