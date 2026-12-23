@@ -212,7 +212,7 @@ Audio differs by about -87 dBFS RMS at 16-bit, peaks -35 dBFS at 4-bit.
 against the previous build with the same profile: with no other options,
 output and instructions per audio block are identical, and the stock
 `Processor::Process` paths disassemble the same. With the gentle mix law, alone
-or with TIME scan, the output is identical and a block runs 0 to 14 more
+or with TIME scan, the output is identical and a block runs 0 to 16 more
 instructions; with Send mix, 0 to 11 more. The options block is larger by the
 inlined filters. With **Grains
 too** and the knob at noon a filter returns before any per-sample work; a
