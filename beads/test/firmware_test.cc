@@ -3961,11 +3961,16 @@ int PlaitsModel(Rig* r, uint16_t feedback) {
 bool Silent(Rig* r) {
   bool silent = true;
   for (int ms = 0; ms < 500; ++ms) {
-    r->Tick(1, true);
-    for (size_t i = 0; i < codec.block_size_; ++i) {
-      silent = silent && fabs(double(r->out[i].l)) < 21475.0 &&
-          fabs(double(r->out[i].r)) < 21475.0;
+    // As Rig::Tick, checking all four callbacks.
+    RunMainLoop();
+    for (int block = 0; block < 4; ++block) {
+      r->Block();
+      for (size_t i = 0; i < codec.block_size_; ++i) {
+        silent = silent && fabs(double(r->out[i].l)) < 21475.0 &&
+            fabs(double(r->out[i].r)) < 21475.0;
+      }
     }
+    SysTick_Handler();
   }
   return silent;
 }
