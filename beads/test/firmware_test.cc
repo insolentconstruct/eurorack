@@ -4176,6 +4176,8 @@ void TestReverbFullWetBloomDecay() {
       CHECK(!settings.profile_locked());
       Random::Seed(1);
       if (engine) {
+        // DENSITY at noon would play nothing.
+        PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
         r.StartAutomatic();
       } else {
         r.Settle();
@@ -4232,6 +4234,8 @@ void TestReverbFullWetProfile() {
       CHECK(Reverb::full_wet_ == (choice == 2));
       Random::Seed(1);
       if (engine) {
+        // DENSITY at noon would play nothing.
+        PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
         r.StartAutomatic();
         CHECK(synth_mode);
       } else {
