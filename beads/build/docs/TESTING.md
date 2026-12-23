@@ -576,7 +576,7 @@ The Rings synth blob (development only, `beads/blob/ABI.md` "Synth blobs"):
   FEEDBACK's twelve zones), strum precedence for every SEED/PITCH patching
   (triggers, PITCH steps, the 10 ms inhibit), the pitch bound against the
   active chord tables read from Rings' source, and the scale's hysteresis at
-  a midpoint.
+  a midpoint, and smooth attenurandomizers.
 - `rings_vanilla.py` (G1): Rings' sources equal Mutable Instruments master
   except the four allowed edits, also after preprocessing; five faults caught.
 - `rings_emu/build.sh`: the blob at block 12 and 24, refused when built from
@@ -651,7 +651,7 @@ External checks; scripts and results are not in this repository.
 ## Totals and release builds
 
 The 27 host programs in the table below hold 611 named test sections and
-5,009 assertion sites; the mutation check has 1,314 deliberate fault patterns.
+5,009 assertion sites; the mutation check has 1,321 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),

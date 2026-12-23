@@ -25,6 +25,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
+- The TIME, SIZE and SHAPE attenurandomizers in the Rings synth move their
+  settings slowly and at random, as in the Plaits drone, instead of drawing
+  a new value every 0.25 ms (#570). With CV patched, counter-clockwise does
+  the same; clockwise is unchanged. All three settings are smoothed as Rings
+  smooths its own controls (about 50 ms).
 - Shakers no longer reads outside its pitch table when a custom scale with
   a very long period rounds PITCH far past its usual range.
 - The grain interval stays in range after hours without a grain, so the

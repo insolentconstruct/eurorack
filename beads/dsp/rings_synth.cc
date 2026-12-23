@@ -33,6 +33,7 @@
 
 #include "beads/blob/plaits_blob.h"
 #include "beads/dsp/pitch_quantizer.h"
+#include "stmlib/dsp/dsp.h"
 
 namespace beads {
 
@@ -41,6 +42,10 @@ using namespace std;
 
 // As the Plaits synth's model quantizer.
 const float kZoneHysteresis = 0.048f;
+// TIME, SIZE and SHAPE are smoothed as Rings smooths POSITION: a one-pole on
+// its ADC values (rings/cv_scaler.cc:51 and :171), 0.01 every 24 samples
+// (50 ms). Half of that, for blocks of 12.
+const float kRingsControlCoefficient = 0.005f;
 
 void RingsSynth::Init() {
   zone_quantizer_.Init(kNumRingsZones, kZoneHysteresis, false);
@@ -49,6 +54,11 @@ void RingsSynth::Init() {
   target_.polyphony = 1;
   target_.fx = kRingsDefaultFx;
   chord_ = 0;
+  // As the Plaits drone.
+  structure_modulation_.Init(1.01f / kSynthSampleRate);
+  brightness_modulation_.Init(1.01f / kSynthSampleRate);
+  position_modulation_.Init(1.01f / kSynthSampleRate);
+  fill(&smoothed_[0], &smoothed_[3], -1.0f);
 }
 
 void RingsSynth::Init(uint16_t* reverb_buffer) {
@@ -124,6 +134,8 @@ void RingsSynth::InitVoices(
   // FEEDBACK's zone now; the controls Rings last played with prime it.
   feedback_ = feedback;
   ComputeTarget(feedback_, polyphony_, &configured_);
+  // The first block after entry takes the settings as they are.
+  fill(&smoothed_[0], &smoothed_[3], -1.0f);
   wanted_ = configured_;
   settle_ = kRingsSettleBlocks;
   configure_(context_, &configured_, &controls_, true);
@@ -191,11 +203,22 @@ void RingsSynth::RenderBlock(
     pending_ = true;
   }
 
+  const float coefficient =
+      smoothed_[0] < 0.0f ? 1.0f : kRingsControlCoefficient;
+  ONE_POLE(smoothed_[0],
+      p.time.value(&structure_modulation_, size, 1.0f, true),
+      coefficient);
+  ONE_POLE(smoothed_[1],
+      p.size.value(&brightness_modulation_, size, 1.0f, true),
+      coefficient);
+  ONE_POLE(smoothed_[2],
+      p.shape.value(&position_modulation_, size, 1.0f, true),
+      coefficient);
   ComputeControls(
       pitch,
-      p.time.value(),
-      p.size.value(),
-      p.shape.value(),
+      smoothed_[0],
+      smoothed_[1],
+      smoothed_[2],
       mix_parameters.dry_wet,
       sustain,
       trigger,
