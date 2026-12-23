@@ -9,8 +9,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
 - Shakers no longer reads outside its pitch table when a custom scale with
-  a very long period rounds PITCH below -116 or above +139 semitones.
-  Without such a scale PITCH does not reach that.
+  a very long period rounds PITCH far past its usual range.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20
