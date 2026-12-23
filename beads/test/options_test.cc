@@ -4117,6 +4117,57 @@ void TestMediaChordRepeat() {
   CHECK(r.settings.state().media == media);
 }
 
+// [A]+knob does its usual job for as long as [A] stays held, before and
+// after a chord (#585).
+void TestMediaChordKnob() {
+  test_checker.Start("TestMediaChordKnob");
+  for (int edit_first = 0; edit_first < 2; ++edit_first) {
+    for (int edit_after = 0; edit_after < 2; ++edit_after) {
+      Rig r(false);
+      r.ui.set_synth_mode(true);
+      r.ui.set_playing_synth(SYNTH_PLAITS);
+      r.settings.set_stereo_width(128);
+      r.settings.mutable_state()->assignable_cv_destination = 2;
+      r.settings.set_width_assigned(true);
+      const uint8_t media = r.settings.state().media;
+      const int bank = r.settings.FeatureValue(FEATURE_PLAITS_BANK);
+      r.Down(SWITCH_MEDIA);
+      if (edit_first) {
+        r.pot = 0.7f;
+        r.Tick(20, true);
+      }
+      int width = r.settings.stereo_width();
+      r.Down(SWITCH_FREEZE);
+      r.Up(SWITCH_FREEZE);
+      CHECK(r.settings.FeatureValue(FEATURE_PLAITS_BANK) ==
+          (bank + 1) % kNumPlaitsBanks);
+      if (edit_after) {
+        r.pot = 0.9f;
+        r.Tick(20, true);
+        width = 1 + int((0.9f - 0.13f) / 0.87f * 254.0f + 0.5f);
+      }
+      CHECK(r.settings.stereo_width() == width);
+      CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_DRY_WET) == 0.5f);
+      r.Up(SWITCH_MEDIA);
+      CHECK(r.settings.state().media == media);
+      Settings loaded;
+      CHECK(loaded.Init(false));
+      CHECK(loaded.stereo_width() == width);
+      // The knob is released: it catches up, and no edit follows it.
+      r.pot = 0.3f;
+      r.Tick(20, true);
+      CHECK(!r.ui.assignable_cv_pot_[1].editing_hidden_parameter());
+      CHECK(r.settings.stereo_width() == width);
+      CHECK((r.ui.mix_parameter(Ui::MIX_PARAMETER_DRY_WET) == r.pot) ==
+          !(edit_first || edit_after));
+      // The next [A] tap steps the quality again.
+      r.Down(SWITCH_MEDIA);
+      r.Up(SWITCH_MEDIA);
+      CHECK(r.settings.state().media == (media + 3) % 4);
+    }
+  }
+}
+
 // A step chorded during a refusal warning shows its own confirmation.
 void TestMediaChordStepDuringWarning() {
   test_checker.Start("TestMediaChordStepDuringWarning");
@@ -6107,6 +6158,7 @@ int main() {
   TestSimultaneousMediaSeed();
   TestSimultaneousMediaFreeze();
   TestMediaChordRepeat();
+  TestMediaChordKnob();
   TestMediaChordStepDuringWarning();
   TestAmountSavedByAction();
   TestAudioPatchDetection();

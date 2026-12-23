@@ -278,6 +278,7 @@ class Ui {
   bool suppressed_press_[SWITCH_LAST];
   Switch media_chord_;
   bool pending_freeze_press_;
+  bool media_relocked_;  // [A] is held after a chord and edits again.
   Mode mode_;
   
   bool no_input_;

@@ -148,6 +148,7 @@ void Ui::Init(
   fill(&press_time_[0], &press_time_[SWITCH_LAST], 0);
   media_chord_ = SWITCH_LAST;
   pending_freeze_press_ = false;
+  media_relocked_ = false;
   
   freeze_button_state_ = false;
   freeze_led_state_ = false;
@@ -384,6 +385,13 @@ void Ui::Poll() {
       }
       ignore_release_[i] = true;
     }
+  }
+
+  // A chord consumed this [A] press: its release only ends the knob edits.
+  if (media_relocked_ &&
+      (switches_.released(SWITCH_MEDIA) || switches_.up(SWITCH_MEDIA))) {
+    media_relocked_ = false;
+    queue_.AddEvent(CONTROL_SWITCH, kMediaChord + SWITCH_MEDIA, 1);
   }
 
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -857,6 +865,7 @@ void Ui::OnSwitchReleased(const Event& e) {
       break;
 
     case SWITCH_MEDIA:
+    case kMediaChord + SWITCH_MEDIA:
       {
         if (!assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].
                 editing_hidden_parameter() &&
@@ -864,7 +873,10 @@ void Ui::OnSwitchReleased(const Event& e) {
                 editing_hidden_parameter() &&
             !assignable_cv_pot_[MIX_PARAMETER_REVERB].
                 editing_hidden_parameter()) {
-          if (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4) {
+          if (e.control_id != SWITCH_MEDIA) {
+            // Nothing was edited after the chord.
+          } else if (mode_ >= MODE_CALIBRATION_1 &&
+              mode_ <= MODE_CALIBRATION_4) {
             NextCalibrationStep();
           } else {
             if (!gestures_.OnReleased(e)) {

@@ -4165,6 +4165,15 @@ cases = [
   ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
     'if (!was_catching_up_) {',
     'if (true) {'),
+  # #585: [A]+knob goes on working after a chord, and its release is seen.
+  ('TestMediaChordKnob', 'options', 'beads/gesture_controller.cc',
+    'ui_->assignable_cv_pot_[i].Lock();', ''),
+  ('TestMediaChordKnob', 'options', 'beads/ui.cc',
+    'queue_.AddEvent(CONTROL_SWITCH, kMediaChord + SWITCH_MEDIA, 1);', ''),
+  ('TestMediaChordKnob', 'options', 'beads/ui.cc',
+    'if (e.control_id != SWITCH_MEDIA) {', 'if (false) {'),
+  ('TestUnlockUnheld', 'pot', 'beads/pot_controller.h',
+    '} else if (state_ == POT_STATE_LOCKING) {', '} else {'),
 ]
 # Validate every replacement before creating a disposable source tree.
 for name, suite, source, before, after in cases:

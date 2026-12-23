@@ -77,13 +77,24 @@ void GestureController::OnChord(uint8_t slot) {
   __set_PRIMASK(primask);
   state_saved_ = false;
   DoAction(slot);
-  // The [A] release that saves the knob's edit is consumed here. After the
-  // action's State save, only an options amount can still be unsaved.
+  // The [A] release's own event is consumed here. After the action's State
+  // save, only an options amount can still be unsaved.
   if (pot_touched && state_saved_) {
     settings_->SaveOptions();
   } else if (pot_touched) {
     settings_->SaveState();
   }
+  // A held [A] goes on editing its knobs.
+  __disable_irq();
+  if (ui_->chord_modifier(SWITCH_MEDIA)) {
+    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+      if (ui_->media_amount(i)) {
+        ui_->assignable_cv_pot_[i].Lock();
+      }
+    }
+    ui_->media_relocked_ = true;
+  }
+  __set_PRIMASK(primask);
 }
 
 bool GestureController::OnReleased(const Event& e) {

@@ -4,6 +4,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- [A] with a mix knob keeps setting its amount after an [A] chord, such as
+  [A]+FREEZE stepping the Plaits bank, for as long as [A] stays held. Before,
+  the knob turned its usual parameter until [A] was held again (#585).
+- A knob catching up no longer jumps when calibration or a button chord
+  releases knobs that were not held.
 - **Behaviour change:** a knob held again with [A] or [M] and turned before
   it has caught up with its parameter keeps the value being played and
   catches up from where the knob now is. Before, as in the original
