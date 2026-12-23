@@ -41,6 +41,7 @@ CASES = [
 FILES = {
     'beads/backup.cc': '', 'beads/ui.cc': '', 'beads/gain.cc': '',
     'beads/other.cc': '', 'beads/dsp/grain.h': '',
+    'beads/dsp/pvoc/phase_vocoder.cc': '',
     'beads/test/backup_test.cc': '#include "beads/test/ui_test.cc"\n',
     'beads/test/ui_test.cc': 'int main() {\n  TestUi();\n}\n',
     'beads/test/gain_test.cc': '',
@@ -80,6 +81,9 @@ class SelectTest(unittest.TestCase):
 
   def test_shared_header_needs_all_shards(self):
     self.assertIsNotNone(self.select('beads/dsp/grain.h')[0])
+
+  def test_linked_dsp_source_needs_all_shards(self):
+    self.assertIsNotNone(self.select('beads/dsp/pvoc/phase_vocoder.cc')[0])
 
   def test_missing_target_needs_all_shards(self):
     cases = [('TestUi', 'ui', 'beads/gone.cc', 'a', 'b')]

@@ -37,7 +37,7 @@ import subprocess
 # A change here can stop any test from catching its fault.
 SHARED = re.compile(
     r'(stmlib|\.gitmodules|\.github/workflows/beads-mutation\.yml|'
-    r'(clouds|plaits|rings)/.*|beads/.*\.h|beads/dsp/processor[^/]*\.cc|'
+    r'(clouds|plaits|rings)/.*|beads/.*\.h|beads/dsp/.*|'
     r'beads/(.*/)?(makefile|[^/]*\.mk)|beads/resources[^/]*|'
     r'beads/test/(?!.*(_test\.cc|\.md)$|mutation_check\.py$).*)$')
 HARNESS = 'beads/test/mutation_check.py'
