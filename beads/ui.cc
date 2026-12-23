@@ -889,6 +889,8 @@ void Ui::OnSwitchReleased(const Event& e) {
           // Save the manual gain, width or diffusion settings.
           settings_->SaveState();
         }
+        // This also unlocks knobs that an [M] press has just locked, as stock
+        // does (ui.cc:347-349 and 402-426 at d8f47391, issue #605).
         for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
           if (media_amount(i)) {
             assignable_cv_pot_[i].Unlock();
