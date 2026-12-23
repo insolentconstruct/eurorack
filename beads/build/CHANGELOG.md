@@ -13,6 +13,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   a new value every 0.25 ms (#570). With CV patched, counter-clockwise does
   the same; clockwise is unchanged. All three settings are smoothed as Rings
   smooths its own controls (about 50 ms).
+- Shakers no longer reads outside its pitch table when a custom scale with
+  a very long period rounds PITCH far past its usual range.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

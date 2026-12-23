@@ -154,6 +154,9 @@ cases = [
   ('TestPlaitsScaleReset', 'plaits_synth', 'beads/dsp/plaits_synth.cc',
     '      pitch = pitch_quantizer_.Process(pitch, pitch_scale_);',
     '      pitch = QuantizePitch(pitch, pitch_scale_);'),
+  ('TestPitchOutsideTable', 'shakers_blob',
+    'beads/blob/models/shakers_engine.cc',
+    '  CONSTRAIN(semitones, -128.0f, 127.0f);\n', ''),
   ('TestSpectralPitchHysteresis', 'spectral', 'beads/dsp/spectral_processor.cc',
     '    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);',
     '    pitch = QuantizePitch(pitch, pitch_scale_);'),
@@ -4388,6 +4391,9 @@ with tempfile.TemporaryDirectory(prefix='.mutation-', dir='beads/test') as tmp:
       elif name == 'TestQuantizationBounds':
         assert re.search(r'plaits_voice\.cc:\d+:\d+: runtime error: .* is '
             r'outside the range of representable values', failure), failure
+      elif name == 'TestPitchOutsideTable':
+        assert re.search(r'units\.h:\d+:\d+: runtime error: index ',
+            failure), failure
       elif name == 'TestReadIntoRecords':
         assert re.search(r'flash\.h:\d+:\d+: runtime error: store to '
             r'misaligned address', failure), failure
