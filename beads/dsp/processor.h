@@ -411,6 +411,11 @@ class Processor {
     reverb_character_.Reset(sample_rate());
   }
 
+  // For a return to Spectral whose frozen reverb was fading out.
+  inline void EndFreezeFade() {
+    spectral_processor_.EndFreezeFade();
+  }
+
   // Clears the reverb's memory, which the synths share.
   inline void ClearReverb() {
     ResetReverbCharacter();
