@@ -104,7 +104,7 @@ and checksum loads. Stock, the alphas and Beta 1 never touch sector 14.
 | Payload byte | Content |
 |---|---|
 | 0 | Layout version, 1 |
-| 1 | CV target: 0 none, 1 stereo width, 2 diffusion |
+| 1 | CV target: 0 none, 1 stereo width, 2 diffusion, 3 resonator damping |
 | 2–3 | Reserved, 0xFF |
 | 4–7 | The profile that last saved: its CRC-32, 0 for the built-in fallback |
 | 8–23 | One byte per saved option (below) |
@@ -370,7 +370,7 @@ The recording buffer continues to bypass the resonant tail.
 |---|---|
 | [A] + DRY/WET | Continuous grain width; release saves; [controls and indications](OPTIONS.md) |
 | Record byte 18 | 0 Stock; 1..255 enabled width |
-| Record byte 1 | CV target: 0 none; 1 WIDTH; 2 DIFFUSION |
+| Record byte 1 | CV target: 0 none; 1 WIDTH; 2 DIFFUSION; 3 resonator damping |
 | [M] | Optional fourth destination when width is enabled |
 
 Pitch scale quantizes the total pitch of each new grain (PITCH, CV and random variation), rooted at the unshifted recording; Plaits and Spectral also use the selected scale. Plaits, Rings, Spectral and the resonator follow PITCH continuously, so their note holds until the pitch passes 1/16 of a step beyond the midpoint, as Braids' quantizer does, and CV noise there doesn't warble (#441).
@@ -387,7 +387,7 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
 
 - **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Resonator uses fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
 - **Stereo width ([A] + DRY/WET):** Stock below 7%; leaves Stock above 13%, returns below 7%. Enabled width runs from zero spread at 13% to full spread at 100%, saved as 1..255 (0 = Stock). Releasing [A] saves it. The assignable CV input (7) adds to the saved width, clamped to zero and full spread.
-- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red; so does a refused save from an [A] gesture (Plaits bank, Rings polyphony, Spectral, profile toggles) or of a width or diffusion amount; an options refusal doesn't block the State save (#448). After at least a second, a refused options-page save retries once, with no newer edit pending, when the supply is safe and storage is unlocked; gesture saves have no retry of their own. A refused [M] assignment blinks the same way, stays in RAM and is written, State and options together, by the next save. A retry that an options page's own refused save left pending is such a save: it writes the assignment too. A later successful options save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
+- **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red; so does a refused save from an [A] gesture (Plaits bank, Rings polyphony, Spectral, profile toggles) or of a width or diffusion amount; an options refusal doesn't block the State save (#448). After at least a second, a refused options-page save retries once, with no newer edit pending, when the supply is safe and storage is unlocked; gesture saves have no retry of their own. A refused [M] assignment blinks the same way, stays in RAM and is written, State and options together, by the next save. A retry that an options page's own refused save left pending is such a save: it writes the assignment too. While [M] is held after a knob edit, every save keeps the stored assignment; its release writes the new one. A later successful options save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
 - **Delay mode, Wide/smooth filter:** unfiltered zone from 40% to 60% of the SIZE attenurandomizer plus SIZE CV range.
 - **Synth start, Manual:** hold [A] 1.5 s and release to start or stop (the manual says 1 s).
 - **Processor, Spectral:** takes effect once the page has closed and FREEZE is off (until then the current engine plays on): a 10 ms fade out, the codec restarts with 250 ms of silence, then a 10 ms fade in. Spectral frames are 4096 samples with a 1024-sample hop at the quality's rate (48, 32 or 24 kHz).

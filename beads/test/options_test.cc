@@ -6147,6 +6147,53 @@ void TestDampingTargetStorage() {
   Settings moved;
   CHECK(moved.Init(false) && moved.state().assignable_cv_destination == 2);
 
+  // Nothing saves an [M]+knob edit still held: not another writer of State,
+  // as the buffer backup's retry is, nor the release's own target change.
+  Rig held(false);
+  held.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
+  held.settings.set_resonator_assigned(true);
+  CHECK(held.settings.SaveState());
+  held.ui.set_resonator_available(true);
+  held.Tick(20, true);
+  held.Down(SWITCH_ASSIGN);
+  held.pot = 0.9f;
+  held.Tick(20, true);
+  CHECK(held.settings.state().assignable_cv_destination == 3);
+  CHECK(held.settings.SaveState());
+  Settings during;
+  CHECK(during.Init(false) && during.resonator_assigned());
+  CHECK(during.state().assignable_cv_destination == 0);
+  held.Up(SWITCH_ASSIGN);
+  Settings released;
+  CHECK(released.Init(false) && !released.target_assigned());
+  CHECK(released.state().assignable_cv_destination == 3);
+  // An options page's retry, falling due while [M] is held, with a State
+  // save owed.
+  Rig page(false);
+  page.EnterPage(3);
+  TestFlash().supply_low = true;
+  page.feedback = 0.99f;
+  page.Tick(1100, true);
+  CHECK(page.ui.retry_options_save_);
+  page.Down(SWITCH_FREEZE);
+  page.Up(SWITCH_FREEZE);
+  CHECK(!page.settings.SaveState());
+  page.Down(SWITCH_ASSIGN);
+  page.pot = 0.9f;
+  page.Tick(20, true);
+  CHECK(page.settings.state().assignable_cv_destination == 3);
+  TestFlash().supply_low = false;
+  page.Tick(1100, true);
+  CHECK(!page.ui.retry_options_save_);
+  Settings retried_held;
+  CHECK(retried_held.Init(false));
+  CHECK(retried_held.state().assignable_cv_destination == 0);
+  CHECK(retried_held.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  page.Up(SWITCH_ASSIGN);
+  Settings after_release;
+  CHECK(after_release.Init(false));
+  CHECK(after_release.state().assignable_cv_destination == 3);
+
   Rig off(false);
   off.settings.record_.cv_target = 3;
   CHECK(off.settings.chunk_storage_.SaveRecord());

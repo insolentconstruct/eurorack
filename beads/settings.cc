@@ -108,6 +108,7 @@ bool Settings::Init(bool recovery_mode,
   options_save_generation_ = 0;
   options_refused_ = false;
   state_refused_ = false;
+  assignment_held_ = false;
   profile_locked_ = !profile_.Init(profile_block);
   ConfigurePitchScales(&profile_.scale(0), profile_.scale_count(),
       profile_.custom_bank());
@@ -395,7 +396,9 @@ void Settings::NormalizeOptions() {
   __set_PRIMASK(primask);
 }
 
-// Masked: SysTick preempts the audio callback and edits these together.
+// Masked: SysTick preempts the audio callback and edits these together. A
+// main-loop write caught half done moves nothing: ProcessAudio and AbyssMix
+// ignore the destination whenever a target is set.
 CvRoute Settings::cv_route() const {
   CvRoute route;
   const uint32_t primask = __get_PRIMASK();
@@ -427,6 +430,8 @@ bool Settings::SaveState() {
     WriteOptions();
     return true;
   }
+  // A cut between the two writes boots with neither the old CV route nor the
+  // new one (#608).
   WriteOptions();
   PackState();
   bool skipped_for_low_supply = false;
@@ -604,14 +609,22 @@ void Settings::PackRecord() {
       (dormant_destination_ == 3 && !profile_.adjustable(FEATURE_RESONATOR) &&
           !resonator_fixed_on())
       ? dormant_destination_ : cv_target_;
+  if (assignment_held_) {
+    record_.cv_target = stored_record_.cv_target;
+  }
 }
 
 // As stock writes it; a monophonic mode the profile fixes stays dormant.
 void Settings::PackState() {
-  const uint8_t mono = stored_state_.monophonic_mode;
+  const State stored = stored_state_;
   stored_state_ = state_;
+  if (assignment_held_) {
+    stored_state_.assignable_cv_destination = stored.assignable_cv_destination;
+    copy(&stored.assignable_cv_amount[0], &stored.assignable_cv_amount[3],
+        &stored_state_.assignable_cv_amount[0]);
+  }
   if (!profile_.adjustable(FEATURE_MONOPHONIC)) {
-    stored_state_.monophonic_mode = mono;
+    stored_state_.monophonic_mode = stored.monophonic_mode;
   }
 }
 

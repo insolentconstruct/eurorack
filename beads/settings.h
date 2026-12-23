@@ -308,6 +308,9 @@ class Settings {
 
   CvRoute cv_route() const;
 
+  // An [M]+knob edit not yet released: saves keep the stored assignment.
+  inline void set_assignment_held(bool held) { assignment_held_ = held; }
+
   inline State* mutable_state() {
     return &state_;
   }
@@ -385,6 +388,7 @@ class Settings {
   uint32_t options_save_generation_;
   bool options_refused_;
   bool state_refused_;
+  volatile bool assignment_held_;
   bool record_durable_;  // The stored record is what boot loads.
   Profile profile_;
   bool profile_locked_;

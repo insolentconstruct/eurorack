@@ -49,6 +49,7 @@ inline void Processor::ApplyResonatorControls() {
     resonator_.set_structure(resonator_controls_.structure);
     resonator_.set_brightness(resonator_controls_.brightness);
     float damping = resonator_controls_.damping + resonator_damping_cv_;
+    // Not ramped, as the main loop's damping before it (#609).
     // Below the table's last entry, as Rings holds STRUCTURE.
     CONSTRAIN(damping, 0.0f, 0.9995f);
     resonator_.set_damping(damping);

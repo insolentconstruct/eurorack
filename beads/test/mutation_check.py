@@ -4166,6 +4166,10 @@ cases = [
     '  if (!state_refused_) {',
     '  if (true) {'),
   ('TestDampingTargetStorage', 'options', 'beads/ui.cc',
+    '        settings_->set_assignment_held(true);\n', ''),
+  ('TestDampingTargetStorage', 'options', 'beads/settings.cc',
+    '    record_.cv_target = stored_record_.cv_target;\n', ''),
+  ('TestDampingTargetStorage', 'options', 'beads/ui.cc',
     '!settings_->SaveState() || settings_->options_refused()) {\n'
     '            RefuseOptionsSave();\n',
     '!settings_->SaveState() || settings_->options_refused()) {\n'

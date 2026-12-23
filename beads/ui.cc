@@ -385,6 +385,9 @@ void Ui::Poll() {
     }
   }
 
+  if (!switches_.pressed(SWITCH_ASSIGN)) {
+    settings_->set_assignment_held(false);
+  }
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     PotController* p = &assignable_cv_pot_[i];
     if (!was_active && !options_.active() && p->editing_hidden_parameter()) {
@@ -393,6 +396,7 @@ void Ui::Poll() {
         gestures_.ProcessAmount(i, p,
             &press_time_[SWITCH_MEDIA]);
       } else if (chord_modifier(SWITCH_ASSIGN)) {
+        settings_->set_assignment_held(true);
         settings_->set_width_assigned(false);
         state->assignable_cv_destination = 3;
         state->assignable_cv_amount[i] = p->hidden_parameter() * 256.0f;
