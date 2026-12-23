@@ -52,6 +52,10 @@ render_reverb = (
 mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
+  ('TestCueAtTickZero', 'firmware', 'beads/gesture_controller.h',
+    'return now ? now : now - 1;', 'return now;'),
+  ('TestCueAtTickZero', 'firmware', 'beads/gesture_controller.h',
+    'return now ? now : now - 1;', 'return now ? now : 1;'),
   ('TestSyncAddEdgeRegularity', 'trigger', 'beads/dsp/trigger_generator.cc',
     '          out[i & ~size_t(1)].regularity = 1.0f;\n',
     ''),
@@ -3256,15 +3260,14 @@ cases = [
     'media_chord_ != SWITCH_LAST && switches_.up(media_chord_)'),
   # A step's cue replaces a running warning.
   ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
-    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];',
-    '  if (cue_.pulses != PULSE_DOUBLE)\n'
-    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];'),
+    '  const BankCue& cue = plaits_bank_cues_[bank % kNumPlaitsBanks];\n'
+    '  ShowCue(cue.color, cue.pulses);',
+    '  const BankCue& cue = plaits_bank_cues_[bank % kNumPlaitsBanks];\n'
+    '  if (cue_.pulses != PULSE_DOUBLE) ShowCue(cue.color, cue.pulses);'),
   ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
-    '  cue_.color = kOptionColors[polyphony];\n'
-    '  cue_.pulses = PULSE_STEADY;',
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);',
     '  if (cue_.pulses == PULSE_DOUBLE) return;\n'
-    '  cue_.color = kOptionColors[polyphony];\n'
-    '  cue_.pulses = PULSE_STEADY;'),
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
     '  options_refused_ = false;\n  ++options_save_generation_;\n  return true;',
     '  options_refused_ = false;\n  return true;'),
@@ -3474,8 +3477,8 @@ cases = [
     '    if (false) {\n'
     '      StepRingsPolyphony();'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
-    '  cue_.color = kOptionColors[polyphony];',
-    '  cue_.color = kOptionColors[0];'),
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);',
+    '  ShowCue(kOptionColors[0], PULSE_STEADY);'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);\n'
     '  SaveOptions();',

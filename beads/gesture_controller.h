@@ -29,6 +29,7 @@
 #ifndef BEADS_GESTURE_CONTROLLER_H_
 #define BEADS_GESTURE_CONTROLLER_H_
 
+#include "stmlib/system/system_clock.h"
 #include "stmlib/ui/event_queue.h"
 
 #include "beads/options.h"
@@ -39,6 +40,13 @@ namespace beads {
 class PotController;
 class Settings;
 class Ui;
+
+// A cue starting now. 0 marks no cue, so the clock's zero tick takes the tick
+// before: a later one would read as 49 days old.
+inline uint32_t CueStamp() {
+  const uint32_t now = stmlib::system_clock.milliseconds();
+  return now ? now : now - 1;
+}
 
 class GestureController {
  public:
@@ -79,6 +87,7 @@ class GestureController {
   void StepRingsPolyphony();
   bool DoAction(uint8_t slot);
   void SaveOptions();
+  void ShowCue(Leds::Color color, PulsePattern pulses);
   void ToggleSpectral();
   void WarnProcessor();
 
