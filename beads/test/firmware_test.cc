@@ -416,6 +416,61 @@ void TestSynthEntryCancelsBackup() {
   CHECK(!background_buffer_backup.busy());
 }
 
+// The backup does not run in Oliverb, Abyss, Spectral or the synth. A FREEZE
+// that rises as Granular returns waits the full delay, not one counted from
+// before the pause.
+void TestFreezeTimerAfterPause() {
+  test_checker.Start("TestFreezeTimerAfterPause");
+  extern uint8_t active_processor_mode;
+  const ProcessorMode modes[] = { PROCESSOR_OLIVERB, PROCESSOR_ABYSS,
+      PROCESSOR_SPECTRAL, PROCESSOR_GRANULAR };
+  for (int i = 0; i < 4; ++i) {
+    const bool synth_pause = modes[i] == PROCESSOR_GRANULAR;
+    Rig r(false, synth_pause);
+    r.Settle();
+    if (synth_pause) {
+      r.StartAutomatic();
+      CHECK(synth_mode);
+    } else {
+      settings.SetFeatureValue(FEATURE_PROCESSOR, modes[i]);
+      r.Settle();
+      CHECK(active_processor_mode == modes[i]);
+    }
+    r.Advance(40000);
+    if (synth_pause) {
+      r.left = true;
+    } else {
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+    }
+    // Stop between the restart and the backup's turn in the same pass.
+    for (int ms = 0; ms < 2000 &&
+        (synth_mode || active_processor_mode != PROCESSOR_GRANULAR); ++ms) {
+      r.Tick(1, false);
+      MonitorStateChange();
+    }
+    CHECK(!synth_mode && active_processor_mode == PROCESSOR_GRANULAR);
+    const uint32_t erases = TestFlashErases();
+    test_freeze_input = true;
+    r.Block();
+    CHECK(ui.freeze_led_state());
+    background_buffer_backup.Process(ui.freeze_led_state());
+    CHECK(!background_buffer_backup.previous_freeze_state_);
+    CHECK(TestFlashErases() == erases);
+
+    // Held on, the save starts when the full delay has passed, not before.
+    const uint32_t delay = background_buffer_backup.backup_delay_;
+    for (uint32_t ms = 0; ms < delay - 100; ++ms) SysTick_Handler();
+    background_buffer_backup.Process(ui.freeze_led_state());
+    CHECK(!background_buffer_backup.previous_freeze_state_);
+    CHECK(TestFlashErases() == erases);
+    for (int ms = 0; ms < 100; ++ms) SysTick_Handler();
+    background_buffer_backup.Process(ui.freeze_led_state());
+    CHECK(background_buffer_backup.previous_freeze_state_);
+    CHECK(TestFlashErases() > erases);
+    test_freeze_input = false;
+  }
+}
+
 void TestAutomaticSelfPlay() {
   test_checker.Start("TestAutomaticSelfPlay");
   Rig r(false, true);
@@ -6343,6 +6398,7 @@ int main() {
   TestSynthSwitchBeforeCodecStart();
   TestSynthSwapClearsReverb();
   TestSynthEntryCancelsBackup();
+  TestFreezeTimerAfterPause();
   TestRequestedSelfPlay();
   TestManualSelfPlayIdleQuality();
   TestSelfPlayRequestLifecycle();

@@ -4,6 +4,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Autosave no longer counts the time spent in Oliverb or a synth: a FREEZE
+  that arrives as the grains return waits the full delay, and no longer
+  erases the saved recording at once.
 - A button or gesture flash that starts exactly as the millisecond counter
   wraps (after 49.7 days of power) now shows, and a new flash is never
   drawn for a tick with the last one's timing (#592).
