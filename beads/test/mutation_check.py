@@ -28,6 +28,7 @@
 # Firmware mutation checks in a disposable host test copy.
 
 import json
+import os
 import pathlib
 import re
 import resource
@@ -4252,6 +4253,25 @@ if '--only' in sys.argv:
   del sys.argv[sys.argv.index('--only'):sys.argv.index('--only') + 2]
 
 selected_indices = set(range(1, len(cases) + 1))
+if '--changed' in sys.argv:
+  # --changed BASE runs only what the change since BASE needs; --list stops
+  # after naming it. A change that needs all shards runs none here.
+  import mutation_select
+  at = sys.argv.index('--changed')
+  reason, numbers = mutation_select.select(root, sys.argv[at + 1], cases)
+  del sys.argv[at:at + 2]
+  if 'GITHUB_OUTPUT' in os.environ:
+    with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+      stream.write('full=%s\n' % ('true' if reason else 'false'))
+  if reason:
+    print('All shards needed: ' + reason)
+    raise SystemExit(0)
+  selected_indices = set(numbers)
+  print('%d new or changed cases' % len(numbers))
+  if '--list' in sys.argv:
+    for index in numbers:
+      print('%d %s %s %s' % ((index,) + cases[index - 1][:3]))
+    raise SystemExit(0)
 if '--shard' in sys.argv:
   shard, shards = map(int,
       sys.argv[sys.argv.index('--shard') + 1].split('/'))
