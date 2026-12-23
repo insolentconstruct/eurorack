@@ -54,6 +54,7 @@ struct Rig {
   SeedButtonState seed;
   const stmlib::GateFlags* seed_input;
   bool frozen;
+  int freeze_from;  // Where in a block FREEZE is high from.
   bool latch_fade;
   // A Hann-windowed tone burst when the length is positive.
   int burst_start;
@@ -61,7 +62,7 @@ struct Rig {
 
   Rig() : sample(0), frequency(750.0f), amplitude(0.05f),
       seed(SEED_BUTTON_STATE_LOCKED), seed_input(NULL), frozen(false),
-      latch_fade(true), burst_start(0), burst_length(0) {
+      freeze_from(0), latch_fade(true), burst_start(0), burst_length(0) {
     memset(banks, 0, sizeof(banks));
     memset(reverb, 0, sizeof(reverb));
     memset(&parameters, 0, sizeof(parameters));
@@ -80,7 +81,8 @@ struct Rig {
     FloatFrame in[12];
     FloatFrame out[12];
     bool freeze[12];
-    std::fill(&freeze[0], &freeze[12], frozen);
+    std::fill(&freeze[0], &freeze[12], false);
+    std::fill(&freeze[freeze_from], &freeze[12], frozen);
     for (int i = 0; i < size; ++i) {
       float x = amplitude * sin(
           6.283185307179586 * frequency *
@@ -1781,6 +1783,79 @@ void TestSteppedDivisionsProcessor() {
   }
 }
 
+// The audio of the block FREEZE rises in, at DENSITY between two ratios, and
+// how far Sunny tape records in it and in the next one.
+std::vector<float> SunnyEdge(bool stepped, int edge, int* first, int* next) {
+  stmlib::Random::Seed(11);
+  Rig r;
+  r.processor.set_stepped_divisions(stepped);
+  PrepareTappedDelay(&r, Processor::MEDIA_CLEAN_TAPE, 0);
+  r.density.base = 0.62f;
+  r.Run(8000);
+  const int size =
+      r.processor.processor_clean_tape_.max_delay_times_ratio() / 2;
+  const int* write_ptr =
+      r.processor.processor_clean_tape_.mutable_delay_write_ptr(false);
+  const int start = *write_ptr;
+  std::vector<float> audio;
+  r.frozen = true;
+  r.freeze_from = edge;
+  r.Block(&audio);
+  *first = (start - *write_ptr + size) % size;
+  r.freeze_from = 0;
+  const int middle = *write_ptr;
+  r.Block(&audio);
+  *next = (middle - *write_ptr + size) % size;
+  return audio;
+}
+
+void TestSteppedDivisionsSunnyTape() {
+  test_checker.Start("TestSteppedDivisionsSunnyTape");
+  // Sunny tape records and reads pairs of samples. A pair with FREEZE in it
+  // records nothing, and reads with the taps of its first sample, as stock:
+  // live ones when FREEZE rises on the second, at samples 6 and 7 here.
+  Rig sunny;
+  sunny.processor.Configure(Processor::MEDIA_CLEAN_TAPE, false);
+  for (int stepped = 0; stepped < 2; ++stepped) {
+    std::vector<float> audio[2];
+    for (int edge = 6; edge <= 7; ++edge) {
+      int first;
+      int next;
+      audio[edge - 6] = SunnyEdge(stepped, edge, &first, &next);
+      ClockedController on(stepped);
+      ClockedController live(stepped);
+      on.Settle(0.62f);
+      live.Settle(0.62f);
+      on.frozen = true;
+      on.freeze_from = edge;
+      on.Block(0.62f);
+      live.Block(0.62f);
+      DelayController::Output taps[6];
+      DelayController::Output live_taps[6];
+      sunny.processor.processor_clean_tape_.DownsampleTaps(on.taps, taps, 12);
+      sunny.processor.processor_clean_tape_.DownsampleTaps(
+          live.taps, live_taps, 12);
+      int differ = 0;
+      for (int t = 0; t < DelayController::NUM_TAPS; ++t) {
+        differ += taps[3].tap[t].delay != live_taps[3].tap[t].delay ||
+            taps[3].tap[t].gain != live_taps[3].tap[t].gain;
+      }
+      printf("Sunny %s, FREEZE at %d: recorded %d, then %d; "
+          "%d taps differ from live\n", stepped ? "stepped" : "blend", edge,
+          first, next, differ);
+      CHECK(first == 3 && next == 0);
+      CHECK(edge == 7 ? !differ : differ > 0);
+    }
+    size_t differs = 0;
+    while (differs < audio[0].size() &&
+        audio[0][differs] == audio[1][differs]) {
+      ++differs;
+    }
+    printf("Sunny alignments differ from sample %d\n", int(differs));
+    CHECK(differs >= 6 && differs < 8);
+  }
+}
+
 int main(int argc, char** argv) {
   setbuf(stdout, NULL);
   const HostTest tests[] = {
@@ -1816,6 +1891,7 @@ int main(int argc, char** argv) {
     { "TestSteppedDivisionsFreezeGate", TestSteppedDivisionsFreezeGate },
     { "TestSteppedDivisionsFreezePulse", TestSteppedDivisionsFreezePulse },
     { "TestSteppedDivisionsThaw", TestSteppedDivisionsThaw },
+    { "TestSteppedDivisionsSunnyTape", TestSteppedDivisionsSunnyTape },
     { "TestSteppedDivisionsProcessor", TestSteppedDivisionsProcessor },
   };
   const int result = RunHostTests(argc, argv, tests,
