@@ -927,8 +927,11 @@ void Ui::OnSwitchReleased(const Event& e) {
 void Ui::set_delay_active(bool active) {
   if (active != delay_active_) {
     delay_active_ = active;
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
     delay_cue_time_ = system_clock.milliseconds();
     delay_cue_active_ = true;
+    __set_PRIMASK(primask);
   }
 }
 
