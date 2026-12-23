@@ -171,11 +171,14 @@ void Reverb::RenderCharacter(
     CharacterState& state, FloatFrame* in_out, size_t size) {
   if (state.character == REVERB_PLATE) {
     ProcessPlate(in_out, size);
+  } else if (full_wet_) {
+    ProcessBloom<true>(state, in_out, size);
   } else {
-    ProcessBloom(state, in_out, size);
+    ProcessBloom<false>(state, in_out, size);
   }
 }
 
+template<bool full_wet>
 void Reverb::ProcessBloom(
     CharacterState& state, FloatFrame* in_out, size_t size) {
 #define BEADS_REVERB_BLOOM

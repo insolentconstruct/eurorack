@@ -4229,7 +4229,7 @@ void TestReverbFullWetProfile() {
         r.Reboot(false);
       }
       CHECK(!settings.profile_locked());
-      CHECK(Reverb::mix_top(0.9f) == (choice == 2 ? 1.0f : 0.9f));
+      CHECK(Reverb::full_wet_ == (choice == 2));
       Random::Seed(1);
       if (engine) {
         r.StartAutomatic();

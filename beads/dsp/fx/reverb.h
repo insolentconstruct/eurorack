@@ -109,11 +109,17 @@ class Reverb {
 
   // REVERB at maximum leaves no dry signal. Set before audio starts.
   static inline void set_full_wet(bool full_wet) { full_wet_ = full_wet; }
-  static inline float mix_top(float stock) { return full_wet_ ? 1.0f : stock; }
 
-  inline void set_mix(float mix) { mix_ = detector_mix_ = mix; }
-  // The mix whose send Bloom listens to, so Full wet leaves its decay.
-  inline void set_detector_mix(float mix) { detector_mix_ = mix; }
+  inline void set_mix(float mix) { mix_ = mix; }
+  // With Full wet, Bloom still listens to the stock mix's send, so the
+  // option leaves its decay.
+  inline void set_mix(float stock, float full) {
+    mix_ = stock;
+    if (full_wet_) {
+      detector_mix_ = stock;
+      mix_ = full;
+    }
+  }
   inline void set_time(float reverb_time) { reverb_time_ = reverb_time; }
   inline void set_lp(float lp) { lp_ = lp; }
   inline void Clear() { engine_.Clear(); }
@@ -121,6 +127,7 @@ class Reverb {
  private:
   void ProcessPlate(FloatFrame* in_out, size_t size);
 
+  template<bool full_wet>
   void ProcessBloom(CharacterState& state, FloatFrame* in_out, size_t size);
 
   typedef FxEngine<32768, FORMAT_16_BIT> E;

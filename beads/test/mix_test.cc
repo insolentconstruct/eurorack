@@ -296,6 +296,7 @@ void TestReverbFullWet() {
 // Init and Reset leave Bloom's detector no mix, in any memory.
 void TestReverbDetectorReset() {
   test_checker.Start("TestReverbDetectorReset");
+  Reverb::set_full_wet(true);
   static uint32_t storage[(sizeof(Reverb) + 3) / 4];
   memset(storage, 0xff, sizeof(storage));
   Reverb* reverb = new (storage) Reverb;
@@ -313,12 +314,13 @@ void TestReverbDetectorReset() {
     reverb->RenderCharacter(state, frames, 12);
     CHECK(state.peak == 0.0f);
     // Reuse after a full mix.
-    reverb->set_mix(1.0f);
+    reverb->set_mix(0.9f, 1.0f);
     reverb->RenderCharacter(state, frames, 12);
     CHECK(state.peak > 0.0f);
     reverb->Reset(48000.0f);
     state.Reset(48000.0f);
   }
+  Reverb::set_full_wet(false);
 }
 
 // Peaks at maximum REVERB and decay, around the limiter that follows it.
@@ -342,8 +344,7 @@ void TestReverbFullWetLevel() {
           state.Init(character, 48000.0f);
           memset(reverb_buffer, 0, sizeof(reverb_buffer));
           reverb.Init(reverb_buffer, 48000.0f);
-          reverb.set_mix(Reverb::mix_top(0.9f));
-          reverb.set_detector_mix(0.9f);
+          reverb.set_mix(0.9f, 1.0f);
           reverb.set_time(decays[d]);
           reverb.set_lp(d ? 0.4f : 0.6f);
           Limiter limiter;

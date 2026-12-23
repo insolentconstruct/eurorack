@@ -366,12 +366,11 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   // Reverb.
   const bool caveman = media_ != MEDIA_DIGITAL;
   const float reverb = mix_parameters.reverb_amount;
-  const float reverb_mix = reverb * reverb * Reverb::mix_top(0.9f);
+  const float reverb_mix = reverb * reverb * 0.9f;
 #ifndef BEADS_FIXED_REVERB_DECAY
   const float reverb_time = reverb * reverb * reverb;
 #endif  // BEADS_FIXED_REVERB_DECAY
-  reverb_.set_mix(reverb_mix);
-  reverb_.set_detector_mix(reverb * reverb * 0.9f);
+  reverb_.set_mix(reverb_mix, reverb * reverb);
 #ifdef BEADS_FIXED_REVERB_DECAY
   reverb_.set_time(Reverb::fixed_decay());
 #elif defined(BEADS_EXTENDED_REVERB)
