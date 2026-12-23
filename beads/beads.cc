@@ -325,12 +325,14 @@ inline void ProcessAudio(
   
   // Conversion of events into the right format.
   bool freeze_block = false;
+  bool released = false;  // Recording resumes sample by sample.
   for (size_t i = 0; i < size; ++i) {
     freeze[i] = ui.freeze_button_state() || (events[i] & Codec::EVENT_FREEZE);
     freeze_block |= freeze[i];
+    released |= !freeze[i];
   }
   ui.set_freeze_led_state(freeze_block);
-  if (!freeze_block) {
+  if (released) {
     background_buffer_backup.NoteRelease();
   }
   

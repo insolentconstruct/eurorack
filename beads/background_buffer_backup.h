@@ -47,7 +47,7 @@ class BackgroundBufferBackup {
   bool Load();
   void Process(bool freeze_state);
   inline void set_suspended(bool suspended) { suspended_ = suspended; }
-  // For the audio interrupt, on a block without FREEZE.
+  // For the audio interrupt, on a block with a sample without FREEZE.
   inline void NoteRelease() { released_ = true; }
   
   void EraseSector();

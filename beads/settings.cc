@@ -390,12 +390,12 @@ void Settings::NormalizeOptions() {
 }
 
 // Usually write options first, then append the stock State.
-bool Settings::SaveState() {
+bool Settings::SaveState(const volatile bool* cancel) {
   if (start_quality_pending_) {
     NormalizeOptions();
     ApplyProfile();
     PackState();
-    const bool saved = chunk_storage_.SaveState();
+    const bool saved = chunk_storage_.SaveState(NULL, cancel);
     CheckRecord();
     if (!saved) {
       // The options wait for the start quality: lost unless boot loads them.
@@ -409,7 +409,8 @@ bool Settings::SaveState() {
   SaveOptions();
   PackState();
   bool skipped_for_low_supply = false;
-  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
+  const bool saved = chunk_storage_.SaveState(
+      &skipped_for_low_supply, cancel);
   // A State save refused before touching flash cannot change what boot loads.
   if (!skipped_for_low_supply) {
     CheckRecord();

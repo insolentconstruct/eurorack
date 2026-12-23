@@ -123,7 +123,8 @@ class Settings {
   // False when the requested calibration rewrite did not complete.
   bool SavePersistentData();
   bool ReadPersistentData(PersistentData* data);
-  bool SaveState();
+  // A failed write is not recovered by a sector rewrite once *cancel is set.
+  bool SaveState(const volatile bool* cancel = NULL);
   // Saves the options and does any sector rewrite first, so the next State
   // save writes only the State.
   bool PrepareState();

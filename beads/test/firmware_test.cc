@@ -68,6 +68,8 @@ uint32_t test_writes;
 namespace beads {
 bool test_probe;
 bool test_freeze_input;
+// One sample of each block has no FREEZE.
+bool test_freeze_gap;
 bool test_seed_input;
 uint16_t CvAdc::values_[CV_ADC_CHANNEL_LAST];
 bool CvAdc::calibrated_ = true;
@@ -226,7 +228,8 @@ struct Rig {
       events[i] = Codec::Event(
           ((seed_patched ? test_seed_input : test_probe)
               ? Codec::EVENT_SEED : 0)
-          | (test_freeze_input ? Codec::EVENT_FREEZE : 0));
+          | (test_freeze_input && !(test_freeze_gap && i == 3)
+              ? Codec::EVENT_FREEZE : 0));
     }
     if (codec.callback_) {
       in_audio = true;
@@ -2523,17 +2526,16 @@ void TestFailedBackupLed() {
 Rig* gate_rig = NULL;
 int frozen_writes = 0;
 
-// The FREEZE gate drops for one block and rises again, once.
+// The FREEZE gate drops for one sample and rises again, once.
 void PulseFreezeGate() {
   if (!gate_rig) {
     return;
   }
   Rig* r = gate_rig;
   gate_rig = NULL;
-  test_freeze_input = false;
+  test_freeze_gap = true;
   r->Block();
-  test_freeze_input = true;
-  r->Block();
+  test_freeze_gap = false;
 }
 
 // On the first masked read after the header is in.
@@ -2619,11 +2621,27 @@ void DipInReadBack() {
   }
 }
 
-// A gate seen while the options are saved leaves the flag unset; one seen
-// while a retry writes the flag clears it.
+uint32_t flag_address = 0;
+
+// Refuses the flag write and its retries, with the gate pulsing in the first.
+bool RefuseFlagWrite(uint32_t address) {
+  if (!settings.state().frozen) {
+    return false;
+  }
+  if (gate_rig) {
+    flag_address = address;
+    PulseFreezeGate();
+  }
+  return address == flag_address;
+}
+
+// A gate seen while the options are saved, or while the flag write fails,
+// leaves the flag unset; one seen while a retry writes the flag clears it.
 void TestReleaseAtCommit() {
   test_checker.Start("TestReleaseAtCommit");
-  for (int retry = 0; retry < 2; ++retry) {
+  // 0: in the options save; 1: in a retried flag write; 2: in a failed one.
+  for (int at = 0; at < 3; ++at) {
+    const bool retry = at == 1;
     Rig r(false, false);
     r.Settle();
     const uint32_t erases = TestFlashErases();
@@ -2631,7 +2649,14 @@ void TestReleaseAtCommit() {
     pulse_in_commit = true;
     frozen_writes = 0;
     option_changed = false;
-    TestFlash().on_read = retry ? &DipInReadBack : &ChangeOptionInReadBack;
+    if (at == 2) {
+      pulse_in_commit = false;
+      flag_address = 0;
+      TestFlash().refuses = &RefuseFlagWrite;
+      TestFlash().after_operation = &WatchFrozenWrites;
+    } else {
+      TestFlash().on_read = retry ? &DipInReadBack : &ChangeOptionInReadBack;
+    }
     test_freeze_input = true;
     r.Tick(1, false);
     r.Advance(36000);
@@ -2643,9 +2668,10 @@ void TestReleaseAtCommit() {
     r.Advance(10000);
     TestFlash().on_read = NULL;
     TestFlash().after_operation = NULL;
+    TestFlash().refuses = NULL;
     CHECK(!gate_rig);
     CHECK(TestFlashErases() - erases == 6);
-    CHECK((frozen_writes > 0) == bool(retry));
+    CHECK((frozen_writes > 0) == retry);
     CHECK(!settings.state().frozen);
     r.Advance(640000);
     CHECK(TestFlashErases() - erases == 12);

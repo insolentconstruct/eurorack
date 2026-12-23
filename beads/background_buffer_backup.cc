@@ -181,7 +181,8 @@ bool BackgroundBufferBackup::Valid(const BufferBackupHeader& header) const {
 
 bool BackgroundBufferBackup::SaveState(bool frozen) {
   settings_->mutable_state()->frozen = frozen;
-  return settings_->SaveState();
+  // A release seen during a failed write stops its sector rewrite.
+  return settings_->SaveState(frozen ? &released_ : NULL);
 }
 
 void BackgroundBufferBackup::RetryThaw() {

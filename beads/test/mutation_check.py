@@ -1754,6 +1754,12 @@ cases = [
   ('TestFailedBackupLed', 'firmware', 'beads/background_buffer_backup.cc',
     '      released_ = false;\n',
     '      remaining_bytes_ = 0;\n      released_ = false;\n'),
+  ('TestReadBackGatePulse', 'firmware', 'beads/beads.cc',
+    'released |= !freeze[i];',
+    'released = !freeze_block;'),
+  ('TestReleaseAtCommit', 'firmware', 'beads/settings_storage.h',
+    ' || (cancel && *cancel)) {',
+    ') {'),
   ('TestPrepareState', 'backup', 'beads/settings_storage.h',
     'return !SupplyLow() && RewriteSector();',
     'return true;'),
@@ -3116,9 +3122,9 @@ cases = [
     'const int8_t* bytes = static_cast<const int8_t*>(data);'),
   ('TestRecordJournal', 'record', 'beads/settings.cc',
     '  SaveOptions();\n  PackState();\n  bool skipped_for_low_supply = false;\n'
-    '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);',
+    '  const bool saved = chunk_storage_.SaveState(\n      &skipped_for_low_supply, cancel);',
     '  PackState();\n  bool skipped_for_low_supply = false;\n'
-    '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);\n'
+    '  const bool saved = chunk_storage_.SaveState(\n      &skipped_for_low_supply, cancel);\n'
     '  SaveOptions();'),
   ('TestFactoryCaliGuard', 'record', 'beads/settings.cc',
     'const bool factory_values = loaded && \\',
@@ -3994,10 +4000,10 @@ cases = [
     ''),
   ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
     '      if (next_state_chunk_index_ == refused_state_chunk_index_ ||\n'
-    '          !SupplyHeld(readings)) {',
-    '      if (!SupplyHeld(readings)) {'),
+    '          !SupplyHeld(readings) || (cancel && *cancel)) {',
+    '      if (!SupplyHeld(readings) || (cancel && *cancel)) {'),
   ('TestRefusedStateSlot', 'storage', 'beads/settings_storage.h',
-    '          !SupplyHeld(readings)) {\n        return false;',
+    '          !SupplyHeld(readings) || (cancel && *cancel)) {\n        return false;',
     '          ((void)readings, !SupplyHeld(low_readings_))) {\n        return false;'),
   ('TestIgnoredSettingsSkipped', 'options', 'beads/gesture_controller.cc',
     '  } else if (state->assignable_cv_destination == 2 && diffusion_heard &&',

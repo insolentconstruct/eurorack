@@ -278,7 +278,8 @@ class ChunkStorage {
     return !locked_;
   }
 
-  bool SaveState(bool* skipped_for_low_supply = NULL) {
+  bool SaveState(bool* skipped_for_low_supply = NULL,
+      const volatile bool* cancel = NULL) {
     save_readings_ = low_readings_;
     if (locked() || refused_state_chunk_index_ == 1) {
       return false;  // Slot 1 refused after a rewrite: in RAM until power-up.
@@ -307,7 +308,7 @@ class ChunkStorage {
       // One rewrite can recover a torn record. A slot that still refuses
       // writes after that keeps later saves in RAM while it is unusable.
       if (next_state_chunk_index_ == refused_state_chunk_index_ ||
-          !SupplyHeld(readings)) {
+          !SupplyHeld(readings) || (cancel && *cancel)) {
         return false;
       }
       const uint16_t refused = next_state_chunk_index_;
