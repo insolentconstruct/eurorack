@@ -1076,6 +1076,7 @@ void Init() {
   }
   fixed_reverb_decay = Reverb::InitFixedDecay(
       settings.FeatureValue(FEATURE_REVERB_DECAY));
+  Reverb::set_full_wet(settings.FeatureValue(FEATURE_REVERB_FULL_WET));
   if (ui.clouds_style()) {
     transition.set_clouds_style(true);
     processor.SetCloudsStyle(true);

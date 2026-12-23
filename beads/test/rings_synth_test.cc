@@ -43,7 +43,9 @@
 
 #include "beads/blob/plaits_blob.h"
 #include "beads/blob/synth_choice.h"
+#define private public
 #include "beads/dsp/rings_synth.h"
+#undef private
 #include "beads/test/rings_core_host.h"
 #include "beads/test/test_checker.h"
 
@@ -1002,6 +1004,47 @@ void TestRingsShapeStep() {
   }
 }
 
+// Full wet leaves what drives Bloom's onsets, and so its decay.
+void TestReverbFullWetBloom() {
+  test_checker.Start("TestReverbFullWetBloom");
+  static uint16_t reverb_buffer[32768];
+  float peaks[2] = { 0.0f, 0.0f };
+  for (int full = 0; full < 2; ++full) {
+    stmlib::Random::Seed(1);
+    Reverb::set_full_wet(full);
+    Ram ram(0);
+    RingsSynth synth;
+    memset(reverb_buffer, 0, sizeof(reverb_buffer));
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &HostRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    synth.SetReverbCharacter(REVERB_BLOOM, true);
+    Parameters p;
+    memset(&p, 0, sizeof(p));
+    p.time.base = p.size.base = p.shape.base = 0.5f;
+    ModulatedParameter density;
+    memset(&density, 0, sizeof(density));
+    density.base = 0.5f;
+    Processor::MixParameters mix;
+    memset(&mix, 0, sizeof(mix));
+    mix.dry_wet = 0.7f;
+    mix.reverb_amount = 0.8f;
+    bool freeze[kRingsBlockSize];
+    std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+    FloatFrame out[kRingsBlockSize];
+    for (int b = 0; b < 400; ++b) {
+      synth.RenderCharacter(
+          b % 100 ? SEED_BUTTON_STATE_OFF : SEED_BUTTON_STATE_ON, NULL,
+          freeze, Synth::RESOLUTION_16_BIT, density, p, mix, out,
+          kRingsBlockSize);
+      peaks[full] += synth.reverb_character_.peak;
+    }
+  }
+  CHECK(peaks[0] > 0.0f);
+  CHECK(peaks[0] == peaks[1]);
+  Reverb::set_full_wet(false);
+}
+
 // RINGS-SYNTH-PLAN.md section 7: every availability against each selection.
 void TestSynthChoice() {
   test_checker.Start("TestSynthChoice");
@@ -1050,5 +1093,6 @@ int main() {
   TestRingsEntry();
   TestRingsShapeStep();
   TestSynthChoice();
+  TestReverbFullWetBloom();
   return test_checker.failures() ? 1 : 0;
 }

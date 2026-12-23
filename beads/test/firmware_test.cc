@@ -4155,6 +4155,139 @@ void TestMixOptionsProfile() {
   CHECK(processor.options_ == 0);
 }
 
+// Bloom's onsets change its tank feedback: Full wet leaves what drives them.
+void TestReverbFullWetBloomDecay() {
+  test_checker.Start("TestReverbFullWetBloomDecay");
+  // The granular engine, plain and with a mix option, and the three synths.
+  for (int scenario = 0; scenario < 5; ++scenario) {
+    const int engine = scenario < 4 ? scenario : 0;
+    uint64_t traces[2];
+    for (int full = 0; full < 2; ++full) {
+      Rig r(false, engine > 0);
+      settings.set_synth(engine > 0);
+      settings.SaveState();
+      const uint8_t pairs[] = {
+        FEATURE_REVERB, REVERB_BLOOM,
+        FEATURE_REVERB_FULL_WET, uint8_t(full),
+        uint8_t(engine ? FEATURE_SYNTH : FEATURE_MIX_LAW),
+        uint8_t(engine ? engine - 1 : scenario == 4)
+      };
+      BootWithProfile(&r, pairs, 3);
+      CHECK(!settings.profile_locked());
+      Random::Seed(1);
+      if (engine) {
+        // DENSITY at noon would play nothing.
+        PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
+        r.StartAutomatic();
+      } else {
+        r.Settle();
+      }
+      PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 52000;
+      uint64_t hash = 14695981039346656037ull;
+      float heard = 0.0f;
+      for (int ms = 0; ms < 1000; ++ms) {
+        r.audio = (ms / 200) & 1
+            ? int32_t(4.0e8f * sinf(float(ms) * 0.7f)) : 0;
+        r.Tick(1, true);
+        const Reverb::CharacterState* states[] = {
+          &processor.reverb_character_, &synth.reverb_character_,
+          &plaits_synth.reverb_character_, &rings_synth.reverb_character_
+        };
+        for (int i = 0; i < 4; ++i) {
+          uint32_t words[3];
+          memcpy(&words[0], &states[i]->peak, 4);
+          memcpy(&words[1], &states[i]->baseline, 4);
+          memcpy(&words[2], &states[i]->density, 4);
+          for (int j = 0; j < 3; ++j) {
+            hash = (hash ^ words[j]) * 1099511628211ull;
+          }
+          heard = std::max(heard, states[i]->peak);
+        }
+      }
+      CHECK(heard > 0.001f);
+      traces[full] = hash;
+    }
+    CHECK(traces[0] == traces[1]);
+  }
+  Reverb::set_full_wet(false);
+}
+
+// Full wet is a power-on profile choice (#38) for the granular engine and
+// the synths. Omitted and Stock sound the same.
+void TestReverbFullWetProfile() {
+  test_checker.Start("TestReverbFullWetProfile");
+  for (int engine = 0; engine < 3; ++engine) {
+    uint64_t hashes[3];
+    for (int choice = 0; choice < 3; ++choice) {
+      Rig r(false, engine > 0);
+      settings.set_synth(engine == 2);
+      settings.SaveState();
+      if (choice) {
+        const uint8_t pair[] = {
+          FEATURE_REVERB_FULL_WET, uint8_t(choice - 1)
+        };
+        BootWithProfile(&r, pair, 1);
+      } else {
+        r.Reboot(false);
+      }
+      CHECK(!settings.profile_locked());
+      CHECK(Reverb::full_wet_ == (choice == 2));
+      Random::Seed(1);
+      if (engine) {
+        // DENSITY at noon would play nothing.
+        PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
+        r.StartAutomatic();
+        CHECK(synth_mode);
+      } else {
+        r.Settle();
+      }
+      hashes[choice] = MixOptionsHash(&r);
+    }
+    CHECK(hashes[0] == hashes[1]);
+    CHECK(hashes[0] != hashes[2]);
+  }
+  Reverb::set_full_wet(false);
+}
+
+std::vector<int32_t> FullWetOutput(ProcessorMode mode, bool full_wet) {
+  extern uint8_t active_processor_mode;
+  stmlib::Random::Seed(1);
+  Rig r(false, false);
+  Reverb::set_full_wet(full_wet);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 32768;
+  PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 65535;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, mode);
+  r.Settle();
+  r.Tick(1400, true);  // Past the fade into the other processor.
+  CHECK(active_processor_mode == mode);
+  std::vector<int32_t> output;
+  bool sounding = false;
+  for (int ms = 0; ms < 2000; ++ms) {
+    r.audio = ms / 3 % 2 ? 0x10000000 : -0x10000000;
+    r.Tick(1, true);
+    for (size_t i = 0; i < codec.block_size_; ++i) {
+      output.push_back(r.out[i].l);
+      output.push_back(r.out[i].r);
+      sounding = sounding || r.out[i].l != 0;
+    }
+  }
+  CHECK(sounding);
+  Reverb::set_full_wet(false);
+  return output;
+}
+
+// Oliverb and Abyss bypass the shared reverb mix.
+void TestReverbFullWetExclusions() {
+  test_checker.Start("TestReverbFullWetExclusions");
+  // Control: the same run does differ in the granular processor.
+  CHECK(FullWetOutput(PROCESSOR_GRANULAR, false) !=
+      FullWetOutput(PROCESSOR_GRANULAR, true));
+  CHECK(FullWetOutput(PROCESSOR_OLIVERB, false) ==
+      FullWetOutput(PROCESSOR_OLIVERB, true));
+  CHECK(FullWetOutput(PROCESSOR_ABYSS, false) ==
+      FullWetOutput(PROCESSOR_ABYSS, true));
+}
+
 void TestSendMixProfile() {
   test_checker.Start("TestSendMixProfile");
   Rig r(false, false);
@@ -6571,6 +6704,9 @@ int main() {
   TestPitchLawProfile();
   TestPlaitsBankProfile();
   TestMixOptionsProfile();
+  TestReverbFullWetProfile();
+  TestReverbFullWetBloomDecay();
+  TestReverbFullWetExclusions();
   TestSendMixProfile();
   TestOutputDivisionProfile();
   TestGrainStealingProfile();

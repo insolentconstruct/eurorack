@@ -39,6 +39,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   smooths its own controls (about 50 ms).
 - Shakers no longer reads outside its pitch table when a custom scale with
   a very long period rounds PITCH far past its usual range.
+- Custom profiles can let REVERB reach fully wet (Reverb full wet, #38). Off
+  by default; the sound is unchanged without it. It covers the granular
+  processor, delay, Spectral and all three synths.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

@@ -97,6 +97,10 @@ const uint8_t kRecordOffsets[FEATURE_LAST] = {
   0,  // Manual delay.
   0,  // Reverb decay.
   0,  // Time cv range.
+  0,  // Reserved.
+  0,  // Reserved.
+  0,  // Reserved.
+  0,  // Reverb full wet.
 };
 
 bool Settings::Init(bool recovery_mode) {
