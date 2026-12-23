@@ -471,6 +471,7 @@ bool Settings::WriteOptions() {
       return false;
     }
     start_quality_pending_ = false;
+    state_refused_ = false;  // It wrote what a refused State save packed.
   }
   PackRecord();
   if (chunk_storage_.record_pending() ||

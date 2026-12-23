@@ -6177,6 +6177,23 @@ void TestDampingTargetStorage() {
   CHECK(after_release.Init(false));
   CHECK(after_release.state().assignable_cv_destination == 3);
 
+  // With the start quality still pending, the retry writes State too: nothing
+  // is left to blink for.
+  Rig pending(false);
+  pending.EnterPage(3);
+  TestFlash().supply_low = true;
+  pending.feedback = 0.99f;
+  pending.Tick(1100, true);
+  CHECK(pending.ui.retry_options_save_);
+  pending.settings.start_quality_pending_ = true;
+  pending.settings.mutable_state()->assignable_cv_destination = 2;
+  CHECK(!pending.settings.SaveState());
+  TestFlash().supply_low = false;
+  pending.Tick(1100, true);
+  Settings stored;
+  CHECK(stored.Init(false) && stored.state().assignable_cv_destination == 2);
+  CHECK(!pending.ui.options_save_refused_);
+
   Rig off(false);
   off.settings.record_.cv_target = 3;
   CHECK(off.settings.chunk_storage_.SaveRecord());
