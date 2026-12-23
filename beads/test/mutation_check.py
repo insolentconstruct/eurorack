@@ -4267,7 +4267,7 @@ if '--changed' in sys.argv:
     print('All shards needed: ' + reason)
     raise SystemExit(0)
   selected_indices = set(numbers)
-  print('%d new or changed cases' % len(numbers))
+  print('%d affected cases' % len(numbers))
   if '--list' in sys.argv:
     for index in numbers:
       print('%d %s %s %s' % ((index,) + cases[index - 1][:3]))

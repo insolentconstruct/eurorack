@@ -111,4 +111,5 @@ jobs:
       - name: Check the host test inventory
         run: |
           python3 beads/build/tools/testing_counts_test.py
+          python3 beads/test/mutation_select_test.py
           python3 beads/build/tools/testing_counts.py --check

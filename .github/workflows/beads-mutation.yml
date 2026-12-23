@@ -18,7 +18,7 @@ concurrency:
   group: mutation-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # A pull request runs only its new and changed cases, unless it has the
+  # A pull request runs only the cases its diff affects, unless it has the
   # full-mutation label or touches shared code or the harness.
   changed:
     runs-on: ubuntu-24.04
@@ -40,7 +40,7 @@ jobs:
       - name: Initialize stmlib
         if: steps.all.outputs.full != 'true'
         run: git submodule update --init stmlib
-      - name: Check the patterns, then run the new and changed cases
+      - name: Check the patterns, then run the affected cases
         id: run
         if: steps.all.outputs.full != 'true'
         run: |
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: The changed cases passed, and every shard if they were needed
+      - name: The affected cases passed, and every shard if they were needed
         run: |
           test "${{ needs.changed.result }}" = success
           test "${{ needs.mutations.result }}" = "${{ needs.changed.outputs.full == 'true' && 'success' || 'skipped' }}"

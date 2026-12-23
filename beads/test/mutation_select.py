@@ -27,7 +27,8 @@
 """Picks the mutation cases a pull request must run, or asks for all shards.
 
 All shards run for a change to shared code or to the test harness. Otherwise
-the cases run that are new or changed, or whose test is new or changed."""
+the cases run that are new or changed, that mutate a changed file, or whose
+test program's file changed."""
 
 import ast
 import re
@@ -51,22 +52,6 @@ def split_harness(source):
   entries = [ast.dump(entry) for entry in table.elts]
   table.elts = []
   return entries, ast.dump(tree)
-
-
-def split_tests(source, names):
-  """Returns the named test functions and everything else in a test file."""
-  tests = {}
-  def take(match):
-    tests[match.group(1)] = match.group(0)
-    return ''
-  if names:
-    source = re.sub(
-        r'^(?:static )?void (%s)\(\) \{\n.*?^\}\n' % '|'.join(sorted(names)),
-        take, source, flags=re.MULTILINE | re.DOTALL)
-  # Comments, blank lines and the calls from main() cannot change a test.
-  rest = [line for line in source.splitlines() if not re.match(
-      r'\s*($|//|Test\w+\(\);$|\{ "Test\w+", Test\w+ \},$)', line)]
-  return tests, rest
 
 
 def select(root, base, cases):
@@ -96,30 +81,21 @@ def select(root, base, cases):
     selected.update(i for i, entry in enumerate(new, 1) if entry not in old)
 
   # A suite's test file may include other test files.
-  def sources(path, seen):
-    if path not in seen:
-      seen.add(path)
-      for name in re.findall(r'^#include "(beads/test/\w+_test\.cc)"',
-          after(path), re.MULTILINE):
-        sources(name, seen)
-    return seen
+  def sources(path):
+    yield path
+    for name in re.findall(r'^#include "(beads/test/\w+_test\.cc)"',
+        after(path), re.MULTILINE):
+      yield from sources(name)
 
-  suites = {}
-  for suite in sorted({case[1] for case in cases}):
-    for path in sources('beads/test/%s_test.cc' % suite, set()):
-      suites.setdefault(path, set()).add(suite)
-  for path in changed:
-    users = suites.get(path, set())
-    numbered = [(i, case[0]) for i, case in enumerate(cases, 1)
-        if case[1] in users]
-    names = {name for i, name in numbered}
-    old, old_rest = split_tests(before(path), names)
-    new, new_rest = split_tests(after(path), names)
-    # A changed helper, include or table affects every test in the file.
-    selected.update(i for i, name in numbered
-        if old_rest != new_rest or old.get(name) != new.get(name))
+  # Any edit of a test file, main() included, can stop its cases failing.
+  for i, case in enumerate(cases, 1):
+    test = 'beads/test/%s_test.cc' % case[1]
+    if not (root / case[2]).is_file() or not (root / test).is_file():
+      return 'case %d names a missing file' % i, []
+    if case[2] in changed or not set(changed).isdisjoint(sources(test)):
+      selected.add(i)
 
   # A shard's worth of cases would not finish within this one job.
   if len(selected) > len(cases) // 12:
-    return '%d cases are new or changed' % len(selected), []
+    return '%d cases are affected' % len(selected), []
   return None, sorted(selected)
