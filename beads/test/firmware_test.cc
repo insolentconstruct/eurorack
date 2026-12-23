@@ -6560,9 +6560,29 @@ void TestGrainVoiceFreeze() {
   test_freeze_input = true;
   StartSelfPlay(true);
   CHECK(!grain_voice_playing && !TapeSilent());
+  CHECK(!transition.blanking());  // Resumed, not restarted.
   test_freeze_input = false;
   r.StartAutomatic();
   CHECK(grain_voice_playing);
+
+  // A gate during the clear or the restart: the voice is silent, and so not
+  // in the freeze tail, until released.
+  r.left = r.right = true;
+  r.Settle();
+  r.left = r.right = false;
+  transition.Pause();
+  StartSelfPlay(true);
+  test_freeze_input = true;
+  r.Tick(600, false);
+  CHECK(grain_voice_playing && Loudness(&r, 100) == 0);
+  test_freeze_input = false;
+  r.Tick(20, false);
+  CHECK(Loudness(&r, 100) > 0);
+  // Frozen after that, the running voice plays on.
+  test_freeze_input = true;
+  r.Tick(20, false);
+  CHECK(Loudness(&r, 100) > 0);
+  test_freeze_input = false;
 
   // Frozen, an input patched: the voice plays on over the frozen tape.
   r.Settle();
