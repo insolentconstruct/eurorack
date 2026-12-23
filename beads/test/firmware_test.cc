@@ -6393,6 +6393,8 @@ void TestAbyssRandomWalk() {
       r.Block();
       for (int i = 0; i < 4; ++i) {
         const float value = abyss_controls.*control[i];
+        // max() and min() would drop a NaN.
+        CHECK(value >= -1.0f && value <= 1.0f);
         if (!block) {
           previous[i] = low[i] = high[i] = value;
         }
@@ -6437,6 +6439,8 @@ void TestAbyssPitchRange() {
     float high = 0.0f;
     for (int block = 0; block < 32000; ++block) {
       r.Block();
+      // max() and min() would drop a NaN.
+      CHECK(fabsf(abyss_controls.pitch) <= 1.0f);
       low = std::min(low, abyss_controls.pitch);
       high = std::max(high, abyss_controls.pitch);
     }

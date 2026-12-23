@@ -459,6 +459,8 @@ float Roughness(int which) {
     }
     abyss.Process(c, freeze, in, out, 12);
     for (int i = 0; i < 12; ++i) {
+      // fmaxf() would drop a NaN.
+      CHECK(fabsf(out[i].l) < 100.0f);
       const float next = out[i].l - previous;
       // After a second the lines are full.
       if (n >= 48000) {
@@ -471,7 +473,8 @@ float Roughness(int which) {
   return largest;
 }
 
-// The SHAPE and SIZE walks and a knob jump reach the output without steps.
+// The drift depth and decay gain reach the output without steps. The drift
+// rate still changes once per block (#615).
 void TestAbyssRamp() {
   test_checker.Start("TestAbyssRamp");
   // Nothing moving: 4e-6. Stepping once per block: 5e-5, and 4e-3 at a jump.
