@@ -87,7 +87,7 @@ const uint32_t Ui::long_press_duration[SWITCH_LAST] = {
 
 void Ui::FlashOptionsPage(int page) {
   options_flash_page_ = page;
-  options_flash_time_ = system_clock.milliseconds();
+  options_flash_time_ = CueStamp();
 }
 
 void Ui::RefuseOptionsSave() {
@@ -911,7 +911,7 @@ void Ui::OnSwitchReleased(const Event& e) {
 void Ui::set_delay_active(bool active) {
   if (active != delay_active_) {
     delay_active_ = active;
-    delay_cue_time_ = system_clock.milliseconds();
+    delay_cue_time_ = CueStamp();
   }
 }
 

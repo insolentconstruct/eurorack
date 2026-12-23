@@ -844,6 +844,24 @@ void TestUncalibratedCvs() {
   CHECK(cv_reader.cv(CV_ADC_CHANNEL_PITCH) > 1.0f);
 }
 
+// 0 marks no cue: one that starts on the clock's zero tick must still show.
+void TestCueAtTickZero() {
+  test_checker.Start("TestCueAtTickZero");
+  Rig r(false, true);
+  r.Settle();
+  system_clock.Init();
+  ui.gestures_.WarnProcessor();
+  ui.FlashOptionsPage(0);
+  ui.set_delay_active(!ui.delay_active_);
+  CHECK(ui.gestures_.cue_time());
+  CHECK(ui.options_flash_time_);
+  CHECK(ui.delay_cue_time_);
+  // The stale cue pass in the same millisecond leaves them current.
+  ui.cue_age_time_ = -1000;
+  ui.DoEvents();
+  CHECK(system_clock.milliseconds() - ui.gestures_.cue_time() < 500);
+}
+
 void TestFaultCue() {
   test_checker.Start("TestFaultCue");
   Rig r(false, true);
@@ -6347,6 +6365,7 @@ int main() {
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
   TestAbyssAssignFallback();
+  TestCueAtTickZero();
   TestFaultCue();
   TestUncalibratedCvs();
   return test_checker.failures() ? 1 : 0;

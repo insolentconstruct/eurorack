@@ -4,6 +4,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- A button or gesture flash that starts exactly as the millisecond counter
+  wraps (after 49.7 days of power) now shows, and a new flash is never
+  drawn for a tick with the last one's timing (#592).
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
