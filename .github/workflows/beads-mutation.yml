@@ -18,11 +18,10 @@ concurrency:
   group: mutation-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # A pull request runs only the cases its diff affects, unless it has the
-  # full-mutation label or changes more than tests, documentation and the case list.
+  # A pull request that changes only Markdown skips the shards, unless it has
+  # the full-mutation label.
   changed:
     runs-on: ubuntu-24.04
-    # Up to a shard's number of cases, but from the slower suites.
     timeout-minutes: 60
     outputs:
       full: ${{ steps.run.outputs.full || steps.all.outputs.full }}
@@ -38,21 +37,10 @@ jobs:
           fetch-depth: 2
           submodules: false
           persist-credentials: false
-      - name: Initialize stmlib
-        if: steps.all.outputs.full != 'true'
-        run: git submodule update --init stmlib
-      - name: Check the patterns, then run the affected cases
+      - name: All shards unless only Markdown changed
         id: run
         if: steps.all.outputs.full != 'true'
-        run: |
-          python3 beads/test/mutation_check.py --patterns-only
-          python3 beads/test/mutation_check.py --changed HEAD^1 "$PWD/mutation-report"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && steps.run.outputs.full == 'false'
-        with:
-          name: mutation-changed
-          if-no-files-found: warn
-          path: mutation-report/
+        run: bash beads/test/mutation_needed.sh HEAD^1 >> "$GITHUB_OUTPUT"
   mutations:
     needs: changed
     if: needs.changed.outputs.full == 'true'
@@ -87,7 +75,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: The affected cases passed, and every shard if they were needed
+      - name: Every shard passed, unless only Markdown changed
         run: |
           test "${{ needs.changed.result }}" = success
           test "${{ needs.mutations.result }}" = "${{ needs.changed.outputs.full == 'true' && 'success' || 'skipped' }}"
