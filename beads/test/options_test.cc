@@ -6086,7 +6086,8 @@ void TestDampingTargetStorage() {
   CHECK(width.settings.width_assigned());
   CHECK(test_writes - writes == tap_writes);
 
-  // A tap refused for a low supply is retried once it is back.
+  // A tap refused for a low supply is not retried: [A] keeps blinking with
+  // the supply back, until the next save.
   Rig dip(false);
   dip.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
   CHECK(dip.settings.SaveOptions());
@@ -6099,13 +6100,14 @@ void TestDampingTargetStorage() {
   CHECK(dip.settings.resonator_assigned());
   CHECK(dip.ui.options_save_refused_);
   TestFlash().supply_low = false;
-  dip.Tick(1100, true);
-  CHECK(!dip.ui.options_save_refused_);
-  Settings retried;
-  CHECK(retried.Init(false) && retried.resonator_assigned());
-
+  writes = test_writes;
+  dip.Tick(3000, true);
+  CHECK(test_writes == writes);
+  CHECK(dip.ui.options_save_refused_);
+  Settings unsaved;
+  CHECK(unsaved.Init(false) && !unsaved.target_assigned());
   // Off damping on to a custom mix while the supply is low: neither record
-  // takes it, and the retry writes both.
+  // takes it, and the next options save writes both.
   Rig custom(false);
   custom.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
   custom.settings.set_resonator_assigned(true);
@@ -6119,28 +6121,31 @@ void TestDampingTargetStorage() {
   custom.Up(SWITCH_ASSIGN);
   CHECK(custom.settings.state().assignable_cv_destination == 3);
   CHECK(custom.ui.options_save_refused_);
-  // An options save alone does not clear the cue.
-  custom.Tick(20, true);
-  CHECK(custom.ui.options_save_refused_);
   TestFlash().supply_low = false;
-  custom.Tick(1100, true);
+  custom.Tick(3000, true);
+  CHECK(custom.ui.options_save_refused_);
+  CHECK(custom.settings.SaveOptions());
+  custom.Tick(20, true);
   CHECK(!custom.ui.options_save_refused_);
   Settings both;
   CHECK(both.Init(false) && !both.target_assigned());
   CHECK(both.state().assignable_cv_destination == 3);
   CHECK(!memcmp(both.state().assignable_cv_amount,
       custom.settings.state().assignable_cv_amount, 3));
-  // State refused and the options unchanged: the same cue and retry.
+  // State refused and the options unchanged: the same cue, cleared by the
+  // next tap's save.
   Rig mix(false);
   mix.Tick(20, true);
   TestFlash().supply_low = true;
   mix.Tap();
   CHECK(mix.ui.options_save_refused_);
   TestFlash().supply_low = false;
-  mix.Tick(1100, true);
+  mix.Tick(3000, true);
+  CHECK(mix.ui.options_save_refused_);
+  mix.Tap();
   CHECK(!mix.ui.options_save_refused_);
   Settings moved;
-  CHECK(moved.Init(false) && moved.state().assignable_cv_destination == 1);
+  CHECK(moved.Init(false) && moved.state().assignable_cv_destination == 2);
 
   Rig off(false);
   off.settings.record_.cv_target = 3;

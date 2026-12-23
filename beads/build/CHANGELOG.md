@@ -8,7 +8,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   a power cycle, a synth, Spectral, Oliverb or Abyss no longer move it back
   to FEEDBACK. Turning the resonator off still does (#582).
 - An assignment made with [M] that cannot be saved (a low supply) now blinks
-  [A] and is saved once more when the supply is back, like an options page.
+  [A] and stays unsaved until the next save.
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.

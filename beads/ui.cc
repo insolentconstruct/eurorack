@@ -892,11 +892,10 @@ void Ui::OnSwitchReleased(const Event& e) {
           break;
         }
         if (pot_touched || gestures_.StepAssignment()) {
-          // State and options together. As a page's commit, a refusal of
-          // either is tried once more.
+          // State and options together: a refusal of either blinks, and the
+          // next save writes both.
           if (!settings_->SaveState() || settings_->options_refused()) {
             RefuseOptionsSave();
-            retry_options_save_ = true;
           }
         }
       }

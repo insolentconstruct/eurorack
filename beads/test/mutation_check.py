@@ -4166,7 +4166,11 @@ cases = [
     '  if (!state_refused_) {',
     '  if (true) {'),
   ('TestDampingTargetStorage', 'options', 'beads/ui.cc',
-    '            retry_options_save_ = true;\n', ''),
+    '!settings_->SaveState() || settings_->options_refused()) {\n'
+    '            RefuseOptionsSave();\n',
+    '!settings_->SaveState() || settings_->options_refused()) {\n'
+    '            RefuseOptionsSave();\n'
+    '            retry_options_save_ = true;\n'),
   ('TestProfileDampingTarget', 'storage', 'beads/settings.h',
     'return e.state == PROFILE_FIXED && e.value;',
     'return e.value;'),
