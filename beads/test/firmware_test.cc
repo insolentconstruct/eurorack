@@ -4087,8 +4087,9 @@ void TestGrainStealingProfile() {
 // granular playback and both synths are unchanged.
 void TestDelayOptionsProfile() {
   test_checker.Start("TestDelayOptionsProfile");
-  const uint8_t both[] = {
-    FEATURE_UNITY_FEEDBACK, 1, FEATURE_DELAY_CROSSFADE, 1
+  const uint8_t all[] = {
+    FEATURE_UNITY_FEEDBACK, 1, FEATURE_DELAY_CROSSFADE, 1,
+    FEATURE_STEPPED_DIVISIONS, 1
   };
   for (int engine = 0; engine < 3; ++engine) {
     uint64_t hashes[2];
@@ -4097,9 +4098,10 @@ void TestDelayOptionsProfile() {
       settings.set_synth(engine == 2);
       settings.SaveState();
       if (on) {
-        BootWithProfile(&r, both, 2);
+        BootWithProfile(&r, all, 3);
         CHECK(processor.options_ == (Processor::OPTION_FLAG_UNITY_FEEDBACK |
-            Processor::OPTION_FLAG_DELAY_CROSSFADE));
+            Processor::OPTION_FLAG_DELAY_CROSSFADE |
+            Processor::OPTION_FLAG_STEPPED_DIVISIONS));
       } else {
         r.Reboot(false);
         CHECK(processor.options_ == 0);

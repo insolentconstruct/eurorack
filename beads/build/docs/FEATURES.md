@@ -12,7 +12,7 @@ Features marked **Hygrostat** have no control on the standard release: you choos
 |---|---|
 | **Grains** | [Pitch scale](#pitch-scale) · [Random pitch steps](#random-pitch-steps) · [Attacks](#attacks) · [Stereo width](#stereo-width) · [Diffusion](#diffusion) · [Monophonic grains](#monophonic-grains) · [Buffer trim](#buffer-trim) · [Frozen feedback](#frozen-feedback) |
 | **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
-| **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
+| **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Clocked divisions](#clocked-divisions) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
 | **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#synth-and-rings-polyphony) |
 | **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb input](#reverb-input) |
 | **Levels** | [Mix law](#mix-law) · [Limiter](#limiter) · [Input gain](#input-gain) · [Synth output level](#synth-output-level) |
@@ -172,6 +172,10 @@ What a cable in the **SEED** input does while **SEED** is latched.
 ### Delay time
 
 **Hygrostat.** Moving **DENSITY** normally bends the pitch of the repeats, like changing the speed of a tape. **Crossfade** waits for the knob to stop, then fades to the new delay time with no change of pitch. It applies when the delay time is set by the knob, not by a clock or by tapping.
+
+### Clocked divisions
+
+**Hygrostat.** With a clocked or tapped delay, turning **DENSITY** normally blends from one division of the clock to the next, so both can sound at once. **Stepped** plays one division at a time, with a short fade between them. CV on **DENSITY** steps the same way. Turning past several divisions passes through each of them. **FREEZE** loops play as on stock, blending too: **FREEZE** during a fade between divisions cuts it over to that blend at once. In Sunny tape, **FREEZE** stops recording on the 24 kHz sample grid, as on stock. If **FREEZE** rises on the second sample of a 48 kHz pair, playback uses the first sample's live division mix for that one 24 kHz frame.
 
 ### Delay feedback
 

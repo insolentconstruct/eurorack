@@ -8,6 +8,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
+- New Hygrostat option Clocked divisions: Stepped plays one division of a
+  clocked or tapped delay at a time, with a short fade between them, instead
+  of blending two (#14). Off by default.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

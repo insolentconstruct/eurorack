@@ -1135,6 +1135,20 @@
       "actions": [],
       "stateless": false,
       "touches_synth": true
+    },
+    {
+      "id": 57,
+      "symbol": "STEPPED_DIVISIONS",
+      "name": "Clocked divisions",
+      "issue": 14,
+      "values": [{"name": "Blend (stock)"}, {"name": "Stepped"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
     }
   ],
   "plaits_models": [

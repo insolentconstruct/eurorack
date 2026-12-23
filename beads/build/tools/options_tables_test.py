@@ -492,15 +492,18 @@ exported = subprocess.check_output(["build/options_tables", "--profile"],
                                   text=True).splitlines()
 # Reserved IDs have a placeholder definition and no catalogue row.
 reserved = [row for row in exported if row.split("\t")[1] == "Reserved"]
-assert [int(row.split("\t")[0]) for row in reserved] == []
+assert [int(row.split("\t")[0]) for row in reserved] == [56]
 exported = [row for row in exported if row not in reserved]
-assert len(catalog["features"]) == len(exported) == 55
-decay, time_cv = catalog["features"][-2:]
+assert len(catalog["features"]) == len(exported) == 56
+decay, time_cv, divisions = catalog["features"][-3:]
 assert decay["id"] == 54 and decay["values"] == [
     "Coupled (stock)", "Short", "Medium", "Long"]
 assert decay["states"] == ["Off", "Fixed"] and decay["saved"] is None
 assert time_cv["id"] == 55 and time_cv["values"] == ["Stock", "Fine (1/8)"]
 assert time_cv["states"] == ["Off", "Fixed"] and time_cv["saved"] is None
+assert divisions["id"] == 57 and divisions["values"] == [
+    "Blend (stock)", "Stepped"]
+assert divisions["states"] == ["Off", "Fixed"] and divisions["saved"] is None
 assert next(f for f in catalog["features"] if f["id"] == 18)["values"] == [
     "100%", "66%", "33%", "15%"]
 manifest = json.loads(Path("beads/resources/features.json").read_text())

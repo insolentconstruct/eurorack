@@ -747,6 +747,26 @@ speed, so they never bend the pitch. A fade already running when FREEZE
 engages finishes first. Clocked and tapped timing and TIME are unchanged.
 Chosen at power-on, with no panel slot or saved byte.
 
+### Clocked divisions
+
+Hygrostat feature ID 57 chooses Blend (stock) / Stepped (#14). In delay mode
+with clocked or tapped timing, stock blends the two ratios next to DENSITY.
+Stepped rounds DENSITY plus its CV to the nearest of the 21 ratio positions,
+with a hysteresis of a tenth of a position, where stock already sounds one
+ratio alone. A change ramps the position over 10 ms per ratio, so stock's own
+blend fades between them in about 3 to 7 ms; a jump from one end to the other
+takes 200 ms and passes through the ratios between. Knob timing, TIME and the
+grains are unchanged. So are FREEZE slices: each takes its gain when it
+starts, so a quick ramp could leave a gap until the other ratio's slice
+restarts. The renderer therefore keeps stock's filtered DENSITY throughout,
+and the stepped position replaces it only for samples with FREEZE low.
+The stepped renderers are separate template instances, chosen once per block,
+so the stock ones carry no test for the option.
+The sample where FREEZE falls ramps from
+the blend back to one ratio. Chosen at power-on, with no
+panel slot or saved byte. Earlier firmware uses its fallback profile if ID 57
+is present.
+
 ### Options page preview
 
 Hygrostat feature ID 37 chooses Each knob in turn / First setting only

@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "c8238f9f590592b32bdad7a4839a2ecdc54b0be86cdd36b101bd34a287b98994",
+  "manifest_sha256": "e246147514b63a609b6bf7f89d0be3eec4007c1f7df683b2cb692168f3e99dfa",
   "record_version": 1,
   "features": [
     {
@@ -1834,6 +1834,28 @@
       "default": 0,
       "factory": null,
       "touches_synth": true,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 57,
+      "name": "Clocked divisions",
+      "values": [
+        "Blend (stock)",
+        "Stepped"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": false,
       "cpu_cost": null,
       "saved": null
     }

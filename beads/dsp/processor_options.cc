@@ -408,7 +408,21 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   if (delay_mode) {
     trigger_generator_.EndClockTracking();
     const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
-    if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
+    if (options_ & OPTION_FLAG_STEPPED_DIVISIONS) {
+      delay_controller_.StepDensity(synchronized, density.base, density.cv);
+      delay_controller_.RenderStepped(
+          options_ & OPTION_FLAG_DELAY_CROSSFADE,
+          free_running ? SEED_BUTTON_STATE_LOCKED : seed_button_state,
+          free_running ? NULL : seed_input,
+          freeze,
+          density.base,
+          (1.0f - expo_fm_amount) * density.cv,
+          expo_fm_amount * density.cv,
+          parameters.time,
+          parameters.shape,
+          taps,
+          size);
+    } else if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
       delay_controller_.RenderCrossfade(
           free_running ? SEED_BUTTON_STATE_LOCKED : seed_button_state,
           free_running ? NULL : seed_input,

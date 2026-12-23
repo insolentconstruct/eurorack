@@ -1096,6 +1096,8 @@ void Init() {
   processor.set_unity_feedback(settings.FeatureValue(FEATURE_UNITY_FEEDBACK));
   processor.set_delay_crossfade(
       settings.FeatureValue(FEATURE_DELAY_CROSSFADE));
+  processor.set_stepped_divisions(
+      settings.FeatureValue(FEATURE_STEPPED_DIVISIONS));
   resonator_placement = settings.FeatureValue(FEATURE_RESONATOR);
   processor.set_resonator(resonator_placement);
   if (freshly_baked && !skip_factory_test) {

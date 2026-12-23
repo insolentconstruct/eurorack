@@ -240,6 +240,25 @@ class DelayController {
       Output* out,
       size_t size);
 
+  // Rounds DENSITY and its CV to one ratio, and ramps the position between
+  // two ratios so that the blend fades them. Call before each RenderStepped.
+  void StepDensity(bool synchronized, float density, float cv);
+
+  // As Render or RenderCrossfade, but clocked samples play that position while
+  // FREEZE is low. Separate, so that the stock renderers are unchanged.
+  void RenderStepped(
+      bool crossfade,
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* external_input,
+      const bool* freeze,
+      float density,
+      float linear_fm,
+      float exponential_fm,
+      const RandomizedParameter& position,
+      const RandomizedParameter& shape,
+      Output* out,
+      size_t size);
+
   // Sum of the tap gains around the feedback loop, as last rendered; a
   // knob-timing crossfade's taps count in phase, so take the larger of two.
   inline float tap_gain(bool synchronized) const {
@@ -267,6 +286,7 @@ class DelayController {
   }
 
 #ifdef TEST
+  inline float test_division() const { return division_; }
   inline const DelayClock& test_clock() const { return clock_; }
   inline float test_density() const { return density_; }
   inline float test_multiplier() const { return multiplier_lp_; }
@@ -294,7 +314,10 @@ class DelayController {
       Output* out,
       size_t size);
 
-  template<bool crossfade>
+  template<bool stepped>
+  struct DivisionRamp;
+
+  template<bool crossfade, bool stepped>
   void RenderWithTimingFade(
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* external_input,
@@ -307,7 +330,7 @@ class DelayController {
       Output* out,
       size_t size);
 
-  template<bool synchronized>
+  template<bool synchronized, bool stepped>
   void RenderInternal(
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* external_input,
@@ -361,6 +384,10 @@ class DelayController {
   // Timing-change state fits the padding; gain above full scale restarts.
   bool synchronized_;
   uint8_t timing_gain_;
+
+  // Stepped divisions, last so that other members keep their offsets.
+  stmlib::HysteresisQuantizer2 division_quantizer_;
+  float division_;  // Last played; negative until the first StepDensity.
 
   DISALLOW_COPY_AND_ASSIGN(DelayController);
 };
