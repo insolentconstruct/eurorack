@@ -103,15 +103,23 @@ class PitchQuantizer {
     upper_bound_ = 0.0f;
   }
 
+  // What Process would return, the held note unmoved.
+  inline float Peek(float pitch, PitchScale scale) const {
+    return Holds(pitch, scale) ? note_ : QuantizePitch(pitch, scale);
+  }
+
   inline float Process(float pitch, PitchScale scale) {
-    if (epoch_ == quantized_notes_epoch && scale == scale_ &&
-        pitch >= lower_bound_ && pitch <= upper_bound_) {
+    if (Holds(pitch, scale)) {
       return note_;
     }
     return Quantize(pitch, scale);
   }
 
  private:
+  inline bool Holds(float pitch, PitchScale scale) const {
+    return epoch_ == quantized_notes_epoch && scale == scale_ &&
+        pitch >= lower_bound_ && pitch <= upper_bound_;
+  }
   float Quantize(float pitch, PitchScale scale);
 
   static const uint8_t kNoScale = 0xff;

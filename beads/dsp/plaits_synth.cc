@@ -166,8 +166,7 @@ void PlaitsSynth::RenderBlock(
     size_t size) {
 
   Parameters p = parameters;
-  p.pitch.base = p.pitch.base + (p.pitch.has_cv ? p.pitch.cv : 0.0f);
-  p.pitch.has_cv = false;
+  p.pitch.AddCv();
 
   float expo_fm_amount = 20.0f * (fabsf(density.base - 0.5f) - 0.225f);
   CONSTRAIN(expo_fm_amount, 0.0f, 1.0f);

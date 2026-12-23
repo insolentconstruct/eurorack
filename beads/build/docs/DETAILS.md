@@ -60,6 +60,30 @@ While the Plaits synth plays, hold [A] and press FREEZE to step the bank. The fa
 
 Green and red are Plaits' two original banks, described in the [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/); yellow holds the eight models added in [Plaits 1.2](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/firmware/).
 
+## Rings synth
+
+Drizzlet can play Mutable Instruments Rings in place of the wavetable synth. Open the options page and tap [M] until the REVERB LED pulses (page 3). Turn DRY/WET until [A] shows steady red, then close the page. It plays when the wavetable synth would, as the Plaits synth does.
+
+- FEEDBACK selects one of twelve equal zones: Rings' modal resonator, sympathetic strings, inharmonic string, FM voice, quantized sympathetic strings, and string and reverb, then Disastrous peace with its formant filter, chorus, reverb, second formant filter, ensemble and second reverb. A new zone applies, after a short fade, once FEEDBACK has stayed in it for 30 ms.
+- TIME, SIZE, SHAPE and DRY/WET are Rings' STRUCTURE, BRIGHTNESS, POSITION and DAMPING. TIME also picks one of eleven chords for the quantized sympathetic strings and Disastrous peace.
+- In Disastrous peace, SIZE mixes the harmonics, SHAPE sets the effect amount and DRY/WET the envelope: decay below noon, attack too above it, and a drone fully clockwise.
+- SEED, SEED gates and DENSITY strum notes as they play grains. At DENSITY noon with SEED latched and unpatched, DENSITY strums nothing; PITCH CV steps still do.
+- With PITCH CV patched and SEED unpatched, a quick change of more than 0.4 semitone also strums, as Rings does with no STRUM cable. With Pitch scale on, the change is between the snapped notes. A new random pitch does not count, and CV moving beyond the range strums only if the note moves. Strums are at least 10 ms apart.
+- PITCH and its CV set the note, 1 V/octave; PITCH at noon with 0 V is C3. Pitch scale applies; Random pitch steps does not.
+- Each strum draws a new random pitch from PITCH's attenurandomizer, held until the next strum, whether or not CV is patched. Every voice keeps its own pitch. Knobs and CV still move the sound between strums.
+- The TIME, SIZE and SHAPE attenurandomizers move their settings slowly and at random, not once per strum. They follow the usual rule: unpatched on either side, patched only counter-clockwise, where the CV sets how far.
+- Known limit: with the PITCH attenurandomizer up, a strum can retune a voice that is still ringing, as stock Rings does on a V/oct change. With one voice any strum can; with two or four, one that comes back to a ringing voice. Long damping makes it easiest to hear.
+- Known limit: as stock Rings, Disastrous peace starts a new note's attack at the voice's previous pitch for 0.75 ms (`rings/dsp/string_synth_part.cc`, `acquisition_delay_`).
+- Known limit: the range limit (MIDI notes -5.59 to 138.67) applies after Pitch scale, so a note past it plays the limit, which can be off the scale. On the built-in scales this happens at the very bottom, where the fundamental is under 9 Hz, by up to 0.65 semitone (0.41 with Chromatic), and at the very top, by up to 0.39 (0.33 with Chromatic), which only a random pitch, or CV moved up after one, reaches. Custom scales were not measured: a wide-stepped one can be further off, at either end.
+- Known limit, as in Mutable Instruments' Rings: a strum on a high note can be silent. With SHAPE fully counterclockwise the four string models (sympathetic strings, string, quantized sympathetic strings, string with reverb) are silent above MIDI note 98, which PITCH and its CV reach on their own (#620); at noon they are silent from 138.5, and toward clockwise they sound. The modal resonator is silent from 138 at any SHAPE. Disastrous peace is 37 to 45 dB fainter at the top, and the FM voice is unaffected. A random pitch adds the notes above 132.
+- FREEZE holds the longest damping; strums still play.
+- Rings excites itself: the synth plays only with both audio inputs unpatched.
+- REVERB, quality and stereo width work as usual. Until width is enabled, L and R carry Rings' two outputs; minimum width mixes them to mono. In gate output mode, L carries the summed audio and R the gates.
+
+While the Rings synth plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices. [A] flashes green, yellow or red, FREEZE stays as it was and the polyphony is saved. Each strum takes the next voice.
+
+The models and their controls are those of the [Rings manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/rings/manual/).
+
 ## Delay mode
 
 Delay mode: Auto (Stock) enters delay at SIZE fully clockwise. Disabled keeps granular playback there. Wide/smooth filter retains delay with a neutral middle and no resonant boost at either end. SIZE CV and its attenurandomizer control the filter. DRY/WET on page 2 selects these values in thirds; [A] shows steady green / yellow / red respectively. The saved default is Auto (Stock). This does not affect wavetable synth mode.

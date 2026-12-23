@@ -45,6 +45,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Custom profiles can let REVERB reach fully wet (Reverb full wet, #38). Off
   by default; the sound is unchanged without it. It covers the granular
   processor, delay, Spectral and all three synths.
+- The Rings synth no longer ignores the PITCH attenurandomizer: as on the
+  Plaits synth, it gives each note its own random pitch, whether or not PITCH
+  CV is patched, and Pitch scale snaps the result. PITCH CV stays 1 V/octave.
+  Known limit: as in stock Rings, a new note can retune a voice still ringing.
+  Also: at the very top of the range a random pitch can make a strum silent.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20
