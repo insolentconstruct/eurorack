@@ -4172,6 +4172,9 @@ cases = [
     'queue_.AddEvent(CONTROL_SWITCH, kMediaChord + SWITCH_MEDIA, 1);', ''),
   ('TestMediaChordKnob', 'options', 'beads/ui.cc',
     'if (e.control_id != SWITCH_MEDIA) {', 'if (false) {'),
+  ('TestMediaChordBounce', 'options', 'beads/gesture_controller.cc',
+    '!ui_->switches_.released(SWITCH_MEDIA) &&',
+    'ui_->chord_modifier(SWITCH_MEDIA) &&'),
   ('TestUnlockUnheld', 'pot', 'beads/pot_controller.h',
     '} else if (state_ == POT_STATE_LOCKING) {', '} else {'),
 ]

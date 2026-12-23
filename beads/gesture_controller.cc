@@ -84,9 +84,10 @@ void GestureController::OnChord(uint8_t slot) {
   } else if (pot_touched) {
     settings_->SaveState();
   }
-  // A held [A] goes on editing its knobs.
+  // A held [A] goes on editing its knobs. One open sample is not a release.
   __disable_irq();
-  if (ui_->chord_modifier(SWITCH_MEDIA)) {
+  if (!ui_->switches_.released(SWITCH_MEDIA) &&
+      !ui_->switches_.up(SWITCH_MEDIA)) {
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
       if (ui_->media_amount(i)) {
         ui_->assignable_cv_pot_[i].Lock();
