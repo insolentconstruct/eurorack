@@ -4343,6 +4343,11 @@ void TestResonatorPage() {
 
 // [A] taps reach resonator damping after the other destinations, while the
 // resonator is on; the CV then moves damping and no mix knob.
+// The CV moves the damping of a resonator that runs.
+bool DampingAssigned() {
+  return settings.resonator_assigned() && ui.resonator_available();
+}
+
 void TestSpectralResonatorAssignment() {
   test_checker.Start("TestSpectralResonatorAssignment");
   Rig r(false, false);
@@ -4353,27 +4358,30 @@ void TestSpectralResonatorAssignment() {
   for (int i = 0; i < 3; ++i) {
     TapAssign(&r);
   }
-  CHECK(ui.resonator_assigned());
+  CHECK(DampingAssigned());
   ui.set_freeze_button_state(true);
   settings.set_spectral(true);
   r.Tick(20, true);
   CHECK(!processor.spectral());
-  CHECK(ui.resonator_assigned());
+  CHECK(DampingAssigned());
   ui.set_freeze_button_state(false);
   r.Settle();
   CHECK(processor.spectral());
-  CHECK(!ui.resonator_assigned());
-  settings.mutable_state()->assignable_cv_destination = 2;
+  CHECK(!DampingAssigned());
+  // The target is kept, idle: the CV does not move FEEDBACK.
+  float feedback[2];
+  for (int step = 0; step < 2; ++step) {
+    r.cv[CV_ADC_CHANNEL_ASSIGN] = step ? 10000 : 32768;
+    r.Tick(200, true);
+    feedback[step] = processor.spectral_processor_.feedback_;
+  }
+  CHECK(feedback[0] == feedback[1]);
+  // The next tap leaves it for FEEDBACK, which the CV then moves.
   TapAssign(&r);
-  CHECK(!ui.resonator_assigned());
+  CHECK(!DampingAssigned());
   CHECK(settings.state().assignable_cv_destination == 0);
-
-  // A control snapshot from the last granular block may still hold feedback.
-  processor.resonator_controls_.hold_feedback = true;
-  processor.resonator_controls_.feedback = 0.0f;
-  r.cv[CV_ADC_CHANNEL_ASSIGN] = 10000;
-  r.Tick(10, false);
-  CHECK(processor.spectral_processor_.feedback_ > 0.0f);
+  r.Tick(200, true);
+  CHECK(processor.spectral_processor_.feedback_ != feedback[0]);
 }
 
 void TestEffectResonatorAssignment() {
@@ -4389,23 +4397,111 @@ void TestEffectResonatorAssignment() {
     for (int tap = 0; tap < 3; ++tap) {
       TapAssign(&r);
     }
-    CHECK(ui.resonator_assigned());
-    // The reverbs replace the granular engine: the CV returns to FEEDBACK.
+    CHECK(DampingAssigned());
+    // The reverbs replace the granular engine: the target is idle there.
     settings.SetFeatureValue(FEATURE_PROCESSOR, modes[i]);
     r.Settle();
     CHECK(active_processor_mode == modes[i]);
-    CHECK(!ui.resonator_assigned());
-    settings.mutable_state()->assignable_cv_destination = 2;
-    TapAssign(&r);
-    CHECK(!ui.resonator_assigned());
-    CHECK(settings.state().assignable_cv_destination == 0);
+    CHECK(!DampingAssigned());
+    // In Abyss, [M] cycles a temporary destination and keeps the target.
+    if (modes[i] == PROCESSOR_ABYSS) {
+      CHECK(ui.abyss_cv_destination() == 0);
+      TapAssign(&r);
+      CHECK(ui.abyss_cv_destination() == 1);
+    }
     settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
     r.Settle();
     CHECK(active_processor_mode == PROCESSOR_GRANULAR);
-    settings.mutable_state()->assignable_cv_destination = 2;
-    TapAssign(&r);
-    CHECK(ui.resonator_assigned());
+    CHECK(DampingAssigned());
   }
+}
+
+// SysTick preempts the callback: a knob chord at call boundary route_point,
+// held off while interrupts are masked.
+int route_point;
+int route_points;
+void CustomRoute() {
+  State* state = settings.mutable_state();
+  settings.set_width_assigned(false);
+  state->assignable_cv_destination = 3;
+  state->assignable_cv_amount[0] = 255;
+  state->assignable_cv_amount[1] = 0;
+  state->assignable_cv_amount[2] = 0;
+}
+
+extern "C" {
+
+void __cyg_profile_func_enter(void*, void*)
+    __attribute__((no_instrument_function));
+void __cyg_profile_func_exit(void*, void*)
+    __attribute__((no_instrument_function));
+
+void __cyg_profile_func_enter(void*, void*) {
+  if (route_point && in_audio && ++route_points == route_point) {
+    TestRaiseInterrupt(&CustomRoute);
+  }
+}
+
+void __cyg_profile_func_exit(void* a, void* b) {
+  __cyg_profile_func_enter(a, b);
+}
+
+}  // extern "C"
+
+// A block moves WIDTH or FEEDBACK, never both, wherever the route changes.
+void TestCvRouteSnapshot() {
+  test_checker.Start("TestCvRouteSnapshot");
+  int raised = 0;
+  for (int point = 1; ; ++point) {
+    Rig r(false, false);
+    r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
+    r.cv[CV_ADC_CHANNEL_ASSIGN] = 10000;
+    r.Settle();
+    settings.set_stereo_width(64);
+    r.Tick(200, true);
+    const float width_knob =
+        processor.processor_digital_.granular_player_.stereo_width_;
+    settings.set_width_assigned(true);
+    r.Tick(200, true);
+    // The CV on WIDTH leaves FEEDBACK at its knob.
+    const float feedback_knob = processor.processor_digital_.feedback_;
+    const float width_cv =
+        processor.processor_digital_.granular_player_.stereo_width_;
+    CHECK(width_cv != width_knob);
+    route_points = 0;
+    route_point = point;
+    r.Block();
+    route_point = 0;
+    if (route_points < point) {
+      break;
+    }
+    ++raised;
+    const bool width_moved =
+        processor.processor_digital_.granular_player_.stereo_width_ != width_knob;
+    const bool feedback_moved =
+        processor.processor_digital_.feedback_ != feedback_knob;
+    CHECK(width_moved != feedback_moved);
+  }
+  CHECK(raised > 4);
+}
+
+// The block that first moves FEEDBACK leaves the damping at Ring time's, with
+// no main loop pass between the tap and the block.
+void TestDampingRouteBlock() {
+  test_checker.Start("TestDampingRouteBlock");
+  Rig r(false, false);
+  r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
+  r.cv[CV_ADC_CHANNEL_ASSIGN] = 20000;
+  r.Settle();
+  settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
+  r.Tick(10, true);
+  settings.set_resonator_assigned(true);
+  r.Tick(200, true);
+  const float ring = kResonatorRingTimes[1];
+  CHECK(processor.resonator_.damping_ != ring);
+  settings.set_resonator_assigned(false);
+  r.Block();
+  CHECK(processor.resonator_.damping_ == ring);
 }
 
 void TestResonatorDampingCv() {
@@ -4417,14 +4513,14 @@ void TestResonatorDampingCv() {
   for (int tap = 0; tap < 4; ++tap) {
     TapAssign(&r);
     CHECK(settings.state().assignable_cv_destination == (tap + 1) % 3);
-    CHECK(!ui.resonator_assigned());
+    CHECK(!DampingAssigned());
   }
   settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
   r.Tick(2, true);
   TapAssign(&r);
   CHECK(settings.state().assignable_cv_destination == 2);
   TapAssign(&r);
-  CHECK(ui.resonator_assigned());
+  CHECK(DampingAssigned());
   CHECK(settings.state().assignable_cv_destination == 0);
   CHECK(!settings.width_assigned() && !settings.diffusion_assigned());
   // The CV adds to Ring time's damping; FEEDBACK does not move.
@@ -4435,7 +4531,7 @@ void TestResonatorDampingCv() {
     const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
     float damping = kResonatorRingTimes[1] + cv;
     CONSTRAIN(damping, 0.0f, 0.9995f);
-    CHECK(processor.resonator_controls_.damping == damping);
+    CHECK(processor.resonator_.damping_ == damping);
     CHECK(!step || fabsf(damping - kResonatorRingTimes[1]) > 0.05f);
     feedback[step] = processor.processor_digital_.feedback_;
   }
@@ -4443,7 +4539,7 @@ void TestResonatorDampingCv() {
   // Held below the end of Rings' damping table.
   r.cv[CV_ADC_CHANNEL_ASSIGN] = 0;
   r.Tick(200, true);
-  CHECK(processor.resonator_controls_.damping == 0.9995f);
+  CHECK(processor.resonator_.damping_ == 0.9995f);
   // The LEDs show page 5's: FEEDBACK and REVERB pulse, DRY/WET is dark.
   bool lit = false;
   for (int ms = 0; ms < 1100; ++ms) {
@@ -4456,7 +4552,7 @@ void TestResonatorDampingCv() {
   CHECK(lit);
   // Next tap: FEEDBACK again, and the CV moves it.
   TapAssign(&r);
-  CHECK(!ui.resonator_assigned());
+  CHECK(!DampingAssigned());
   CHECK(settings.state().assignable_cv_destination == 0);
   r.Tick(200, true);
   CHECK(processor.processor_digital_.feedback_ != feedback[0]);
@@ -4464,29 +4560,27 @@ void TestResonatorDampingCv() {
   TapAssign(&r);
   TapAssign(&r);
   TapAssign(&r);
-  CHECK(ui.resonator_assigned());
+  CHECK(DampingAssigned());
   ui.set_synth_mode(true);
   SysTick_Handler();
-  CHECK(!ui.resonator_assigned());
+  CHECK(!DampingAssigned());
   ui.set_synth_mode(false);
-  // Turning the resonator off returns the CV to FEEDBACK.
-  TapAssign(&r);
-  TapAssign(&r);
-  TapAssign(&r);
-  CHECK(ui.resonator_assigned());
-  settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_OFF);
-  r.Tick(2, true);
-  CHECK(!ui.resonator_assigned());
+  SysTick_Handler();
+  CHECK(DampingAssigned());
+  // Saved: a power cycle keeps it.
+  settings.SaveOptions();
+  r.Reboot(false);
+  r.Settle();
+  CHECK(DampingAssigned());
   CHECK(settings.state().assignable_cv_destination == 0);
-  // Not saved: a power cycle starts at FEEDBACK.
+  // Turning the resonator off returns the CV to FEEDBACK.
+  settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_OFF);
+  settings.SaveOptions();
+  r.Tick(2, true);
+  CHECK(!DampingAssigned());
   settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
   r.Tick(2, true);
-  TapAssign(&r);
-  TapAssign(&r);
-  TapAssign(&r);
-  CHECK(ui.resonator_assigned());
-  r.Reboot(false);
-  CHECK(!ui.resonator_assigned());
+  CHECK(!DampingAssigned());
   CHECK(settings.state().assignable_cv_destination == 0);
 }
 
@@ -6114,7 +6208,8 @@ void TestPagePreviewSeedLatchAndTimeScan() {
   PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 0;
 }
 
-float AbyssMix(Ui::MixParameter parameter, float cv);
+float AbyssMix(
+    const CvRoute& route, Ui::MixParameter parameter, float cv);
 
 void TestAbyssAssignFallback() {
   test_checker.Start("TestAbyssAssignFallback");
@@ -6163,7 +6258,8 @@ void TestAbyssAssignFallback() {
           r.Tick(100, true);
           const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
           CHECK(step == 0 || cv > 0.6f);
-          gravity[step] = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
+          gravity[step] = AbyssMix(
+              settings.cv_route(), Ui::MIX_PARAMETER_FEEDBACK, cv);
         }
         CHECK(gravity[1] > gravity[0] + 0.6f);
         CHECK(ui.leds_.intensity_[LED_ASSIGN_1] > 0);
@@ -6179,7 +6275,9 @@ void TestAbyssAssignFallback() {
             CHECK((ui.leds_.intensity_[LED_ASSIGN_1 + knob] > 0) ==
                 (knob == destination));
             const Ui::MixParameter parameter = Ui::MixParameter(knob);
-            CHECK((AbyssMix(parameter, 0.25f) > AbyssMix(parameter, 0)) ==
+            const CvRoute route = settings.cv_route();
+            CHECK((AbyssMix(route, parameter, 0.25f) >
+                AbyssMix(route, parameter, 0)) ==
                 (knob == destination));
           }
         }
@@ -6324,6 +6422,8 @@ int main() {
   TestSpectralResonatorAssignment();
   TestEffectResonatorAssignment();
   TestResonatorDampingCv();
+  TestCvRouteSnapshot();
+  TestDampingRouteBlock();
   TestResonatorSeedCallback();
   TestManualDelayAction();
   TestHoldActionRestartsAutoGain();

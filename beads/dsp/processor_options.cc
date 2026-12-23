@@ -456,9 +456,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   const bool send = (options_ & OPTION_FLAG_SEND_MIX) &&
       !delay_mode && !spectral_;
   FloatFrame dry_signal[size];
-  const float feedback =
-      resonator && !spectral_ && resonator_controls_.hold_feedback
-      ? resonator_controls_.feedback : mix_parameters.feedback;
+  const float feedback = mix_parameters.feedback;
   float loop_feedback = feedback;
   if (unity) {
     // The larger of the block's start and end, as feedback lags a block.

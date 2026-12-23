@@ -72,11 +72,18 @@ struct State {
   enum { tag = 0x54415453 };  // STAT
 };
 
+// What ASSIGN CV moves, as one audio block takes it.
+struct CvRoute {
+  uint8_t target;  // As OptionsRecord::cv_target.
+  uint8_t destination;
+  uint8_t amount[3];
+};
+
 // Drizzlet's options, in the calibration mirror sector: one byte per saved
 // feature, at the offsets features.json gives for this version.
 struct OptionsRecord {
   uint8_t version;
-  uint8_t cv_target;  // 0 none, 1 width, 2 diffusion.
+  uint8_t cv_target;  // 0 none, 1 width, 2 diffusion, 3 resonator damping.
   uint8_t reserved[2];
   uint32_t profile_identity;
   uint8_t values[21];
@@ -127,11 +134,15 @@ class Settings {
 
   // True when the current options are durable.
   bool SaveOptions();
+  // The options record alone, leaving a refused State save owed.
+  bool WriteOptions();
   inline uint32_t options_save_generation() const {
     return options_save_generation_;
   }
   // The last options save, a State save's included, was refused.
   inline bool options_refused() const { return options_refused_; }
+  // The last State save was: the next SaveOptions writes it too.
+  inline bool state_refused() const { return state_refused_; }
 
   inline OutputLimiterMode output_limiter_mode() const {
     return OutputLimiterMode(values_[FEATURE_LIMITER]);
@@ -277,6 +288,28 @@ class Settings {
     }
   }
 
+  inline bool resonator_assigned() const { return cv_target_ == 3; }
+
+  // Fixed on by the profile. Off ignores the entry's value.
+  inline bool resonator_fixed_on() const {
+    const ProfileEntry& e = profile_.entry(FEATURE_RESONATOR);
+    return e.state == PROFILE_FIXED && e.value;
+  }
+
+  // Clears any other target in the same store.
+  inline void set_resonator_assigned(bool assigned) {
+    cv_target_ = assigned ? 3 : 0;
+    if (assigned) {
+      state_.assignable_cv_destination = 0;
+    }
+  }
+
+  // The CV moves WIDTH, DIFFUSION or damping instead of the mix knobs, even
+  // where that target is not played.
+  inline bool target_assigned() const { return cv_target_ != 0; }
+
+  CvRoute cv_route() const;
+
   inline State* mutable_state() {
     return &state_;
   }
@@ -352,6 +385,7 @@ class Settings {
   OptionsRecord stored_record_;
   uint32_t options_save_generation_;
   bool options_refused_;
+  bool state_refused_;
   bool record_durable_;  // The stored record is what boot loads.
   Profile profile_;
   bool profile_locked_;

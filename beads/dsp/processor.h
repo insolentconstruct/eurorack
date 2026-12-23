@@ -88,9 +88,6 @@ struct ResonatorControls {
   float damping;
   float position;
   float amount;
-  // While the CV moves damping, FEEDBACK is the knob alone.
-  float feedback;
-  bool hold_feedback;
   const ResonatorModes* modes;
   float chord_gain;
 };
@@ -158,6 +155,8 @@ class Processor {
   }
   // Built in the main loop; until then the resonator keeps its controls.
   void set_resonator_controls(const ResonatorControls& controls);
+  // Added to damping, from the audio callback.
+  inline void set_resonator_damping_cv(float cv) { resonator_damping_cv_ = cv; }
   // Configure turns it off; the main loop sets it again each pass.
   inline void set_seed_latch_fade(bool enabled) {
     delay_controller_.set_timing_fade(enabled);
@@ -726,6 +725,7 @@ class Processor {
   float resonator_sample_rate_;
   ResonatorControls resonator_controls_;
   bool resonator_controls_set_;
+  float resonator_damping_cv_;
   // In the feedback, the resonance kept for the next block, and the grains'
   // feedback filters it goes through, as the grains' own feedback does.
   FloatFrame resonator_loop_frames_[kResonatorMaxBlockSize];

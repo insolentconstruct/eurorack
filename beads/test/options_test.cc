@@ -6055,6 +6055,152 @@ void TestLostCvTargetFallsBackToFeedback() {
   }
 }
 
+// The damping target is stored like width's: taps that move it write the
+// record once each, and a reload keeps it until the resonator is Off.
+void TestDampingTargetStorage() {
+  test_checker.Start("TestDampingTargetStorage");
+  Rig r(false);
+  r.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
+  CHECK(r.settings.SaveOptions());
+  r.ui.set_resonator_available(true);
+  r.settings.mutable_state()->assignable_cv_destination = 2;
+  r.settings.SaveState();
+  r.Tick(20, true);
+  uint32_t writes = test_writes;
+  r.Tap();
+  CHECK(r.settings.resonator_assigned());
+  // As [M] taps to width: one State and one record.
+  CHECK(test_writes > writes);
+  const uint32_t tap_writes = test_writes - writes;
+  Settings loaded;
+  CHECK(loaded.Init(false) && loaded.resonator_assigned());
+  CHECK(loaded.state().assignable_cv_destination == 0);
+  Rig width(false);
+  width.settings.set_stereo_width(128);
+  CHECK(width.settings.SaveOptions());
+  width.settings.mutable_state()->assignable_cv_destination = 2;
+  width.settings.SaveState();
+  width.Tick(20, true);
+  writes = test_writes;
+  width.Tap();
+  CHECK(width.settings.width_assigned());
+  CHECK(test_writes - writes == tap_writes);
+
+  // A tap refused for a low supply is not retried: [A] keeps blinking with
+  // the supply back, until the next save.
+  Rig dip(false);
+  dip.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
+  CHECK(dip.settings.SaveOptions());
+  dip.ui.set_resonator_available(true);
+  dip.settings.mutable_state()->assignable_cv_destination = 2;
+  dip.settings.SaveState();
+  dip.Tick(20, true);
+  TestFlash().supply_low = true;
+  dip.Tap();
+  CHECK(dip.settings.resonator_assigned());
+  CHECK(dip.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  writes = test_writes;
+  dip.Tick(3000, true);
+  CHECK(test_writes == writes);
+  CHECK(dip.ui.options_save_refused_);
+  Settings unsaved;
+  CHECK(unsaved.Init(false) && !unsaved.target_assigned());
+  // Off damping on to a custom mix while the supply is low: neither record
+  // takes it, and the next options save writes both.
+  Rig custom(false);
+  custom.settings.SetFeatureValue(FEATURE_RESONATOR, RESONATOR_AFTER_GRAINS);
+  custom.settings.set_resonator_assigned(true);
+  CHECK(custom.settings.SaveState());
+  custom.ui.set_resonator_available(true);
+  custom.Tick(20, true);
+  TestFlash().supply_low = true;
+  custom.Down(SWITCH_ASSIGN);
+  custom.pot = 0.9f;
+  custom.Tick(20, true);
+  custom.Up(SWITCH_ASSIGN);
+  CHECK(custom.settings.state().assignable_cv_destination == 3);
+  CHECK(custom.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  custom.Tick(3000, true);
+  CHECK(custom.ui.options_save_refused_);
+  CHECK(custom.settings.SaveOptions());
+  custom.Tick(20, true);
+  CHECK(!custom.ui.options_save_refused_);
+  Settings both;
+  CHECK(both.Init(false) && !both.target_assigned());
+  CHECK(both.state().assignable_cv_destination == 3);
+  CHECK(!memcmp(both.state().assignable_cv_amount,
+      custom.settings.state().assignable_cv_amount, 3));
+  // State refused and the options unchanged: the same cue, cleared by the
+  // next tap's save.
+  Rig mix(false);
+  mix.Tick(20, true);
+  TestFlash().supply_low = true;
+  mix.Tap();
+  CHECK(mix.ui.options_save_refused_);
+  TestFlash().supply_low = false;
+  mix.Tick(3000, true);
+  CHECK(mix.ui.options_save_refused_);
+  mix.Tap();
+  CHECK(!mix.ui.options_save_refused_);
+  Settings moved;
+  CHECK(moved.Init(false) && moved.state().assignable_cv_destination == 2);
+
+  // An options page's retry writes options only: not a State save owed, nor
+  // what [M] is editing when it falls due.
+  Rig page(false);
+  page.EnterPage(3);
+  TestFlash().supply_low = true;
+  page.feedback = 0.99f;
+  page.Tick(1100, true);
+  CHECK(page.ui.retry_options_save_);
+  page.Down(SWITCH_FREEZE);
+  page.Up(SWITCH_FREEZE);
+  CHECK(!page.settings.SaveState());
+  page.Down(SWITCH_ASSIGN);
+  page.pot = 0.9f;
+  page.Tick(20, true);
+  CHECK(page.settings.state().assignable_cv_destination == 3);
+  TestFlash().supply_low = false;
+  page.Tick(1100, true);
+  CHECK(!page.ui.retry_options_save_);
+  CHECK(page.ui.options_save_refused_);
+  Settings retried_held;
+  CHECK(retried_held.Init(false));
+  CHECK(retried_held.state().assignable_cv_destination == 0);
+  CHECK(retried_held.FeatureValue(FEATURE_BRIGHTNESS) == 3);
+  page.Up(SWITCH_ASSIGN);
+  page.Tick(20, true);
+  CHECK(!page.ui.options_save_refused_);
+  Settings after_release;
+  CHECK(after_release.Init(false));
+  CHECK(after_release.state().assignable_cv_destination == 3);
+
+  // With the start quality still pending, the retry writes State too: nothing
+  // is left to blink for.
+  Rig pending(false);
+  pending.EnterPage(3);
+  TestFlash().supply_low = true;
+  pending.feedback = 0.99f;
+  pending.Tick(1100, true);
+  CHECK(pending.ui.retry_options_save_);
+  pending.settings.start_quality_pending_ = true;
+  pending.settings.mutable_state()->assignable_cv_destination = 2;
+  CHECK(!pending.settings.SaveState());
+  TestFlash().supply_low = false;
+  pending.Tick(1100, true);
+  Settings stored;
+  CHECK(stored.Init(false) && stored.state().assignable_cv_destination == 2);
+  CHECK(!pending.ui.options_save_refused_);
+
+  Rig off(false);
+  off.settings.record_.cv_target = 3;
+  CHECK(off.settings.chunk_storage_.SaveRecord());
+  Settings cleared;
+  CHECK(cleared.Init(false) && !cleared.target_assigned());
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
@@ -6170,5 +6316,6 @@ int main() {
   TestRefusedGestureSaves();
   TestCalibrationCarriesRefusedRecord();
   TestLostCvTargetFallsBackToFeedback();
+  TestDampingTargetStorage();
   return test_checker.failures() ? 1 : 0;
 }

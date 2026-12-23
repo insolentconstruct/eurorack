@@ -294,7 +294,7 @@ Adds the resonator from Rings to the grains or the delay. **PITCH** tunes it, an
 
 **REVERB** sets how long it rings, from about half a second to over half a minute.
 
-The assignable CV input can control the ring time: tap **[M]** until the FEEDBACK and REVERB LEDs pulse together. This choice isn't saved: it is gone after power-off. **Hygrostat** can also set the resonator's structure, brightness, damping, position and amount to exact values.
+The assignable CV input can control the ring time: tap **[M]** until the FEEDBACK and REVERB LEDs pulse together. The target is saved, and is idle where the resonator doesn't run (Spectral, Oliverb, Abyss and the synths); turning the resonator off returns the CV to FEEDBACK. **Hygrostat** can also set the resonator's structure, brightness, damping, position and amount to exact values.
 
 * * *
 

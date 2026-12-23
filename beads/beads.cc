@@ -163,15 +163,6 @@ void UpdateResonator() {
       FEATURE_RESONATOR_BRIGHTNESS, material.brightness, 1.0f / 256.0f);
   c.damping = ResonatorValue(FEATURE_RESONATOR_DAMPING,
       kResonatorRingTimes[ui.resonator_ring()], 1.0f / 256.0f);
-  // The CV also reaches FEEDBACK (destination 0): the resonator holds the knob.
-  c.feedback = ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) * 1.005f;
-  CONSTRAIN(c.feedback, 0.0f, 1.0f);
-  c.hold_feedback = ui.resonator_assigned();
-  if (ui.resonator_assigned()) {
-    c.damping += cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
-    // Below the table's last entry, as Rings holds STRUCTURE.
-    CONSTRAIN(c.damping, 0.0f, 0.9995f);
-  }
   c.position = ResonatorValue(
       FEATURE_RESONATOR_POSITION, kResonatorPosition, 1.0f / 256.0f);
   c.amount = ResonatorValue(FEATURE_RESONATOR_AMOUNT, 1.0f, 1.0f / 128.0f);
@@ -430,18 +421,18 @@ inline void ProcessAudio(
     d.cv = 0.0f;
   }
 
-  const bool width_assigned = settings.width_assigned();
-  const bool diffusion_assigned = settings.diffusion_assigned();
-  const bool mix_assigned = !width_assigned && !diffusion_assigned;
+  // Everything the CV moves in this block comes from one copy of its route.
+  const CvRoute route = settings.cv_route();
+  const bool width_assigned = route.target == 1;
+  const bool diffusion_assigned = route.target == 2;
+  const bool mix_assigned = !route.target;
   const float assign_cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
   float mix_parameter[Ui::MIX_PARAMETER_LAST];
   for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
     float base = ui.mix_parameter(Ui::MixParameter(i)) * 1.005f;
-    float amount = mix_assigned &&
-        settings.state().assignable_cv_destination == 3
-        ? float(settings.state().assignable_cv_amount[i]) / 256.0f
-        : (mix_assigned &&
-            settings.state().assignable_cv_destination == i ? 1.0f : 0.0f);
+    float amount = mix_assigned && route.destination == 3
+        ? float(route.amount[i]) / 256.0f
+        : (mix_assigned && route.destination == i ? 1.0f : 0.0f);
     mix_parameter[i] = base + \
         assign_cv * amount;
     CONSTRAIN(mix_parameter[i], 0.0f, 1.0f);
@@ -449,6 +440,8 @@ inline void ProcessAudio(
 
   const float stereo_width = ModulatedStereoWidth(
       ui.stereo_width(), width_assigned ? assign_cv : 0.0f);
+  processor.set_resonator_damping_cv(
+      route.target == 3 ? assign_cv : 0.0f);
 
   Processor::MixParameters m;
   m.feedback = mix_parameter[Ui::MIX_PARAMETER_FEEDBACK];
@@ -770,11 +763,12 @@ RandomizedParameter AbyssParameter(PotsAdcChannel knob,
   return parameter;
 }
 
-float AbyssMix(Ui::MixParameter parameter, float cv) {
-  const State& state = settings.state();
-  const uint8_t destination = ui.abyss_cv_destination();
+float AbyssMix(
+    const CvRoute& route, Ui::MixParameter parameter, float cv) {
+  const uint8_t destination = route.target
+      ? ui.temporary_cv_destination() : route.destination;
   const float amount = destination == 3
-      ? float(state.assignable_cv_amount[parameter]) / 256.0f
+      ? float(route.amount[parameter]) / 256.0f
       : float(destination == parameter);
   float value = ui.mix_parameter(parameter) * 1.005f + cv * amount;
   CONSTRAIN(value, 0.0f, 1.0f);
@@ -850,14 +844,15 @@ void ProcessAbyss(
       ? 0.0f : cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
   controls.diffusion = diffusion.value();
   const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
-  controls.gravity = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
+  const CvRoute route = settings.cv_route();
+  controls.gravity = AbyssMix(route, Ui::MIX_PARAMETER_FEEDBACK, cv);
   RandomizedParameter pitch = AbyssParameter(POTS_ADC_CHANNEL_PITCH,
       POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
       NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
   pitch.base = AbyssPitchPosition() * 24.0f;
   controls.pitch = pitch.value(NULL, 0, 24.0f, false) / 24.0f;
-  controls.tone = AbyssMix(Ui::MIX_PARAMETER_REVERB, cv);
-  controls.mix = AbyssMix(Ui::MIX_PARAMETER_DRY_WET, cv);
+  controls.tone = AbyssMix(route, Ui::MIX_PARAMETER_REVERB, cv);
+  controls.mix = AbyssMix(route, Ui::MIX_PARAMETER_DRY_WET, cv);
 
 #ifdef DWT_CALIBRATION
   const uint32_t start = dwt_calibration::Read();
