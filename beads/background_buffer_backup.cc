@@ -216,6 +216,11 @@ void BackgroundBufferBackup::CommitSave() {
     } else {
       settings_->mutable_state()->frozen = false;
       ScheduleRetry();
+      // Cancelled for a release: boot still loads unfrozen. No thaw save,
+      // which would rewrite the settings sector for the failed word.
+      if (settings_->save_cancelled()) {
+        previous_freeze_state_ = false;
+      }
     }
   }
   // The main loop misses a gate that drops and rises while it is busy.
@@ -256,6 +261,9 @@ void BackgroundBufferBackup::EraseSector() {
       write_offset_ = 0;
       crc_ = 0;
       remaining_bytes_ = kDelayBufferSizeBits / 8;
+      // Cleared only here, before any audio is read: a release seen from now
+      // on can leave the backup stale.
+      released_ = false;
     }
   }
 }
@@ -330,7 +338,6 @@ void BackgroundBufferBackup::WriteBlock() {
       }
       // A word can program without an error and still read back wrong. No
       // retry, which would erase again: the next freeze saves.
-      released_ = false;
       if (Flash::Read(Sector<8>::start, &header, sizeof(header)) &&
           Valid(header)) {
         saved_trimmed_frames_ = header.trimmed_frames;

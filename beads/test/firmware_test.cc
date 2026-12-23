@@ -2545,6 +2545,13 @@ void PulseInReadBack() {
   }
 }
 
+// Once the backup header is programmed.
+void PulseInHeaderWrite() {
+  if (*reinterpret_cast<const uint32_t*>(0x08100000) != 0xffffffff) {
+    PulseFreezeGate();
+  }
+}
+
 // Counts flash writes made with the frozen flag set, pulsing in the first.
 bool pulse_in_commit = false;
 void WatchFrozenWrites() {
@@ -2564,17 +2571,19 @@ void WatchFrozenWrites() {
 void TestReadBackGatePulse() {
   test_checker.Start("TestReadBackGatePulse");
   for (int bad = 0; bad < 2; ++bad) {
-    // 0: gate held; 1: pulse in the read-back; 2: in the flag write.
-    for (int pulse = 0; pulse < (bad ? 2 : 3); ++pulse) {
+    // 0: gate held; 1: pulse in the read-back; 2: in the header write;
+    // 3: in the flag write.
+    for (int pulse = 0; pulse < (bad ? 3 : 4); ++pulse) {
       Rig r(false, false);
       r.Settle();
       const uint32_t erases = TestFlashErases();
       TestFlash().miswritten_word = bad ? 0x08100000 + 32 : 0;
       gate_rig = pulse ? &r : NULL;
-      pulse_in_commit = pulse == 2;
+      pulse_in_commit = pulse == 3;
       frozen_writes = 0;
       TestFlash().on_read = pulse == 1 ? &PulseInReadBack : NULL;
-      TestFlash().after_operation = &WatchFrozenWrites;
+      TestFlash().after_operation =
+          pulse == 2 ? &PulseInHeaderWrite : &WatchFrozenWrites;
       test_freeze_input = true;
       r.Tick(1, false);
       // Just past the first backup, before the doubled wait ends.
@@ -2584,7 +2593,7 @@ void TestReadBackGatePulse() {
       TestFlash().miswritten_word = 0;
       CHECK(!gate_rig);
       // Set only after a good read-back with no release seen in it.
-      CHECK((frozen_writes > 0) == (!bad && pulse != 1));
+      CHECK((frozen_writes > 0) == (!bad && (pulse == 0 || pulse == 3)));
       CHECK(!background_buffer_backup.busy());
       CHECK(TestFlashErases() - erases == 6);
       CHECK(settings.state().frozen == (!bad && !pulse));
@@ -2635,12 +2644,24 @@ bool RefuseFlagWrite(uint32_t address) {
   return address == flag_address;
 }
 
+// Flips a bit of the flag write, leaving its word nonblank, with the gate
+// pulsing meanwhile.
+bool MiswriteFlagWrite(uint32_t address) {
+  if (settings.state().frozen && gate_rig) {
+    TestFlash().miswritten_word = address;
+    PulseFreezeGate();
+  }
+  return false;
+}
+
 // A gate seen while the options are saved, or while the flag write fails,
 // leaves the flag unset; one seen while a retry writes the flag clears it.
 void TestReleaseAtCommit() {
   test_checker.Start("TestReleaseAtCommit");
-  // 0: in the options save; 1: in a retried flag write; 2: in a failed one.
-  for (int at = 0; at < 3; ++at) {
+  // 0: in the options save; 1: in a retried flag write; 2: in a refused one;
+  // 3: in one that leaves its word nonblank. No settings sector is erased
+  // then; the next flag write recovers, as after any torn word.
+  for (int at = 0; at < 4; ++at) {
     const bool retry = at == 1;
     Rig r(false, false);
     r.Settle();
@@ -2649,10 +2670,10 @@ void TestReleaseAtCommit() {
     pulse_in_commit = true;
     frozen_writes = 0;
     option_changed = false;
-    if (at == 2) {
+    if (at >= 2) {
       pulse_in_commit = false;
       flag_address = 0;
-      TestFlash().refuses = &RefuseFlagWrite;
+      TestFlash().refuses = at == 2 ? &RefuseFlagWrite : &MiswriteFlagWrite;
       TestFlash().after_operation = &WatchFrozenWrites;
     } else {
       TestFlash().on_read = retry ? &DipInReadBack : &ChangeOptionInReadBack;
@@ -2671,10 +2692,11 @@ void TestReleaseAtCommit() {
     TestFlash().refuses = NULL;
     CHECK(!gate_rig);
     CHECK(TestFlashErases() - erases == 6);
-    CHECK((frozen_writes > 0) == retry);
+    CHECK((frozen_writes > 0) == (retry || at == 3));
     CHECK(!settings.state().frozen);
     r.Advance(640000);
-    CHECK(TestFlashErases() - erases == 12);
+    TestFlash().miswritten_word = 0;
+    CHECK(TestFlashErases() - erases == (at == 3 ? 13 : 12));
     CHECK(settings.state().frozen);
   }
 }

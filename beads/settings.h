@@ -313,6 +313,11 @@ class Settings {
     return chunk_storage_.supply_refused();
   }
 
+  // The last State save stopped at its failed word, as cancel asked.
+  inline bool save_cancelled() const {
+    return chunk_storage_.save_cancelled();
+  }
+
   // The newest options or State are only in sector 13's staging area until
   // the next save: the frozen buffer's backup must not erase them.
   inline bool staging_needed() { return chunk_storage_.staging_needed(); }

@@ -281,6 +281,7 @@ class ChunkStorage {
   bool SaveState(bool* skipped_for_low_supply = NULL,
       const volatile bool* cancel = NULL) {
     save_readings_ = low_readings_;
+    save_cancelled_ = false;
     if (locked() || refused_state_chunk_index_ == 1) {
       return false;  // Slot 1 refused after a rewrite: in RAM until power-up.
     }
@@ -308,7 +309,15 @@ class ChunkStorage {
       // One rewrite can recover a torn record. A slot that still refuses
       // writes after that keeps later saves in RAM while it is unusable.
       if (next_state_chunk_index_ == refused_state_chunk_index_ ||
-          !SupplyHeld(readings) || (cancel && *cancel)) {
+          !SupplyHeld(readings)) {
+        return false;
+      }
+      // Unless the record reads back whole after all, boot keeps the State
+      // before it.
+      StateData written;
+      if (cancel && *cancel &&
+          ReadChunk(address, &written) != CHUNK_VALID) {
+        save_cancelled_ = true;
         return false;
       }
       const uint16_t refused = next_state_chunk_index_;
@@ -466,6 +475,9 @@ class ChunkStorage {
     StateCopy copy;
     return StagedWins(&staged) || (PendingCopy(&copy) && CopyStaged());
   }
+
+  // The last State save stopped at its failed word, as cancel asked.
+  inline bool save_cancelled() const { return save_cancelled_; }
 
   // The last State save was refused, in part, for a low supply.
   inline bool supply_refused() const {
@@ -1247,6 +1259,7 @@ class ChunkStorage {
   // Low supply readings since power-up, and at the last State save's start.
   uint32_t low_readings_;
   uint32_t save_readings_;
+  bool save_cancelled_;
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.
   bool locked_;
