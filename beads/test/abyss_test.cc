@@ -484,6 +484,41 @@ void TestAbyssRamp() {
   CHECK(Roughness(5) < 3e-4f);
 }
 
+// A call without frames changes nothing: the next block still ramps.
+void TestAbyssEmptyBlock() {
+  test_checker.Start("TestAbyssEmptyBlock");
+  float largest = 0.0f;
+  std::vector<float> output[2];
+  for (int empty = 0; empty < 2; ++empty) {
+    Abyss abyss;
+    InitAbyss(&abyss, 48000);
+    Abyss::Controls c = { 0.5f, 0.2f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 1.0f };
+    const bool freeze[12] = { false };
+    FloatFrame in[12];
+    FloatFrame out[12];
+    float phase = 0.0f;
+    for (int block = 0; block < 4000; ++block) {
+      for (int i = 0; i < 12; ++i) {
+        phase += 2.0f * float(M_PI) * 100.0f / 48000.0f;
+        in[i].l = in[i].r = 0.2f * sinf(phase);
+      }
+      if (block == 3000) {
+        c.decay = 1.0f;
+        if (empty) {
+          abyss.Process(c, freeze, in, out, 0);
+        }
+      }
+      abyss.Process(c, freeze, in, out, 12);
+      for (int i = 0; i < 12; ++i) {
+        output[empty].push_back(out[i].l);
+        largest = fmaxf(largest, fabsf(out[i].l));
+      }
+    }
+  }
+  CHECK(largest > 0.01f);
+  CHECK(output[0] == output[1]);
+}
+
 int main() {
   for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
     TestFrozenDc(kRates[i]);
@@ -492,6 +527,7 @@ int main() {
   TestPitch();
   TestAbyssFold();
   TestAbyssRamp();
+  TestAbyssEmptyBlock();
   for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
     TestRightImpulse(kRates[i]);
     TestDry(kRates[i]);

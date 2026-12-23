@@ -231,6 +231,9 @@ float Abyss::Shift(const float* samples, float* phase,
 
 void Abyss::Process(const Controls& c, const bool* freeze,
     const FloatFrame* in, FloatFrame* out, size_t size) {
+  if (!size) {
+    return;
+  }
   const float room_target = 0.24f + 0.76f * c.room;
   const bool first_block = room_ < 0.0f;
   if (first_block) {

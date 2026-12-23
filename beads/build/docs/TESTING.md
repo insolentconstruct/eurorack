@@ -454,7 +454,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 
 | Program | Tests | Assertion sites |
 |---|---:|---:|
-| abyss | 10 | 49 |
+| abyss | 11 | 51 |
 | attack | 5 | 24 |
 | backup | 34 | 247 |
 | clouds | 5 | 17 |
@@ -480,7 +480,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **611** | **5,006** |
+| **Total** | **612** | **5,008** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -649,8 +649,8 @@ External checks; scripts and results are not in this repository.
 
 ## Totals and release builds
 
-The 26 host programs in the table below hold 611 named test sections and
-5,006 assertion sites; the mutation check has 1,321 deliberate fault patterns.
+The 26 host programs in the table below hold 612 named test sections and
+5,008 assertion sites; the mutation check has 1,322 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
