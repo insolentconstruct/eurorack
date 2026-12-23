@@ -861,7 +861,7 @@ uint32_t harness_render_compiled(uint32_t engine, uint32_t size,
     uint32_t seed) {
   bool already_enveloped = false;
   if (engine == kChiptuneSlot) {
-    // As PlaitsVoice::Render sets it.
+    // As the blob sets it, and Plaits.
     static_cast<ChiptuneEngine*>(compiled[engine])->set_envelope_shape(
         harness_parameters.trigger & TRIGGER_UNPATCHED
             ? ChiptuneEngine::NO_ENVELOPE

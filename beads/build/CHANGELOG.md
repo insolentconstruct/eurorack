@@ -16,6 +16,11 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   firmware, the next turn jumped to where the knob was when it was held:
   after setting manual gain with [A] and [M], a second hold could make
   feedback jump (#586).
+- Plaits synth: the drone at DENSITY noon with SEED unpatched is gone. Noon
+  plays no new notes, as on the granular processor; notes already sounding
+  decay (square-wave chords, which have no decay, hold), and a SEED press
+  still plays one. String and modal lose their
+  dust-excited sound with it, which patches built on the drone will miss.
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
