@@ -341,7 +341,7 @@ void TestNoonSilent() {
           c.seed = SEED_BUTTON_STATE_OFF;
         }
         Block(c, out);
-        if (phase == 1 ? block < 400 : block >= 36000) {
+        if (phase == 0 || (phase == 1 ? block < 400 : block >= 36000)) {
           for (size_t i = 0; i < kBlockSize; ++i) {
             energy[phase] += out[i].l * out[i].l + out[i].r * out[i].r;
           }
