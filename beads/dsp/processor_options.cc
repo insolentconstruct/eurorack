@@ -447,7 +447,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
         size,
         attack_trigger_);
     for (size_t i = 0; i < size; ++i) {
-      gate_out[i] = triggers[i].out_gate;
+      gate_out[i] = triggers[i].gate;
     }
   }
   const TriggerGenerator::Output* grain_triggers = delay_mode ? NULL : triggers;
@@ -602,7 +602,9 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     }
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = gate_out[i] ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          grain_triggers && grain_triggers[i].added, gate_out[i])
+          ? -0.8f : 0.0f;
     }
   }
 }
@@ -629,7 +631,7 @@ void Processor::DivideOutput(
         output_pulse_count_ = 0;
       }
     }
-    gate[i] = triggers[i].out_gate && output_pulse_;
+    gate[i] = triggers[i].gate && output_pulse_;
   }
 }
 #endif  // BEADS_FIXED_REVERB_DECAY || BEADS_EXTENDED_REVERB

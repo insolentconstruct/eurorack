@@ -53,7 +53,7 @@ class TriggerGenerator {
   struct Output {
     bool trigger;
     bool gate;
-    bool out_gate;  // OUT R: gate, held 1 ms after an added grain (#581).
+    bool added;  // A Sync, Add or attack grain starts here.
     float fractional_sample;
     float regularity;
     float phase;
@@ -70,14 +70,29 @@ class TriggerGenerator {
   }
 
   // A block held silent counts toward a tracked clock's timeout, from an
-  // edge seen in it (edge samples before its end) if any.
+  // edge seen in it (edge samples before its end) if any. A held OUT R gate
+  // is dropped, as no output is written.
   inline void Hold(size_t size, int edge) {
+    hold_ = 0;
     if (audio_rate_) {
       held_ = edge ? edge - elapsed_since_last_pulse_ : held_ + int(size);
       if (elapsed_since_last_pulse_ + held_ >= 4 * audio_rate_interval_) {
         EndClockTracking();
       }
     }
+  }
+
+  // OUT R: the gate, held at least 1 ms from an added grain (#581). Called
+  // after any gating of it, so a rejected edge cannot cut an accepted gate.
+  inline bool StretchGate(bool added, bool gate) {
+    if (added && gate) {
+      hold_ = min_gate_length_;
+    }
+    if (!hold_) {
+      return gate;
+    }
+    --hold_;
+    return true;
   }
   
   void Render(

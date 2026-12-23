@@ -27,6 +27,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include <climits>
 
@@ -478,7 +479,7 @@ void TestAddedGateLength() {
       generator.Render(states[s], hit ? NULL : edges, 0.5f, 0, 0, out, 12,
           hit && block == 0);
       for (int i = 0; i < 12; ++i) {
-        held += out[i].out_gate;
+        held += generator.StretchGate(out[i].added, out[i].gate);
         gates += out[i].gate;
       }
     }
@@ -502,10 +503,28 @@ void TestAddedGateLength() {
         generator.Render(SeedButtonState(s), flags, densities[d], 0, 0, out,
             12);
         for (int i = 0; i < 12; ++i) {
-          CHECK(out[i].out_gate == out[i].gate);
+          CHECK(!out[i].added);
+          CHECK(generator.StretchGate(out[i].added, out[i].gate) ==
+              out[i].gate);
         }
       }
     }
+  }
+}
+
+// The quiet clock at center density fills every field of its output (#581).
+// trigger.mk fills uninitialized locals with a nonzero pattern.
+void TestQuietClockOutput() {
+  test_checker.Start("TestQuietClockOutput");
+  TriggerGenerator generator;
+  generator.Init(kSampleRate);
+  TriggerGenerator::Output out[12];
+  memset(out, 1, sizeof(out));
+  generator.RenderClock(SEED_BUTTON_STATE_LOCKED, NULL, 0.5f, 0, 0, out, 12);
+  for (int i = 0; i < 12; ++i) {
+    unsigned char added;
+    memcpy(&added, &out[i].added, 1);
+    CHECK(!added);
   }
 }
 
@@ -559,6 +578,7 @@ void TestLongGapCounters() {
 }
 
 int main() {
+  TestQuietClockOutput();
   TestAddedGateLength();
   TestSyncAddEdgeRegularity();
   TestLongGapCounters();

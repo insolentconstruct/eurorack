@@ -441,12 +441,80 @@ void TestDelayModeEndsClockTracking() {
   }
 }
 
+// OUT R with a quiet grain clock, so only Add edges at the given samples make
+// grains. Returns the samples it stays high over the given blocks.
+int AddedGateSamples(int blocks, int first_edge, int second_edge) {
+  const int size = int(rig.processor.sample_rate()) / 4000;
+  FloatFrame input[12] = { };
+  bool freeze[12] = { };
+  int high = 0;
+  for (int block = 0; block < blocks; ++block) {
+    stmlib::GateFlags seed[12] = { };
+    for (int i = 0; i < size; ++i) {
+      if (block * size + i == first_edge || block * size + i == second_edge) {
+        seed[i] = stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING;
+      }
+    }
+    rig.processor.Process(SEED_BUTTON_STATE_ADD, seed, freeze, rig.density,
+        rig.parameters, rig.mix, input, rig.output, size);
+    for (int i = 0; i < size; ++i) {
+      high += rig.output[i].r < -0.5f;
+    }
+  }
+  return high;
+}
+
+void InitGateOutput(bool options) {
+  rig.Init(Processor::MEDIA_DIGITAL, false);
+  rig.processor.set_gentle_mix(options);
+  rig.density.base = 0.5f;
+  rig.mix.output_gate = true;
+}
+
+// A divided-out edge does not cut the 1 ms gate of the edge before it (#581).
+void TestOutputDivisionKeepsGateLength() {
+  test_checker.Start("TestOutputDivisionKeepsGateLength");
+  InitGateOutput(false);
+  rig.processor.set_output_division(2);
+  CHECK(AddedGateSamples(12, 0, 24) == 48);
+  // Edge 0 passed, edge 24 did not; the next passes and the last does not.
+  CHECK(AddedGateSamples(12, 0, 96) == 48);
+}
+
+// A gate interrupted by delay mode, a held engine or a reconfiguration does
+// not come back later (#581).
+void TestAddedGateDoesNotReturn() {
+  test_checker.Start("TestAddedGateDoesNotReturn");
+  for (int options = 0; options < 2; ++options) {
+    for (int pause = 0; pause < 4; ++pause) {
+      InitGateOutput(options);
+      // One block of an added gate, with 36 samples still to run.
+      CHECK(AddedGateSamples(1, 0, -1) == 12);
+      if (pause == 1) {
+        rig.parameters.size.base = 1.0f;
+        rig.processor.delay_mode_transition_ = 0.001f;
+        AddedGateSamples(8, -1, -1);
+        CHECK(rig.processor.delay_active());
+        rig.parameters.size.base = 0.5f;
+        rig.processor.ResetDelayTransition();
+      } else if (pause == 2) {
+        rig.processor.HoldClock(12, 0);
+      } else if (pause == 3) {
+        rig.processor.Configure(Processor::MEDIA_DIGITAL, false);
+      }
+      CHECK(AddedGateSamples(8, -1, -1) == (pause ? 0 : 36));
+    }
+  }
+}
+
 int main() {
   if (!CHECK(mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
       -1, 0) == reinterpret_cast<void*>(0x08100000))) {
     return 1;
   }
+  TestOutputDivisionKeepsGateLength();
+  TestAddedGateDoesNotReturn();
   TestTimeScan();
   TestTrimDispatch();
   TestTrimGrowth();

@@ -321,6 +321,7 @@ void TriggerGenerator::RenderClock(
       o.fractional_sample = 0.0f;
       o.trigger = false;
       o.gate = false;
+      o.added = false;
       o.regularity = 0.0f;
       o.phase = phase_;
       fill(&out[0], &out[size], o);
@@ -368,19 +369,15 @@ void TriggerGenerator::Render(
   const bool edges = external_input &&
       seed_button_state >= SEED_BUTTON_STATE_SYNC;
   for (size_t i = 0; i < size; ++i) {
-    if ((edges && (external_input[i] & GATE_FLAG_RISING)) ||
-        (attack && i == 0)) {
+    out[i].added = (edges && (external_input[i] & GATE_FLAG_RISING)) ||
+        (attack && i == 0);
+    if (out[i].added) {
       out[i].trigger = true;
       out[i].gate = true;
       out[i].fractional_sample = 0.0f;
       // Tape qualities keep the regularity of each pair's first frame.
       out[i & ~size_t(1)].regularity = 1.0f;
       out[i].regularity = 1.0f;
-      hold_ = min_gate_length_;
-    }
-    out[i].out_gate = out[i].gate || hold_;
-    if (hold_) {
-      --hold_;
     }
   }
 }

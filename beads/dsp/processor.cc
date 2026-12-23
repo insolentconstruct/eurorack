@@ -275,7 +275,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
         size,
         attack_trigger_);
     for (size_t i = 0; i < size; ++i) {
-      gate_out[i] = triggers[i].out_gate;
+      gate_out[i] = triggers[i].gate;
     }
   }
   
@@ -409,7 +409,8 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   if (mix_parameters.output_gate) {
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = gate_out[i] ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          triggers && triggers[i].added, gate_out[i]) ? -0.8f : 0.0f;
     }
   }
 }
