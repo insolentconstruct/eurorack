@@ -64,6 +64,8 @@ void GrainVoice::Render(
 
   PlaitsPatch patch;
   patch.model = kGrainVoiceModel;
+  // Plaits' own oscillator stops at a quarter of the sample rate, 12 kHz, so
+  // the top of PITCH plus CV holds there, as on Plaits.
   patch.note = kPlaitsRootNote + pitch;
   patch.harmonics = patch.morph = 0.5f;
   patch.timbre = p->shape.value(&timbre_modulation_, size, 1.0f, true);

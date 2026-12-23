@@ -52,6 +52,21 @@ render_reverb = (
 mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
+  ('TestGrainVoiceCue', 'firmware', 'beads/ui.cc',
+    '      if (mode_ == MODE_NORMAL || mode_ == MODE_DISPLAY_AUTOSAVE) {\n'
+    '        leds_.set(LED_VU_METER, triangle);',
+    '      if (true) {\n'
+    '        leds_.set(LED_VU_METER, triangle);'),
+  ('TestGrainVoiceCueReplay', 'firmware', 'beads/ui.cc',
+    '    DropStaleCue(now, gestures_.cue_time_, &gestures_.cue_active_);\n', ''),
+  # A stamp one tick back, as 0's stand-in had, ends the flash early.
+  ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
+    'options_flash_time_ = system_clock.milliseconds();',
+    'options_flash_time_ = system_clock.milliseconds() - 1;'),
+  ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
+    'if (options_flash_active_ &&', 'if (options_flash_time_ &&'),
+  ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
+    'if (gestures_.cue_active() &&', 'if (gestures_.cue_time() &&'),
   ('TestSyncAddEdgeRegularity', 'trigger', 'beads/dsp/trigger_generator.cc',
     '          out[i & ~size_t(1)].regularity = 1.0f;\n',
     ''),
@@ -3293,15 +3308,14 @@ cases = [
     'media_chord_ != SWITCH_LAST && switches_.up(media_chord_)'),
   # A step's cue replaces a running warning.
   ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
-    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];',
-    '  if (cue_.pulses != PULSE_DOUBLE)\n'
-    '  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];'),
+    '  const BankCue& cue = plaits_bank_cues_[bank % kNumPlaitsBanks];\n'
+    '  ShowCue(cue.color, cue.pulses);',
+    '  const BankCue& cue = plaits_bank_cues_[bank % kNumPlaitsBanks];\n'
+    '  if (cue_.pulses != PULSE_DOUBLE) ShowCue(cue.color, cue.pulses);'),
   ('TestMediaChordStepDuringWarning', 'options', 'beads/gesture_controller.cc',
-    '  cue_.color = kOptionColors[polyphony];\n'
-    '  cue_.pulses = PULSE_STEADY;',
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);',
     '  if (cue_.pulses == PULSE_DOUBLE) return;\n'
-    '  cue_.color = kOptionColors[polyphony];\n'
-    '  cue_.pulses = PULSE_STEADY;'),
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);'),
   ('TestOptionsSavedOutsidePage', 'options', 'beads/settings.cc',
     '  options_refused_ = false;\n  ++options_save_generation_;\n  return true;',
     '  options_refused_ = false;\n  return true;'),
@@ -3511,8 +3525,8 @@ cases = [
     '    if (false) {\n'
     '      StepRingsPolyphony();'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
-    '  cue_.color = kOptionColors[polyphony];',
-    '  cue_.color = kOptionColors[0];'),
+    '  ShowCue(kOptionColors[polyphony], PULSE_STEADY);',
+    '  ShowCue(kOptionColors[0], PULSE_STEADY);'),
   ('TestRingsPolyphonyGesture', 'options', 'beads/gesture_controller.cc',
     '  settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);\n'
     '  SaveOptions();',
@@ -3808,7 +3822,7 @@ cases = [
   ('TestRefusalCueYieldsToPanic', 'options', 'beads/gesture_controller.cc',
     '  if (ui_->mode_ == Ui::MODE_PANIC) {\n    return;', '  if (false) {\n    return;'),
   ('TestRefusalCueYieldsToPanic', 'options', 'beads/ui.h',
-    '    gestures_.cue_time_ = 0;\n', ''),
+    '    gestures_.cue_active_ = false;\n', ''),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
     '  if (chunk_storage_.Loads(record_)) {', '  if (false) {'),
   ('TestCalibrationCarriesRefusedRecord', 'options', 'beads/settings.cc',
@@ -3831,18 +3845,18 @@ cases = [
     '  return saved;'),
   ('TestRejectionTakesTheLeds', 'options', 'beads/ui.cc',
     '  // A rejection blink may follow: it has the LEDs to itself.\n'
-    '  gestures_.cue_time_ = 0;\n', ''),
+    '  gestures_.cue_active_ = false;\n', ''),
   ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
     '  if (settings_->options_save_generation() != refused_save_generation_) {',
     '  if (true) {'),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
-    '  AgeCue(now, &delay_cue_time_);\n', ''),
+    '  DropStaleCue(now, delay_cue_time_, &delay_cue_active_);\n', ''),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
     '  AgeCue(now, &boot_cue_time_);\n', ''),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
-    '  AgeCue(now, &gestures_.cue_time_);\n', ''),
+    '  DropStaleCue(now, gestures_.cue_time_, &gestures_.cue_active_);\n', ''),
   ('TestCuesSurviveClockWrap', 'options', 'beads/ui.cc',
-    '  AgeCue(now, &options_flash_time_);\n', ''),
+    '  DropStaleCue(now, options_flash_time_, &options_flash_active_);\n', ''),
   ('TestRefusedGestureSaves', 'options', 'beads/ui.cc',
     '  if (settings_->options_save_generation() != refused_save_generation_) {\n'
     '    retry_options_save_ = false;',

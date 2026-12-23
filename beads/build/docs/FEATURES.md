@@ -264,7 +264,7 @@ While Rings plays, hold **[A]** and press **FREEZE** to choose one, two or four 
 A prototype, off unless a Hygrostat profile turns it on; its CPU use has not been measured on a module yet. With **Synth** on Plaits and no input, one Plaits voice (waveshaping) is normalled into the input, and the grains record and play it in mono Sunny tape (21 s). The six voices do not play.
 
 * **SHAPE** (knob, CV, attenurandomizer) is the voice's **TIMBRE**. With nothing at SHAPE CV, the attenurandomizer lets it wander. The grains keep one smooth envelope.
-* **PITCH** (knob and CV, 1 V/octave) is the voice's root. Its attenurandomizer scatters the grains' pitch.
+* **PITCH** (knob and CV, 1 V/octave) is the voice's root. Its attenurandomizer scatters the grains' pitch. At the very top, from 12 kHz, the pitch holds, as on Plaits.
 * **TIME**, **SIZE**, **DENSITY**, **FEEDBACK**, **DRY/WET**, **REVERB**, **SEED** and **FREEZE** work as for the grains. The dry signal is the voice, which plays on whatever SEED does.
 * Tapping **[A]** flashes red: your quality returns with the input. Nothing is autosaved, and the tape is cleared when the voice stops.
 * Holding **[A]** and turning **FEEDBACK** still sets the [input gain](#input-gain), heard once an input is patched.

@@ -43,6 +43,7 @@ void GestureController::Init(Ui* ui, Settings* settings) {
   ui_ = ui;
   settings_ = settings;
   cue_time_ = 0;
+  cue_active_ = false;
   ui_->return_processor_ = PROCESSOR_GRANULAR;
   ui_->active_processor_ = settings_->processor_mode();
   ui_->abyss_cv_destination_ = 0;
@@ -198,8 +199,8 @@ void GestureController::StepPlaitsBank() {
   settings_->SetFeatureValue(FEATURE_PLAITS_BANK, bank);
   SaveOptions();
   // Past three banks the colours repeat until Hygrostat's bank colours.
-  cue_ = plaits_bank_cues_[bank % kNumPlaitsBanks];
-  cue_time_ = system_clock.milliseconds();
+  const BankCue& cue = plaits_bank_cues_[bank % kNumPlaitsBanks];
+  ShowCue(cue.color, cue.pulses);
 }
 
 void GestureController::StepRingsPolyphony() {
@@ -209,9 +210,7 @@ void GestureController::StepRingsPolyphony() {
   settings_->SetFeatureValue(FEATURE_RINGS_POLYPHONY, polyphony);
   SaveOptions();
   // Rings' colours: green, yellow, red for one, two, four voices.
-  cue_.color = kOptionColors[polyphony];
-  cue_.pulses = PULSE_STEADY;
-  cue_time_ = system_clock.milliseconds();
+  ShowCue(kOptionColors[polyphony], PULSE_STEADY);
 }
 
 void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
@@ -224,14 +223,12 @@ void GestureController::ObserveProcessor(ProcessorMode active, bool busy) {
       active == settings_->processor_mode()) {
     const uint32_t now = system_clock.milliseconds();
     // Let both warning flashes finish before showing the destination.
-    if (cue_time_ && cue_.pulses == PULSE_DOUBLE &&
+    if (cue_active_ && cue_.pulses == PULSE_DOUBLE &&
         uint32_t(now - cue_time_) < kOptionsSecondFlashEnd) {
       return;
     }
     const OptionValue cue = FindOptionValue(FEATURE_PROCESSOR, active);
-    cue_.color = cue.color;
-    cue_.pulses = cue.pulses;
-    cue_time_ = now;
+    ShowCue(cue.color, cue.pulses);
     ui_->processor_cue_pending_ = false;
   }
 }
@@ -241,9 +238,18 @@ void GestureController::WarnProcessor() {
     return;  // Refused without covering the rejection blink.
   }
   const Leds::Color red = { 255, 0, 0 };
-  cue_.color = red;
-  cue_.pulses = PULSE_DOUBLE;
+  ShowCue(red, PULSE_DOUBLE);
+}
+
+// SysTick draws the cue: it must never see a new colour with an old time.
+void GestureController::ShowCue(Leds::Color color, PulsePattern pulses) {
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  cue_.color = color;
+  cue_.pulses = pulses;
   cue_time_ = system_clock.milliseconds();
+  cue_active_ = true;
+  __set_PRIMASK(primask);
 }
 
 void GestureController::ToggleSpectral() {
@@ -263,7 +269,7 @@ void GestureController::ToggleSpectral() {
   settings_->SetFeatureValue(FEATURE_PROCESSOR, next);
   SaveOptions();
   ui_->processor_cue_pending_ = true;
-  cue_time_ = 0;
+  cue_active_ = false;
 }
 
 bool GestureController::DoAction(uint8_t slot) {
@@ -299,9 +305,7 @@ bool GestureController::DoAction(uint8_t slot) {
   } else if (feature == FEATURE_MANUAL_DELAY) {
     if (!ui_->synth_mode_ && ui_->processor_mode() == PROCESSOR_GRANULAR) {
       manual_delay_requested_ = !manual_delay_requested_;
-      cue_.color = kOptionColors[manual_delay_requested_ ? 1 : 0];
-      cue_.pulses = PULSE_STEADY;
-      cue_time_ = system_clock.milliseconds();
+      ShowCue(kOptionColors[manual_delay_requested_ ? 1 : 0], PULSE_STEADY);
     }
     return true;
   } else if (feature == FEATURE_TRIM) {
@@ -333,9 +337,7 @@ bool GestureController::DoAction(uint8_t slot) {
     ui_->options_.PublishGesture(feature, value);
     SaveOptions();
     const OptionValue cue = FindOptionValue(feature, value);
-    cue_.color = cue.color;
-    cue_.pulses = cue.pulses;
-    cue_time_ = system_clock.milliseconds();
+    ShowCue(cue.color, cue.pulses);
     return true;
   }
   return false;
