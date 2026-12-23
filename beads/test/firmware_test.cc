@@ -3390,8 +3390,19 @@ void TestSeedLatchPatched() {
   CHECK(processor.trigger_generator_.elapsed_since_last_pulse_ == before);
 }
 
+// True if OUT R is a high gate anywhere in the last block.
+bool GateHigh(const Rig& r) {
+  for (size_t i = 0; i < codec.block_size_; ++i) {
+    if (std::abs(r.out[i].r) > (1 << 28)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // OUT R holds a Sync or Add edge for 1 ms in every engine with grains or
 // notes (#581). Without the latch, it follows a short SEED pulse as stock.
+// A held gate is not left over after audio output or an engine swap.
 void TestOutputGateMinimumLength() {
   test_checker.Start("TestOutputGateMinimumLength");
   // 4 is granular with processor options on, 5 with OUT R divided by 2.
@@ -3439,6 +3450,33 @@ void TestOutputGateMinimumLength() {
           run = std::abs(r.out[i].r) > (1 << 28) ? run + 1 : 0;
           longest[mode] = std::max(longest[mode], run);
         }
+      }
+      // Interrupted as its gate starts: 0 by audio output, 1 by the call an
+      // engine swap makes.
+      for (int interrupt = 0; mode && interrupt < 2; ++interrupt) {
+        bool high = false;
+        for (int block = 0; block < 600 && !high; ++block) {
+          test_seed_input = block % 100 == 50;
+          r.Block();
+          high = GateHigh(r);
+        }
+        CHECK(high);
+        test_seed_input = false;
+        if (interrupt) {
+          transition.EndClockTracking();
+        } else {
+          settings.mutable_state()->gate_output_mode = 0;
+          for (int block = 0; block < 100; ++block) {
+            r.Block();
+          }
+          settings.mutable_state()->gate_output_mode = 1;
+        }
+        bool left_over = false;
+        for (int block = 0; block < 100; ++block) {
+          r.Block();
+          left_over |= GateHigh(r);
+        }
+        CHECK(!left_over);
       }
     }
     printf("variant %d: OUT R longest gate %d, Sync %d, Add %d samples\n",

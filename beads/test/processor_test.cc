@@ -481,12 +481,12 @@ void TestOutputDivisionKeepsGateLength() {
   CHECK(AddedGateSamples(12, 0, 96) == 48);
 }
 
-// A gate interrupted by delay mode, a held engine or a reconfiguration does
-// not come back later (#581).
+// A gate interrupted by delay mode, a held engine, a reconfiguration, audio
+// output or an engine swap does not come back later (#581).
 void TestAddedGateDoesNotReturn() {
   test_checker.Start("TestAddedGateDoesNotReturn");
   for (int options = 0; options < 2; ++options) {
-    for (int pause = 0; pause < 4; ++pause) {
+    for (int pause = 0; pause < 6; ++pause) {
       InitGateOutput(options);
       // One block of an added gate, with 36 samples still to run.
       CHECK(AddedGateSamples(1, 0, -1) == 12);
@@ -501,6 +501,12 @@ void TestAddedGateDoesNotReturn() {
         rig.processor.HoldClock(12, 0);
       } else if (pause == 3) {
         rig.processor.Configure(Processor::MEDIA_DIGITAL, false);
+      } else if (pause == 4) {
+        rig.mix.output_gate = false;
+        AddedGateSamples(8, -1, -1);
+        rig.mix.output_gate = true;
+      } else if (pause == 5) {
+        rig.processor.EndClockTracking();
       }
       CHECK(AddedGateSamples(8, -1, -1) == (pause ? 0 : 36));
     }
