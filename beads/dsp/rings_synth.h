@@ -223,8 +223,8 @@ class RingsSynth {
   RandomWalkModulation structure_modulation_;
   RandomWalkModulation brightness_modulation_;
   RandomWalkModulation position_modulation_;
-  // TIME, SIZE and SHAPE as last rendered.
-  float position_[3];
+  // TIME, SIZE and SHAPE, smoothed.
+  float smoothed_[3];
 
   DISALLOW_COPY_AND_ASSIGN(RingsSynth);
 };

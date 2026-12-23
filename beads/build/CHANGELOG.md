@@ -13,8 +13,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   slowly and at random, as in the Plaits drone, instead of drawing a new
   value every 0.25 ms. With CV patched, counter-clockwise does the same;
   clockwise is unchanged. Abyss also ramps drift depth and decay over each
-  block, so turning SHAPE or SIZE no longer steps. In the Rings synth, these
-  settings move no faster than a quick knob turn while random.
+  block, so turning SHAPE or SIZE no longer steps. In the Rings synth, all three
+  settings are smoothed as Rings smooths its own controls (about 50 ms).
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

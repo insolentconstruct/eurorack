@@ -664,8 +664,10 @@ void PatchRender(void* context, RingsSynthControls* controls, float* out,
   fill(&aux[0], &aux[size], 0.0f);
 }
 
-// TIME, SIZE and SHAPE attenurandomizers move no faster than a quick knob turn
-// (#570): full travel in 1/4 s of 4000 blocks each.
+// A full-scale change moves a smoothed setting this far in one block.
+const float kRingsControlStep = 0.00501f;
+
+// TIME, SIZE and SHAPE attenurandomizers move smoothly (#570).
 void TestRingsRandomWalk() {
   test_checker.Start("TestRingsRandomWalk");
   float Patch::*const control[3] = {
@@ -702,97 +704,92 @@ void TestRingsRandomWalk() {
           Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
       for (int i = 0; i < 3; ++i) {
         const float value = rendered_patch.*control[i];
-        if (!block) {
+        if (block) {
+          step[i] = max(step[i], fabsf(value - previous[i]));
+        }
+        // The range, once settled from Init.
+        if (block <= 2000) {
           previous[i] = low[i] = high[i] = value;
         }
-        step[i] = max(step[i], fabsf(value - previous[i]));
         low[i] = min(low[i], value);
         high[i] = max(high[i], value);
         previous[i] = value;
       }
     }
     for (int i = 0; i < 3; ++i) {
-      CHECK(step[i] < 0.001001f);
+      CHECK(step[i] < kRingsControlStep);
       if (pass < 3) {
-        CHECK(high[i] - low[i] > 0.1f);
+        CHECK(high[i] - low[i] > 0.25f);
       } else {
         // Clockwise, the CV is only attenuated, as before.
-        CHECK(low[i] == high[i]);
-        CHECK(fabsf(low[i] - 0.7f) < 1e-6f);
+        CHECK(high[i] - low[i] < 1e-4f);
+        CHECK(fabsf(low[i] - 0.7f) < 1e-4f);
       }
     }
   }
 }
 
-static float rendered_position;
-void PositionRender(void* context, RingsSynthControls* controls, float* out,
-                    float* aux, size_t size) {
-  rendered_position = controls->patch.position;
-  HostRender(context, controls, out, aux, size);
-}
-// Largest position step between blocks, and largest output second difference
-// at a block's first sample. SHAPE moves by the walk or by a CV LFO.
-void ShapeSteps(int zone, bool lfo, float* step, float* jump) {
+// A knob step follows Rings' 50 ms time constant (rings/cv_scaler.cc:51), and
+// patching a jack while the tail sounds glides to the new setting.
+void TestRingsControlSmoothing() {
+  test_checker.Start("TestRingsControlSmoothing");
+  float Patch::*const control[3] = {
+      &Patch::structure, &Patch::brightness, &Patch::position };
   static uint16_t reverb_buffer[32768];
-  memset(reverb_buffer, 0, sizeof(reverb_buffer));
-  Ram ram(0);
-  stmlib::Random::Seed(1);
-  RingsSynth synth;
-  synth.Init(reverb_buffer);
-  synth.set_entries(&HostInit, &HostConfigure, &PositionRender);
-  synth.InitVoices(ram.bytes, CoreSize(), NULL, (zone + 0.5f) / 12.0f);
-  Parameters p;
-  memset(&p, 0, sizeof(p));
-  p.time.base = p.size.base = p.shape.base = 0.5f;
-  p.shape.attenuverter = 1.0f;
-  p.shape.has_cv = lfo;
+  Ram ram(kPoison);
   ModulatedParameter density;
   memset(&density, 0, sizeof(density));
   density.base = 0.5f;
   Processor::MixParameters mix;
   memset(&mix, 0, sizeof(mix));
-  mix.dry_wet = 0.8f;
-  mix.feedback = (zone + 0.5f) / 12.0f;
   bool freeze[kRingsBlockSize];
   std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
   FloatFrame out[kRingsBlockSize];
-  float previous = 0.0f;
-  float slope = 0.0f;
-  float position = 0.0f;
-  *step = *jump = 0.0f;
-  for (int block = 0; block < 32000; ++block) {
-    // Full scale at the walk's clockwise rate.
-    p.shape.cv = 0.5f * sinf(2.0f * float(M_PI) * 4.04f * block / 4000.0f);
-    synth.Render(block % 2000 ? SEED_BUTTON_STATE_OFF : SEED_BUTTON_STATE_ON,
-        NULL, freeze, Synth::RESOLUTION_16_BIT, density, p, mix, out,
-        kRingsBlockSize);
-    if (block) {
-      *step = max(*step, fabsf(rendered_position - position));
+  for (int jack = 0; jack < 2; ++jack) {
+    RingsSynth synth;
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    Parameters p;
+    memset(&p, 0, sizeof(p));
+    RandomizedParameter* parameter[3] = { &p.time, &p.size, &p.shape };
+    for (int i = 0; i < 3; ++i) {
+      parameter[i]->base = jack ? 0.5f : 0.0f;
+      parameter[i]->attenuverter = jack ? 1.0f : 0.0f;
     }
-    position = rendered_position;
-    for (size_t i = 0; i < kRingsBlockSize; ++i) {
-      const float next = out[i].l - previous;
-      if (!i) {
-        *jump = max(*jump, fabsf(next - slope));
+    // By now the first walk, clockwise, is near its top.
+    for (int block = 0; block < 900; ++block) {
+      synth.Render(block ? SEED_BUTTON_STATE_OFF : SEED_BUTTON_STATE_ON,
+          NULL, freeze, Synth::RESOLUTION_16_BIT, density, p, mix, out,
+          kRingsBlockSize);
+    }
+    float previous[3];
+    for (int i = 0; i < 3; ++i) {
+      previous[i] = rendered_patch.*control[i];
+      CHECK(jack ? previous[i] > 0.75f : previous[i] == 0.0f);
+      // A 0 V cable into each CV, or each knob fully clockwise.
+      parameter[i]->has_cv = jack;
+      parameter[i]->base = jack ? 0.5f : 1.0f;
+    }
+    float step[3] = { 0 };
+    for (int block = 1; block <= 4000; ++block) {
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+      for (int i = 0; i < 3; ++i) {
+        const float value = rendered_patch.*control[i];
+        step[i] = max(step[i], fabsf(value - previous[i]));
+        previous[i] = value;
+        // 50 ms is 200 blocks here, 100 of Rings' blocks of 24.
+        if (!jack && block == 200) {
+          CHECK(fabsf(value - (1.0f - powf(0.99f, 100.0f))) < 0.005f);
+        }
       }
-      slope = next;
-      previous = out[i].l;
     }
-  }
-}
-
-// The SHAPE walk updates position once per block, as CV does. In every model and
-// FX, its largest block step is bounded by that of a full-scale LFO at its rate
-// into SHAPE CV, and the left channel's largest second difference at a block's
-// first sample is within 1.25 times the LFO's.
-void TestRingsShapeStep() {
-  test_checker.Start("TestRingsShapeStep");
-  for (int zone = 0; zone < kNumRingsZones; ++zone) {
-    float walk_step, walk_jump, lfo_step, lfo_jump;
-    ShapeSteps(zone, false, &walk_step, &walk_jump);
-    ShapeSteps(zone, true, &lfo_step, &lfo_jump);
-    CHECK(walk_step > 0.0005f && walk_step <= lfo_step);
-    CHECK(walk_jump <= 1.25f * lfo_jump);
+    for (int i = 0; i < 3; ++i) {
+      CHECK(step[i] < kRingsControlStep);
+      // Rings stops structure short of 1.
+      CHECK(fabsf(previous[i] - (jack ? 0.5f : 1.0f)) < 1e-3f);
+    }
   }
 }
 
@@ -840,7 +837,7 @@ int main() {
   TestRingsSynthApp();
   TestRingsPitchHysteresis();
   TestRingsRandomWalk();
-  TestRingsShapeStep();
+  TestRingsControlSmoothing();
   TestSynthChoice();
   return test_checker.failures() ? 1 : 0;
 }

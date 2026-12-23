@@ -33,6 +33,7 @@
 
 #include "beads/blob/plaits_blob.h"
 #include "beads/dsp/pitch_quantizer.h"
+#include "stmlib/dsp/dsp.h"
 
 namespace beads {
 
@@ -41,23 +42,10 @@ using namespace std;
 
 // As the Plaits synth's model quantizer.
 const float kZoneHysteresis = 0.048f;
-// A quick knob turn: full travel in 1/4 s, at 4000 blocks a second.
-const float kRingsWalkSlew = 0.001f;
-
-// A setting as if on a knob: under its attenurandomizer it moves no faster
-// than a quick turn. -1: no position yet.
-static float SlewedValue(
-    const RandomizedParameter& parameter,
-    RandomWalkModulation* walk,
-    size_t size,
-    float* position) {
-  float value = parameter.value(walk, size, 1.0f, true);
-  if (*position >= 0.0f && parameter.randomness_amount() > 0.0f) {
-    CONSTRAIN(value, *position - kRingsWalkSlew, *position + kRingsWalkSlew);
-  }
-  *position = value;
-  return value;
-}
+// TIME, SIZE and SHAPE are smoothed as Rings smooths POSITION: a one-pole on
+// its ADC values (rings/cv_scaler.cc:51 and :171), 0.01 every 24 samples
+// (50 ms). Half of that, for blocks of 12.
+const float kRingsControlCoefficient = 0.005f;
 
 void RingsSynth::Init() {
   zone_quantizer_.Init(kNumRingsZones, kZoneHysteresis, false);
@@ -70,7 +58,7 @@ void RingsSynth::Init() {
   structure_modulation_.Init(1.01f / kSynthSampleRate);
   brightness_modulation_.Init(1.01f / kSynthSampleRate);
   position_modulation_.Init(1.01f / kSynthSampleRate);
-  fill(&position_[0], &position_[3], -1.0f);
+  fill(&smoothed_[0], &smoothed_[3], 0.0f);
 }
 
 void RingsSynth::Init(uint16_t* reverb_buffer) {
@@ -213,11 +201,20 @@ void RingsSynth::RenderBlock(
     pending_ = true;
   }
 
+  ONE_POLE(smoothed_[0],
+      p.time.value(&structure_modulation_, size, 1.0f, true),
+      kRingsControlCoefficient);
+  ONE_POLE(smoothed_[1],
+      p.size.value(&brightness_modulation_, size, 1.0f, true),
+      kRingsControlCoefficient);
+  ONE_POLE(smoothed_[2],
+      p.shape.value(&position_modulation_, size, 1.0f, true),
+      kRingsControlCoefficient);
   ComputeControls(
       pitch,
-      SlewedValue(p.time, &structure_modulation_, size, &position_[0]),
-      SlewedValue(p.size, &brightness_modulation_, size, &position_[1]),
-      SlewedValue(p.shape, &position_modulation_, size, &position_[2]),
+      smoothed_[0],
+      smoothed_[1],
+      smoothed_[2],
       mix_parameters.dry_wet,
       sustain,
       trigger,
