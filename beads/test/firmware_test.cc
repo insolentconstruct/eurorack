@@ -120,6 +120,7 @@ void ProcessGrainVoice(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 extern GrainVoice grain_voice;
 extern bool grain_voice_playing;
+extern bool grain_voice_available;
 extern "C" void SysTick_Handler();
 
 // Only the cache warming/timing call WasteCPUCycles is skipped.
@@ -6764,6 +6765,18 @@ void TestGrainVoiceHistory() {
   CHECK(MarkedHistory());
 }
 
+// An image without the voice's model plays the six voices and says so.
+void TestGrainVoiceMissingModel() {
+  test_checker.Start("TestGrainVoiceMissingModel");
+  Rig r(false, true);
+  BootVoice(&r);
+  r.Settle();
+  CHECK(!ui.synth_fault_);
+  grain_voice_available = false;  // As the region loader finds it.
+  r.StartAutomatic();
+  CHECK(synth_mode && !grain_voice_playing && ui.synth_fault_);
+}
+
 // Autosave is off with the voice; a recording saved before is kept, and a
 // thaw refused for a low supply is still saved, after which it no longer
 // restores.
@@ -7005,6 +7018,7 @@ int main() {
   TestGrainVoiceSynthChange();
   TestGrainVoiceScaleOncePerBlock();
   TestGrainVoiceHistory();
+  TestGrainVoiceMissingModel();
   TestGrainVoiceGrainOptions();
   TestGrainVoiceBackup();
   TestGrainVoiceStartChord();

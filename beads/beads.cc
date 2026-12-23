@@ -1280,7 +1280,10 @@ void MonitorStateChange() {
   const bool held = grain_voice_playing || (synth_mode &&
       grain_voice_available && selected == SYNTH_PLAITS);
   const SynthEngine wanted = held ? transition.playing_synth() : selected;
-  ui.set_synth_fault(selected == SYNTH_SILENT);
+  // A custom image can leave out the voice's model: the six voices play.
+  ui.set_synth_fault(selected == SYNTH_SILENT || (selected == SYNTH_PLAITS &&
+      !grain_voice_available &&
+      settings.FeatureValue(FEATURE_GRAIN_VOICE)));
   // FREEZE pressed or gated since the last block holds a handoff before it
   // shows; the first codec start is no handoff.
   const bool hold = ui.should_ignore_state_change() ||

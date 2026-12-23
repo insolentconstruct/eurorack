@@ -263,6 +263,8 @@ cases = [
     'if (new_grain_voice != grain_voice_playing) {', 'if (true) {'),
   ('TestGrainVoiceHistory', 'firmware', 'beads/dsp/granular_processor.h',
     '    multitap_delay_.ResetFilters();\n', ''),
+  ('TestGrainVoiceMissingModel', 'firmware', 'beads/beads.cc',
+    '      !grain_voice_available &&\n', '      false &&\n'),
   ('TestGrainVoiceBackup', 'firmware', 'beads/beads.cc',
     'set_suspended(dedicated_reverb || new_grain_voice);',
     'set_suspended(dedicated_reverb);'),
@@ -3561,8 +3563,8 @@ cases = [
   ('TestRingsSynthOwnership', 'firmware', 'beads/dsp/rings_synth.cc',
     '  fill(&ram[0], &ram[ram_size], 0);', ''),
   ('TestRingsSynthOwnership', 'firmware', 'beads/beads.cc',
-    '  ui.set_synth_fault(selected == SYNTH_SILENT);\n',
-    '  ui.set_synth_fault(selected == SYNTH_SILENT);\n'
+    '      settings.FeatureValue(FEATURE_GRAIN_VOICE)));\n',
+    '      settings.FeatureValue(FEATURE_GRAIN_VOICE)));\n'
     '  transition.set_playing_synth(wanted);\n'),
   ('TestRingsSynthApp', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '  if (settle_ == kRingsSettleBlocks && !pending_ &&',

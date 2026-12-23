@@ -70,6 +70,7 @@ The voice starts and stops as the synth does (after 10 s without input, or a **[
 * Autosave is off. A thaw that could not be saved (low supply) is still retried while FREEZE is released; once saved, the old recording no longer restores. Until then a power cycle restores it, as without the voice.
 * **[A]** + **FREEZE** and **[A]** + **SEED** do what they do for the grains; there is no bank step. As after any **[A]** chord, the knobs turned before **[A]** is released set their usual values.
 * The resonator is tuned by the grains' pitch, not the voice's root.
+* A custom image without the waveshaping model has no voice: the six voices play and the assignment LEDs blink fast.
 
 ## Delay mode
 
