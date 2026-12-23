@@ -6722,7 +6722,10 @@ bool MarkedHistory() {
       processor.processor_digital_.previous_sample_.l != 0.0f ||
       processor.processor_clean_tape_.multitap_delay_.filter_[0].state_1_ !=
           0.0f ||
-      processor.processor_digital_.multitap_delay_.filter_[1].state_2_ != 0.0f;
+      processor.processor_digital_.multitap_delay_.filter_[1].state_2_ != 0.0f ||
+      // An overload the voice's own level never reaches.
+      processor.processor_clean_tape_.input_limiter_.peak_ > 10.0f ||
+      processor.processor_digital_.input_limiter_.peak_lp_ > 10.0f;
 }
 
 void MarkHistory() {
@@ -6730,6 +6733,8 @@ void MarkHistory() {
   processor.processor_digital_.previous_sample_.l = 0.5f;
   processor.processor_clean_tape_.multitap_delay_.filter_[0].state_1_ = 0.5f;
   processor.processor_digital_.multitap_delay_.filter_[1].state_2_ = 0.5f;
+  processor.processor_clean_tape_.input_limiter_.peak_ = 30.0f;
+  processor.processor_digital_.input_limiter_.peak_lp_ = 30.0f;
 }
 
 // Entering and leaving the voice drops the signal held in the feedback path,

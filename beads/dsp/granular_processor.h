@@ -98,11 +98,12 @@ class GranularProcessor {
     return max_delay * ratio;
   }
 
-  // The signal still in the feedback path, the delay filter and the rate
-  // converters, which Reset leaves. Codec paused.
+  // The signal still in the feedback path, the delay filter, the rate
+  // converters and the input limiter, which Reset leaves. Codec paused.
   inline void ClearHistory() {
     previous_sample_.l = previous_sample_.r = 0.0f;
     multitap_delay_.ResetFilters();
+    input_limiter_.Rest();
     for (size_t i = 0; i < 2; ++i) {
       dc_blocker_[i].Reset();
       src_down_[i].Init();

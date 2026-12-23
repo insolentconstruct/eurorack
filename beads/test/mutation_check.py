@@ -263,6 +263,8 @@ cases = [
     'if (new_grain_voice != grain_voice_playing) {', 'if (true) {'),
   ('TestGrainVoiceHistory', 'firmware', 'beads/dsp/granular_processor.h',
     '    multitap_delay_.ResetFilters();\n', ''),
+  ('TestGrainVoiceHistory', 'firmware', 'beads/dsp/granular_processor.h',
+    '    input_limiter_.Rest();\n', ''),
   ('TestGrainVoiceMissingModel', 'firmware', 'beads/beads.cc',
     '      !grain_voice_available &&\n', '      false &&\n'),
   ('TestGrainVoiceBackup', 'firmware', 'beads/beads.cc',
