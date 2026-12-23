@@ -38,6 +38,7 @@
 #include <string>
 #include <vector>
 
+#include "stmlib/dsp/dsp.h"
 #include "stmlib/utils/random.h"
 
 #include "beads/blob/plaits_blob.h"
@@ -793,6 +794,145 @@ void TestRingsControlSmoothing() {
   }
 }
 
+// TIME, SIZE and SHAPE as three paths feed them to Rings' core: through the
+// synth, through Rings' own one-pole (rings/cv_scaler.cc:51 and :171, 0.01
+// every 24 samples), and unfiltered.
+struct Trajectory {
+  float value[3];
+};
+
+const int kStockBlocks = 40000;
+const int kJackBlock = 4000;
+
+// The largest step a change of controls makes at a block's first sample: the
+// block's output there against the same core state with the controls held.
+// Under the walk, then from the jack on.
+void Edges(int zone, const vector<Trajectory>& t, float* walk, float* jack) {
+  Ram ram(0);
+  void* core = ram.Build();
+  RingsSynth synth;
+  synth.Init();
+  RingsSynthTarget target;
+  synth.ComputeTarget((zone + 0.5f) / 12.0f, 1, &target);
+  vector<uint8_t> state(CoreSize());
+  stmlib::Random::Seed(1);
+  RingsSynthControls c, held;
+  *walk = *jack = 0.0f;
+  for (int block = 0; block < kStockBlocks; ++block) {
+    synth.ComputeControls(0.0f, t[block].value[0], t[block].value[1],
+        t[block].value[2], 0.8f, false, block % 1500 == 0, false, false, &c);
+    if (!block) {
+      CHECK(HostConfigure(core, &target, &c, true));
+      held = c;
+    }
+    float out[kRingsBlockSize];
+    float aux[kRingsBlockSize];
+    const int32_t chord = held.performance_state.chord;
+    held.performance_state = c.performance_state;
+    held.performance_state.chord = chord;
+    const uint32_t random = stmlib::Random::state();
+    memcpy(&state[0], ram.bytes, CoreSize());
+    RingsSynthControls previous = held;
+    HostRender(core, &previous, out, aux, kRingsBlockSize);
+    const float held_out = out[0];
+    const float held_aux = aux[0];
+    memcpy(ram.bytes, &state[0], CoreSize());
+    stmlib::Random::Seed(random);
+    held = c;
+    HostRender(core, &c, out, aux, kRingsBlockSize);
+    // Once settled from Init.
+    if (block >= 1000) {
+      float* largest = block < kJackBlock ? walk : jack;
+      *largest = max(*largest, fabsf(out[0] - held_out));
+      *largest = max(*largest, fabsf(aux[0] - held_aux));
+    }
+  }
+}
+
+// The walk, then a cable plugged and unplugged while tails sound: no larger step
+// at a block's edge than stock Rings' smoothing gives (within 5%), in every
+// FEEDBACK zone. The stock path updates every 24 samples, on this core's blocks
+// of 12.
+void TestRingsShapeStep() {
+  test_checker.Start("TestRingsShapeStep");
+  static uint16_t reverb_buffer[32768];
+  vector<Trajectory> raw(kStockBlocks);
+  vector<Trajectory> ours(kStockBlocks);
+  vector<Trajectory> stock(kStockBlocks);
+  {
+    Ram ram(0);
+    RingsSynth synth;
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    Parameters p;
+    memset(&p, 0, sizeof(p));
+    p.time.has_cv = p.size.has_cv = p.shape.has_cv = true;
+    p.time.attenuverter = p.size.attenuverter = p.shape.attenuverter = 1.0f;
+    RandomizedParameter* parameter[3] = { &p.time, &p.size, &p.shape };
+    RandomWalkModulation modulation[3];
+    RandomizedParameter unpatched;
+    memset(&unpatched, 0, sizeof(unpatched));
+    unpatched.base = 0.5f;
+    unpatched.attenuverter = 1.0f;
+    ModulatedParameter density;
+    memset(&density, 0, sizeof(density));
+    density.base = 0.5f;
+    Processor::MixParameters mix;
+    memset(&mix, 0, sizeof(mix));
+    bool freeze[kRingsBlockSize];
+    std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+    FloatFrame out[kRingsBlockSize];
+    float smoothed[3] = { 0.0f };
+    stmlib::Random::Seed(1);
+    for (int i = 0; i < 3; ++i) {
+      modulation[i].Init(1.01f / kSynthSampleRate);
+    }
+    for (int block = 0; block < kStockBlocks; ++block) {
+      for (int i = 0; i < 3; ++i) {
+        // The attenurandomizer's walk; then a cable, to the far end.
+        raw[block].value[i] = block < kJackBlock
+            ? unpatched.value(&modulation[i], kRingsBlockSize, 1.0f, true)
+            : (block - kJackBlock) / 701 % 2
+                ? raw[kJackBlock - 1].value[i]
+                : raw[kJackBlock - 1].value[i] < 0.5f ? 1.0f : 0.0f;
+        parameter[i]->cv = raw[block].value[i];
+      }
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+      ours[block].value[0] = rendered_patch.structure;
+      ours[block].value[1] = rendered_patch.brightness;
+      ours[block].value[2] = rendered_patch.position;
+      for (int i = 0; i < 3; ++i) {
+        if (!(block & 1)) {
+          ONE_POLE(smoothed[i], raw[block].value[i], 0.01f);
+        }
+        stock[block].value[i] = smoothed[i];
+      }
+    }
+  }
+  // The cable moves every setting far.
+  for (int i = 0; i < 3; ++i) {
+    const float before = raw[kJackBlock - 1].value[i];
+    CHECK(fabsf(raw[kJackBlock].value[i] - before) >= 0.5f);
+  }
+  for (int zone = 0; zone < kNumRingsZones; ++zone) {
+    float walk[4], jack[4];
+    const vector<Trajectory>* path[4] = { &stock, &stock, &ours, &raw };
+    for (int i = 0; i < 4; ++i) {
+      Edges(zone, *path[i], &walk[i], &jack[i]);
+    }
+    // Stock against itself.
+    CHECK(walk[0] == walk[1] && jack[0] == jack[1]);
+    CHECK(walk[2] > 0.0f && walk[2] <= 1.05f * walk[0]);
+    CHECK(jack[2] <= 1.05f * jack[0]);
+    // Unfiltered, the cable steps the effects' gains and coefficients.
+    if (zone >= kNumRingsModels) {
+      CHECK(jack[3] > 2.0f * jack[0]);
+    }
+  }
+}
+
 // RINGS-SYNTH-PLAN.md section 7: every availability against each selection.
 void TestSynthChoice() {
   test_checker.Start("TestSynthChoice");
@@ -838,6 +978,7 @@ int main() {
   TestRingsPitchHysteresis();
   TestRingsRandomWalk();
   TestRingsControlSmoothing();
+  TestRingsShapeStep();
   TestSynthChoice();
   return test_checker.failures() ? 1 : 0;
 }
