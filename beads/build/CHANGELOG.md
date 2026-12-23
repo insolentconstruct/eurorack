@@ -6,6 +6,7 @@ from the 2021 and 2024 firmware to the vanilla source are in the
 [beads-build-kit changelog](https://github.com/insolentconstruct/eurorack/blob/beads-build-kit/beads/build/CHANGELOG.md).
 
 ## Unreleased
+- **Behaviour change:** calibration and button chords no longer move a knob that was not held. Before, as in the vanilla source, a knob still catching up with its parameter could jump to the knob position, or resume from an old value on its next turn, for example after pressing [A] and then [M] for calibration.
 - **Behaviour change:** a knob held again with [A] or [M] and turned before it has caught up with its parameter keeps the value being played and catches up from where the knob now is. Before, as in the vanilla source, the next turn jumped to where the knob was when it was held: after setting manual gain with [A] and [M], a second hold could make feedback jump (#586).
 
 ## beads-tuneup-2026.12.18
