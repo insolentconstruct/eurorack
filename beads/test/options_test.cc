@@ -5442,6 +5442,7 @@ void TestCueClampAfterTick() {
     }
     ++raised;
     CHECK(flashed_at && r.ui.options_flash_time_ == flashed_at);
+    CHECK(r.ui.options_flash_active_);
   }
   CHECK(raised > 4);
 }

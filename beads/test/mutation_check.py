@@ -59,6 +59,8 @@ cases = [
     '        leds_.set(LED_VU_METER, triangle);'),
   ('TestGrainVoiceCueReplay', 'firmware', 'beads/ui.cc',
     '    DropStaleCue(now, gestures_.cue_time_, &gestures_.cue_active_);\n', ''),
+  ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
+    '              delay_cue_active_ &&\n', '              delay_cue_time_ &&\n'),
   # A stamp one tick back, as 0's stand-in had, ends the flash early.
   ('TestCueAtTickZero', 'firmware', 'beads/ui.cc',
     'options_flash_time_ = system_clock.milliseconds();',
