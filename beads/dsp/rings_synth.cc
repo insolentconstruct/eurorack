@@ -58,7 +58,7 @@ void RingsSynth::Init() {
   structure_modulation_.Init(1.01f / kSynthSampleRate);
   brightness_modulation_.Init(1.01f / kSynthSampleRate);
   position_modulation_.Init(1.01f / kSynthSampleRate);
-  fill(&smoothed_[0], &smoothed_[3], 0.0f);
+  fill(&smoothed_[0], &smoothed_[3], -1.0f);
 }
 
 void RingsSynth::Init(uint16_t* reverb_buffer) {
@@ -134,6 +134,8 @@ void RingsSynth::InitVoices(
   // FEEDBACK's zone now; the controls Rings last played with prime it.
   feedback_ = feedback;
   ComputeTarget(feedback_, polyphony_, &configured_);
+  // The first block after entry takes the settings as they are.
+  fill(&smoothed_[0], &smoothed_[3], -1.0f);
   wanted_ = configured_;
   settle_ = kRingsSettleBlocks;
   configure_(context_, &configured_, &controls_, true);
@@ -201,15 +203,17 @@ void RingsSynth::RenderBlock(
     pending_ = true;
   }
 
+  const float coefficient =
+      smoothed_[0] < 0.0f ? 1.0f : kRingsControlCoefficient;
   ONE_POLE(smoothed_[0],
       p.time.value(&structure_modulation_, size, 1.0f, true),
-      kRingsControlCoefficient);
+      coefficient);
   ONE_POLE(smoothed_[1],
       p.size.value(&brightness_modulation_, size, 1.0f, true),
-      kRingsControlCoefficient);
+      coefficient);
   ONE_POLE(smoothed_[2],
       p.shape.value(&position_modulation_, size, 1.0f, true),
-      kRingsControlCoefficient);
+      coefficient);
   ComputeControls(
       pitch,
       smoothed_[0],

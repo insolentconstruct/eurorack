@@ -794,6 +794,37 @@ void TestRingsControlSmoothing() {
   }
 }
 
+// On entry to Rings, the first block already plays the panel's settings.
+void TestRingsEntry() {
+  test_checker.Start("TestRingsEntry");
+  static uint16_t reverb_buffer[32768];
+  Ram ram(kPoison);
+  ModulatedParameter density;
+  memset(&density, 0, sizeof(density));
+  density.base = 0.5f;
+  Processor::MixParameters mix;
+  memset(&mix, 0, sizeof(mix));
+  bool freeze[kRingsBlockSize];
+  std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+  FloatFrame out[kRingsBlockSize];
+  RingsSynth synth;
+  synth.Init(reverb_buffer);
+  synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+  Parameters p;
+  memset(&p, 0, sizeof(p));
+  // The first entry, then another with the knobs moved meanwhile.
+  for (int entry = 0; entry < 2; ++entry) {
+    const float knob = entry ? 0.25f : 1.0f;
+    p.time.base = p.size.base = p.shape.base = knob;
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    synth.Render(SEED_BUTTON_STATE_ON, NULL, freeze,
+        Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+    CHECK(fabsf(rendered_patch.structure - knob) < 1e-3f);
+    CHECK(fabsf(rendered_patch.brightness - knob) < 1e-6f);
+    CHECK(fabsf(rendered_patch.position - knob) < 1e-6f);
+  }
+}
+
 // TIME, SIZE and SHAPE as three paths feed them to Rings' core: through the
 // synth, through Rings' own one-pole (rings/cv_scaler.cc:51 and :171, 0.01
 // every 24 samples), and unfiltered.
@@ -827,9 +858,8 @@ void Edges(int zone, const vector<Trajectory>& t, float* walk, float* jack) {
     }
     float out[kRingsBlockSize];
     float aux[kRingsBlockSize];
-    const int32_t chord = held.performance_state.chord;
+    // The new chord in both: a chord change is a new note, not a setting.
     held.performance_state = c.performance_state;
-    held.performance_state.chord = chord;
     const uint32_t random = stmlib::Random::state();
     memcpy(&state[0], ram.bytes, CoreSize());
     RingsSynthControls previous = held;
@@ -850,7 +880,7 @@ void Edges(int zone, const vector<Trajectory>& t, float* walk, float* jack) {
 }
 
 // The walk, then a cable plugged and unplugged while tails sound: no larger step
-// at a block's edge than stock Rings' smoothing gives (within 5%), in every
+// at a block's edge than stock Rings' smoothing gives, in every
 // FEEDBACK zone. The stock path updates every 24 samples, on this core's blocks
 // of 12.
 void TestRingsShapeStep() {
@@ -904,7 +934,10 @@ void TestRingsShapeStep() {
       ours[block].value[1] = rendered_patch.brightness;
       ours[block].value[2] = rendered_patch.position;
       for (int i = 0; i < 3; ++i) {
-        if (!(block & 1)) {
+        // Both start where the knobs are.
+        if (!block) {
+          smoothed[i] = raw[block].value[i];
+        } else if (!(block & 1)) {
           ONE_POLE(smoothed[i], raw[block].value[i], 0.01f);
         }
         stock[block].value[i] = smoothed[i];
@@ -924,8 +957,8 @@ void TestRingsShapeStep() {
     }
     // Stock against itself.
     CHECK(walk[0] == walk[1] && jack[0] == jack[1]);
-    CHECK(walk[2] > 0.0f && walk[2] <= 1.05f * walk[0]);
-    CHECK(jack[2] <= 1.05f * jack[0]);
+    CHECK(walk[2] > 0.0f && walk[2] <= walk[0]);
+    CHECK(jack[2] <= jack[0]);
     // Unfiltered, the cable steps the effects' gains and coefficients.
     if (zone >= kNumRingsModels) {
       CHECK(jack[3] > 2.0f * jack[0]);
@@ -978,6 +1011,7 @@ int main() {
   TestRingsPitchHysteresis();
   TestRingsRandomWalk();
   TestRingsControlSmoothing();
+  TestRingsEntry();
   TestRingsShapeStep();
   TestSynthChoice();
   return test_checker.failures() ? 1 : 0;
