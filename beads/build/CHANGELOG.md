@@ -4,6 +4,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Prototype, off by default: a profile can replace the six Plaits voices
+  with one voice recorded by the grains in mono Sunny tape (feature 61,
+  [Voice into grains](docs/FEATURES.md#voice-into-grains)). SHAPE plays its
+  TIMBRE and PITCH its root. Its CPU use is not measured on a module.
 - A frozen-buffer backup is read back and checked before it is marked
   saved. One that reads back wrong is not marked saved and is written again
   at the next freeze; the LEDs do not show this. The check is
