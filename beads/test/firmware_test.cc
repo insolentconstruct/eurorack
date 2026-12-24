@@ -1809,12 +1809,23 @@ void TestKnobOwner() {
       CHECK(state.assignable_cv_destination == destination);
       CHECK(state.assignable_cv_amount[0] == amount);
       CHECK(state.media == (edit ? media : (media + 3) % 4));
+      // [M] is still down: the FEEDBACK knob writes nothing.
       const float feedback = ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK);
       *knob = 20000;
       r.Tick(50);
+      CHECK(state.assignable_cv_destination == destination);
+      CHECK(state.assignable_cv_amount[0] == amount);
+      CHECK(ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == feedback);
+      CHECK(state.gain == gain);
+      // Once both are up, a fresh press of [M] edits as usual.
+      test_down[SWITCH_ASSIGN] = false;
+      r.Tick(30);
+      test_down[SWITCH_ASSIGN] = true;
+      r.Tick(20);
+      *knob = 40000;
+      r.Tick(50);
       CHECK(state.assignable_cv_destination == 3);
       CHECK(state.assignable_cv_amount[0] != amount);
-      CHECK(ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == feedback);
       CHECK(state.gain == gain);
     }
   }
@@ -1830,14 +1841,48 @@ void TestKnobOwner() {
     test_down[SWITCH_ASSIGN] = false;
     r.Tick(30);
     const uint8_t amount = state.assignable_cv_amount[0];
+    const float feedback = ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK);
     *knob = 40000;
+    r.Tick(50);
+    CHECK(state.gain == 0);
+    CHECK(state.assignable_cv_amount[0] == amount);
+    CHECK(ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == feedback);
+    test_down[SWITCH_MEDIA] = false;
+    r.Tick(30);
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(20);
+    *knob = 20000;
     r.Tick(50);
     CHECK(state.gain != 0);
     CHECK(state.assignable_cv_amount[0] == amount);
   }
   {
-    // [A] is tapped as [M] is let go: already on its way up at [M]'s release,
-    // it does not take the knob, and the tap steps the quality.
+    // [A] to [M] and straight back: [A] is down again before [M]'s release, so
+    // its press takes the knob as a new hold, with the 3% measured from there.
+    Rig r;
+    r.Tick(600);
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(20);
+    test_down[SWITCH_ASSIGN] = true;
+    r.Tick(4);
+    test_down[SWITCH_MEDIA] = false;
+    r.Tick(30);
+    *knob = 1300;  // 2% of the travel.
+    r.Tick(50);
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(4);
+    test_down[SWITCH_ASSIGN] = false;
+    r.Tick(30);
+    *knob = 2600;
+    r.Tick(50);
+    CHECK(state.gain == 0);
+    *knob = 40000;
+    r.Tick(50);
+    CHECK(state.gain != 0);
+  }
+  {
+    // [A] is tapped as [M] is let go: already on its way up at [M]'s release.
+    // The tap steps the quality, and the knob is free afterwards.
     Rig r;
     r.Tick(600);
     const uint8_t media = state.media;
@@ -1848,10 +1893,12 @@ void TestKnobOwner() {
     test_down[SWITCH_ASSIGN] = false;
     r.Tick(5);
     test_down[SWITCH_MEDIA] = false;
-    r.Tick(3);
-    *knob = 40000;
     r.Tick(30);
     CHECK(state.media == (media + 3) % 4);
+    const float feedback = ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK);
+    *knob = 40000;
+    r.Tick(50);
+    CHECK(ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) != feedback);
   }
   {
     // While [M] has the knob, [A] is tapped as [M] bounces, too short for the

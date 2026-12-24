@@ -78,6 +78,7 @@ class PotController {
       return;
     }
     was_catching_up_ = state_ == POT_STATE_CATCHING_UP;
+    previous_value_ = value_;  // The 3% is measured from this press.
     state_ = POT_STATE_LOCKING;
   }
   

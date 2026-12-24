@@ -157,7 +157,8 @@ void Ui::Poll() {
     PotController* p = &assignable_cv_pot_[i];
     p->ProcessUIRate();
     const Switch button = knob_button_[i];
-    if (p->editing_hidden_parameter() && chord_modifier(button)) {
+    if (button != SWITCH_LAST && p->editing_hidden_parameter() &&
+        chord_modifier(button)) {
       State* state = settings_->mutable_state();
       if (button == SWITCH_MEDIA) {
         // Big hack to prevent the long press detection to fire!
@@ -430,6 +431,10 @@ void Ui::OnSwitchPressed(const Event& e) {
 }
 
 void Ui::HoldKnob(int i, Switch button) {
+  // A knob that belongs to nobody starts a new hold.
+  if (knob_button_[i] == SWITCH_LAST) {
+    assignable_cv_pot_[i].Unlock();
+  }
   // A held knob stays with its button until that button lets it go.
   if (!assignable_cv_pot_[i].held()) {
     knob_button_[i] = button;
@@ -438,19 +443,16 @@ void Ui::HoldKnob(int i, Switch button) {
 }
 
 void Ui::ReleaseKnobs(Switch button) {
+  // While the other button is down, its release still to come, nothing is
+  // unlocked: the knobs belong to nobody and write nothing.
+  const Switch other = button == SWITCH_MEDIA ? SWITCH_ASSIGN : SWITCH_MEDIA;
+  const bool other_down = !ignore_release_[other] && !switches_.up(other);
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     if (knob_button_[i] == button) {
-      assignable_cv_pot_[i].Unlock();
+      knob_button_[i] = SWITCH_LAST;
     }
-  }
-  // The other button, pressed during this hold and still down, takes over:
-  // not one already on its way up, whose tap this would swallow.
-  const Switch other = button == SWITCH_MEDIA ? SWITCH_ASSIGN : SWITCH_MEDIA;
-  if (!ignore_release_[other] &&
-      (switches_.pressed(other) || switches_.just_pressed(other))) {
-    const int knobs = other == SWITCH_ASSIGN ? MIX_PARAMETER_LAST : 1;
-    for (int i = 0; i < knobs; ++i) {
-      HoldKnob(i, other);
+    if (!other_down && knob_button_[i] == SWITCH_LAST) {
+      assignable_cv_pot_[i].Unlock();
     }
   }
 }
