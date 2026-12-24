@@ -481,11 +481,32 @@ void TestOutputDivisionKeepsGateLength() {
   CHECK(AddedGateSamples(12, 0, 96) == 48);
 }
 
+// OUT R over the first blocks of delay mode, after a block with the given edge.
+int DelayEntrySamples(bool options, int edge) {
+  InitGateOutput(options);
+  AddedGateSamples(1, edge, -1);
+  rig.parameters.size.base = 1.0f;
+  rig.processor.delay_mode_transition_ = 0.001f;
+  // Taps past half way, so the tap gate is low over these blocks.
+  for (int i = 0; i < DelayController::NUM_TAPS; ++i) {
+    rig.processor.delay_controller_.tap_envelope_[i].phase_ = 0.75f;
+  }
+  const int high = AddedGateSamples(8, -1, -1);
+  CHECK(rig.processor.delay_active());
+  rig.parameters.size.base = 0.5f;
+  rig.processor.ResetDelayTransition();
+  return high;
+}
+
 // A gate interrupted by delay mode, a held engine, a reconfiguration, audio
-// output or an engine swap does not come back later (#581).
+// output or an engine swap does not come back later (#581). Delay mode's taps
+// are not held high by it either.
 void TestAddedGateDoesNotReturn() {
   test_checker.Start("TestAddedGateDoesNotReturn");
   for (int options = 0; options < 2; ++options) {
+    const int taps = DelayEntrySamples(options, -1);
+    CHECK(taps < 8 * 12);
+    CHECK(DelayEntrySamples(options, 0) == taps);
     for (int pause = 0; pause < 6; ++pause) {
       InitGateOutput(options);
       // One block of an added gate, with 36 samples still to run.
@@ -502,8 +523,9 @@ void TestAddedGateDoesNotReturn() {
       } else if (pause == 3) {
         rig.processor.Configure(Processor::MEDIA_DIGITAL, false);
       } else if (pause == 4) {
+        // An edge on the last sample of a block of audio output.
         rig.mix.output_gate = false;
-        AddedGateSamples(8, -1, -1);
+        AddedGateSamples(1, 11, -1);
         rig.mix.output_gate = true;
       } else if (pause == 5) {
         rig.processor.EndClockTracking();

@@ -472,7 +472,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | plaits_synth | 16 | 70 |
 | pot | 3 | 10 |
 | power_cut | 16 | 70 |
-| processor | 15 | 56 |
+| processor | 15 | 59 |
 | profile | 12 | 154 |
 | record | 35 | 319 |
 | resonator | 36 | 260 |
