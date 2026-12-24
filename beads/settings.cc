@@ -97,6 +97,10 @@ const uint8_t kRecordOffsets[FEATURE_LAST] = {
   0,  // Manual delay.
   0,  // Reverb decay.
   0,  // Time cv range.
+  0,  // Reserved.
+  0,  // Reserved.
+  0,  // Reserved.
+  0,  // Reverb full wet.
 };
 
 bool Settings::Init(bool recovery_mode) {
@@ -390,12 +394,12 @@ void Settings::NormalizeOptions() {
 }
 
 // Usually write options first, then append the stock State.
-bool Settings::SaveState(const volatile bool* cancel) {
+bool Settings::SaveState() {
   if (start_quality_pending_) {
     NormalizeOptions();
     ApplyProfile();
     PackState();
-    const bool saved = chunk_storage_.SaveState(NULL, cancel);
+    const bool saved = chunk_storage_.SaveState();
     CheckRecord();
     if (!saved) {
       // The options wait for the start quality: lost unless boot loads them.
@@ -409,21 +413,12 @@ bool Settings::SaveState(const volatile bool* cancel) {
   SaveOptions();
   PackState();
   bool skipped_for_low_supply = false;
-  const bool saved = chunk_storage_.SaveState(
-      &skipped_for_low_supply, cancel);
+  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
   // A State save refused before touching flash cannot change what boot loads.
   if (!skipped_for_low_supply) {
     CheckRecord();
   }
   return saved;
-}
-
-bool Settings::PrepareState() {
-  SaveOptions();
-  PackState();
-  const bool prepared = chunk_storage_.PrepareState();
-  CheckRecord();
-  return prepared;
 }
 
 bool Settings::SaveOptions() {

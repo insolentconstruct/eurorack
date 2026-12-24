@@ -50,7 +50,7 @@ existing SIZE and gesture behaviour.
 | Gesture | Allocation / action | Saved? |
 |---|---|---|
 | the quality button [A] tap | TAKEN: cycle quality downward, 3 → 2 → 1 → 0 | Yes <!-- beads/ui.cc:472-495 --> |
-| [A] hold, 1.5 s | TAKEN: with no input, FREEZE off and Synth start on Manual, toggle wavetable synth; otherwise restart automatic gain and clear manual gain. Drizzlet acts on release, and not after a knob turn or button press while [A] was down (#289); stock acts at 1.5 s | Gain only; manual says 1 s <!-- beads/ui.cc:48-50,478-484; manual.md:44-45 --> |
+| [A] hold, 1.5 s | TAKEN: with no input, FREEZE off and Synth start on Manual, toggle wavetable synth; otherwise restart automatic gain and clear manual gain (Drizzlet: with Synth start on Manual and no input, a hold with FREEZE on or outside Granular only flashes [A] red twice). Drizzlet acts on release, and not after a knob turn or button press while [A] was down (#289); stock acts at 1.5 s | Gain only; manual says 1 s <!-- beads/ui.cc:48-50,478-484; manual.md:44-45 --> |
 | [A] + feedback knob | TAKEN: manual input gain; release saves. A profile can start a blank gain in manual gain ([ID 27](#input-gain-at-power-on)), or put width, diffusion or nothing here instead ([ID 40](#a-gestures-in-profiles)) | Yes <!-- beads/ui.cc:174-177,491-495 --> |
 | [A] + dry/wet knob | TAKEN by Drizzlet: stereo width; release saves. A profile can choose diffusion, manual gain or nothing | Yes |
 | [A] + reverb knob | TAKEN by Drizzlet: grain diffusion; release saves. A profile can choose width, manual gain or nothing | Yes |
@@ -260,7 +260,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 
 Autosave, when enabled, runs only outside synth, Spectral, Oliverb and Abyss; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
 
-Saving erases the header's sector first and writes the header last, after the audio. The backup is then read back and checked as loading checks it; if that fails, the frozen flag is not saved and nothing is retried until FREEZE is engaged again. The LEDs do not show the failure. A gate that drops and rises during the read-back or the saving of the flag counts as a release and a new freeze, whether the check passes or fails. The options and any settings sector rewrite are saved first, and one seen by then leaves the flag unset. A gate as short as one sample counts. A flag write that fails after a release was seen is not recovered by a sector rewrite, and the flag is not cleared again, since boot still loads unfrozen; the next State save recovers the failed word as usual. A release during the flag write itself, or during such a rewrite already under way, clears the flag afterwards: a power cut between the two writes restores the recording from before the release. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Saving the cleared flag when FREEZE is released, if refused for a low supply, gets up to three retries after 10, 20 and 40 seconds while FREEZE stays off, in every engine. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
+Saving erases the header's sector first and writes the header last, after the audio. The backup is then read back and checked as loading checks it; if that fails, the frozen flag is not saved and nothing is retried until FREEZE is engaged again. The LEDs do not show the failure. A gate that drops and rises within that main-loop pass is not seen: the flag stays set for the recording from before it until the next release. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Saving the cleared flag when FREEZE is released, if refused for a low supply, gets up to three retries after 10, 20 and 40 seconds while FREEZE stays off, in every engine. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
 Updater reception has no end-address guard; extending app/update files can overwrite FRZZ or settings. Reserve an update boundary as well as a linker boundary before assigning new flash storage. <!-- beads/bootloader/bootloader.cc:234-259,291,345-355 -->
 
@@ -677,6 +677,24 @@ Firmware without ID 54 uses its fallback profile if this entry is present.
 Short, Medium and Long set loop feedback to 0.30, 0.60 and 0.85. The
 resulting tail length depends on sample rate and reverb character. The
 existing mix limits are 0.90 for the processor and 0.80 for the synths.
+
+### Reverb full wet
+
+Hygrostat feature ID 59 chooses Stock or Full wet (#38). Stock leaves the dry
+signal about 14 dB down with REVERB at maximum (20 log 0.19) in the granular
+processor, delay and Spectral, and about 9 dB down (0.36) in the synths.
+Full wet raises the top of the mix from 0.90 and 0.80 to 1.0, so no dry
+signal is left at maximum. The whole REVERB curve scales with it, so there is
+also a little more reverb at lower settings. It applies to every reverb
+character; Oliverb and Abyss are unaffected. Decay is unchanged, coupled to
+REVERB or fixed by ID 54: Bloom's onset detector keeps listening at the stock
+send level, so its density and feedback match Stock. With Reverb input on
+Grains (ID 33) or Mix law on Send (ID 32), the direct signal is mixed back
+after the reverb; the reverb return is fully wet, but the output still carries
+direct input. With Grains, DRY/WET sets its level. With Send (granular only)
+it stays at its fully dry level, and DRY/WET sets each new grain's send. The
+choice is Fixed only, with no panel slot or saved byte. Off and omitted entries select Stock. Firmware without ID 59 uses
+its fallback profile if this entry is present.
 
 ### TIME CV range
 

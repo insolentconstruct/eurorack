@@ -339,10 +339,12 @@ void TestSimultaneousMediaSeed() {
         r.Up(first);
       }
       r.Up(second);
+      // SEED pressed again under a held [A] is a second chord.
+      const int chords = !order && dispatch[i] != 8 ? 2 : 1;
       CHECK(r.settings.state().media == media);
-      CHECK(r.settings.state().monophonic_mode);
+      CHECK(r.settings.state().monophonic_mode == (chords == 1));
       CHECK(r.ui.seed_button_locked_);
-      CHECK(test_writes == writes + 1);
+      CHECK(test_writes == writes + chords);
       r.feedback = 0.9f;
       r.Tick(25, true);
       CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
@@ -350,7 +352,7 @@ void TestSimultaneousMediaSeed() {
       r.Down(SWITCH_MEDIA);
       r.Up(SWITCH_MEDIA);
       CHECK(r.settings.state().media == (media + 3) % 4);
-      CHECK(test_writes == writes + 2);
+      CHECK(test_writes == writes + chords + 1);
     }
   }
 }
@@ -1386,16 +1388,23 @@ void TestSelfPlayHold() {
   test_checker.Start("TestSelfPlayHold");
   for (int mode = 0; mode < 2; ++mode) {
     for (int no_input = 0; no_input < 2; ++no_input) {
-      for (int frozen = 0; frozen < 2; ++frozen) {
+      for (int state = 0; state < 4; ++state) {
+        const bool frozen = state & 1;
+        const bool outside = state & 2;
         Rig r(false);
         r.settings.set_self_play_on_request(mode);
+        if (outside) {
+          r.settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+        }
         r.ui.set_no_input(no_input);
         r.ui.freeze_led_state_ = frozen;
+        r.Tick(8, true);
         r.settings.mutable_state()->gain = 123;
         uint32_t writes = test_writes;
         uint8_t media = r.settings.state().media;
-        // While frozen, the hold restarts automatic gain as in stock.
-        const bool request = mode && no_input && !frozen;
+        // A Manual start that is refused leaves the gain alone and warns.
+        const bool request = mode && no_input && !state;
+        const bool refused = mode && no_input && state;
         for (int hold = 0; hold < 2; ++hold) {
           // The hold acts on release (#289), however long it lasts.
           r.Down(SWITCH_MEDIA);
@@ -1404,13 +1413,17 @@ void TestSelfPlayHold() {
             r.Tick(1, true);
           }
           CHECK(!r.ui.self_play_requested());
-          CHECK(r.gain.restarts == (request ? 0 : hold));
+          const bool restart = !request && !refused;
+          CHECK(r.gain.restarts == (restart ? hold : 0));
           r.Up(SWITCH_MEDIA);
           CHECK(r.ui.self_play_requested() == request);
-          CHECK(r.gain.restarts == (request ? 0 : hold + 1));
-          if (request) {
-            CHECK(r.settings.state().gain == 123 && test_writes == writes);
+          CHECK(r.gain.restarts == (restart ? hold + 1 : 0));
+          CHECK(r.settings.state().gain == (restart ? 0 : 123));
+          if (!restart) {
+            CHECK(test_writes == writes);
           }
+          CHECK((r.ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+              r.ui.gestures_.cue_.pulses == PULSE_DOUBLE) == refused);
           r.ui.ClearSelfPlayRequest();
           CHECK(!r.ui.self_play_requested());
           CHECK(r.settings.state().media == media);
@@ -1900,7 +1913,7 @@ void TestIgnoredSettingsSkipped() {
     r.Down(SWITCH_SEED);
     CHECK(bool(r.settings.state().monophonic_mode) == heard);
     CHECK(test_writes == writes + (heard ? 1 : 0));
-    CHECK(bool(r.ui.gestures_.cue_time()) == !heard);
+    CHECK(r.ui.gestures_.cue_active() == !heard);
     r.Up(SWITCH_SEED);
     r.Up(SWITCH_MEDIA);
   }
@@ -2921,7 +2934,7 @@ void TestOptionsIdleTimeout() {
     CHECK(r.ui.options_.preview_knob() == 1);
     CHECK(Idle(&r, 1980));
     CHECK(!Idle(&r, 20));
-    CHECK(r.ui.options_flash_time_);
+    CHECK(r.ui.options_flash_active_);
     r.Tick(10, true);
     CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
     CHECK(test_writes == writes);
@@ -4057,6 +4070,89 @@ void TestSimultaneousMediaFreeze() {
       r.Tick(25, true);
       CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == r.feedback);
     }
+  }
+}
+
+// The driver reports released() after seven polls, and a press from there
+// never passes through up().
+void ReleaseSevenPolls(Rig* r, Switch s) {
+  test_down[s] = false;
+  r->Tick(7, true);
+}
+
+// As in stock, each press of the partner while [A] stays held acts again, and
+// releasing [A] afterwards does nothing.
+void TestMediaChordRepeat() {
+  test_checker.Start("TestMediaChordRepeat");
+  const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
+  const ProfileFeature steps[] = {
+    FEATURE_PLAITS_BANK, FEATURE_RINGS_POLYPHONY
+  };
+  for (size_t i = 0; i < sizeof(synths) / sizeof(synths[0]); ++i) {
+    Rig r(false);
+    r.ui.set_synth_mode(true);
+    r.ui.set_playing_synth(synths[i]);
+    const int values = kFeatureDefinitions[steps[i]].values;
+    const int from = r.settings.FeatureValue(steps[i]);
+    const uint8_t media = r.settings.state().media;
+    r.Down(SWITCH_MEDIA);
+    for (int press = 1; press <= 3; ++press) {
+      r.Down(SWITCH_FREEZE);
+      ReleaseSevenPolls(&r, SWITCH_FREEZE);
+      CHECK(r.settings.FeatureValue(steps[i]) == (from + press) % values);
+    }
+    const uint32_t writes = test_writes;
+    const int restarts = r.gain.restarts;
+    r.Tick(1700, true);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.state().media == media);
+    CHECK(test_writes == writes);
+    CHECK(r.gain.restarts == restarts);
+    CHECK(!r.ui.freeze_button_state_);
+    r.Down(SWITCH_FREEZE);
+    r.Up(SWITCH_FREEZE);
+    CHECK(r.ui.freeze_button_state_);
+    CHECK(r.settings.FeatureValue(steps[i]) == (from + 3) % values);
+  }
+  Rig r(false);
+  const uint8_t media = r.settings.state().media;
+  const bool mono = r.settings.state().monophonic_mode;
+  r.Down(SWITCH_MEDIA);
+  for (int press = 1; press <= 3; ++press) {
+    r.Down(SWITCH_SEED);
+    CHECK(!r.ui.seed_button_state_);
+    ReleaseSevenPolls(&r, SWITCH_SEED);
+    CHECK(r.settings.state().monophonic_mode == (mono ^ (press & 1)));
+  }
+  r.Up(SWITCH_MEDIA);
+  CHECK(r.settings.state().media == media);
+}
+
+// A step chorded during a refusal warning shows its own confirmation.
+void TestMediaChordStepDuringWarning() {
+  test_checker.Start("TestMediaChordStepDuringWarning");
+  const SynthEngine synths[] = { SYNTH_PLAITS, SYNTH_RINGS };
+  const ProfileFeature steps[] = {
+    FEATURE_PLAITS_BANK, FEATURE_RINGS_POLYPHONY
+  };
+  for (size_t i = 0; i < sizeof(synths) / sizeof(synths[0]); ++i) {
+    Rig r(false);
+    r.ui.set_synth_mode(true);
+    r.ui.set_playing_synth(synths[i]);
+    const int next = r.settings.FeatureValue(steps[i]) + 1;
+    r.Down(SWITCH_MEDIA);
+    r.Down(SWITCH_SEED);  // Monophonic grains are refused in these synths.
+    CHECK(r.ui.gestures_.cue_.pulses == PULSE_DOUBLE);
+    r.Up(SWITCH_SEED);
+    r.Down(SWITCH_FREEZE);
+    CHECK(r.settings.FeatureValue(steps[i]) == next);
+    const Leds::Color color = synths[i] == SYNTH_PLAITS
+        ? r.ui.gestures_.plaits_bank_cues_[next].color
+        : kOptionColors[next];
+    CHECK(r.ui.gestures_.cue_.pulses == PULSE_STEADY);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_R] == color.r);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_G] == color.g);
+    CHECK(r.ui.leds_.intensity_[LED_MEDIA_B] == color.b);
   }
 }
 
@@ -5247,14 +5343,14 @@ void TestRefusalCueYieldsToPanic() {
   // A refusal cue already showing ends when the blink starts; the chord
   // during the blink is refused without one.
   r.ui.gestures_.WarnProcessor();
-  CHECK(r.ui.gestures_.cue_time());
+  CHECK(r.ui.gestures_.cue_active());
   r.ui.Panic();
   r.Down(SWITCH_MEDIA);
   r.Down(SWITCH_SEED);
   r.Up(SWITCH_SEED);
   r.Up(SWITCH_MEDIA);
   CHECK(r.settings.processor_mode() == PROCESSOR_GRANULAR);
-  CHECK(!r.ui.gestures_.cue_time());
+  CHECK(!r.ui.gestures_.cue_active());
   int lit = 0;
   for (int tick = 0; tick < 600; ++tick) {
     r.Tick(1, true);
@@ -5357,6 +5453,7 @@ void TestCueClampAfterTick() {
     }
     ++raised;
     CHECK(flashed_at && r.ui.options_flash_time_ == flashed_at);
+    CHECK(r.ui.options_flash_active_);
   }
   CHECK(raised > 4);
 }
@@ -6021,6 +6118,8 @@ int main() {
   TestMonophonicGesture();
   TestSimultaneousMediaSeed();
   TestSimultaneousMediaFreeze();
+  TestMediaChordRepeat();
+  TestMediaChordStepDuringWarning();
   TestAmountSavedByAction();
   TestAudioPatchDetection();
   TestFrozenStateChangeGuard();

@@ -31,6 +31,7 @@
 #include <cstring>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <vector>
 
 #include "beads/test/test_checker.h"
 
@@ -1328,23 +1329,76 @@ void TestMiswrittenBackup() {
   }
 }
 
-// PrepareState does any sector rewrite, so the State save after it never
-// erases.
-void TestPrepareState() {
-  test_checker.Start("TestPrepareState");
-  Wipe();
+// Saves the State until the next save would erase: finds that save, then
+// puts flash back and stops one short of it.
+void FillStateJournal() {
+  const std::vector<uint8_t> flash(kFlash, kFlash + 0x100000);
+  int saves = 0;
+  {
+    Rig r;
+    r.Boot();
+    const int erases = test_settings_erases;
+    while (test_settings_erases == erases && saves < 100000) {
+      CHECK(r.settings.SaveState());
+      ++saves;
+    }
+  }
+  memcpy(kFlash, &flash[0], flash.size());
   Rig r;
   r.Boot();
-  int rewrites = 0;
-  for (int i = 0; i < 20000 && rewrites < 2; ++i) {
-    int erases = test_settings_erases;
-    CHECK(r.settings.PrepareState());
-    rewrites += test_settings_erases != erases;
-    erases = test_settings_erases;
+  for (int i = 1; i < saves; ++i) {
     CHECK(r.settings.SaveState());
-    CHECK(test_settings_erases == erases);
   }
-  CHECK(rewrites == 2);
+}
+
+// The frozen flag's save, with the State journal full, rewrites the settings
+// sector. Power cut at each operation of it, mid-erase too: the State, options
+// and calibration still load, and so does the backup or nothing (ST AN3969).
+void TestCommitKeepsState() {
+  test_checker.Start("TestCommitKeepsState");
+  // The six erases, the audio and the header.
+  const int backup_ops = 6 + int(kAudio / 32) + 1;
+  int rewrites = 0;
+  for (int half = 0; half < 2; ++half) {
+    for (int after = 0; ; ++after) {
+      Wipe();
+      PersistentData calibration;
+      {
+        Rig r;
+        r.Boot();
+        r.settings.set_pitch_scale(PITCH_SCALE_PELOG);
+        CHECK(r.settings.SaveOptions());
+        // Marks the State: a lost one loads as zero.
+        r.settings.mutable_state()->gain = 17;
+        CHECK(r.settings.SaveState());
+        calibration = r.settings.persistent_data_;
+      }
+      FillStateJournal();
+      Rig r;
+      r.Boot();
+      processor.Configure(Processor::MEDIA_DIGITAL, false);
+      Fill(11);
+      const int erases = test_settings_erases;
+      test_budget = backup_ops + after;
+      test_half_erase = half;
+      const bool completed = r.Freeze(0);
+      test_half_erase = false;
+      rewrites += test_settings_erases != erases;
+      Rig next;
+      const bool loaded = next.Boot();
+      CHECK(next.settings.state().gain == 17);
+      CHECK(next.settings.pitch_scale() == PITCH_SCALE_PELOG);
+      CHECK(!memcmp(&next.settings.persistent_data_, &calibration,
+          sizeof(calibration)));
+      CHECK(!loaded || Restored(11));
+      if (completed) {
+        CHECK(loaded);
+        break;
+      }
+    }
+  }
+  // The commit did rewrite, and was cut inside it.
+  CHECK(rewrites > 2);
 }
 
 void OnUnmaskedRead(int) {
@@ -1470,6 +1524,6 @@ int main() {
   TestSupplyDropBackup();
   TestStagedOptionsKept();
   TestMiswrittenBackup();
-  TestPrepareState();
+  TestCommitKeepsState();
   return test_checker.failures() ? 1 : 0;
 }

@@ -30,6 +30,7 @@
 #define BEADS_BACKGROUND_BUFFER_BACKUP_H_
 
 #include "stmlib/stmlib.h"
+#include "stmlib/system/system_clock.h"
 
 namespace beads {
   
@@ -47,8 +48,10 @@ class BackgroundBufferBackup {
   bool Load();
   void Process(bool freeze_state);
   inline void set_suspended(bool suspended) { suspended_ = suspended; }
-  // For the audio interrupt, on a block with a sample without FREEZE.
-  inline void NoteRelease() { released_ = true; }
+  // Process() may not have run for a while: a FREEZE waits from now.
+  inline void RestartFreezeTimer() {
+    freeze_start_time_ = stmlib::system_clock.milliseconds();
+  }
   
   void EraseSector();
   void WriteBlock();
@@ -103,7 +106,6 @@ class BackgroundBufferBackup {
   bool save_started_;
   bool previous_freeze_state_;
   volatile bool retry_pending_;
-  volatile bool released_;
   // A thaw save refused for a low supply, retried once it recovers, up to
   // kMaxBackupRetries times, as backups are.
   bool thaw_pending_;

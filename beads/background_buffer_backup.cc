@@ -74,7 +74,6 @@ void BackgroundBufferBackup::Init(Processor* processor, Settings* settings) {
   previous_freeze_state_ = false;
   retry_count_ = 0;
   retry_pending_ = false;
-  released_ = false;
   thaw_pending_ = false;
   thaw_retries_ = 0;
   thaw_time_ = 0;
@@ -181,8 +180,7 @@ bool BackgroundBufferBackup::Valid(const BufferBackupHeader& header) const {
 
 bool BackgroundBufferBackup::SaveState(bool frozen) {
   settings_->mutable_state()->frozen = frozen;
-  // A release seen during a failed write stops its sector rewrite.
-  return settings_->SaveState(frozen ? &released_ : NULL);
+  return settings_->SaveState();
 }
 
 void BackgroundBufferBackup::RetryThaw() {
@@ -205,27 +203,13 @@ void BackgroundBufferBackup::SaveThaw() {
 
 void BackgroundBufferBackup::CommitSave() {
   retry_pending_ = true;  // Keep the save indicator active during the write.
-  // The slower writes first, so the look at released_ comes just before the
-  // flag.
-  const bool prepared = settings_->PrepareState();
-  if (!released_) {
-    if (prepared && SaveState(true)) {
-      retry_pending_ = false;
-      thaw_pending_ = false;
-      commit_pending_ = false;
-    } else {
-      settings_->mutable_state()->frozen = false;
-      ScheduleRetry();
-      // Cancelled for a release: boot still loads unfrozen. No thaw save,
-      // which would rewrite the settings sector for the failed word.
-      if (settings_->save_cancelled()) {
-        previous_freeze_state_ = false;
-      }
-    }
-  }
-  // The main loop misses a gate that drops and rises while it is busy.
-  if (released_) {
-    Process(false);
+  if (SaveState(true)) {
+    retry_pending_ = false;
+    thaw_pending_ = false;
+    commit_pending_ = false;
+  } else {
+    settings_->mutable_state()->frozen = false;
+    ScheduleRetry();
   }
 }
 
@@ -261,9 +245,6 @@ void BackgroundBufferBackup::EraseSector() {
       write_offset_ = 0;
       crc_ = 0;
       remaining_bytes_ = kDelayBufferSizeBits / 8;
-      // Cleared only here, before any audio is read: a release seen from now
-      // on can leave the backup stale.
-      released_ = false;
     }
   }
 }
@@ -345,8 +326,6 @@ void BackgroundBufferBackup::WriteBlock() {
         commit_pending_ = true;
         retry_count_ = 0;
         CommitSave();
-      } else if (released_) {
-        Process(false);
       }
       remaining_bytes_ = 0;
     }

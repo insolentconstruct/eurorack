@@ -123,11 +123,7 @@ class Settings {
   // False when the requested calibration rewrite did not complete.
   bool SavePersistentData();
   bool ReadPersistentData(PersistentData* data);
-  // A failed write is not recovered by a sector rewrite once *cancel is set.
-  bool SaveState(const volatile bool* cancel = NULL);
-  // Saves the options and does any sector rewrite first, so the next State
-  // save writes only the State.
-  bool PrepareState();
+  bool SaveState();
 
   // True when the current options are durable.
   bool SaveOptions();
@@ -311,11 +307,6 @@ class Settings {
   // The last State save was refused, in part, for a low supply.
   inline bool supply_refused() const {
     return chunk_storage_.supply_refused();
-  }
-
-  // The last State save stopped at its failed word, as cancel asked.
-  inline bool save_cancelled() const {
-    return chunk_storage_.save_cancelled();
   }
 
   // The newest options or State are only in sector 13's staging area until

@@ -278,10 +278,8 @@ class ChunkStorage {
     return !locked_;
   }
 
-  bool SaveState(bool* skipped_for_low_supply = NULL,
-      const volatile bool* cancel = NULL) {
+  bool SaveState(bool* skipped_for_low_supply = NULL) {
     save_readings_ = low_readings_;
-    save_cancelled_ = false;
     if (locked() || refused_state_chunk_index_ == 1) {
       return false;  // Slot 1 refused after a rewrite: in RAM until power-up.
     }
@@ -292,7 +290,13 @@ class ChunkStorage {
       return false;  // Kept in RAM; the next save writes it.
     }
     const uint32_t address = chunk_address(next_state_chunk_index_);
-    if (StateNeedsRewrite()) {
+    const size_t size = ChunkSize<StateData>();
+    // Do not append in a gap ahead of data stock could read or fault on,
+    // nor where a copy in the mirror overrides the sector.
+    if (address + size > FLASH_STORAGE_LAST ||
+        (address + 2 * size <= FLASH_STORAGE_LAST &&
+            !Flash::IsBlank(address + size, size)) ||
+        !StateInSector()) {
       return RewriteSector();
     } else {
       HAL_FLASH_Unlock();
@@ -312,14 +316,6 @@ class ChunkStorage {
           !SupplyHeld(readings)) {
         return false;
       }
-      // Unless the record reads back whole after all, boot keeps the State
-      // before it.
-      StateData written;
-      if (cancel && *cancel &&
-          ReadChunk(address, &written) != CHUNK_VALID) {
-        save_cancelled_ = true;
-        return false;
-      }
       const uint16_t refused = next_state_chunk_index_;
       if (!RewriteSector()) {
         return false;
@@ -327,15 +323,6 @@ class ChunkStorage {
       refused_state_chunk_index_ = refused;
       return true;
     }
-  }
-
-  // Rewrites the sector now if the next State save would, so that save is
-  // one append. False when that rewrite did not happen.
-  bool PrepareState() {
-    if (refused_state_chunk_index_ == 1 || locked() || !StateNeedsRewrite()) {
-      return true;  // Nothing to do, or the save itself refuses.
-    }
-    return !SupplyLow() && RewriteSector();
   }
 
   bool SavePersistentData() {
@@ -475,9 +462,6 @@ class ChunkStorage {
     StateCopy copy;
     return StagedWins(&staged) || (PendingCopy(&copy) && CopyStaged());
   }
-
-  // The last State save stopped at its failed word, as cancel asked.
-  inline bool save_cancelled() const { return save_cancelled_; }
 
   // The last State save was refused, in part, for a low supply.
   inline bool supply_refused() const {
@@ -666,17 +650,6 @@ class ChunkStorage {
     Trailer trailer;
     return ReadCalibration(MIRROR_BASE, &mirror, &trailer) == CHUNK_VALID && \
         trailer.marker == MIRROR_MARKER ? trailer.generation : 0;
-  }
-
-  // Not an append in a gap ahead of data stock could read or fault on, nor
-  // where a copy in the mirror overrides the sector.
-  bool StateNeedsRewrite() {
-    const uint32_t address = chunk_address(next_state_chunk_index_);
-    const size_t size = ChunkSize<StateData>();
-    return address + size > FLASH_STORAGE_LAST ||
-        (address + 2 * size <= FLASH_STORAGE_LAST &&
-            !Flash::IsBlank(address + size, size)) ||
-        !StateInSector();
   }
 
   // True when settings holds the newest State. Compare generations for
@@ -1259,7 +1232,6 @@ class ChunkStorage {
   // Low supply readings since power-up, and at the last State save's start.
   uint32_t low_readings_;
   uint32_t save_readings_;
-  bool save_cancelled_;
   // Damaged storage found at power-up: nothing is erased or programmed
   // until a repair succeeds.
   bool locked_;
