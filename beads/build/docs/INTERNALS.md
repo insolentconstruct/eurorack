@@ -469,7 +469,9 @@ SEED state (#290). Synth grain clocks use the same choices;
 delay has no grain clock, so Off, Sync and Add all give the clocked delay
 and only Ignore runs on knob timing (#574). The delay clock does not count
 during knob timing or grain playback, so after either the next SEED edge or
-tap only starts a period and the second sets it (#593). Any queued change
+tap only starts a period and the second sets it (#593). An unlatched replug
+stays on clock timing, so, as stock, its first edge can measure from the last
+edge or tap, if under 4 s ago. Any queued change
 is dropped and the base period holds until then, while DENSITY's ratio
 applies to it at once, as with Off. A clock period at SEED within 1 ms of
 the held one then leaves it, as stock's jitter filter does; taps apply
@@ -480,7 +482,8 @@ latch fade, clock timing renders through its 10 ms fade-out, so a shorter
 interruption does not restart: the period is still real elapsed time,
 though an edge in the gap is missed. Grain playback before the
 clock has first run, as at power-on, is as stock. In spectral mode,
-Sync and Add behave like stock: cable gates pass through. Choose any options
+Sync and Add give OUT R the grain clock's gates and a gate at each edge (#581).
+Choose any options
 page slot or a Fixed Hygrostat value. TIME Scan applies only to granular
 playback with TIME CV unpatched. The attenurandomizer sets signed speed: noon
 stops, clockwise moves forwards, counter-clockwise backwards; full travel scans
@@ -658,10 +661,11 @@ This adds a value to ID 32 without changing Stock or Gentle.
 
 Hygrostat feature ID 51 chooses Stock, /2, /4, /8 or /16 (#29). When OUT R
 carries grain triggers, it passes the first grain's gate, then every chosen
-number of grains; accepted gates keep their original width. It changes only
+number of grains; accepted gates keep their original width, apart from the 1 ms
+hold on added grains (#581). It changes only
 OUT R, not the grain timing, recording or audio mix. The divider keeps its place between
-audio blocks while trigger output is on. Delay, spectral and synths keep
-the stock output. Chosen at power-on, Fixed only, with no panel slot or
+audio blocks while trigger output is on. The divider does not apply to delay,
+spectral or synths. Chosen at power-on, Fixed only, with no panel slot or
 saved byte; Off and omitted entries select Stock.
 
 ### Reverb input

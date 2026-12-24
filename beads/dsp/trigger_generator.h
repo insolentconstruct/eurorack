@@ -53,6 +53,7 @@ class TriggerGenerator {
   struct Output {
     bool trigger;
     bool gate;
+    bool added;  // A Sync, Add or attack grain starts here.
     float fractional_sample;
     float regularity;
     float phase;
@@ -69,14 +70,34 @@ class TriggerGenerator {
   }
 
   // A block held silent counts toward a tracked clock's timeout, from an
-  // edge seen in it (edge samples before its end) if any.
+  // edge seen in it (edge samples before its end) if any. A held OUT R gate
+  // is dropped, as no output is written.
   inline void Hold(size_t size, int edge) {
+    hold_ = 0;
     if (audio_rate_) {
       held_ = edge ? edge - elapsed_since_last_pulse_ : held_ + int(size);
       if (elapsed_since_last_pulse_ + held_ >= 4 * audio_rate_interval_) {
         EndClockTracking();
       }
     }
+  }
+
+  // OUT R no longer gives this generator's gates (audio output, delay taps or
+  // another engine): a held gate must not be finished later.
+  inline void DropGate() { hold_ = 0; }
+
+  // OUT R: the gate, held at least 1 ms from an added grain (#581). Called
+  // after any gating of it, so a rejected edge cannot cut an accepted gate,
+  // and only while OUT R gives gates, with DropGate() otherwise.
+  inline bool StretchGate(bool added, bool gate) {
+    if (added && gate) {
+      hold_ = min_gate_length_;
+    }
+    if (!hold_) {
+      return gate;
+    }
+    --hold_;
+    return true;
   }
   
   void Render(
@@ -86,9 +107,20 @@ class TriggerGenerator {
       float linear_fm,
       float exponential_fm,
       Output* out,
-      size_t size);
+      size_t size,
+      bool attack = false);
   
  private:
+  // The clock or divider alone, without the added grains.
+  void RenderClock(
+      SeedButtonState seed_button_state,
+      const stmlib::GateFlags* external_input,
+      float density,
+      float linear_fm,
+      float exponential_fm,
+      Output* out,
+      size_t size);
+
   void RenderPulseTrain(
       const stmlib::GateFlags* gate_flags,
       float frequency,
@@ -121,6 +153,9 @@ class TriggerGenerator {
   int elapsed_since_last_pulse_;
   // Samples held silent since the last edge, counted for the timeout only.
   int held_;
+  // Samples OUT R stays high after an added grain.
+  int min_gate_length_;
+  int hold_;
 
   int divider_reset_interval_;
   int default_reset_interval_;

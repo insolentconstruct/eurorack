@@ -93,6 +93,12 @@ bool EngineTransition::RetryCodec() {
 
 void EngineTransition::Pause() {
   codec_->Pause();
+  __asm volatile("" ::: "memory");
+  // A held OUT R gate must not finish after the resume (#581).
+  processor_->DropGate();
+  synth_->DropGate();
+  plaits_synth_->DropGate();
+  rings_synth_->DropGate();
 }
 
 void EngineTransition::SetReverbCharacter(
@@ -132,8 +138,7 @@ void EngineTransition::TakeBank(SynthEngine owner) {
 void EngineTransition::SwapPaused(SynthEngine owner, SynthEngine playing,
     Codec::FillBufferCallback callback) {
   if (codec_running_) {
-    codec_->Pause();
-    __asm volatile("" ::: "memory");
+    Pause();
   }
   if (owner == SYNTH_SILENT) {
     rings_synth_->Configure();

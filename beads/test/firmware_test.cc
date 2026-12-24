@@ -3466,6 +3466,229 @@ void TestDelaySeedLatchModes() {
   test_seed_input = false;
 }
 
+// True if OUT R is a high gate anywhere in the last block.
+bool GateHigh(const Rig& r) {
+  for (size_t i = 0; i < codec.block_size_; ++i) {
+    if (std::abs(r.out[i].r) > (1 << 28)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// OUT R holds a Sync or Add edge for 1 ms in every engine with grains or
+// notes (#581). Without the latch, it follows a short SEED pulse as stock.
+// A held gate is not left over after audio output or an engine swap.
+void TestOutputGateMinimumLength() {
+  test_checker.Start("TestOutputGateMinimumLength");
+  // 4 is granular with processor options on, 5 with OUT R divided by 2.
+  for (int variant = 0; variant < 6; ++variant) {
+    const int engine = variant < 4 ? variant : 0;
+    int longest[3];
+    for (int mode = 0; mode < 3; ++mode) {
+      Rig r(false, engine > 0);
+      r.seed_patched = true;
+      const SynthEngine wanted = engine == 3 ? SYNTH_RINGS :
+          (engine == 2 ? SYNTH_PLAITS : SYNTH_BEADS);
+      settings.set_synth(wanted);
+      settings.mutable_state()->gate_output_mode = 1;
+      settings.SaveState();
+      r.Reboot(false);
+      if (engine == 3) {
+        // Rings plays through the host core, as in TestRingsSynthOwnership.
+        rings_synth.set_entries(&HostInit, &HostConfigure, &HostRender);
+        playable_synths = SynthMask(true, true, true);
+        ui.set_playable_synths(playable_synths);
+        playing_synth = EffectiveSynth(ui.synth(), playable_synths);
+      }
+      if (engine) {
+        r.StartAutomatic();
+        CHECK(synth_mode && playing_synth == wanted);
+      } else {
+        r.Settle();
+      }
+      if (variant == 4) {
+        processor.set_gentle_mix(true);
+      } else if (variant == 5) {
+        processor.set_output_division(2);
+      }
+      ui.seed_button_locked_ = mode > 0;
+      // Off, Sync and Add; unlatched first.
+      settings.SetFeatureValue(FEATURE_SEED_LATCH, mode ? mode + 1 : 0);
+      SysTick_Handler();
+      r.Settle();
+      int run = 0;
+      longest[mode] = 0;
+      for (int block = 0; block < 600; ++block) {
+        test_seed_input = block % 100 == 50;
+        r.Block();
+        for (size_t i = 0; i < codec.block_size_; ++i) {
+          run = std::abs(r.out[i].r) > (1 << 28) ? run + 1 : 0;
+          longest[mode] = std::max(longest[mode], run);
+        }
+      }
+      // Interrupted as its gate starts: 0 by audio output, 1 by the call an
+      // engine swap makes.
+      for (int interrupt = 0; mode && interrupt < 2; ++interrupt) {
+        bool high = false;
+        for (int block = 0; block < 600 && !high; ++block) {
+          test_seed_input = block % 100 == 50;
+          r.Block();
+          high = GateHigh(r);
+        }
+        CHECK(high);
+        test_seed_input = false;
+        if (interrupt) {
+          transition.EndClockTracking();
+        } else {
+          settings.mutable_state()->gate_output_mode = 0;
+          for (int block = 0; block < 100; ++block) {
+            r.Block();
+          }
+          settings.mutable_state()->gate_output_mode = 1;
+        }
+        bool left_over = false;
+        for (int block = 0; block < 100; ++block) {
+          r.Block();
+          left_over |= GateHigh(r);
+        }
+        CHECK(!left_over);
+      }
+    }
+    printf("variant %d: OUT R longest gate %d, Sync %d, Add %d samples\n",
+        variant, longest[0], longest[1], longest[2]);
+    rings_synth.set_entries(NULL, NULL, NULL);
+    CHECK(longest[1] >= 48 && longest[2] >= 48);
+    CHECK(longest[0] > 0 && longest[0] < 48);
+  }
+}
+
+// A Sync gate still held when a reverb character change or a Rings
+// reconfigure pauses the codec does not finish after the resume (#581).
+void TestPauseDropsHeldGate() {
+  test_checker.Start("TestPauseDropsHeldGate");
+  extern float& reverb_style_gain;
+  // A reverb character change in each engine, then a Rings reconfigure.
+  for (int variant = 0; variant < 5; ++variant) {
+    const int engine = variant < 4 ? variant : 3;
+    const bool reconfigure = variant == 4;
+    const SynthEngine wanted = engine == 3 ? SYNTH_RINGS :
+        (engine == 2 ? SYNTH_PLAITS : SYNTH_BEADS);
+    Rig r(false, engine > 0);
+    r.seed_patched = true;
+    // Its probe would move FEEDBACK between Rings' zones.
+    r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
+    settings.set_synth(wanted);
+    settings.mutable_state()->gate_output_mode = 1;
+    settings.SaveState();
+    r.Reboot(false);
+    if (engine == 3) {
+      rings_synth.set_entries(&HostInit, &HostConfigure, &HostRender);
+      playable_synths = SynthMask(true, true, true);
+      ui.set_playable_synths(playable_synths);
+      playing_synth = EffectiveSynth(ui.synth(), playable_synths);
+    }
+    if (engine) {
+      r.StartAutomatic();
+      CHECK(synth_mode && playing_synth == wanted);
+    }
+    ui.seed_button_locked_ = true;
+    settings.SetFeatureValue(FEATURE_SEED_LATCH, 2);
+    SysTick_Handler();
+    r.Settle();
+    const uint32_t configured = configure_calls;
+    if (reconfigure) {
+      settings.SetFeatureValue(FEATURE_RINGS_POLYPHONY, 2);
+    } else {
+      settings.SetFeatureValue(FEATURE_REVERB, REVERB_PLATE);
+      ui.LoadOptions();
+    }
+    // Single passes: RunMainLoop() would finish the fade itself.
+    for (int i = 0; i < 400 && !transition.codec_fade_; ++i) {
+      MainLoopStep();
+      r.Block();
+      SysTick_Handler();
+    }
+    CHECK(transition.codec_fade_ && !transition.faded_out());
+    // Edges under 1 ms apart hold the gate through the fade.
+    for (int i = 0; i < 96 && !transition.faded_out(); ++i) {
+      // SEED arrives 10 blocks late: none sent in the last 11, so none is
+      // still on its way at the pause.
+      test_seed_input = (i & 1) &&
+          reverb_style_gain > 11.5f * kReverbStyleFadeStep;
+      r.Block();
+    }
+    test_seed_input = false;
+    CHECK(transition.faded_out());
+    const TriggerGenerator* generators[] = { &processor.trigger_generator_,
+        &synth.trigger_generator_, &plaits_synth.trigger_generator_,
+        &rings_synth.trigger_generator_ };
+    CHECK(generators[engine]->hold_ > 0);
+    MainLoopStep();
+    CHECK(!transition.codec_fade_);
+    CHECK(reconfigure ? configure_calls == configured + 1
+        : transition.reverb_character() == REVERB_PLATE);
+    bool left_over = false;
+    for (int block = 0; block < 100; ++block) {
+      r.Block();
+      for (size_t i = 0; i < codec.block_size_; ++i) {
+        left_over |= r.out[i].r != 0;
+      }
+    }
+    CHECK(!left_over);
+    rings_synth.set_entries(NULL, NULL, NULL);
+  }
+}
+
+// A held gate is output, so it restarts the automatic start's idle timer for
+// longer: by 1 ms at most (#581).
+void TestHeldGateDelaysAutomaticStart() {
+  test_checker.Start("TestHeldGateDelaysAutomaticStart");
+  int latest = 0;
+  int longest = 0;
+  // The pulse at each block of a millisecond.
+  for (int phase = 0; phase < 4; ++phase) {
+    int fired[2];
+    for (int held = 0; held < 2; ++held) {
+      Rig r(false, true);
+      r.seed_patched = true;
+      settings.mutable_state()->gate_output_mode = 1;
+      ui.seed_button_locked_ = true;
+      settings.SetFeatureValue(FEATURE_SEED_LATCH, 2);
+      SysTick_Handler();
+      r.Settle();
+      if (!held) {
+        processor.trigger_generator_.min_gate_length_ = 1;
+      }
+      int onset = 0;
+      int block = 0;
+      for (; block < 41000 && !transition.codec_fade_; ++block) {
+        test_seed_input = block == phase;
+        r.Block();
+        if (!onset && GateHigh(r)) {
+          onset = block;
+        }
+        if (block % 4 == 3) {
+          SysTick_Handler();
+        }
+        MainLoopStep();
+      }
+      CHECK(onset && transition.codec_fade_ && !synth_mode);
+      fired[held] = block - 1;
+      if (held) {
+        longest = std::max(longest, fired[held] - onset);
+      }
+    }
+    CHECK(fired[1] >= fired[0]);
+    latest = std::max(latest, fired[1] - fired[0]);
+  }
+  printf("held gate: automatic start %d blocks after the unstretched one, "
+      "%d after the gate rises\n", latest, longest);
+  // Four blocks a millisecond: 10 s + 1 ms.
+  CHECK(latest <= 4);
+  CHECK(longest <= 40004);
+}
+
 // The delay latch fade is a profile choice; Off or omitted keeps stock.
 void TestSeedLatchFadeProfile() {
   test_checker.Start("TestSeedLatchFadeProfile");
@@ -7582,6 +7805,9 @@ int main() {
   TestSeedReplugDiscardsDelayedGate();
   TestSeedLatchPatched();
   TestDelaySeedLatchModes();
+  TestOutputGateMinimumLength();
+  TestPauseDropsHeldGate();
+  TestHeldGateDelaysAutomaticStart();
   TestAttackTriggers();
   TestAttackTriggersPatched();
   TestSnapAfterThaw();

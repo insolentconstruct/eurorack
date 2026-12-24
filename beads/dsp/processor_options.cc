@@ -407,6 +407,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       : 1.0f;
   if (delay_mode) {
     trigger_generator_.EndClockTracking();
+    trigger_generator_.DropGate();
     const bool free_running = seed_button_state == SEED_BUTTON_STATE_IGNORE;
     if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
       delay_controller_.RenderCrossfade(
@@ -445,8 +446,8 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
         (1.0f - expo_fm_amount) * density.cv,
         expo_fm_amount * density.cv,
         triggers,
-        size);
-    AddAttackTrigger(triggers);
+        size,
+        attack_trigger_);
     for (size_t i = 0; i < size; ++i) {
       gate_out[i] = triggers[i].gate;
     }
@@ -603,8 +604,12 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     }
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = gate_out[i] ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          grain_triggers && grain_triggers[i].added, gate_out[i])
+          ? -0.8f : 0.0f;
     }
+  } else {
+    trigger_generator_.DropGate();
   }
 }
 
