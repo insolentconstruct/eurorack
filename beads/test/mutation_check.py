@@ -1882,12 +1882,23 @@ cases = [
     '      return false;',
     '            Sector<8>::start + kFlashWordSize + uint32_t(i), block, size)) {\n'
     '      return true;'),
+  ('TestFailedBackupLed', 'firmware', 'beads/background_buffer_backup.cc',
+    '      if (Flash::Read(Sector<8>::start, &header',
+    '      remaining_bytes_ = 0;\n'
+    '      if (Flash::Read(Sector<8>::start, &header'),
+  # The settings sector erased before its State is copied.
+  ('TestCommitKeepsState', 'backup', 'beads/settings_storage.h',
+    '} else if (SectorHoldsState() && !AppendCopy(state, generation)) {',
+    '} else if (false) {'),
+  ('TestMiswrittenBackup', 'backup', 'beads/background_buffer_backup.cc',
+    '          Valid(header)) {',
+    '          true) {'),
   ('TestFrozenNoReads', 'backup', 'beads/background_buffer_backup.cc',
     '        saved_trimmed_frames_ = header.trimmed_frames;\n        *processor_',
     '        saved_trimmed_frames_ = 0;\n        *processor_'),
   ('TestFrozenTrimBackup', 'backup', 'beads/background_buffer_backup.cc',
-    '      saved_trimmed_frames_ = header.trimmed_frames;\n      // The buffer',
-    '      saved_trimmed_frames_ = 0;\n      // The buffer'),
+    '        saved_trimmed_frames_ = header.trimmed_frames;\n        // The buffer',
+    '        saved_trimmed_frames_ = 0;\n        // The buffer'),
   ('TestStaleFlags', 'backup', 'beads/background_buffer_backup.cc',
     '    Flash::ClearErrors();\n'
     '    if (HAL_FLASHEx_Erase(&erase_params, &sector_error) == HAL_OK && \\',
