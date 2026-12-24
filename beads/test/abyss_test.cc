@@ -462,7 +462,8 @@ void TestFrozenDc(int rate) {
 
 // Largest second difference of the output, a step detector for a smooth input.
 // which: 0 nothing moves, 1 SHAPE walk, 2 SIZE walk, 3 SIZE knob jumps,
-// 4 TIME and SIZE jump with Gravity fully CCW, 5 SHAPE jumps end to end.
+// 4 TIME and SIZE jump with Gravity fully CCW, 5 SHAPE jumps end to end,
+// 6 Gravity jumps between noon and fully CW.
 float Roughness(int which) {
   Abyss abyss;
   InitAbyss(&abyss, 48000);
@@ -485,6 +486,7 @@ float Roughness(int which) {
     if (which == 2) c.decay = p.value(&walk, 12, 1.0f, true);
     if (which == 3) c.decay = (n / 24000) & 1 ? 1.0f : 0.2f;
     if (which == 5) c.drift = (n / 24000) & 1 ? 1.0f : 0.0f;
+    if (which == 6) c.gravity = (n / 24000) & 1 ? 1.0f : 0.5f;
     if (which == 4) {
       c.gravity = 0.0f;
       c.room = c.decay = (n / 24000) & 1 ? 1.0f : 0.2f;
@@ -523,6 +525,8 @@ void TestAbyssRamp() {
   CHECK(Roughness(4) < 1e-3f);
   // Slewed depth gives 6e-5 at a SHAPE jump; ramped over one block, 2e-3.
   CHECK(Roughness(5) < 3e-4f);
+  // Gravity's depth is slewed too.
+  CHECK(Roughness(6) < 3e-4f);
 }
 
 // A call without frames changes nothing: the next block still ramps.

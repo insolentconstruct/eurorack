@@ -147,6 +147,7 @@ void Abyss::Init(
   depth_ = 0.0f;
   fill(gain_, gain_ + kLines, 0.0f);
   gravity_gain_ = 1.0f;
+  gravity_depth_ = 0.0f;
   was_frozen_ = false;
   write_ = 0;
   pitch_write_ = 0;
@@ -300,10 +301,11 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     length[i] = line_time[i] * sample_rate_;
     phase_step[i] = drift_rate[i] * (0.3f + 2.7f * c.drift) * seconds;
   }
-  // Depth and gains move the output directly: slew the depth and ramp the
+  // Depths and gains move the output directly: slew the depths and ramp the
   // gains over the block.
   if (first_block) {
     depth_ = depth;
+    gravity_depth_ = gravity_depth;
     copy(gain, gain + kLines, gain_);
   }
   const float ramp = 1.0f / float(size);
@@ -438,8 +440,9 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float inverse = bloom * cutoff;
     const float envelope = gravity < 0.0f ? bloom * bloom : inverse * inverse;
     ONE_POLE(gravity_gain_, envelope, control_slew_);
+    ONE_POLE(gravity_depth_, gravity_depth, control_slew_);
     const float wet = wet_ * (1.0f - feedback_input *
-        gravity_depth * (1.0f - gravity_gain_));
+        gravity_depth_ * (1.0f - gravity_gain_));
     out[i].l = (1.0f - wet_) * in[i].l + wet * wet_l;
     out[i].r = (1.0f - wet_) * in[i].r + wet * wet_r;
     was_frozen_ = freeze[i];
