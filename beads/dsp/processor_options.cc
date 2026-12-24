@@ -438,7 +438,6 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       gate_out[i] = taps[i].gate;
     }
   } else {
-    delay_controller_.EndClockTracking();
     trigger_generator_.Render(
         seed_button_state,
         seed_input,

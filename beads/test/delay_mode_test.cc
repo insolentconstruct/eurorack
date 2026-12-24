@@ -742,194 +742,6 @@ void TestDelaySeedLatchClock() {
   }
 }
 
-// A latched delay with its clock-timed length, to drive edge by edge.
-struct HandoffRig {
-  explicit HandoffRig(int options) : patched(false) {
-    r.processor.set_delay_crossfade(options & 1);
-    r.processor.set_unity_feedback(options & 2);
-    r.processor.set_seed_latch_fade(options & 4);
-    r.processor.delay_mode_transition_ = -0.0001f;
-    r.mix.feedback = 0.82f;
-    r.parameters.shape.base = 0.5f;
-    r.density.base = 0.30f;
-    Run(SEED_BUTTON_STATE_LOCKED, 4000);
-    patched = true;
-    std::fill(&rise[0], &rise[12], stmlib::GATE_FLAG_HIGH);
-    rise[0] = stmlib::GateFlags(
-        stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING);
-  }
-
-  // Blocks without an edge.
-  void Run(SeedButtonState seed, int blocks) {
-    r.seed = seed;
-    r.seed_input = patched ? kSeedLow : NULL;
-    for (int i = 0; i < blocks; ++i) {
-      r.Block(&audio);
-    }
-  }
-
-  // A block with an edge, after blocks without.
-  void Edge(SeedButtonState seed, int after) {
-    Run(seed, after);
-    r.seed_input = rise;
-    r.Block(&audio);
-  }
-
-  float interval() const {
-    const DelayClock& c = r.processor.delay_controller_.test_clock();
-    return c.interval(c.new_interval_index());
-  }
-
-  // The delay of the newest period's first tap, in samples.
-  float tap_delay() const {
-    const DelayController& d = r.processor.delay_controller_;
-    const int i = d.test_clock().new_interval_index() *
-        DelayController::NUM_HEADS;
-    return 1.0f / d.tap_envelope_[i].phase_increment_;
-  }
-
-  Rig r;
-  bool patched;
-  stmlib::GateFlags rise[12];
-  std::vector<float> audio;
-};
-
-// Returning to clock timing, the base period holds, with DENSITY's ratio
-// applied at once. The first edge only starts a period and the second sets it
-// (#593), with each SEED latch option that uses the clock.
-void TestDelayClockRestart() {
-  test_checker.Start("TestDelayClockRestart");
-  // As measured in #593: from knob timing to Off, an edge 1200 samples
-  // later read as a 1201 sample period.
-  HandoffRig measured(0);
-  const float knob = measured.interval();
-  // On the knob the tap is at the base period; on the clock, at this
-  // DENSITY, at half of it from the first block.
-  CHECK(fabsf(measured.tap_delay() - knob) < 1.0f);
-  measured.Run(SEED_BUTTON_STATE_LOCKED, 1);
-  CHECK(measured.interval() == knob);
-  CHECK(fabsf(measured.tap_delay() - 0.5f * knob) < 1.0f);
-  measured.Edge(SEED_BUTTON_STATE_LOCKED, 99);
-  measured.Run(SEED_BUTTON_STATE_LOCKED, 100);
-  printf("First edge: %.0f -> %.0f\n", knob, measured.interval());
-  CHECK(measured.interval() == knob);
-  measured.Edge(SEED_BUTTON_STATE_LOCKED, 1899);
-  measured.Run(SEED_BUTTON_STATE_LOCKED, 100);
-  CHECK(measured.interval() == 24000.0f);
-  const SeedButtonState seeds[] = {
-    SEED_BUTTON_STATE_LOCKED, SEED_BUTTON_STATE_SYNC, SEED_BUTTON_STATE_ADD
-  };
-  for (int options = 0; options < 8; ++options) {
-    for (int mode = 0; mode < 3; ++mode) {
-      // Leaves Ignore, a replugged cable or grain playback, then an edge
-      // 1200 samples later, as measured in #593.
-      for (int route = 0; route < 3; ++route) {
-        const SeedButtonState seed = seeds[mode];
-        HandoffRig h(options);
-        h.Edge(seed, 100);
-        h.Edge(seed, 1999);
-        h.Edge(seed, 1999);
-        h.Run(seed, 100);
-        CHECK(h.interval() == 24000.0f);
-        if (route == 0) {
-          h.Run(SEED_BUTTON_STATE_IGNORE, 4000);
-        } else if (route == 1) {
-          h.patched = false;
-          h.Run(SEED_BUTTON_STATE_LOCKED, 4000);
-          h.patched = true;
-        } else {
-          h.r.parameters.size.base = 0.5f;
-          h.Run(seed, 8000);
-          CHECK(h.r.processor.delay_mode_transition_ <= 0.0f);
-          h.r.parameters.size.base = 65535.0f / 65536.0f;
-          while (h.r.processor.delay_mode_transition_ <= 0.0f) {
-            h.Run(seed, 1);
-          }
-        }
-        const float held = h.interval();
-        h.Run(seed, 50);
-        CHECK(h.interval() == held);
-        CHECK(fabsf(h.tap_delay() - 0.5f * held) < 1.0f);
-        h.Edge(seed, 100);
-        h.Run(seed, 100);
-        printf("Options %d, mode %d, route %d: first edge %.0f -> %.0f\n",
-            options, mode, route, held, h.interval());
-        CHECK(h.interval() == held);
-        // A new period, so the second edge has to set it.
-        h.Edge(seed, 899);
-        h.Run(seed, 100);
-        CHECK(h.interval() == 12000.0f);
-      }
-    }
-  }
-}
-
-// A press on the first delay block after grains is a tap, and only two taps
-// are needed for a new time (#593).
-void TestDelayClockTapAfterGrains() {
-  test_checker.Start("TestDelayClockTapAfterGrains");
-  for (int options = 0; options < 8; ++options) {
-    HandoffRig h(options);
-    h.patched = false;
-    h.Run(SEED_BUTTON_STATE_OFF, 100);
-    for (int tap = 0; tap < 3; ++tap) {
-      h.Run(SEED_BUTTON_STATE_ON, 100);
-      h.Run(SEED_BUTTON_STATE_OFF, 1900);
-    }
-    CHECK(h.interval() == 24000.0f);
-    h.r.parameters.size.base = 0.5f;
-    h.Run(SEED_BUTTON_STATE_OFF, 8000);
-    h.r.parameters.size.base = 65535.0f / 65536.0f;
-    // SEED is already down when delay mode returns.
-    while (h.r.processor.delay_mode_transition_ <= 0.0f) {
-      h.Run(SEED_BUTTON_STATE_ON, 1);
-    }
-    h.Run(SEED_BUTTON_STATE_ON, 10);
-    h.Run(SEED_BUTTON_STATE_OFF, 999);
-    h.Run(SEED_BUTTON_STATE_ON, 1);
-    h.Run(SEED_BUTTON_STATE_OFF, 100);
-    printf("Options %d: tapped %.0f\n", options, h.interval());
-    CHECK(fabsf(h.interval() - 12120.0f) <= 24.0f);
-    // Unlike a clock edge, a tap applies within 1 ms of the held time too.
-    const float tapped = h.interval();
-    h.Run(SEED_BUTTON_STATE_OFF, 911);
-    h.Run(SEED_BUTTON_STATE_ON, 1);
-    h.Run(SEED_BUTTON_STATE_OFF, 100);
-    CHECK(h.interval() > tapped && h.interval() < tapped + 12.0f);
-  }
-}
-
-// A change queued before the clock stops is dropped: the time holds, and a
-// period within 1 ms of it then leaves it, as stock's jitter filter does.
-void TestDelayClockRestartQueued() {
-  test_checker.Start("TestDelayClockRestartQueued");
-  for (int options = 0; options < 8; ++options) {
-    HandoffRig h(options);
-    h.Run(SEED_BUTTON_STATE_SYNC, 100);
-    for (int i = 0; i < 3; ++i) {
-      h.Edge(SEED_BUTTON_STATE_SYNC, 1999);
-    }
-    // The second of these waits for the first one's crossfade.
-    h.Edge(SEED_BUTTON_STATE_SYNC, 1199);
-    h.Edge(SEED_BUTTON_STATE_SYNC, 499);
-    h.Run(SEED_BUTTON_STATE_IGNORE, 4000);
-    const float held = h.interval();
-    // Past the latch fade: no queued change starts a crossfade.
-    h.Run(SEED_BUTTON_STATE_SYNC, 50);
-    CHECK(h.r.processor.delay_controller_.test_clock().fade() == 1.0f);
-    h.Run(SEED_BUTTON_STATE_SYNC, 3950);
-    CHECK(h.interval() == held);
-    const int blocks = int(held / 12.0f + 0.5f);
-    h.Edge(SEED_BUTTON_STATE_SYNC, 0);
-    h.Edge(SEED_BUTTON_STATE_SYNC, blocks - 1);
-    h.Run(SEED_BUTTON_STATE_SYNC, 100);
-    printf("Options %d: held %.0f, measured %.0f\n",
-        options, held, h.interval());
-    CHECK(fabsf(held - float(blocks * 12)) < 48.0f);
-    CHECK(h.interval() == held);
-  }
-}
-
 // Off, the profile default, keeps the stock switch and its pop.
 void TestSeedLatchFadeOff() {
   test_checker.Start("TestSeedLatchFadeOff");
@@ -953,7 +765,7 @@ void TestSeedLatchFadeOff() {
 void TestSeedLatchFadeTaps() {
   test_checker.Start("TestSeedLatchFadeTaps");
   // SEED edges during the fade-out toward tapped timing are not recorded,
-  // and tapped timing starts a new period measurement (#593).
+  // and the tap counter only runs while tapped timing is rendered.
   Rig edges;
   PrepareTappedDelay(&edges, Processor::MEDIA_DIGITAL, 0);
   edges.seed = SEED_BUTTON_STATE_LOCKED;
@@ -961,6 +773,7 @@ void TestSeedLatchFadeTaps() {
   const DelayController& e = edges.processor.delay_controller_;
   CHECK(!e.test_synchronized());
   DelayClock* clock = const_cast<DelayClock*>(&e.test_clock());
+  const int counter = clock->test_next_interval();
   edges.seed = SEED_BUTTON_STATE_ON;
   edges.Run(4);
   edges.seed = SEED_BUTTON_STATE_OFF;
@@ -972,14 +785,8 @@ void TestSeedLatchFadeTaps() {
     synchronized_blocks += e.test_synchronized();
   }
   CHECK(synchronized_blocks > 0 && synchronized_blocks < 60);
-  CHECK(clock->test_next_interval() == clock->test_max_interval());
-  // The first tap only starts a period and the second records it.
-  const float held = clock->interval(clock->new_interval_index());
-  edges.seed = SEED_BUTTON_STATE_OFF;
-  edges.Run(100);
-  edges.seed = SEED_BUTTON_STATE_ON;
-  edges.Run(1);
-  CHECK(clock->interval(clock->new_interval_index()) == held);
+  CHECK(clock->test_next_interval() - counter == 12 * synchronized_blocks);
+  // The first accepted tap records the interval spanning the switch.
   edges.seed = SEED_BUTTON_STATE_OFF;
   edges.Run(100);
   const int spanning = clock->test_next_interval() + 1;
@@ -1714,9 +1521,6 @@ int main(int argc, char** argv) {
     { "TestSeedLatchFadeTransitions", TestSeedLatchFadeTransitions },
     { "TestSeedLatchFadeTaps", TestSeedLatchFadeTaps },
     { "TestSeedLatchFadeOff", TestSeedLatchFadeOff },
-    { "TestDelayClockRestart", TestDelayClockRestart },
-    { "TestDelayClockTapAfterGrains", TestDelayClockTapAfterGrains },
-    { "TestDelayClockRestartQueued", TestDelayClockRestartQueued },
     { "TestDelaySeedLatchClock", TestDelaySeedLatchClock },
     { "TestUnityFeedbackLaw", TestUnityFeedbackLaw },
     { "TestUnityFeedbackLoop", TestUnityFeedbackLoop },

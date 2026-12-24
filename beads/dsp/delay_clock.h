@@ -50,14 +50,6 @@ class DelayClock {
   
   void Process(bool tick, bool tap);
   
-  // The next edge or tap only starts a period, as after a long silence, and
-  // no change is left queued.
-  inline void Restart() {
-    next_interval_ = max_interval_;
-    average_interval_ = interval_[1];
-    schedule_change_ = false;
-  }
-
   void Update(float interval, float lp_coefficient) {
     ONE_POLE(interval_[0], interval, lp_coefficient);
     interval_[1] = interval_[0];

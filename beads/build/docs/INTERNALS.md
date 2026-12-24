@@ -467,21 +467,7 @@ choices act only while latched with a cable patched. Snap and trigger hits
 never join the SEED stream: each adds a grain to the granular triggers in every
 SEED state (#290). Synth grain clocks use the same choices;
 delay has no grain clock, so Off, Sync and Add all give the clocked delay
-and only Ignore runs on knob timing (#574). The delay clock does not count
-during knob timing or grain playback, so after either the next SEED edge or
-tap only starts a period and the second sets it (#593). An unlatched replug
-stays on clock timing, so, as stock, its first edge can measure from the last
-edge or tap, if under 4 s ago. Any queued change
-is dropped and the base period holds until then, while DENSITY's ratio
-applies to it at once, as with Off. A clock period at SEED within 1 ms of
-the held one then leaves it, as stock's jitter filter does; taps apply
-every time, as stock. The button is not tracked during grain playback, so
-if SEED was down when delay mode was left, a press already down on return
-is not seen. With the
-latch fade, clock timing renders through its 10 ms fade-out, so a shorter
-interruption does not restart: the period is still real elapsed time,
-though an edge in the gap is missed. Grain playback before the
-clock has first run, as at power-on, is as stock. In spectral mode,
+and only Ignore runs on knob timing (#574). In spectral mode,
 Sync and Add give OUT R the grain clock's gates and a gate at each edge (#581).
 Choose any options
 page slot or a Fixed Hygrostat value. TIME Scan applies only to granular

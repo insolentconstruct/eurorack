@@ -47,17 +47,6 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   SEED latch on Sync or Add too, as with it Off (#574). Before, they ran
   on DENSITY's free time. Only Ignore does that now. This changes how
   patches latched on Sync or Add sound.
-- **Behaviour change:** when delay mode returns to the clock after Ignore,
-  a cable replugged with SEED latched, unlatching an unpatched SEED or
-  grain playback, the first clock edge or tap only starts a period and the
-  base period holds until the second (#593), with DENSITY's ratio applied at
-  once, as with the latch Off. Before, the first could end a period that was
-  never measured and jump the delay time. A clock period at SEED within
-  1 ms of the held one leaves it, as with stock's jitter filter; taps
-  apply every time. After grain playback, a SEED press may need repeating
-  if the button was down when delay mode was left. With SEED unlatched, a
-  replug behaves as in the original firmware: the first edge can measure
-  from the last edge or tap before it, if under 4 s ago.
 - The TIME, SIZE, SHAPE and PITCH attenurandomizers in Abyss move their
   settings slowly and at random, as in the Plaits drone, instead of drawing
   a new value every 0.25 ms (#569). With CV patched, counter-clockwise does
