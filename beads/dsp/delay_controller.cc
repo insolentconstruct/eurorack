@@ -75,6 +75,8 @@ void DelayController::Init(float sample_rate, int max_delay) {
   
   freeze_ = false;
   seed_button_state_ = SEED_BUTTON_STATE_OFF;
+  clock_started_ = false;
+  clock_stopped_ = false;
 
   synchronized_ = false;
   timing_gain_ = TIMING_FADE_OFF;
@@ -303,13 +305,15 @@ void DelayController::RenderInternal(
   
   bool tap = (seed_button_state == SEED_BUTTON_STATE_ON) && \
       (seed_button_state_ == SEED_BUTTON_STATE_OFF);
+  seed_button_state_ = seed_button_state;
   if (!synchronized) {
-    EndClockTracking();
+    clock_stopped_ = true;
   } else {
-    if (seed_button_state_ == SEED_BUTTON_STATE_IGNORE) {
+    if (clock_stopped_) {
       clock_.Restart();
     }
-    seed_button_state_ = seed_button_state;
+    clock_started_ = true;
+    clock_stopped_ = false;
   }
   
   while (size--) {
@@ -527,7 +531,8 @@ void DelayController::RenderKnobCrossfade(
       density_filter_.Process(density),
       size);
 
-  EndClockTracking();
+  seed_button_state_ = seed_button_state;
+  clock_stopped_ = true;
 
   // A crossfade goes straight to the delay time at the end of the block.
   const bool glide = clock_.Crossfade(max(

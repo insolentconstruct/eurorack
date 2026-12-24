@@ -469,8 +469,9 @@ SEED state (#290). Synth grain clocks use the same choices;
 delay has no grain clock, so Off, Sync and Add all give the clocked delay
 and only Ignore runs on knob timing (#574). The delay clock does not count
 during knob timing or grain playback, so after either the next SEED edge or
-tap only starts a period and the second sets it (#593). The delay time
-holds until then. In spectral mode,
+tap only starts a period and the second sets it (#593). Any queued change
+is dropped and the delay time holds until then. Grain playback before the
+clock has first run, as at power-on, is as stock. In spectral mode,
 Sync and Add behave like stock: cable gates pass through. Choose any options
 page slot or a Fixed Hygrostat value. TIME Scan applies only to granular
 playback with TIME CV unpatched. The attenurandomizer sets signed speed: noon

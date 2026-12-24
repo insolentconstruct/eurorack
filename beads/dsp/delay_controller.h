@@ -240,11 +240,13 @@ class DelayController {
       Output* out,
       size_t size);
 
-  // The clock does not count during knob timing or grain playback, so
-  // clock timing restarts its period measurement after either (#593).
-  // Both are stored as Ignore, which never reaches the clock.
+  // The clock does not count during grain playback or knob timing, so clock
+  // timing restarts its period measurement after either (#593). Grains
+  // before the clock has ever run leave it as stock.
   inline void EndClockTracking() {
-    seed_button_state_ = SEED_BUTTON_STATE_IGNORE;
+    if (clock_started_) {
+      clock_stopped_ = true;
+    }
   }
 
   // Sum of the tap gains around the feedback loop, as last rendered; a
@@ -365,6 +367,8 @@ class DelayController {
   
   bool freeze_;
   SeedButtonState seed_button_state_;
+  bool clock_started_;
+  bool clock_stopped_;
   // Timing-change state fits the padding; gain above full scale restarts.
   bool synchronized_;
   uint8_t timing_gain_;

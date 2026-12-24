@@ -846,6 +846,65 @@ void TestDelayClockRestart() {
   }
 }
 
+// A press on the first delay block after grains is a tap, and only two taps
+// are needed for a new time (#593).
+void TestDelayClockTapAfterGrains() {
+  test_checker.Start("TestDelayClockTapAfterGrains");
+  for (int options = 0; options < 8; ++options) {
+    HandoffRig h(options);
+    h.patched = false;
+    h.Run(SEED_BUTTON_STATE_OFF, 100);
+    for (int tap = 0; tap < 3; ++tap) {
+      h.Run(SEED_BUTTON_STATE_ON, 100);
+      h.Run(SEED_BUTTON_STATE_OFF, 1900);
+    }
+    CHECK(h.interval() == 24000.0f);
+    h.r.parameters.size.base = 0.5f;
+    h.Run(SEED_BUTTON_STATE_OFF, 8000);
+    h.r.parameters.size.base = 65535.0f / 65536.0f;
+    // SEED is already down when delay mode returns.
+    while (h.r.processor.delay_mode_transition_ <= 0.0f) {
+      h.Run(SEED_BUTTON_STATE_ON, 1);
+    }
+    h.Run(SEED_BUTTON_STATE_ON, 10);
+    h.Run(SEED_BUTTON_STATE_OFF, 999);
+    h.Run(SEED_BUTTON_STATE_ON, 1);
+    h.Run(SEED_BUTTON_STATE_OFF, 100);
+    printf("Options %d: tapped %.0f\n", options, h.interval());
+    CHECK(fabsf(h.interval() - 12120.0f) <= 24.0f);
+  }
+}
+
+// A change queued before the clock stops is dropped: the time holds until the
+// second edge, which sets it even close to the held time.
+void TestDelayClockRestartQueued() {
+  test_checker.Start("TestDelayClockRestartQueued");
+  for (int options = 0; options < 8; ++options) {
+    HandoffRig h(options);
+    h.Run(SEED_BUTTON_STATE_SYNC, 100);
+    for (int i = 0; i < 3; ++i) {
+      h.Edge(SEED_BUTTON_STATE_SYNC, 1999);
+    }
+    // The second of these waits for the first one's crossfade.
+    h.Edge(SEED_BUTTON_STATE_SYNC, 1199);
+    h.Edge(SEED_BUTTON_STATE_SYNC, 499);
+    h.Run(SEED_BUTTON_STATE_IGNORE, 4000);
+    const float held = h.interval();
+    // Past the latch fade: no queued change starts a crossfade.
+    h.Run(SEED_BUTTON_STATE_SYNC, 50);
+    CHECK(h.r.processor.delay_controller_.test_clock().fade() == 1.0f);
+    h.Run(SEED_BUTTON_STATE_SYNC, 3950);
+    CHECK(h.interval() == held);
+    const int blocks = int(held / 12.0f + 0.5f);
+    h.Edge(SEED_BUTTON_STATE_SYNC, 0);
+    h.Edge(SEED_BUTTON_STATE_SYNC, blocks - 1);
+    h.Run(SEED_BUTTON_STATE_SYNC, 100);
+    printf("Options %d: held %.0f, measured %.0f\n",
+        options, held, h.interval());
+    CHECK(fabsf(h.interval() - float(blocks * 12)) < 48.0f);
+  }
+}
+
 // Off, the profile default, keeps the stock switch and its pop.
 void TestSeedLatchFadeOff() {
   test_checker.Start("TestSeedLatchFadeOff");
@@ -1631,6 +1690,8 @@ int main(int argc, char** argv) {
     { "TestSeedLatchFadeTaps", TestSeedLatchFadeTaps },
     { "TestSeedLatchFadeOff", TestSeedLatchFadeOff },
     { "TestDelayClockRestart", TestDelayClockRestart },
+    { "TestDelayClockTapAfterGrains", TestDelayClockTapAfterGrains },
+    { "TestDelayClockRestartQueued", TestDelayClockRestartQueued },
     { "TestDelaySeedLatchClock", TestDelaySeedLatchClock },
     { "TestUnityFeedbackLaw", TestUnityFeedbackLaw },
     { "TestUnityFeedbackLoop", TestUnityFeedbackLoop },
