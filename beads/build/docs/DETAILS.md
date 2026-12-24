@@ -130,7 +130,7 @@ Page 4 controls:
 
 - Limiter selects Stock, Fast release or Off in thirds with REVERB on page 4.
 - LED brightness selects 100%, 66%, 33% or 15%, fixed or adjustable in quarters with preview; warnings dim too. The default is 100%; select it with FEEDBACK on page 4. There is no power-on gesture.
-- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes; delay free-runs outside Off. Snap and trigger hits add grains in every mode. In gate output mode, in Granular, Spectral and the synths, a pulse for a grain added by Sync or Add keeps OUT R high for at least 1 ms. Only pulses that pass the OUT R divider start or extend that hold, and pulses less than 1 ms apart join into one gate. In Delay, OUT R follows the delay taps.
+- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes; delay free-runs outside Off. Snap and trigger hits add grains in every mode. With OUT R set to gates, in Granular, Spectral and the synths, a gate for a grain added by Sync or Add lasts at least 1 ms, unless a mode change cuts it short.
 
 The factory layout is a starting point. Customize it with Hygrostat and share
 feedback to help shape later releases.
