@@ -133,6 +133,8 @@ const uint8_t kPageControls[FEATURE_LAST] = {
   PAGE_CONTROL_NONE,  // Reserved.
   PAGE_CONTROL_NONE,  // Reserved.
   PAGE_CONTROL_NONE,  // Reverb full wet.
+  PAGE_CONTROL_NONE,  // Reserved.
+  PAGE_CONTROL_NONE,  // Grain voice.
 };
 const Leds::Color kOptionColors[kNumOptionColors] = {
   { 0, 255, 0 },

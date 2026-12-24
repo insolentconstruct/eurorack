@@ -207,6 +207,14 @@ class Processor {
     }
   }
   void Configure(Media media, bool mono);
+
+  // Codec paused: so that nothing heard before reaches the next recording.
+  inline void ClearHistory() {
+    processor_digital_.ClearHistory();
+    processor_vintage_digital_.ClearHistory();
+    processor_clean_tape_.ClearHistory();
+    processor_dirty_tape_.ClearHistory();
+  }
   
   inline Media media() const { return media_; }
   inline bool mono() const { return mono_; }

@@ -410,6 +410,7 @@ Everything above used one module. Also done on it for release candidate 3 (2026-
 - Power cuts while the settings memory is rewritten. About once every 4,000 settings saves, Mutable Instruments' storage code erases the settings sector and rewrites calibration and settings. A power cut during that rewrite loses the settings being saved; the calibration copy keeps the calibration. The host tests check this window and that the full rewrite keeps everything.
 - The module's noise floor (hiss, #59), planned for a later release.
 - Attack sensitivity on a module.
+- Voice into grains (feature 61, a prototype that is off by default) on a module: its CPU use, sound and stack headroom. A Seed3 dev board has run its DSP only.
 - Listening tests of the limiter modes. Their code is unchanged since the limiter's own measurements.
 - The full bench suite was not rerun on 2026.10.16.
 
@@ -462,7 +463,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay | 14 | 50 |
 | delay_mode | 25 | 169 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 116 | 1,119 |
+| firmware | 134 | 1,240 |
 | gain | 8 | 40 |
 | granular | 30 | 134 |
 | mix | 17 | 80 |
@@ -481,7 +482,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 15 | 51 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **628** | **5,095** |
+| **Total** | **646** | **5,216** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -650,8 +651,8 @@ External checks; scripts and results are not in this repository.
 
 ## Totals and release builds
 
-The 27 host programs in the table below hold 628 named test sections and
-5,095 assertion sites; the mutation check has 1,358 deliberate fault patterns.
+The 27 host programs in the table below hold 646 named test sections and
+5,216 assertion sites; the mutation check has 1,383 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),

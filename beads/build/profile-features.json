@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "0c5ba3c33d119700b4610e3c05317ac01e75d1910ff00a86ce7472e573928add",
+  "manifest_sha256": "7773df2aec2bac851c2394854b2641b331fdaacf75aad41d8b450bae040cea4a",
   "record_version": 1,
   "features": [
     {
@@ -1843,6 +1843,28 @@
       "values": [
         "Stock",
         "Full wet"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": true,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 61,
+      "name": "Voice into grains",
+      "values": [
+        "Off",
+        "One Plaits voice"
       ],
       "states": [
         "Off",

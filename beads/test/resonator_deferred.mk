@@ -48,6 +48,8 @@ CC_FILES       = 		resonator_deferred_test.cc \
 		reverb_decay.cc \
 		reverb_characters.cc \
 		extended_audio.cc \
+		grain_audio.cc \
+		grain_voice.cc \
 		mu_law.cc \
 		delay_controller.cc \
 		delay_clock.cc \
