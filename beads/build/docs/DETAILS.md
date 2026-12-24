@@ -37,7 +37,7 @@ Oliverb is Parasites' Oliverb adapted for Beads, a modulated pitch-shifting reve
 
 Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices, retaining pitch and random settings. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
 
-Synth start selects Automatic (Stock), starting after ten seconds with both inputs unpatched, or Manual. On Manual with both audio inputs unplugged, hold [A] for about a second and a half and release it. In Granular with FREEZE off, this starts or stops the synth; otherwise [A] flashes red twice and the input gain stays as it was. Patching an input stops it once FREEZE is off. With an input patched, the same hold restarts automatic gain. The hold acts on release, and not at all if a knob or button was used while [A] was down.
+Synth start selects Automatic (Stock), starting after ten seconds with both inputs unpatched, or Manual. On Manual with both audio inputs unplugged, hold [A] for about a second and a half and release it. In Granular with FREEZE off, this starts or stops the synth; otherwise [A] flashes red twice and the input gain stays as it was. Patching an input stops it once FREEZE is off. With an input patched, the same hold restarts automatic gain. The hold acts on release, and not at all if a knob or button was used while [A] was down. A start commits just after its short fade out; a FREEZE that arrives later acts on the running synth if it is still on when audio resumes, and otherwise has no effect.
 
 Resonator, on page 5 with FEEDBACK, places Rings' modal resonator: Off (Stock), After the grains, Before the buffer, In the feedback or Chord, in fifths. In the feedback is After the grains whose resonance is also recorded: FEEDBACK sends half its loop through the resonator, so each pass rings the modes again, while the level stays near After the grains'. Where After the grains dies away, so does it. With Bloom at 48 kHz, it rings the signal going into Bloom instead and the recording bypasses it. In Chord, each new grain strikes one of three voices at the grain's pitch. DRY/WET picks its Material in eighths: Wood, String, Glass, Bell, Marimba, Drum, Bowl or Gong (a Drum strike starts sharp and bends down, a Gong strike starts flat and bends up; Bowl and Gong beat between left and right); REVERB its Ring time: Short, Medium, Long or Very long, each about four times longer. String and Medium are the defaults; page 5 saves like the other pages. PITCH tunes it and Pitch scale snaps it. Attacks hits strike it, and so does SEED: each press, and each rising gate; latched, each gate. In delay mode SEED stays the clock. Before the buffer, a strike while frozen is not heard. With the resonator on, tapping [M] after REVERB, width and diffusion makes the CV input move its damping, until power-off (not saved).
 
@@ -59,6 +59,18 @@ While the Plaits synth plays, hold [A] and press FREEZE to step the bank. The fa
 - Yellow: filtered waveforms, phase distortion, three six-operator FM preset banks, wave terrain, string machine, square-wave chords and arpeggios.
 
 Green and red are Plaits' two original banks, described in the [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/); yellow holds the eight models added in [Plaits 1.2](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/firmware/).
+
+## Voice into grains
+
+The voice starts and stops as the synth does (after 10 s without input, or a **[A]** hold with Manual start) and follows the same rules:
+
+* It never starts while FREEZE is held, and FREEZE during the fade cancels the start; the wait begins again. The start commits after that fade, just before the tape is cleared. A FREEZE that arrives later and is still on when audio resumes, a quarter of a second or so afterwards, works as on a running voice: the old recording is already gone, the voice is heard in the dry signal, and the tape records nothing until release. Recording then resumes with the usual crossfade of up to 256 samples, which can include the voice. One that ends before audio resumes has no effect. A frozen recording saved before loads into the grains at power-on, and the voice waits until FREEZE is released.
+* While FREEZE is held, patching an input, changing Synth or Processor, or a manual stop waits or is dropped, as for the synth. A manual start or stop pressed then is not run later.
+* Choosing another **Synth** while it plays, or Plaits while another synth plays, takes effect the next time Beads starts playing itself. Changing Processor leaves the voice.
+* Autosave is off. A thaw that could not be saved (low supply) is still retried while FREEZE is released; once saved, the old recording no longer restores. Until then a power cycle restores it, as without the voice.
+* **[A]** + **FREEZE** and **[A]** + **SEED** do what they do for the grains; there is no bank step. As after any **[A]** chord, the knobs turned before **[A]** is released set their usual values.
+* The resonator does not follow the voice's root. In Chord it follows each grain's pitch, including the **PITCH** attenurandomizer's scatter; in the other placements it stays at its base pitch while the voice plays, whatever **PITCH** and its CV do.
+* A custom image without the waveshaping model has no voice: the assignment LEDs blink fast. The six voices play only if no configured bank needs that model; otherwise the Beads synth plays, and an image without it is silent.
 
 ## Delay mode
 
@@ -88,7 +100,7 @@ SEED starts latched by default. Latching it in stock delay can pop (#183); the f
 
 ## Frozen-buffer autosave
 
-When enabled, autosave runs outside the synth, Spectral, Oliverb and Abyss. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. A backup that fails its read-back check looks the same on the LEDs as one that passes.
+When enabled, autosave runs outside the synth, [Voice into grains](#voice-into-grains), Spectral, Oliverb and Abyss. While the voice plays, the autosave setting and its cue still work, but no recording is saved. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. A backup that fails its read-back check looks the same on the LEDs as one that passes.
 
 Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE has been off for a minute, or after a power cycle. It also returns to ten seconds on switching to Spectral or Abyss.
 

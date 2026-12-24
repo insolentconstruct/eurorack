@@ -357,8 +357,9 @@ void TestBetaProfileDefinitions() {
     255, 255, 255, 255, 14, 255, 255, 255, 255, 255, 255, 255, 255, 255,
     255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
     kNoField, kNoField, kNoField,  // Manual delay, reverb decay, TIME CV.
+    // Reserved IDs 56-58, reverb full wet, reserved 60, the voice.
     kReservedField, kReservedField, kReservedField,
-    kNoField  // Reverb full wet.
+    kNoField, kReservedField, kNoField
   };
   STATIC_ASSERT(sizeof(fields) == FEATURE_LAST - FEATURE_VERSION,
       missing_expected_feature_field);

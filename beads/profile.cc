@@ -98,6 +98,8 @@ const FeatureDefinition kFeatureDefinitions[FEATURE_LAST] = {
   { 0, kReservedField, false, false, false, false },  // Reserved.
   { 0, kReservedField, false, false, false, false },  // Reserved.
   { 2, kNoField, false, false, false, false },  // Reverb full wet.
+  { 0, kReservedField, false, false, false, false },  // Reserved.
+  { 2, kNoField, false, false, false, false },  // Grain voice.
 };
 
 const volatile uint8_t kProfileBlock[kProfileSize]

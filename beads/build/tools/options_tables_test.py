@@ -492,10 +492,10 @@ exported = subprocess.check_output(["build/options_tables", "--profile"],
                                   text=True).splitlines()
 # Reserved IDs have a placeholder definition and no catalogue row.
 reserved = [row for row in exported if row.split("\t")[1] == "Reserved"]
-assert [int(row.split("\t")[0]) for row in reserved] == [56, 57, 58]
+assert [int(row.split("\t")[0]) for row in reserved] == [56, 57, 58, 60]
 exported = [row for row in exported if row not in reserved]
-assert len(catalog["features"]) == len(exported) == 56
-decay, time_cv, full_wet = catalog["features"][-3:]
+assert len(catalog["features"]) == len(exported) == 57
+decay, time_cv, full_wet, grain_voice = catalog["features"][-4:]
 assert decay["id"] == 54 and decay["values"] == [
     "Coupled (stock)", "Short", "Medium", "Long"]
 assert decay["states"] == ["Off", "Fixed"] and decay["saved"] is None
@@ -503,6 +503,9 @@ assert time_cv["id"] == 55 and time_cv["values"] == ["Stock", "Fine (1/8)"]
 assert time_cv["states"] == ["Off", "Fixed"] and time_cv["saved"] is None
 assert full_wet["id"] == 59 and full_wet["values"] == ["Stock", "Full wet"]
 assert full_wet["states"] == ["Off", "Fixed"] and full_wet["saved"] is None
+assert grain_voice["id"] == 61 and grain_voice["values"] == [
+    "Off", "One Plaits voice"]
+assert grain_voice["states"] == ["Off", "Fixed"] and grain_voice["saved"] is None
 assert next(f for f in catalog["features"] if f["id"] == 18)["values"] == [
     "100%", "66%", "33%", "15%"]
 manifest = json.loads(Path("beads/resources/features.json").read_text())
