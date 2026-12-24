@@ -294,8 +294,8 @@ with tempfile.TemporaryDirectory(prefix="options-guide-") as directory:
         assert labels.count("Processor: granular ↔ spectral resets the recording."
                             if printable
                             else "Granular ↔ Spectral resets the recording.") == 1
-        assert ("hold [A] 1.5 s" if printable
-                else "about a second and a half") in " ".join(labels)
+        assert ("otherwise [A] flashes red twice and the input gain stays"
+                in flat)
         assert labels.count("READ THE [A] LED") == 1
         assert labels.count("OTHER GESTURES") == 1
         for title in ("Monophonic grains", "Buffer trim",

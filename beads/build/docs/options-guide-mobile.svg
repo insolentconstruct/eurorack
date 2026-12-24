@@ -140,11 +140,11 @@ indications. Full text version in OPTIONS.md.</desc>
 <text x="22" y="2002.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">played (delay mode, Spectral, Abyss and the</text>
 <text x="22" y="2023.1023622047244" font-size="15" font-weight="normal" fill="#222" text-anchor="start">synths).</text>
 <text x="22" y="2054.102362204724" font-size="16" font-weight="bold" fill="#222" text-anchor="start">Wavetable synth (Manual)</text>
-<text x="22" y="2076.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">With Synth start on Manual, both inputs</text>
-<text x="22" y="2097.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">unplugged and FREEZE off, hold [A] for</text>
-<text x="22" y="2118.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">about a second and a half and release it to</text>
-<text x="22" y="2139.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">start or stop it. With FREEZE on or outside</text>
-<text x="22" y="2160.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">Granular, [A] flashes red twice and the</text>
+<text x="22" y="2076.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">With Synth start on Manual and both inputs</text>
+<text x="22" y="2097.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">unplugged, hold [A] for about a second and</text>
+<text x="22" y="2118.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">a half and release it. In Granular with</text>
+<text x="22" y="2139.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">FREEZE off, this starts or stops the synth;</text>
+<text x="22" y="2160.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">otherwise [A] flashes red twice and the</text>
 <text x="22" y="2181.102362204724" font-size="15" font-weight="normal" fill="#222" text-anchor="start">input gain stays as it was.</text>
 <text x="22" y="2232.102362204724" font-size="17" font-weight="bold" fill="#222" text-anchor="start">[A] + DRY/WET: Stereo width</text>
 <circle cx="195.0" cy="2304.102362204724" r="22" fill="white" stroke="#333" stroke-width="2"/>
