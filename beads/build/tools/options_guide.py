@@ -328,7 +328,7 @@ GESTURES = [
         "hold [A] for about a second and a half and release it to start or "
         "stop it. With FREEZE on or outside Granular, [A] flashes red twice "
         "and the input gain stays as it was.",
-        "Synth start Manual, no inputs, FREEZE off: hold [A] 1.5 s, release.",
+        "Manual start, Granular, no inputs, FREEZE off: hold [A] 1.5 s, release.",
     ),
 ]
 WARNING = (
