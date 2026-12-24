@@ -296,9 +296,13 @@ jobs:
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:gcc9-2020q2")
           echo "Pushed $digest"
           echo "Pushed \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+  # All mutation shards on the tagged commit; release-gate needs them to pass.
+  mutation:
+    if: startsWith(github.ref, 'refs/tags/drizzlet-')
+    uses: ./.github/workflows/beads-mutation.yml
   release-gate:
     if: startsWith(github.ref, 'refs/tags/drizzlet-')
-    needs: [build, compare-emulator, release-emulator]
+    needs: [build, compare-emulator, release-emulator, mutation]
     runs-on: ubuntu-24.04
     permissions:
       actions: read

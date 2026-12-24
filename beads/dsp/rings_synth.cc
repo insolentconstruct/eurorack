@@ -207,14 +207,16 @@ void RingsSynth::RenderBlock(
   // would hide.
   const float cv = p.pitch.base;
   float note = p.pitch.base + random_pitch_;
-  // Heard without moving the quantizer's note: a strum may not play it.
-  if (pitch_scale_ != PITCH_SCALE_OFF) {
-    note = pitch_quantizer_.Peek(note, pitch_scale_);
+  bool step = pitch_patched && !seed_input;
+  if (step) {
+    // Heard without moving the quantizer's note: a strum may not play it.
+    if (pitch_scale_ != PITCH_SCALE_OFF) {
+      note = pitch_quantizer_.Peek(note, pitch_scale_);
+    }
+    step = fabsf(Limit(note) - Limit(note_)) > 0.4f ||
+        (cv != cv_ && Limit(cv) == cv && Limit(cv_) == cv_ &&
+         fabsf(note - note_) > 0.4f);
   }
-  const bool step = pitch_patched && !seed_input &&
-      (fabsf(Limit(note) - Limit(note_)) > 0.4f ||
-       (cv != cv_ && Limit(cv) == cv && Limit(cv_) == cv_ &&
-        fabsf(note - note_) > 0.4f));
   bool strum = false;
   if (inhibit_) {
     --inhibit_;
