@@ -173,7 +173,9 @@ class Processor {
 
   inline void EndClockTracking() {
     trigger_generator_.EndClockTracking();
+    trigger_generator_.DropGate();
   }
+  inline void DropGate() { trigger_generator_.DropGate(); }
   inline void HoldClock(size_t size, int edge) {
     trigger_generator_.Hold(size, edge);
   }
@@ -207,6 +209,14 @@ class Processor {
     }
   }
   void Configure(Media media, bool mono);
+
+  // Codec paused: so that nothing heard before reaches the next recording.
+  inline void ClearHistory() {
+    processor_digital_.ClearHistory();
+    processor_vintage_digital_.ClearHistory();
+    processor_clean_tape_.ClearHistory();
+    processor_dirty_tape_.ClearHistory();
+  }
   
   inline Media media() const { return media_; }
   inline bool mono() const { return mono_; }
@@ -409,6 +419,11 @@ class Processor {
 
   inline void ResetReverbCharacter() {
     reverb_character_.Reset(sample_rate());
+  }
+
+  // For a return to Spectral whose frozen reverb was fading out.
+  inline void EndFreezeFade() {
+    spectral_processor_.EndFreezeFade();
   }
 
   // Clears the reverb's memory, which the synths share.
@@ -657,14 +672,6 @@ class Processor {
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* seed_input,
       size_t size);
-  inline void AddAttackTrigger(TriggerGenerator::Output* triggers) {
-    if (attack_trigger_) {
-      triggers[0].trigger = true;
-      triggers[0].gate = true;
-      triggers[0].fractional_sample = 0.0f;
-      triggers[0].regularity = 1.0f;  // A hit pans like a clock, not at random.
-    }
-  }
 
   GranularProcessor<
       RESOLUTION_16_BIT,

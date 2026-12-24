@@ -42,6 +42,7 @@ using namespace stmlib;
 const float kMaxGrainFrequency = 130.81278f;  // Hz
 const float kDividerResetInterval = 4.0f;  // s
 const float kAudioRateInterval = 1 / 48.0f;  // Hz
+const float kMinGateLength = 0.001f;  // s
 const int kMaxElapsed = (1 << 29) - 256;  // Samples, 3.1 h at 48 kHz.
 
 void TriggerGenerator::Init(float sample_rate) {
@@ -61,6 +62,8 @@ void TriggerGenerator::Init(float sample_rate) {
   pulse_count_ = 0;
   elapsed_since_last_pulse_ = int(sample_rate / 2.0f);
   held_ = 0;
+  min_gate_length_ = static_cast<int>(sample_rate * kMinGateLength);
+  hold_ = 0;
   
   phase_ = 0.0f;
   target_frequency_ = frequency_ = 1.0f / float(elapsed_since_last_pulse_);
@@ -235,7 +238,7 @@ void TriggerGenerator::RenderDivider(
   }
 }
 
-void TriggerGenerator::Render(
+void TriggerGenerator::RenderClock(
     SeedButtonState seed_button_state,
     const GateFlags* external_input,
     float density,
@@ -251,7 +254,7 @@ void TriggerGenerator::Render(
       for (size_t i = 0; i < size; ++i) {
         if (external_input[i] & GATE_FLAG_RISING) {
           if (i > start) {
-            Render(SEED_BUTTON_STATE_LOCKED, NULL, density, linear_fm,
+            RenderClock(SEED_BUTTON_STATE_LOCKED, NULL, density, linear_fm,
                 exponential_fm, out + start, i - start);
           }
           phase_ = 0.0f;
@@ -259,24 +262,11 @@ void TriggerGenerator::Render(
           start = i;
         }
       }
-      Render(SEED_BUTTON_STATE_LOCKED, NULL, density, linear_fm,
+      RenderClock(SEED_BUTTON_STATE_LOCKED, NULL, density, linear_fm,
           exponential_fm, out + start, size - start);
     } else {
-      Render(SEED_BUTTON_STATE_LOCKED, NULL, density, linear_fm,
+      RenderClock(SEED_BUTTON_STATE_LOCKED, NULL, density, linear_fm,
           exponential_fm, out, size);
-    }
-    // Sync and Add also start a grain at each edge, as regular as a clock.
-    if (seed_button_state != SEED_BUTTON_STATE_IGNORE) {
-      for (size_t i = 0; i < size; ++i) {
-        if (external_input[i] & GATE_FLAG_RISING) {
-          out[i].trigger = true;
-          out[i].gate = true;
-          out[i].fractional_sample = 0.0f;
-          // Tape qualities keep the regularity of each pair's first frame.
-          out[i & ~size_t(1)].regularity = 1.0f;
-          out[i].regularity = 1.0f;
-        }
-      }
     }
     return;
   }
@@ -331,6 +321,7 @@ void TriggerGenerator::Render(
       o.fractional_sample = 0.0f;
       o.trigger = false;
       o.gate = false;
+      o.added = false;
       o.regularity = 0.0f;
       o.phase = phase_;
       fill(&out[0], &out[size], o);
@@ -358,6 +349,35 @@ void TriggerGenerator::Render(
         out[i].regularity = 1.0f - (density - 0.48f) * 25.0f;
         out[i].phase = phase_;
       }
+    }
+  }
+}
+
+void TriggerGenerator::Render(
+    SeedButtonState seed_button_state,
+    const GateFlags* external_input,
+    float density,
+    float linear_fm,
+    float exponential_fm,
+    TriggerGenerator::Output* out,
+    size_t size,
+    bool attack) {
+  RenderClock(seed_button_state, external_input, density, linear_fm,
+      exponential_fm, out, size);
+  // Sync and Add also start a grain at each edge, and an attack hit starts one
+  // with the block, each as regular as a clock.
+  const bool edges = external_input &&
+      seed_button_state >= SEED_BUTTON_STATE_SYNC;
+  for (size_t i = 0; i < size; ++i) {
+    out[i].added = (edges && (external_input[i] & GATE_FLAG_RISING)) ||
+        (attack && i == 0);
+    if (out[i].added) {
+      out[i].trigger = true;
+      out[i].gate = true;
+      out[i].fractional_sample = 0.0f;
+      // Tape qualities keep the regularity of each pair's first frame.
+      out[i & ~size_t(1)].regularity = 1.0f;
+      out[i].regularity = 1.0f;
     }
   }
 }

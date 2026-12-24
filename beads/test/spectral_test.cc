@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #ifdef USE_ARM_FFT
 #include <arm_math.h>
@@ -598,6 +599,249 @@ void TestSpectralPitchHysteresis() {
 
 // Random values change only when a frame starts; knob values reach the
 // frame's controls through Clouds' mapping and the pitch scale.
+// Three seconds: one playing without FEEDBACK, then two frozen (or still
+// playing) with it. Returns the last second. Path 0 is the plain block, 1 and
+// 2 the option block with the reverb after and before DRY/WET.
+std::vector<FloatFrame> RenderFrozenFeedback(int path, bool spectral,
+    bool hold, float feedback, float reverb_amount, float freeze_lp) {
+  InitProcessor(3, false, spectral);
+  processor.set_gentle_mix(path == 1);
+  processor.set_reverb_on_grains(path == 2);
+  processor.spectral_processor_.freeze_lp_ = freeze_lp;
+  stmlib::Random::Seed(0x12345678);
+  noise_state = 3;
+  Parameters p;
+  ModulatedParameter density;
+  Processor::MixParameters mix;
+  DefaultControls(&p, &density, &mix);
+  mix.reverb_amount = reverb_amount;
+  std::vector<FloatFrame> tail;
+  for (size_t block = 0; block < 3 * 4000; ++block) {
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12];
+    for (size_t i = 0; i < 12; ++i) {
+      TestSignal(block * 12 + i, 48000.0f, &in[i]);
+      freeze[i] = hold && block >= 4000;
+    }
+    mix.feedback = block < 4000 ? 0.0f : feedback;
+    processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze,
+        density, p, mix, in, out, 12);
+    processor.Buffer();
+    if (block >= 2 * 4000) {
+      tail.insert(tail.end(), out, out + 12);
+    }
+  }
+  return tail;
+}
+
+double Difference(const std::vector<FloatFrame>& a,
+                  const std::vector<FloatFrame>& b) {
+  double energy = 0.0;
+  for (size_t i = 0; i < a.size(); ++i) {
+    energy += (a[i].l - b[i].l) * (a[i].l - b[i].l);
+    energy += (a[i].r - b[i].r) * (a[i].r - b[i].r);
+  }
+  return sqrt(energy / double(2 * a.size()));
+}
+
+uint32_t HashFrames(const std::vector<FloatFrame>& frames) {
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&frames[0]);
+  uint32_t hash = 2166136261U;
+  for (size_t i = 0; i < frames.size() * sizeof(FloatFrame); ++i) {
+    hash = (hash ^ bytes[i]) * 16777619U;
+  }
+  return hash;
+}
+
+// As on Clouds, a frozen spectrum's FEEDBACK raises the reverb send.
+void TestSpectralFrozenFeedback() {
+  test_checker.Start("TestSpectralFrozenFeedback");
+  // FEEDBACK up without FREEZE, as before the frozen term.
+  const uint32_t kUnfrozenHashes[3] = {
+      0x46ad5c79, 0x46ad5c79, 0x49664c32 };
+  for (int path = 0; path < 3; ++path) {
+    const double wash = Difference(
+        RenderFrozenFeedback(path, true, true, 1.0f, 0.2f, 0.0f),
+        RenderFrozenFeedback(path, true, true, 0.0f, 0.2f, 0.0f));
+    // REVERB at maximum leaves no more to send.
+    const double full = Difference(
+        RenderFrozenFeedback(path, true, true, 1.0f, 1.0f, 0.0f),
+        RenderFrozenFeedback(path, true, true, 0.0f, 1.0f, 0.0f));
+    const uint32_t unfrozen = HashFrames(
+        RenderFrozenFeedback(path, true, false, 1.0f, 0.2f, 0.0f));
+    // Granular ignores a spectrum left frozen.
+    const double granular = Difference(
+        RenderFrozenFeedback(path, false, true, 1.0f, 0.2f, 1.0f),
+        RenderFrozenFeedback(path, false, true, 1.0f, 0.2f, 0.0f));
+    printf("Frozen FEEDBACK path %d: wash %.4f, full REVERB %.6f, "
+        "unfrozen %08x, granular %.6f\n", path, wash, full, unfrozen,
+        granular);
+    CHECK(wash > 0.01);
+    CHECK(full == 0.0);
+    CHECK(unfrozen == kUnfrozenHashes[path]);
+    CHECK(granular == 0.0);
+  }
+}
+
+// The tank takes a new decay in one sample, so while the frozen FEEDBACK
+// moves it, the change from one sample to the next is bounded: 0.002 at
+// 48 kHz, and the same per second at the other rates, 0.002 * 48 / 24 = 0.004
+// at 24 kHz and 0.002 * 48 / 32 = 0.003 at 32 kHz (0.018 in one step from
+// REVERB 0.99 without the ramp). A small move, under 0.002 even in one step,
+// must still be spread over its block of 6, 8 or 12 samples: the bound
+// divided by the block. A REVERB move with FREEZE off is spread the same way:
+// no sample takes more than its share of the block's change.
+void TestSpectralFrozenFeedbackStep() {
+  test_checker.Start("TestSpectralFrozenFeedbackStep");
+  {
+    // The decay is read before the first render sets it.
+    Reverb fresh;
+    memset(static_cast<void*>(&fresh), 0xff, sizeof(fresh));
+    fresh.Init(reverb, 48000.0f);
+    CHECK(fresh.reverb_time_ == 0.0f);
+    CHECK(fresh.largest_step_ == 0.0f && fresh.last_decay_ == 0.0f);
+  }
+  // Five FEEDBACK moves while frozen, then REVERB up and down unfrozen.
+  const float kReverb[7] = { 0.2f, 0.2f, 0.99f, 0.99f, 0.99f, 0.2f, 1.0f };
+  const float kReverbTo[7] = { 0.2f, 0.2f, 0.99f, 0.99f, 0.99f, 1.0f, 0.2f };
+  const float kFrom[7] = { 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f };
+  const float kTo[7] = { 1.0f, 0.0f, 1.0f, 0.0f, 0.05f, 0.0f, 0.0f };
+  const int kMedia[3] = { Processor::MEDIA_DIRTY_TAPE,
+      Processor::MEDIA_VINTAGE_DIGITAL, Processor::MEDIA_DIGITAL };
+  const int kRate[3] = { 24000, 32000, 48000 };
+  for (int i = 0; i < 7 * 3 * 5 * 3; ++i) {
+    const int move = i % 7;
+    const int path = (i / 7) % 3;
+    // The four characters, then Bloom with Full wet.
+    const bool full_wet = (i / 21) % 5 == 4;
+    const uint8_t character = full_wet ? REVERB_BLOOM : (i / 21) % 5;
+    const bool knob = move >= 5;
+    const int rate = kRate[i / 105];
+    // A block lasts 250 us.
+    const size_t size = rate / 4000;
+    const bool small = move == 4;
+    const float limit = 0.002f * 48000.0f / float(rate) /
+        (small ? float(size) : 1.0f);
+    InitProcessor(kMedia[i / 105], false, true);
+    Reverb::set_full_wet(full_wet);
+    CHECK(int(processor.sample_rate()) == rate);
+    processor.set_gentle_mix(path == 1);
+    processor.set_reverb_on_grains(path == 2);
+    processor.SetReverbCharacter(character);
+    // Plate and Bloom have their own entry, as in the firmware.
+    const bool extended = character >= REVERB_PLATE;
+    stmlib::Random::Seed(0x12345678);
+    noise_state = 3;
+    Parameters p;
+    ModulatedParameter density;
+    Processor::MixParameters mix;
+    DefaultControls(&p, &density, &mix);
+    mix.reverb_amount = kReverb[move];
+    // Settled, then one move of FEEDBACK.
+    mix.feedback = kFrom[move];
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12];
+    std::fill(&freeze[0], &freeze[12], !knob);
+    float before = 0.0f;
+    for (size_t block = 0; block < 3000; ++block) {
+      for (size_t j = 0; j < size; ++j) {
+        TestSignal(block * size + j, float(rate), &in[j]);
+      }
+      if (block == 0 && !knob) {
+        // The freeze envelope takes several seconds.
+        processor.spectral_processor_.freeze_lp_ = 1.0f;
+      }
+      if (block == 2000) {
+        before = processor.reverb_.reverb_time_;
+        processor.reverb_.largest_step_ = 0.0f;
+        mix.feedback = kTo[move];
+        mix.reverb_amount = kReverbTo[move];
+      }
+      if (extended) {
+        processor.ProcessCharacter(false, false, SEED_BUTTON_STATE_LOCKED,
+            NULL, freeze, density, p, mix, in, out, size);
+      } else {
+        processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze,
+            density, p, mix, in, out, size);
+      }
+      processor.Buffer();
+      if (block == 2000 && knob) {
+        // The move arrives within its block.
+        CHECK(fabsf(processor.reverb_.last_decay_
+            - processor.reverb_.reverb_time_) < 1e-5f);
+      }
+    }
+    const float after = processor.reverb_.reverb_time_;
+    if (knob) {
+      printf("Unfrozen REVERB %.2f to %.2f at %d kHz, path %d character %d "
+          "full %d: largest step %.5f\n", kReverb[move], kReverbTo[move],
+          rate / 1000, path, int(character), int(full_wet),
+          processor.reverb_.largest_step_);
+      CHECK(fabsf(after - before) > 0.4f);
+      CHECK(processor.reverb_.largest_step_
+          < 1.01f * fabsf(after - before) / float(size));
+      continue;
+    }
+    printf("Frozen FEEDBACK %.2f to %.2f at %d kHz, path %d character %d, "
+        "REVERB %.2f: decay %.4f to %.4f, largest step %.5f\n", kFrom[move],
+        kTo[move], rate / 1000, path, int(character), kReverb[move],
+        before, after, processor.reverb_.largest_step_);
+    CHECK(kTo[move] > kFrom[move] ? after > before : after < before);
+    CHECK(processor.reverb_.largest_step_ < limit);
+  }
+  Reverb::set_full_wet(false);
+}
+
+// After FREEZE is released the boost fades with the two-second envelope.
+void TestSpectralFrozenFeedbackRelease() {
+  test_checker.Start("TestSpectralFrozenFeedbackRelease");
+  // Seconds after release, and the send then: 0.2 + exp(-t / 2).
+  const size_t kBlocks[3] = { 4000, 4 * 4000, 12 * 4000 };
+  const float kSend[3] = { 0.807f, 0.335f, 0.202f };
+  const float kReverb[2] = { 0.2f, 0.99f };
+  for (int r = 0; r < 2; ++r) {
+    InitProcessor(Processor::MEDIA_DIGITAL, false, true);
+    Parameters p;
+    ModulatedParameter density;
+    Processor::MixParameters mix;
+    DefaultControls(&p, &density, &mix);
+    mix.reverb_amount = kReverb[r];
+    mix.feedback = 1.0f;
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12];
+    memset(in, 0, sizeof(in));
+    processor.spectral_processor_.freeze_lp_ = 1.0f;
+    int i = 0;
+    // Half a second held, then 20 seconds of the released tail.
+    const size_t kHeld = 2000;
+    for (size_t block = 0; block < kHeld + 20 * 4000; ++block) {
+      std::fill(&freeze[0], &freeze[12], block < kHeld);
+      if (block == kHeld) {
+        processor.reverb_.largest_step_ = 0.0f;
+      }
+      processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze,
+          density, p, mix, in, out, 12);
+      processor.Buffer();
+      if (r == 0 && i < 3 && block + 1 == kHeld + kBlocks[i]) {
+        const float expected = 0.3f + 0.6f * kSend[i] * kSend[i] * kSend[i];
+        printf("Released FREEZE after %d blocks: decay %.4f, expected %.4f\n",
+            int(kBlocks[i]), processor.reverb_.reverb_time_, expected);
+        CHECK(fabsf(processor.reverb_.reverb_time_ - expected) < 0.01f);
+        ++i;
+      }
+    }
+    // Every sample of the tail, its end included.
+    printf("REVERB %.2f: largest step of the released tail %.7f\n",
+        kReverb[r], processor.reverb_.largest_step_);
+    CHECK(processor.reverb_.largest_step_ < 5e-5f);
+    CHECK(fabsf(processor.reverb_.reverb_time_
+        - (0.3f + 0.6f * kReverb[r] * kReverb[r] * kReverb[r])) < 0.001f);
+  }
+}
+
 void TestFrameControls() {
   test_checker.Start("TestFrameControls");
   InitProcessor(3, false, true);
@@ -817,6 +1061,9 @@ int main(int argc, char** argv) {
     { "TestSpectralFeedbackDecay", TestSpectralFeedbackDecay },
     { "TestSpectralLevel", TestSpectralLevel },
     { "TestSpectralBypasses", TestSpectralBypasses },
+    { "TestSpectralFrozenFeedback", TestSpectralFrozenFeedback },
+    { "TestSpectralFrozenFeedbackStep", TestSpectralFrozenFeedbackStep },
+    { "TestSpectralFrozenFeedbackRelease", TestSpectralFrozenFeedbackRelease },
     { "TestFrameControls", TestFrameControls },
     { "TestSpectralPitchHysteresis", TestSpectralPitchHysteresis },
     { "TestEngineBuffers", TestEngineBuffers },

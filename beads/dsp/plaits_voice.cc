@@ -223,6 +223,25 @@ void PlaitsVoice::Init(uint8_t* ram, const fm::Patch* fm_banks) {
 
 #endif  // PLAITS_BLOBS
 
+void PlaitsVoice::BypassGate(int model) {
+#ifdef PLAITS_BLOBS
+  PlaitsBlobEngine* e = &engines_->blob_engine;
+  e->Bind(
+      region_->blob(model), &plaits_blob_services, model, libraries_);
+  BufferAllocator allocator(
+      reinterpret_cast<uint8_t*>(engines_) + sizeof(PlaitsEngines),
+      kEngineRamSize);
+  e->Init(&allocator);
+#else
+  Engine* e = engines_->registry.get(model);
+  e->LoadUserData(NULL);
+#endif  // PLAITS_BLOBS
+  e->Reset();
+  limiter_.Init();
+  model_ = model;
+  e->post_processing_settings.already_enveloped = true;
+}
+
 void PlaitsVoice::Render(
     const PlaitsPatch& patch,
     int trigger,

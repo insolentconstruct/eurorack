@@ -4,6 +4,19 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Prototype, off by default: a profile can replace the six Plaits voices
+  with one voice recorded by the grains in mono Sunny tape (feature 61,
+  [Voice into grains](docs/FEATURES.md#voice-into-grains)). SHAPE plays its
+  TIMBRE and PITCH its root. Its CPU use is not measured on a module.
+- A frozen-buffer backup is read back and checked before it is marked
+  saved. One that reads back wrong is not marked saved and is written again
+  at the next freeze; the LEDs do not show this. The check is
+  one more CRC pass in the main loop, about 15 to 40 ms per backup
+  (estimated).
+- Known limit: a FREEZE gate that drops and rises again while the backup is
+  being checked or marked saved is not seen. The recording stays marked
+  saved and no new backup starts until the next release, so after a power
+  cut the module starts with the recording from before that gap (#552).
 - Autosave no longer counts the time spent in Oliverb or a synth: a FREEZE
   that arrives as the grains return waits the full delay, and no longer
   erases the saved recording at once.
@@ -24,6 +37,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A refused manual synth start (FREEZE on, or outside Granular) no longer
   resets the manual gain to automatic or writes flash, and [A] flashes red
   twice (#583).
+- OUT R now holds short Sync and Add gates, and Snap and trigger gates in
+  Granular, longer (#581).
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
@@ -49,7 +64,17 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   Plaits synth, it gives each note its own random pitch, whether or not PITCH
   CV is patched, and Pitch scale snaps the result. PITCH CV stays 1 V/octave.
   Known limit: as in stock Rings, a new note can retune a voice still ringing.
-  Also: at the very top of the range a random pitch can make a strum silent.
+  Known issue: a random pitch can reach MIDI notes 132 to 138.67, where some
+  Rings models are silent, as in Mutable Instruments' Rings (#620). On the
+  built-in Pitch scales, the very ends of the range can be off the scale by up
+  to 0.65 semitone at the bottom and 0.39 at the top.
+- In Spectral, FEEDBACK raises the reverb while FREEZE holds a spectrum, as
+  on Clouds; it did nothing before. The extra reverb follows the freeze
+  envelope: after release it fades over several seconds, heard later when
+  REVERB is high, as their sum stops at maximum. With REVERB at maximum, or
+  never frozen, the sound is unchanged while REVERB stays still. REVERB
+  moves in Spectral are now smooth: the reverb's decay ramps over each block
+  instead of stepping (#576).
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20
