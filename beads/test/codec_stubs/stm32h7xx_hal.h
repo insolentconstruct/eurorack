@@ -67,6 +67,7 @@ struct SAI_HandleTypeDef {
 };
 struct DMA_Stream_TypeDef {
   uint32_t CR;
+  uint32_t NDTR;
 };
 struct DMA_TypeDef {
   uint32_t LISR;

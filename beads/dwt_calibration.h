@@ -37,6 +37,7 @@
 
 #include "stmlib/stmlib.h"
 
+#include "beads/drivers/codec.h"
 #include "beads/dsp/processor.h"
 
 namespace beads {
@@ -125,6 +126,8 @@ inline void Clear() {
       stats.bracket[b].histogram[i] = 0;
     }
   }
+  codec_tx_slack_minimum = INT32_MAX;
+  codec_tx_late = 0;
   stats.synthetic = stats.reset_request == kResetSynthetic;
   stats.block = 0;
   ++stats.generation;

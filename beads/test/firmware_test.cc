@@ -4623,6 +4623,149 @@ void TestResonestorEdges() {
   CHECK(resonestor.voice() == !voice);
 }
 
+// Under FREEZE the sounding voice is the one every pluck lands on: its fade
+// shows the notice, sample by sample, and jumps back at the pluck.
+Resonestor::Trace resonestor_trace[64 * kMaxCodecBlockSize];
+
+// Blocks with FREEZE held and a jack edge at sample `edge` from the start.
+void RecordNotice(int blocks, int edge) {
+  extern Resonestor resonestor;
+  resonestor.set_trace(resonestor_trace);
+  for (int block = 0; block < blocks; ++block) {
+    Codec::Event events[kMaxCodecBlockSize];
+    for (size_t i = 0; i < codec.block_size_; ++i) {
+      const int n = block * codec.block_size_ + i;
+      events[i] = Codec::Event(Codec::EVENT_FREEZE |
+          (edge >= 0 && n >= edge && n < edge + 4 ? Codec::EVENT_SEED : 0));
+    }
+    EventBlock(events);
+  }
+  resonestor.set_trace(NULL);
+}
+
+// Samples where the fade comes back up: the plucks.
+std::vector<int> Plucks(int voice, int samples) {
+  std::vector<int> plucks;
+  for (int i = 1; i < samples; ++i) {
+    // A jump back: a pulse still waiting takes a first step at once.
+    if (resonestor_trace[i].fade[voice] -
+        resonestor_trace[i - 1].fade[voice] > 0.1f) {
+      plucks.push_back(i);
+    }
+  }
+  return plucks;
+}
+
+void TestResonestorNotice() {
+  test_checker.Start("TestResonestorNotice");
+  extern Resonestor resonestor;
+  extern uint8_t active_processor_mode;
+  for (int media = 0; media < 3; ++media) {
+    // The jack, its edge off the start of a block.
+    {
+      Rig r(false, false);
+      r.seed_patched = true;
+      settings.mutable_state()->media = media;
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+      r.Settle();
+      // FREEZE after the engine change, which waits for it to be off.
+      test_freeze_input = true;
+      r.Tick(20, true);
+      CHECK(active_processor_mode == PROCESSOR_RESONESTOR);
+      const int size = codec.block_size_;
+      const int delay = 10 * size;
+      const int voice = resonestor.voice();
+      const int edge = 3;
+      RecordNotice(14, edge);
+      const std::vector<int> plucks = Plucks(voice, 14 * size);
+      CHECK(plucks.size() == 1 && plucks[0] == edge + delay - 1);
+      CHECK(resonestor_trace[edge - 1].fade[voice] == 1.0f);
+      CHECK(resonestor_trace[edge].fade[voice] < 1.0f);
+      CHECK(resonestor_trace[edge + delay - 2].fade[voice] < 0.01f);
+      CHECK(resonestor.voice() == voice);
+      test_freeze_input = false;
+    }
+    // The button, with nothing in the SEED jack.
+    {
+      Rig r(false, false);
+      settings.mutable_state()->media = media;
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+      r.Settle();
+      // FREEZE after the engine change, which waits for it to be off.
+      test_freeze_input = true;
+      r.Tick(20, true);
+      CHECK(active_processor_mode == PROCESSOR_RESONESTOR);
+      const int size = codec.block_size_;
+      const int delay = 10 * size;
+      const int voice = resonestor.voice();
+      test_down[SWITCH_SEED] = true;
+      // The button is read by the interface, not by the audio callback.
+      for (int i = 0; i < 20 && !ui.seed_button_state(); ++i) {
+        SysTick_Handler();
+        RunMainLoop();
+      }
+      CHECK(ui.seed_button_state());
+      RecordNotice(14, -1);
+      const std::vector<int> plucks = Plucks(voice, 14 * size);
+      CHECK(plucks.size() == 1 && plucks[0] == delay);
+      CHECK(resonestor_trace[0].fade[voice] < 1.0f);
+      CHECK(resonestor_trace[delay - 1].fade[voice] < 0.01f);
+      test_down[SWITCH_SEED] = false;
+      test_freeze_input = false;
+    }
+    // Both, the jack's pulse starting while the button's waits.
+    {
+      Rig r(false, false);
+      r.seed_patched = true;
+      settings.mutable_state()->media = media;
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+      r.Settle();
+      // FREEZE after the engine change, which waits for it to be off.
+      test_freeze_input = true;
+      r.Tick(20, true);
+      CHECK(active_processor_mode == PROCESSOR_RESONESTOR);
+      const int size = codec.block_size_;
+      const int delay = 10 * size;
+      const int voice = resonestor.voice();
+      test_down[SWITCH_SEED] = true;
+      // The button is read by the interface, not by the audio callback.
+      for (int i = 0; i < 20 && !ui.seed_button_state(); ++i) {
+        SysTick_Handler();
+        RunMainLoop();
+      }
+      CHECK(ui.seed_button_state());
+      const int edge = 3 * size + 5;
+      RecordNotice(18, edge);
+      const std::vector<int> plucks = Plucks(voice, 18 * size);
+      CHECK(plucks.size() == 2 && plucks[0] == delay &&
+          plucks[1] == edge + delay - 1);
+      // Nothing is left waiting.
+      CHECK(resonestor_trace[18 * size - 1].fade[voice] == 1.0f);
+      test_down[SWITCH_SEED] = false;
+      test_freeze_input = false;
+    }
+  }
+}
+
+// The SEED LED follows the jack's gate in its own block, in both engines.
+void TestDedicatedSeedLed() {
+  test_checker.Start("TestDedicatedSeedLed");
+  const ProcessorMode modes[] = { PROCESSOR_ABYSS, PROCESSOR_RESONESTOR };
+  for (int m = 0; m < 2; ++m) {
+    Rig r(false, false);
+    r.seed_patched = true;
+    settings.SetFeatureValue(FEATURE_PROCESSOR, modes[m]);
+    r.Settle();
+    CHECK(!ui.seed_led_state_);
+    test_seed_input = true;
+    r.Block();
+    CHECK(ui.seed_led_state_);
+    test_seed_input = false;
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+}
+
 // A held SEED button masks no pulse on the jack, and a high jack no press.
 void TestResonestorButtonAndJack() {
   test_checker.Start("TestResonestorButtonAndJack");
@@ -6529,6 +6672,8 @@ int main() {
   TestResonestorCallback();
   TestResonestorEdges();
   TestResonestorButtonAndJack();
+  TestResonestorNotice();
+  TestDedicatedSeedLed();
   TestResonestorHeldPitch();
   TestResonestorReplug();
   TestResonatorDampingCv();

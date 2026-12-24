@@ -802,13 +802,19 @@ void RenderAbyss(
     const bool* freeze, const FloatFrame* input, FloatFrame* output,
     size_t size);
 void RenderResonestor(
-    bool button, bool hold_tuning, const bool* trigger, const bool* freeze,
-    const FloatFrame* input, FloatFrame* output, size_t size);
+    bool button, bool hold_tuning, const bool* trigger, const bool* notice,
+    const bool* freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size);
 
-// The SEED jack before its delay, and the blocks until its last rising edge
-// is heard.
+// The SEED jack and button before their delays, and the samples until the
+// last rising edge of each is heard. The delayed jack can be dropped by
+// unpatching; the button cannot.
 bool seed_jack;
-uint8_t seed_pending;
+bool seed_button;
+bool button_delay[kSeedDelayBlocks];
+uint8_t button_delay_ptr;
+uint16_t jack_pending;
+uint16_t button_pending;
 
 // The callback of a dedicated processor: Abyss or the Resonestor. The mode
 // changes only while the codec is paused.
@@ -834,31 +840,53 @@ void ProcessDedicated(
   }
 
   bool frozen = false;
+  const bool freeze_button = ui.freeze_button_state();
   for (size_t i = 0; i < size; ++i) {
-    freeze[i] = ui.freeze_button_state() || (events[i] & Codec::EVENT_FREEZE);
+    freeze[i] = freeze_button || (events[i] & Codec::EVENT_FREEZE);
     frozen |= freeze[i];
   }
   ui.set_freeze_led_state(frozen);
   GateFlags seed[kMaxCodecBlockSize];
   bool seeded = false;
   const bool patched = ReadSeed(events, seed, size, &seeded) != NULL;
+  // The button is delayed as the jack is, so that every pluck has 2.5 ms of
+  // notice.
+  const bool pressed = ui.seed_button_state();
+  if (pressed && !seed_button) {
+    button_pending = size * kSeedDelayBlocks;
+  }
+  seed_button = pressed;
+  const bool button = button_delay[button_delay_ptr];
+  button_delay[button_delay_ptr] = pressed;
+  button_delay_ptr = (button_delay_ptr + 1) % kSeedDelayBlocks;
   if (!patched) {
     seed_jack = false;
-    seed_pending = 0;
-  } else {
-    for (size_t i = 0; i < size; ++i) {
+    jack_pending = 0;
+  }
+  bool notice[kMaxCodecBlockSize];
+  bool hold_tuning = false;
+  bool gate = false;
+  for (size_t i = 0; i < size; ++i) {
+    if (patched) {
       const bool high = events[i] & Codec::EVENT_SEED;
       if (high && !seed_jack) {
-        seed_pending = kSeedDelayBlocks + 1;  // This block to the edge's.
+        // event_delay returns this sample one short of the whole delay.
+        jack_pending = size * kSeedDelayBlocks - 1;
       }
       seed_jack = high;
+      gate |= high;
+    }
+    notice[i] = jack_pending || button_pending;
+    hold_tuning |= notice[i];
+    if (jack_pending) {
+      --jack_pending;
+    }
+    if (button_pending) {
+      --button_pending;
     }
   }
-  const bool hold_tuning = seed_pending != 0;
-  if (seed_pending) {
-    --seed_pending;
-  }
-  ui.set_seed_led_state(seeded && !transition.blanking());
+  // The LED shows the jack, ahead of the delayed event.
+  ui.set_seed_led_state(gate && !transition.blanking());
   ui.set_overwrite_reserve(1.0f);
 
   gain_control.Process(
@@ -885,7 +913,7 @@ void ProcessDedicated(
     for (size_t i = 0; i < size; ++i) {
       trigger[i] = patched && (seed[i] & GATE_FLAG_HIGH);
     }
-    RenderResonestor(ui.seed_button_state(), hold_tuning, trigger, freeze,
+    RenderResonestor(button, hold_tuning, trigger, notice, freeze,
         input, output, size);
   } else {
     RenderAbyss(freeze, input, output, size);
@@ -959,8 +987,9 @@ float ResonestorParameter(PotsAdcChannel knob, PotsAdcChannel amount,
 
 // PITCH is V/oct with its attenurandomizer clockwise; [M] as in Abyss.
 void RenderResonestor(
-    bool button, bool hold_tuning, const bool* trigger, const bool* freeze,
-    const FloatFrame* input, FloatFrame* output, size_t size) {
+    bool button, bool hold_tuning, const bool* trigger, const bool* notice,
+    const bool* freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size) {
   Resonestor::Controls controls;
   controls.button = button;
   controls.hold_tuning = hold_tuning;
@@ -995,7 +1024,8 @@ void RenderResonestor(
 #ifdef DWT_CALIBRATION
   const uint32_t start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
-  resonestor.Process(controls, trigger, freeze, input, output, size);
+  resonestor.Process(
+      controls, trigger, notice, freeze, input, output, size);
 #ifdef DWT_CALIBRATION
   dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
       dwt_calibration::Read() - start);

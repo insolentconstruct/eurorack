@@ -219,26 +219,28 @@ Switching between Granular and Spectral, Abyss or Resonestor clears the recordin
 
 Two voices of four tuned comb filters, from Matthias Puech's Parasites firmware for Clouds. Play it from outside, or pluck it with **SEED**.
 
-Each pulse in the **SEED** input, or press of the button, plays a burst of noise into the combs and moves to the other voice, so the last chord rings on under the new one. The audio inputs, summed to mono, ring the voice that is playing.
+Each pulse in the **SEED** input, or press of the button, plays a burst of noise into the combs and moves to the other voice, so the last chord rings on under the new one. The voice it moves to fades out over 2.5 ms and starts clean, keeping nothing of its old note. The audio inputs, summed to mono, ring the voice that is playing.
 
 | Control | Effect |
 |---|---|
 | **PITCH** | The note. 1 V/oct with its attenurandomizer fully clockwise |
 | **SIZE** | The chord: from unison, through detunings, to wide chords |
-| **DENSITY** | How long it rings. Near the top it holds |
+| **DENSITY** | How long it rings. From about 86% up it holds |
 | **SHAPE** | Damping: darker counterclockwise of noon, more resonant clockwise |
 | **TIME** | The pluck: dark and long counterclockwise, bright and short clockwise |
 | **FEEDBACK** | Detunes the combs' second reading, for inharmonic tones |
 | **REVERB** | Spreads the voices across the two outputs |
 | **DRY/WET** | Crossfades input and resonance |
-| **FREEZE** | Holds the last voice and plays the other |
+| **FREEZE** | Holds the last voice and plays the other. A pluck then restarts that one voice every time |
 | **[M]** | Sends the assignable CV to **FEEDBACK**, **DRY/WET** or **REVERB** |
 
 The attenurandomizers add no randomness here: with a CV patched they set how far it moves the knob, and only clockwise. With **SHAPE** far counterclockwise the sound is a muted thud with little pitch.
 
-The **SEED** input is read 2.5 ms late, so that a pitch CV sent with it arrives first; meanwhile the ringing voice keeps its pitch and chord. The button and the input pluck independently, so holding one does not silence the other. **DRY/WET** glides; the other controls move in small steps, as in Parasites, so fast modulation and reusing a voice that still rings can click.
+The **SEED** input is read 2.5 ms late, so that a pitch CV sent with it arrives first; meanwhile the ringing voice keeps its pitch and chord. The button is heard 2.5 ms late too. The button and the input pluck independently, so holding one does not silence the other.
 
-At the 24 kHz qualities, a loud steady high tone at the inputs that drives the combs into saturation can add lower, inharmonic tones: a 9 kHz sine produced a 3 kHz alias 10 to 12 dB below it.
+The combs do not saturate. A loud input on a note that is ringing long is turned down for as long as it would overload the combs, so it sits at a steady level instead of growing or distorting. **DRY/WET** and the other controls glide; the burst's tone and the scatter that **REVERB** adds are set at each pluck. A large jump in **PITCH** without a pluck is heard as a short chirp.
+
+A held note keeps its level at 48 kHz. At the 32 and 24 kHz qualities, high notes fade slowly instead of holding.
 
 * * *
 

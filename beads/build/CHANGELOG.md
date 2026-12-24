@@ -10,7 +10,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   Releasing [A] afterwards does nothing.
 - **Resonestor**, a fifth Processor value: the tuned comb resonator from the
   Parasites firmware for Clouds, plucked by SEED or rung by the inputs, with
-  chords on SIZE and two alternating voices (#88).
+  chords on SIZE and two alternating voices (#88). The combs do not
+  saturate, and each pluck starts its voice clean.
 - **Processor now has five positions** on options page 3 FEEDBACK. Each is
   narrower, and Abyss moved down one: fully clockwise now selects Resonestor.
   A saved Abyss selection stays Abyss.

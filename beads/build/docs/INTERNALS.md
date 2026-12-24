@@ -947,24 +947,43 @@ with these changes:
   voice keeps its own. While a SEED pulse is in its delay, the sounding
   voice keeps its pitch and chord.
 - The SEED button and the SEED input each pluck on their own rising edges.
-- Comb coefficients are computed at most twice a block, once per voice,
-  however many edges split it.
+- Comb coefficients are computed at most twice per voice in a block, however
+  many edges split it: once with the tuning held for a delayed pulse, once
+  with the new one.
 - SEED is delayed by 2.5 ms as in Granular, and each SEED and FREEZE edge
   within an audio block counts.
+- The loop is linear and passive. Parasites' soft limiter and high-pass in
+  each comb are gone (a limiter at the codec rate folds its harmonics, and a
+  comb amplifies the alias), and a comb's feedback is never over 1. Its fast
+  log2 had a constant off by one, which doubled every decay rate in dB.
+- Every sample written to a comb line is clamped to 8, as Elements clamps its
+  tube. This is the bound on what a line holds; a Hermite tap between such
+  samples may read up to 1.25 times it. A NaN or an infinity is written as
+  zero and restarts its voice.
+- A duck keeps a driven voice under the clamp. Per voice and every sample, a
+  follower of the largest sample written (instant up, 0.5 s down) sets the
+  excitation's gain: 1 up to 2, 0 at 4. The gain falls at once and recovers
+  over 1 s, only when it is more than 0.1 under its target, so that it holds
+  still on a steady tone: a sawtooth on it would be amplified by a lightly
+  damped mode. A pluck alone peaks under 2.
+- Taps, feedbacks, output gains and the excitation's routing ramp per sample
+  over the block. The filters' coefficients step once a block. The burst's
+  colour and the scatter are set at the pluck, as live changes of them jump
+  by whole samples.
+- Every pluck restarts the voice it lands on. While it is on its way (the
+  jack's 2.5 ms delay, which the button is given too) that voice's output
+  fades to zero; at the pluck its filters and duck reset, its taps go to their
+  targets, and no comb feeds back a sample from before. The burst comb and the
+  scatter line are shared by the voices and keep their history, as in
+  Parasites.
 - DRY/WET, which Parasites does not have here, ramps over the block.
 
-As in Parasites, spread, feedback, filter coefficients and comb lengths step
-once a block, a reused voice is retuned without a fade, and SEED and FREEZE
-move the excitation at once. The burst and scatter delays are counted in
-samples, so their length in time follows the quality.
+The burst and scatter delays are counted in samples, so their length in time
+follows the quality.
 
-The soft limiter in each comb runs at the codec rate, as in Parasites, so its
-harmonics fold. Measured in the host build at 24 kHz, SHAPE noon, DENSITY
-0.7, combs tuned to hold 3 kHz, a 9 kHz sine faded in over 1 s gives a 3 kHz
-alias at -3 dBFS before the output limiter, 10 dB under the 9 kHz output, with
-the input at full scale, and 12 dB under it at -20 dBFS. Without the limiter
-the 3 kHz component is 95 dB under. Oversampling the eight combs' limiters
-was judged too costly.
+A held note loses a little at each pass through the Hermite interpolation,
+which matters for high notes at the lower codec rates: they fade slowly
+instead of holding.
 
 ### Abyss shimmer
 

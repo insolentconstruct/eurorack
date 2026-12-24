@@ -64,24 +64,57 @@ class Resonestor {
   ~Resonestor() { }
 
   void Init(float* buffer, float sample_rate);
-  // trigger (the SEED jack) and freeze are per sample. A rising trigger, or
-  // a button press, plays a burst and changes voice. Comb coefficients are
-  // computed at most once per voice in a call.
+  // trigger (the SEED jack), notice and freeze are per sample. A rising
+  // trigger, or a button press, plays a burst and changes voice. notice is
+  // set from the sample a pluck is asked for up to the one before it lands.
+  // Comb coefficients are computed for the voices and tunings that sound, at
+  // most twice per voice in a call.
   void Process(const Controls& controls, const bool* trigger,
-      const bool* freeze, const FloatFrame* in, FloatFrame* out, size_t size);
+      const bool* notice, const bool* freeze, const FloatFrame* in,
+      FloatFrame* out, size_t size);
 
   // For tests: the sounding voice and its comb taps, in samples.
   int voice() const { return voice_; }
   float tap(int part) const { return comb_delay_[part][voice_]; }
   float harmonic_tap(int part) const { return harmonic_delay_[part][voice_]; }
 #ifdef TEST
+  struct Trace {
+    float tap[4][2];
+    float harmonic[4][2];
+    float duck[2];
+    float written[2];  // Largest magnitude written to the voice's combs.
+    float fade[2];
+  };
   int configurations() const { return configurations_; }
+  int clamped() const { return clamped_; }
+  float feedback(int part, int v) const { return comb_feedback_[part][v]; }
+  float ramp(int part, int v) const { return delay_[part][v]; }
+  float harmonic_ramp(int part, int v) const { return harmonic_[part][v]; }
+  float fade(int v) const { return fade_[v]; }
+  float duck(int v) const { return duck_[v]; }
+  float burst_time() const { return burst_time_; }
+  float burst_comb() const { return burst_comb_; }
+  float scatter() const { return spread_amount_; }
+  void set_duck_off(bool off) { duck_off_ = off; }
+  void set_forced_feedback(int v, float value) { forced_feedback_[v] = value; }
+  // One entry is written per sample rendered.
+  void set_trace(Trace* trace) { trace_ = trace; }
 #endif  // TEST
 
  private:
+  struct Coefficients {
+    float g;
+    float r;
+  };
+
   void SetControls(const Controls& controls, bool trigger, bool freeze);
   void Configure();
-  void Render(FloatFrame* in_out, size_t size);
+  void Restart(int v);
+  void Snap(int v);
+  void OutputGains(int v, float* gains) const;
+  void Bound(float* sample);
+  void Render(FloatFrame* in_out, const bool* notice, size_t size,
+      size_t remaining);
 
   typedef FxEngine<kResonestorBufferSize, FORMAT_32_BIT> E;
   E engine_;
@@ -108,6 +141,10 @@ class Resonestor {
   uint8_t configured_;  // A bit per voice, in this call.
 #ifdef TEST
   int configurations_;
+  int clamped_;
+  bool duck_off_;
+  float forced_feedback_[2];
+  Trace* trace_;
 #endif  // TEST
 
   // Internal state.
@@ -117,9 +154,23 @@ class Resonestor {
   float harmonic_delay_[4][2];
   float comb_feedback_[4][2];
 
-  float hp_[4][2];
+  // Where the ramps toward those targets stand.
+  float delay_[4][2];
+  float harmonic_[4][2];
+  float loop_[4][2];
+  float gain_[2][2];
+  float route_[2];
+
+  // Per voice.
+  float peak_[2];
+  float duck_[2];
+  float fade_[2];
+  int age_[2];  // Samples since its pluck.
+
   stmlib::Svf lp_[4][2];
   stmlib::Svf bp_[4][2];
+  Coefficients lp_target_[4][2];
+  Coefficients bp_target_[4][2];
   stmlib::Svf burst_lp_;
 
   int32_t voice_;
