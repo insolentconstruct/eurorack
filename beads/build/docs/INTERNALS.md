@@ -50,7 +50,7 @@ existing SIZE and gesture behaviour.
 | Gesture | Allocation / action | Saved? |
 |---|---|---|
 | the quality button [A] tap | TAKEN: cycle quality downward, 3 → 2 → 1 → 0 | Yes <!-- beads/ui.cc:472-495 --> |
-| [A] hold, 1.5 s | TAKEN: with no input, FREEZE off and Synth start on Manual, toggle wavetable synth; otherwise restart automatic gain and clear manual gain. Drizzlet acts on release, and not after a knob turn or button press while [A] was down (#289); stock acts at 1.5 s | Gain only; manual says 1 s <!-- beads/ui.cc:48-50,478-484; manual.md:44-45 --> |
+| [A] hold, 1.5 s | TAKEN: with no input, FREEZE off and Synth start on Manual, toggle wavetable synth; otherwise restart automatic gain and clear manual gain (Drizzlet: with Synth start on Manual and no input, a hold with FREEZE on or outside Granular only flashes [A] red twice). Drizzlet acts on release, and not after a knob turn or button press while [A] was down (#289); stock acts at 1.5 s | Gain only; manual says 1 s <!-- beads/ui.cc:48-50,478-484; manual.md:44-45 --> |
 | [A] + feedback knob | TAKEN: manual input gain; release saves. A profile can start a blank gain in manual gain ([ID 27](#input-gain-at-power-on)), or put width, diffusion or nothing here instead ([ID 40](#a-gestures-in-profiles)) | Yes <!-- beads/ui.cc:174-177,491-495 --> |
 | [A] + dry/wet knob | TAKEN by Drizzlet: stereo width; release saves. A profile can choose diffusion, manual gain or nothing | Yes |
 | [A] + reverb knob | TAKEN by Drizzlet: grain diffusion; release saves. A profile can choose width, manual gain or nothing | Yes |
@@ -677,6 +677,24 @@ Firmware without ID 54 uses its fallback profile if this entry is present.
 Short, Medium and Long set loop feedback to 0.30, 0.60 and 0.85. The
 resulting tail length depends on sample rate and reverb character. The
 existing mix limits are 0.90 for the processor and 0.80 for the synths.
+
+### Reverb full wet
+
+Hygrostat feature ID 59 chooses Stock or Full wet (#38). Stock leaves the dry
+signal about 14 dB down with REVERB at maximum (20 log 0.19) in the granular
+processor, delay and Spectral, and about 9 dB down (0.36) in the synths.
+Full wet raises the top of the mix from 0.90 and 0.80 to 1.0, so no dry
+signal is left at maximum. The whole REVERB curve scales with it, so there is
+also a little more reverb at lower settings. It applies to every reverb
+character; Oliverb and Abyss are unaffected. Decay is unchanged, coupled to
+REVERB or fixed by ID 54: Bloom's onset detector keeps listening at the stock
+send level, so its density and feedback match Stock. With Reverb input on
+Grains (ID 33) or Mix law on Send (ID 32), the direct signal is mixed back
+after the reverb; the reverb return is fully wet, but the output still carries
+direct input. With Grains, DRY/WET sets its level. With Send (granular only)
+it stays at its fully dry level, and DRY/WET sets each new grain's send. The
+choice is Fixed only, with no panel slot or saved byte. Off and omitted entries select Stock. Firmware without ID 59 uses
+its fallback profile if this entry is present.
 
 ### TIME CV range
 

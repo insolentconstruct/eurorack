@@ -99,7 +99,7 @@ const char* const kOptionNames[] = {
   "Reserved",
   "Reserved",
   "Reserved",
-  "Reserved",
+  "Reverb full wet",
   "Reserved",
   "Voice into grains",
 };

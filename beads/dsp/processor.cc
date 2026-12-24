@@ -370,7 +370,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
 #ifndef BEADS_FIXED_REVERB_DECAY
   const float reverb_time = reverb * reverb * reverb;
 #endif  // BEADS_FIXED_REVERB_DECAY
-  reverb_.set_mix(reverb_mix);
+  reverb_.set_mix(reverb_mix, reverb * reverb);
 #ifdef BEADS_FIXED_REVERB_DECAY
   reverb_.set_time(Reverb::fixed_decay());
 #elif defined(BEADS_EXTENDED_REVERB)

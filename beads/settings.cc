@@ -100,7 +100,7 @@ const uint8_t kRecordOffsets[FEATURE_LAST] = {
   0,  // Reserved.
   0,  // Reserved.
   0,  // Reserved.
-  0,  // Reserved.
+  0,  // Reverb full wet.
   0,  // Reserved.
   0,  // Grain voice.
 };

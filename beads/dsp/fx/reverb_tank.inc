@@ -76,6 +76,15 @@
         send_amount * input_gain,
         size);
 
+#ifdef BEADS_REVERB_BLOOM
+    // Only Full wet ramps a second send; otherwise the compiler drops it.
+    float unused = 0.0f;
+    const float detector_sqrt = detector_mix_ * (2.0f - detector_mix_);
+    stmlib::ParameterInterpolator detector_modulation(
+        full_wet ? &detector_send_ : &unused,
+        detector_sqrt * (2.0f - detector_sqrt) * input_gain,
+        size);
+#endif  // BEADS_REVERB_BLOOM
     while (size--) {
       const float dry_amount = dry_modulation.Next();
       const float wet_amount = wet_modulation.Next();
@@ -104,7 +113,8 @@
 
 #ifdef BEADS_REVERB_BLOOM
       const float input = in_out->l + in_out->r;
-      const float density = state.Density(fabsf(input) * send_amount);
+      const float density = state.Density(fabsf(input)
+          * (full_wet ? detector_modulation.Next() : send_amount));
       const float kap = 0.625f * (0.3f + 0.7f * density);
       const float krt = decay * (0.55f + 0.45f * density);
       c.Read(input, send_amount);

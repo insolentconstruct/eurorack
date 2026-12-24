@@ -1388,16 +1388,23 @@ void TestSelfPlayHold() {
   test_checker.Start("TestSelfPlayHold");
   for (int mode = 0; mode < 2; ++mode) {
     for (int no_input = 0; no_input < 2; ++no_input) {
-      for (int frozen = 0; frozen < 2; ++frozen) {
+      for (int state = 0; state < 4; ++state) {
+        const bool frozen = state & 1;
+        const bool outside = state & 2;
         Rig r(false);
         r.settings.set_self_play_on_request(mode);
+        if (outside) {
+          r.settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+        }
         r.ui.set_no_input(no_input);
         r.ui.freeze_led_state_ = frozen;
+        r.Tick(8, true);
         r.settings.mutable_state()->gain = 123;
         uint32_t writes = test_writes;
         uint8_t media = r.settings.state().media;
-        // While frozen, the hold restarts automatic gain as in stock.
-        const bool request = mode && no_input && !frozen;
+        // A Manual start that is refused leaves the gain alone and warns.
+        const bool request = mode && no_input && !state;
+        const bool refused = mode && no_input && state;
         for (int hold = 0; hold < 2; ++hold) {
           // The hold acts on release (#289), however long it lasts.
           r.Down(SWITCH_MEDIA);
@@ -1406,13 +1413,17 @@ void TestSelfPlayHold() {
             r.Tick(1, true);
           }
           CHECK(!r.ui.self_play_requested());
-          CHECK(r.gain.restarts == (request ? 0 : hold));
+          const bool restart = !request && !refused;
+          CHECK(r.gain.restarts == (restart ? hold : 0));
           r.Up(SWITCH_MEDIA);
           CHECK(r.ui.self_play_requested() == request);
-          CHECK(r.gain.restarts == (request ? 0 : hold + 1));
-          if (request) {
-            CHECK(r.settings.state().gain == 123 && test_writes == writes);
+          CHECK(r.gain.restarts == (restart ? hold + 1 : 0));
+          CHECK(r.settings.state().gain == (restart ? 0 : 123));
+          if (!restart) {
+            CHECK(test_writes == writes);
           }
+          CHECK((r.ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+              r.ui.gestures_.cue_.pulses == PULSE_DOUBLE) == refused);
           r.ui.ClearSelfPlayRequest();
           CHECK(!r.ui.self_play_requested());
           CHECK(r.settings.state().media == media);

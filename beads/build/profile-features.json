@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "2636f527d2fcd7f7dddb85dbd4daa4d32bb0ca027bb7ab12f2ec982646503eee",
+  "manifest_sha256": "7773df2aec2bac851c2394854b2641b331fdaacf75aad41d8b450bae040cea4a",
   "record_version": 1,
   "features": [
     {
@@ -1821,6 +1821,28 @@
       "values": [
         "Stock",
         "Fine (1/8)"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": true,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 59,
+      "name": "Reverb full wet",
+      "values": [
+        "Stock",
+        "Full wet"
       ],
       "states": [
         "Off",

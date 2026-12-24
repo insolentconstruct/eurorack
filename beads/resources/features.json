@@ -1137,6 +1137,20 @@
       "touches_synth": true
     },
     {
+      "id": 59,
+      "symbol": "REVERB_FULL_WET",
+      "name": "Reverb full wet",
+      "issue": 38,
+      "values": [{"name": "Stock"}, {"name": "Full wet"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
       "id": 61,
       "symbol": "GRAIN_VOICE",
       "name": "Voice into grains",
