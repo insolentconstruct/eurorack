@@ -70,7 +70,7 @@ The voice starts and stops as the synth does (after 10 s without input, or a **[
 * Autosave is off. A thaw that could not be saved (low supply) is still retried while FREEZE is released; once saved, the old recording no longer restores. Until then a power cycle restores it, as without the voice.
 * **[A]** + **FREEZE** and **[A]** + **SEED** do what they do for the grains; there is no bank step. As after any **[A]** chord, the knobs turned before **[A]** is released set their usual values.
 * The resonator does not follow the voice's root. In Chord it follows each grain's pitch, including the **PITCH** attenurandomizer's scatter; in the other placements it stays at its base pitch while the voice plays, whatever **PITCH** and its CV do.
-* A custom image without the waveshaping model has no voice: the assignment LEDs blink fast. The six voices play only if no configured bank needs that model; otherwise another synth plays, if the image has one.
+* A custom image without the waveshaping model has no voice: the assignment LEDs blink fast. The six voices play only if no configured bank needs that model; otherwise the Beads synth plays, and an image without it is silent.
 
 ## Delay mode
 
@@ -100,7 +100,7 @@ SEED starts latched by default. Latching it in stock delay can pop (#183); the f
 
 ## Frozen-buffer autosave
 
-When enabled, autosave runs outside the synth, Spectral, Oliverb and Abyss. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. A backup that fails its read-back check looks the same on the LEDs as one that passes.
+When enabled, autosave runs outside the synth, [Voice into grains](#voice-into-grains), Spectral, Oliverb and Abyss. While the voice plays, the autosave setting and its cue still work, but no recording is saved. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. A backup that fails its read-back check looks the same on the LEDs as one that passes.
 
 Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE has been off for a minute, or after a power cycle. It also returns to ten seconds on switching to Spectral or Abyss.
 
