@@ -6777,6 +6777,7 @@ void TestGrainVoiceControls() {
       __attribute__((aligned(8)));
   PlaitsVoice reference;
   reference.Init(reference_ram, NULL);
+  reference.BypassGate(9);
   grain_voice.Start(ram);
   bool same = true;
   float peak = 0.0f;
@@ -6789,7 +6790,7 @@ void TestGrainVoiceControls() {
     patch.harmonics = patch.morph = 0.5f;
     patch.timbre = 0.2f + 0.5f * 0.4f;
     float out[12];
-    reference.Render(patch, plaits::TRIGGER_RISING_EDGE, true, 0.5f, 16, out,
+    reference.Render(patch, plaits::TRIGGER_UNPATCHED, false, 0.5f, 16, out,
         12);
     for (int i = 0; i < 12; ++i) {
       same = same && in[i].l == out[i] * 0.5f && in[i].r == in[i].l;
@@ -6808,6 +6809,7 @@ void TestGrainVoiceControls() {
     grain_voice.Init();
     grain_voice.Start(ram);
     reference.Init(reference_ram, NULL);
+    reference.BypassGate(9);
     bool constant = true;
     for (int block = 0; block < 8000; ++block) {  // 2 s.
       Parameters q = w;
@@ -6818,7 +6820,7 @@ void TestGrainVoiceControls() {
       patch.harmonics = patch.morph = 0.5f;
       patch.timbre = 0.2f;
       float out[12];
-      reference.Render(patch, plaits::TRIGGER_RISING_EDGE, true, 0.5f, 16,
+      reference.Render(patch, plaits::TRIGGER_UNPATCHED, false, 0.5f, 16,
           out, 12);
       for (int i = 0; i < 12; ++i) {
         constant = constant && in[i].l == out[i] * 0.5f;

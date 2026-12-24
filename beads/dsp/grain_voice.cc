@@ -49,6 +49,8 @@ void GrainVoice::Start(uint8_t* ram) {
 #else
   voice_.Init(ram, NULL);  // The model is not a 6-op one.
 #endif  // PLAITS_BLOBS
+  // The voice sounds on, unfiltered: no gate shapes it.
+  voice_.BypassGate(kGrainVoiceModel);
 }
 
 void GrainVoice::Render(
@@ -70,9 +72,8 @@ void GrainVoice::Render(
   patch.harmonics = patch.morph = 0.5f;
   patch.timbre = p->shape.value(&timbre_modulation_, size, 1.0f, true);
 
-  // The voice sounds on: its gate is held open, as FREEZE holds a note's.
   voice_.Render(
-      patch, plaits::TRIGGER_RISING_EDGE, true, 0.5f, 16, out_, size);
+      patch, plaits::TRIGGER_UNPATCHED, false, 0.5f, 16, out_, size);
   for (size_t i = 0; i < size; ++i) {
     in[i] = out_[i] * kGrainVoiceGain;
   }

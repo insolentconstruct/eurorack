@@ -52,6 +52,8 @@ render_reverb = (
 mix_dry_wet = '    MixDryWet(dry_signal, dry, wet, out, size);\n'
 
 cases = [
+  ('TestGrainVoiceControls', 'firmware', 'beads/dsp/grain_voice.cc',
+    '  voice_.BypassGate(kGrainVoiceModel);\n', ''),
   ('TestGrainVoiceFreeze', 'firmware', 'beads/beads.cc',
     '          transition.FadeIn();\n', ''),
   ('TestGrainVoiceCue', 'firmware', 'beads/ui.cc',
