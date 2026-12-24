@@ -1829,6 +1829,35 @@ void TestKnobOwner() {
       CHECK(state.gain == gain);
     }
   }
+  // [A] is let go and [M] pressed on the same tick, after a gain edit or not.
+  // [A]'s release is handled first, so [M]'s press finds the knob free: a new
+  // hold, which writes nothing until the knob moves 3% from there.
+  for (int edit = 0; edit < 2; ++edit) {
+    Rig r;
+    r.Tick(600);
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(20);
+    if (edit) {
+      *knob = 40000;
+      r.Tick(50);
+    }
+    const uint8_t gain = state.gain;
+    const uint8_t destination = state.assignable_cv_destination;
+    const uint8_t amount = state.assignable_cv_amount[0];
+    const uint16_t position = *knob;
+    test_down[SWITCH_MEDIA] = false;
+    test_down[SWITCH_ASSIGN] = true;
+    r.Tick(30);
+    *knob = position + 1300;  // 2% of the travel.
+    r.Tick(50);
+    CHECK(state.assignable_cv_destination == destination);
+    CHECK(state.assignable_cv_amount[0] == amount);
+    *knob = position + 20000;
+    r.Tick(50);
+    CHECK(state.assignable_cv_destination == 3);
+    CHECK(state.assignable_cv_amount[0] != amount);
+    CHECK(state.gain == gain);
+  }
   // [A] goes down as [M] is let go, the press reported as the release is or
   // before it.
   for (int lead = 0; lead <= 4; lead += 4) {

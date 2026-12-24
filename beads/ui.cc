@@ -431,7 +431,8 @@ void Ui::OnSwitchPressed(const Event& e) {
 }
 
 void Ui::HoldKnob(int i, Switch button) {
-  // A knob that belongs to nobody starts a new hold.
+  // A knob belongs to a button pressed while the knob is free. One let go of
+  // while the other button was down is free again to the next press.
   if (knob_button_[i] == SWITCH_LAST) {
     assignable_cv_pot_[i].Unlock();
   }
@@ -443,7 +444,8 @@ void Ui::HoldKnob(int i, Switch button) {
 }
 
 void Ui::ReleaseKnobs(Switch button) {
-  // While the other button is down, its release still to come, nothing is
+  // A held knob stays locked through the other button's release. While the
+  // other button is down, its release still to come, nothing is
   // unlocked: the knobs belong to nobody and write nothing.
   const Switch other = button == SWITCH_MEDIA ? SWITCH_ASSIGN : SWITCH_MEDIA;
   const bool other_down = !ignore_release_[other] && !switches_.up(other);
