@@ -180,6 +180,7 @@ class GranularProcessor {
       TriggerGenerator::Output trigger;
       trigger.trigger = i == 0;
       trigger.gate = false;
+      trigger.added = false;
       trigger.fractional_sample = 0.0f;
       trigger.regularity = 1.0f;
       trigger.phase = 0.0f;
@@ -356,6 +357,7 @@ class GranularProcessor {
       }
       out->trigger = has_trigger;
       out->gate = gate;
+      out->added = false;
       out->fractional_sample = fractional_sample;
       ++out;
     }

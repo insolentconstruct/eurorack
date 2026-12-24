@@ -133,6 +133,8 @@ What a cable in the **SEED** input does while **SEED** is latched.
 * **Sync** plays a grain at each pulse, and restarts the grain clock from there.
 * **Add** runs freely, plus one extra grain at each pulse.
 
+With OUT R set to gates, in Granular, Spectral and the synths, a gate for a grain added by Sync or Add that passes the OUT R divider lasts at least 1 ms, unless a mode change cuts it short.
+
 ### SEED at power-on
 
 **Hygrostat.** **Unlatched** starts with **SEED** off, so grains wait for a press, a gate or a hit (see [Attacks](#attacks)).

@@ -466,7 +466,8 @@ choices act only while latched with a cable patched. Snap and trigger hits
 never join the SEED stream: each adds a grain to the granular triggers in every
 SEED state (#290). Synth grain clocks use the same choices;
 delay has no grain clock and free-runs for non-Off values. In spectral mode,
-Sync and Add behave like stock: cable gates pass through. Choose any options
+Sync and Add give OUT R the grain clock's gates and a gate at each edge (#581).
+Choose any options
 page slot or a Fixed Hygrostat value. TIME Scan applies only to granular
 playback with TIME CV unpatched. The attenurandomizer sets signed speed: noon
 stops, clockwise moves forwards, counter-clockwise backwards; full travel scans
@@ -644,10 +645,11 @@ This adds a value to ID 32 without changing Stock or Gentle.
 
 Hygrostat feature ID 51 chooses Stock, /2, /4, /8 or /16 (#29). When OUT R
 carries grain triggers, it passes the first grain's gate, then every chosen
-number of grains; accepted gates keep their original width. It changes only
+number of grains; accepted gates keep their original width, apart from the 1 ms
+hold on added grains (#581). It changes only
 OUT R, not the grain timing, recording or audio mix. The divider keeps its place between
-audio blocks while trigger output is on. Delay, spectral and synths keep
-the stock output. Chosen at power-on, Fixed only, with no panel slot or
+audio blocks while trigger output is on. The divider does not apply to delay,
+spectral or synths. Chosen at power-on, Fixed only, with no panel slot or
 saved byte; Off and omitted entries select Stock.
 
 ### Reverb input

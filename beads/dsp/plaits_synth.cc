@@ -255,8 +255,11 @@ void PlaitsSynth::RenderBlock(
   if (mix_parameters.output_gate) {
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = triggers[i].gate ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          triggers[i].added, triggers[i].gate) ? -0.8f : 0.0f;
     }
+  } else {
+    trigger_generator_.DropGate();
   }
 }
 
