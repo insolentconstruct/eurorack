@@ -466,8 +466,8 @@ choices act only while latched with a cable patched. Snap and trigger hits
 never join the SEED stream: each adds a grain to the granular triggers in every
 SEED state (#290). Synth grain clocks use the same choices;
 delay has no grain clock and free-runs for non-Off values. In spectral mode,
-Sync and Add give OUT R the grain clock's gates and a gate of at least 1 ms at
-each edge (#581). Choose any options
+Sync and Add give OUT R the grain clock's gates and a gate at each edge (#581).
+Choose any options
 page slot or a Fixed Hygrostat value. TIME Scan applies only to granular
 playback with TIME CV unpatched. The attenurandomizer sets signed speed: noon
 stops, clockwise moves forwards, counter-clockwise backwards; full travel scans

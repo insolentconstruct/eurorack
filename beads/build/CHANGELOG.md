@@ -37,7 +37,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A refused manual synth start (FREEZE on, or outside Granular) no longer
   resets the manual gain to automatic or writes flash, and [A] flashes red
   twice (#583).
-- OUT R now holds short Sync, Add and Snap and trigger gates longer (#581).
+- OUT R now holds short Sync and Add gates, and Snap and trigger gates in
+  Granular, longer (#581).
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
