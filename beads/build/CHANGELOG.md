@@ -38,7 +38,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   resets the manual gain to automatic or writes flash, and [A] flashes red
   twice (#583).
 - OUT R gates for grains added by the SEED latch's Sync and Add now last at
-  least 1 ms instead of one sample, in the granular processor, Spectral and
+  least 1 ms, in the granular processor, Spectral and
   the synths. So do gates for Snap and trigger hits, in Granular only. Measured:
   up to 276 more instructions in an audio block (#581).
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
