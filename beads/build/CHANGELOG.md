@@ -43,10 +43,13 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   patches latched on Sync or Add sound.
 - **Behaviour change:** when delay mode returns to the clock after Ignore,
   a replugged cable, unlatching an unpatched SEED or grain playback, the
-  first clock edge or tap only starts a period and the delay time holds
-  until the second (#593). Before, the first could end a period that was
-  never measured and jump the delay time. A period within 1 ms of the
-  held time leaves it, as with stock's jitter filter.
+  first clock edge or tap only starts a period and the base period holds
+  until the second (#593), with DENSITY's ratio applied at once, as with
+  the latch Off. Before, the first could end a period that was
+  never measured and jump the delay time. A clock period at SEED within
+  1 ms of the held one leaves it, as with stock's jitter filter; taps
+  apply every time. After grain playback, a SEED press may need repeating
+  if the button was down when delay mode was left.
 - The TIME, SIZE, SHAPE and PITCH attenurandomizers in Abyss move their
   settings slowly and at random, as in the Plaits drone, instead of drawing
   a new value every 0.25 ms (#569). With CV patched, counter-clockwise does

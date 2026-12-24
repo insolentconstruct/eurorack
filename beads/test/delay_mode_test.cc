@@ -780,21 +780,36 @@ struct HandoffRig {
     return c.interval(c.new_interval_index());
   }
 
+  // The delay of the newest period's first tap, in samples.
+  float tap_delay() const {
+    const DelayController& d = r.processor.delay_controller_;
+    const int i = d.test_clock().new_interval_index() *
+        DelayController::NUM_HEADS;
+    return 1.0f / d.tap_envelope_[i].phase_increment_;
+  }
+
   Rig r;
   bool patched;
   stmlib::GateFlags rise[12];
   std::vector<float> audio;
 };
 
-// Returning to clock timing, the first edge only starts a period and the
-// second sets it (#593), with each SEED latch option that uses the clock.
+// Returning to clock timing, the base period holds, with DENSITY's ratio
+// applied at once. The first edge only starts a period and the second sets it
+// (#593), with each SEED latch option that uses the clock.
 void TestDelayClockRestart() {
   test_checker.Start("TestDelayClockRestart");
   // As measured in #593: from knob timing to Off, an edge 1200 samples
   // later read as a 1201 sample period.
   HandoffRig measured(0);
   const float knob = measured.interval();
-  measured.Edge(SEED_BUTTON_STATE_LOCKED, 100);
+  // On the knob the tap is at the base period; on the clock, at this
+  // DENSITY, at half of it from the first block.
+  CHECK(fabsf(measured.tap_delay() - knob) < 1.0f);
+  measured.Run(SEED_BUTTON_STATE_LOCKED, 1);
+  CHECK(measured.interval() == knob);
+  CHECK(fabsf(measured.tap_delay() - 0.5f * knob) < 1.0f);
+  measured.Edge(SEED_BUTTON_STATE_LOCKED, 99);
   measured.Run(SEED_BUTTON_STATE_LOCKED, 100);
   printf("First edge: %.0f -> %.0f\n", knob, measured.interval());
   CHECK(measured.interval() == knob);
@@ -832,6 +847,9 @@ void TestDelayClockRestart() {
           }
         }
         const float held = h.interval();
+        h.Run(seed, 50);
+        CHECK(h.interval() == held);
+        CHECK(fabsf(h.tap_delay() - 0.5f * held) < 1.0f);
         h.Edge(seed, 100);
         h.Run(seed, 100);
         printf("Options %d, mode %d, route %d: first edge %.0f -> %.0f\n",
@@ -872,6 +890,12 @@ void TestDelayClockTapAfterGrains() {
     h.Run(SEED_BUTTON_STATE_OFF, 100);
     printf("Options %d: tapped %.0f\n", options, h.interval());
     CHECK(fabsf(h.interval() - 12120.0f) <= 24.0f);
+    // Unlike a clock edge, a tap applies within 1 ms of the held time too.
+    const float tapped = h.interval();
+    h.Run(SEED_BUTTON_STATE_OFF, 911);
+    h.Run(SEED_BUTTON_STATE_ON, 1);
+    h.Run(SEED_BUTTON_STATE_OFF, 100);
+    CHECK(h.interval() > tapped && h.interval() < tapped + 12.0f);
   }
 }
 
