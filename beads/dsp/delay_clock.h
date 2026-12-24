@@ -50,36 +50,11 @@ class DelayClock {
   
   void Process(bool tick, bool tap);
   
-  // Sync and Add time the edges aside while knob timing renders, so that a
-  // period is ready when clock timing takes over (#574). As in Process, an
-  // edge after a silence of max_interval_ only starts a period.
+  // The next edge or tap only starts a period, as after a long silence.
   inline void Restart() {
-    since_edge_ = max_interval_;
-    period_ = 0;
+    next_interval_ = max_interval_;
   }
-
-  inline void Listen(bool tick) {
-    if (since_edge_ < max_interval_) {
-      ++since_edge_;
-    }
-    if (tick) {
-      if (since_edge_ < max_interval_) {
-        period_ = since_edge_;
-      }
-      since_edge_ = 0;
-    }
-  }
-
-  inline bool heard() const { return period_ != 0; }
-
-  // Takes over with the period heard, in place of any change still queued.
-  inline void Resume() {
-    next_interval_ = since_edge_;
-    average_interval_ = float(period_);
-    jitter_sensitivity_ = 1.0f;
-    schedule_change_ = true;
-  }
-
+  
   void Update(float interval, float lp_coefficient) {
     ONE_POLE(interval_[0], interval, lp_coefficient);
     interval_[1] = interval_[0];
@@ -210,9 +185,6 @@ class DelayClock {
   int max_interval_;
   
   int rotate_;
-
-  int since_edge_;
-  int period_;
 
   DISALLOW_COPY_AND_ASSIGN(DelayClock);
 };

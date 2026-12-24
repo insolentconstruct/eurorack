@@ -403,8 +403,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   const bool synchronized = seed_button_state != SEED_BUTTON_STATE_IGNORE &&
       (seed_button_state != SEED_BUTTON_STATE_LOCKED || seed_input);
   const float tap_gain = unity
-      ? delay_controller_.tap_gain(synchronized &&
-          !delay_controller_.WaitsForClock(seed_button_state, seed_input))
+      ? delay_controller_.tap_gain(synchronized)
       : 1.0f;
   if (delay_mode) {
     trigger_generator_.EndClockTracking();
@@ -438,6 +437,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       gate_out[i] = taps[i].gate;
     }
   } else {
+    delay_controller_.EndClockTracking();
     trigger_generator_.Render(
         seed_button_state,
         seed_input,
@@ -688,7 +688,7 @@ void Processor::MixDryWet(
 void Processor::BEADS_DECAY_RENDER(ProcessReverb)(
     float reverb, FloatFrame* out, size_t size) {
   const bool caveman = media_ != MEDIA_DIGITAL;
-  reverb_.set_mix(reverb * reverb * 0.9f);
+  reverb_.set_mix(reverb * reverb * 0.9f, reverb * reverb);
 #ifndef BEADS_FIXED_REVERB_DECAY
   const float reverb_time = reverb * reverb * reverb;
 #endif  // BEADS_FIXED_REVERB_DECAY

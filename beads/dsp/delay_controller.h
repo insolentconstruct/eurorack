@@ -240,13 +240,11 @@ class DelayController {
       Output* out,
       size_t size);
 
-  // Sync and Add, coming from knob timing, stay on it until two edges have
-  // given a period.
-  inline bool WaitsForClock(
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* external_input) const {
-    return seed_button_state >= SEED_BUTTON_STATE_SYNC && external_input &&
-        seed_button_state_ == SEED_BUTTON_STATE_IGNORE && !clock_.heard();
+  // The clock does not count during knob timing or grain playback, so
+  // clock timing restarts its period measurement after either (#593).
+  // Both are stored as Ignore, which never reaches the clock.
+  inline void EndClockTracking() {
+    seed_button_state_ = SEED_BUTTON_STATE_IGNORE;
   }
 
   // Sum of the tap gains around the feedback loop, as last rendered; a
@@ -302,21 +300,6 @@ class DelayController {
       const RandomizedParameter& shape,
       Output* out,
       size_t size);
-
-  // After a block on knob timing, times the edges it did not use.
-  inline void ListenForClock(
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* external_input,
-      size_t size) {
-    if (seed_button_state >= SEED_BUTTON_STATE_SYNC && external_input &&
-        seed_button_state_ == SEED_BUTTON_STATE_IGNORE) {
-      while (size--) {
-        clock_.Listen(*external_input++ & stmlib::GATE_FLAG_RISING);
-      }
-    } else {
-      clock_.Restart();
-    }
-  }
 
   template<bool crossfade>
   void RenderWithTimingFade(

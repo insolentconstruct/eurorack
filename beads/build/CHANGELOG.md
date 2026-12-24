@@ -4,6 +4,26 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Autosave no longer counts the time spent in Oliverb or a synth: a FREEZE
+  that arrives as the grains return waits the full delay, and no longer
+  erases the saved recording at once.
+- A button or gesture flash that starts exactly as the millisecond counter
+  wraps (after 49.7 days of power) now shows, and a new flash is never
+  drawn for a tick with the last one's timing (#592).
+- **Behaviour change:** a knob held again with [A] or [M] and turned before
+  it has caught up with its parameter keeps the value being played and
+  catches up from where the knob now is. Before, as in the original
+  firmware, the next turn jumped to where the knob was when it was held:
+  after setting manual gain with [A] and [M], a second hold could make
+  feedback jump (#586).
+- Plaits synth: the drone at DENSITY noon with SEED unpatched is gone. Noon
+  plays no new notes, as on the granular processor; notes already sounding
+  decay (square-wave chords, which have no decay, hold), and a SEED press
+  still plays one. String and modal lose their
+  dust-excited sound with it, which patches built on the drone will miss.
+- A refused manual synth start (FREEZE on, or outside Granular) no longer
+  resets the manual gain to automatic or writes flash, and [A] flashes red
+  twice (#583).
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
@@ -11,8 +31,29 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - In delay mode, a clock patched into SEED sets the delay time with the
   SEED latch on Sync or Add too, as with it Off (#574). Before, they ran
   on DENSITY's free time. Only Ignore does that now. This changes how
-  patches latched on Sync or Add sound. After Ignore, or a cable replugged
-  on Sync or Add, nothing changes until a second clock edge.
+  patches latched on Sync or Add sound.
+- **Behaviour change:** in delay mode, the first clock edge or tap after
+  Ignore, a replugged cable, unlatching an unpatched SEED or grain
+  playback only starts a period; the second sets it (#593). Before, the
+  first could end a period that was never measured and jump the delay
+  time.
+- The TIME, SIZE, SHAPE and PITCH attenurandomizers in Abyss move their
+  settings slowly and at random, as in the Plaits drone, instead of drawing
+  a new value every 0.25 ms (#569). With CV patched, counter-clockwise does
+  the same; clockwise is unchanged. Drift depth is now smoothed and decay
+  ramps over each block, so neither steps the level; the drift rate still
+  changes once per block (#615). PITCH stays within its
+  range when the knob and random movement add up.
+- The TIME, SIZE and SHAPE attenurandomizers in the Rings synth move their
+  settings slowly and at random, as in the Plaits drone, instead of drawing
+  a new value every 0.25 ms (#570). With CV patched, counter-clockwise does
+  the same; clockwise is unchanged. All three settings are smoothed as Rings
+  smooths its own controls (about 50 ms).
+- Shakers no longer reads outside its pitch table when a custom scale with
+  a very long period rounds PITCH far past its usual range.
+- Custom profiles can let REVERB reach fully wet (Reverb full wet, #38). Off
+  by default; the sound is unchanged without it. It covers the granular
+  processor, delay, Spectral and all three synths.
 - The grain interval stays in range after hours without a grain, so the
   first grain after 12 hours or more steals like any other after a long
   pause, in the granular processor and the synth (#504). About 20

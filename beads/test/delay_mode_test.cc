@@ -744,7 +744,7 @@ void TestDelaySeedLatchClock() {
 
 // A latched delay with its clock-timed length, to drive edge by edge.
 struct HandoffRig {
-  explicit HandoffRig(int options) {
+  explicit HandoffRig(int options) : patched(false) {
     r.processor.set_delay_crossfade(options & 1);
     r.processor.set_unity_feedback(options & 2);
     r.processor.set_seed_latch_fade(options & 4);
@@ -753,15 +753,16 @@ struct HandoffRig {
     r.parameters.shape.base = 0.5f;
     r.density.base = 0.30f;
     Run(SEED_BUTTON_STATE_LOCKED, 4000);
+    patched = true;
     std::fill(&rise[0], &rise[12], stmlib::GATE_FLAG_HIGH);
     rise[0] = stmlib::GateFlags(
         stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING);
   }
 
-  // Blocks without an edge. LOCKED has no cable, as the firmware's Ignore.
+  // Blocks without an edge.
   void Run(SeedButtonState seed, int blocks) {
     r.seed = seed;
-    r.seed_input = seed == SEED_BUTTON_STATE_LOCKED ? NULL : kSeedLow;
+    r.seed_input = patched ? kSeedLow : NULL;
     for (int i = 0; i < blocks; ++i) {
       r.Block(&audio);
     }
@@ -780,66 +781,68 @@ struct HandoffRig {
   }
 
   Rig r;
+  bool patched;
   stmlib::GateFlags rise[12];
   std::vector<float> audio;
 };
 
-// From knob timing, Sync and Add change nothing until a second edge, then take
-// the period between the two, including edges during the latch fade (#574).
-void TestDelaySeedLatchHandoff() {
-  test_checker.Start("TestDelaySeedLatchHandoff");
+// Returning to clock timing, the first edge only starts a period and the
+// second sets it (#593), with each SEED latch option that uses the clock.
+void TestDelayClockRestart() {
+  test_checker.Start("TestDelayClockRestart");
+  // As measured in #593: from knob timing to Off, an edge 1200 samples
+  // later read as a 1201 sample period.
+  HandoffRig measured(0);
+  const float knob = measured.interval();
+  measured.Edge(SEED_BUTTON_STATE_LOCKED, 100);
+  measured.Run(SEED_BUTTON_STATE_LOCKED, 100);
+  printf("First edge: %.0f -> %.0f\n", knob, measured.interval());
+  CHECK(measured.interval() == knob);
+  measured.Edge(SEED_BUTTON_STATE_LOCKED, 1899);
+  measured.Run(SEED_BUTTON_STATE_LOCKED, 100);
+  CHECK(measured.interval() == 24000.0f);
+  const SeedButtonState seeds[] = {
+    SEED_BUTTON_STATE_LOCKED, SEED_BUTTON_STATE_SYNC, SEED_BUTTON_STATE_ADD
+  };
   for (int options = 0; options < 8; ++options) {
-    for (int mode = 0; mode < 2; ++mode) {
-      const SeedButtonState seed = mode
-          ? SEED_BUTTON_STATE_ADD : SEED_BUTTON_STATE_SYNC;
-      // First edge at once, inside the latch fade, or after it.
-      for (int first = 2; first <= 100; first += 98) {
-        HandoffRig clocked(options);
-        HandoffRig knob(options);
-        const float held = clocked.interval();
-        clocked.Edge(seed, first);
-        clocked.Run(seed, 1999);
-        // The same blocks on Ignore.
-        knob.Run(SEED_BUTTON_STATE_IGNORE, first + 2000);
-        CHECK(clocked.audio == knob.audio);
-        CHECK(clocked.interval() == held);
-        clocked.Edge(seed, 0);
-        clocked.Run(seed, 100);
-        CHECK(clocked.interval() == 24000.0f);
-        CHECK(!(options & 4) ||
-            clocked.r.processor.delay_controller_.test_synchronized());
-        clocked.Edge(seed, 1899);
-        clocked.Run(seed, 100);
-        CHECK(clocked.interval() == 24000.0f);
+    for (int mode = 0; mode < 3; ++mode) {
+      // Leaves Ignore, a replugged cable or grain playback, then an edge
+      // 1200 samples later, as measured in #593.
+      for (int route = 0; route < 3; ++route) {
+        const SeedButtonState seed = seeds[mode];
+        HandoffRig h(options);
+        h.Edge(seed, 100);
+        h.Edge(seed, 1999);
+        h.Edge(seed, 1999);
+        h.Run(seed, 100);
+        CHECK(h.interval() == 24000.0f);
+        if (route == 0) {
+          h.Run(SEED_BUTTON_STATE_IGNORE, 4000);
+        } else if (route == 1) {
+          h.patched = false;
+          h.Run(SEED_BUTTON_STATE_LOCKED, 4000);
+          h.patched = true;
+        } else {
+          h.r.parameters.size.base = 0.5f;
+          h.Run(seed, 8000);
+          CHECK(h.r.processor.delay_mode_transition_ <= 0.0f);
+          h.r.parameters.size.base = 65535.0f / 65536.0f;
+          while (h.r.processor.delay_mode_transition_ <= 0.0f) {
+            h.Run(seed, 1);
+          }
+        }
+        const float held = h.interval();
+        h.Edge(seed, 100);
+        h.Run(seed, 100);
+        printf("Options %d, mode %d, route %d: first edge %.0f -> %.0f\n",
+            options, mode, route, held, h.interval());
+        CHECK(h.interval() == held);
+        // A new period, so the second edge has to set it.
+        h.Edge(seed, 899);
+        h.Run(seed, 100);
+        CHECK(h.interval() == 12000.0f);
       }
     }
-
-    // Off is stock: from Ignore its first edge ends a period it never heard.
-    HandoffRig off(options);
-    off.r.seed_input = kSeedLow;
-    off.r.Run(100);
-    off.r.seed_input = off.rise;
-    off.r.Run(1);
-    off.r.seed_input = kSeedLow;
-    off.r.Run(99);
-    CHECK(off.interval() > 700.0f && off.interval() < 1300.0f);
-
-    // A change queued during a clock crossfade does not survive Ignore.
-    HandoffRig queued(options);
-    queued.Run(SEED_BUTTON_STATE_SYNC, 100);
-    for (int i = 0; i < 3; ++i) {
-      queued.Edge(SEED_BUTTON_STATE_SYNC, 1999);
-    }
-    queued.Edge(SEED_BUTTON_STATE_SYNC, 1199);
-    queued.Edge(SEED_BUTTON_STATE_SYNC, 499);
-    queued.Run(SEED_BUTTON_STATE_LOCKED, 4000);
-    const float held = queued.interval();
-    queued.Run(SEED_BUTTON_STATE_SYNC, 4000);
-    CHECK(queued.interval() == held);
-    queued.Edge(SEED_BUTTON_STATE_SYNC, 0);
-    queued.Edge(SEED_BUTTON_STATE_SYNC, 1999);
-    queued.Run(SEED_BUTTON_STATE_SYNC, 100);
-    CHECK(queued.interval() == 24000.0f);
   }
 }
 
@@ -866,7 +869,7 @@ void TestSeedLatchFadeOff() {
 void TestSeedLatchFadeTaps() {
   test_checker.Start("TestSeedLatchFadeTaps");
   // SEED edges during the fade-out toward tapped timing are not recorded,
-  // and the tap counter only runs while tapped timing is rendered.
+  // and tapped timing starts a new period measurement (#593).
   Rig edges;
   PrepareTappedDelay(&edges, Processor::MEDIA_DIGITAL, 0);
   edges.seed = SEED_BUTTON_STATE_LOCKED;
@@ -874,7 +877,6 @@ void TestSeedLatchFadeTaps() {
   const DelayController& e = edges.processor.delay_controller_;
   CHECK(!e.test_synchronized());
   DelayClock* clock = const_cast<DelayClock*>(&e.test_clock());
-  const int counter = clock->test_next_interval();
   edges.seed = SEED_BUTTON_STATE_ON;
   edges.Run(4);
   edges.seed = SEED_BUTTON_STATE_OFF;
@@ -886,8 +888,14 @@ void TestSeedLatchFadeTaps() {
     synchronized_blocks += e.test_synchronized();
   }
   CHECK(synchronized_blocks > 0 && synchronized_blocks < 60);
-  CHECK(clock->test_next_interval() - counter == 12 * synchronized_blocks);
-  // The first accepted tap records the interval spanning the switch.
+  CHECK(clock->test_next_interval() == clock->test_max_interval());
+  // The first tap only starts a period and the second records it.
+  const float held = clock->interval(clock->new_interval_index());
+  edges.seed = SEED_BUTTON_STATE_OFF;
+  edges.Run(100);
+  edges.seed = SEED_BUTTON_STATE_ON;
+  edges.Run(1);
+  CHECK(clock->interval(clock->new_interval_index()) == held);
   edges.seed = SEED_BUTTON_STATE_OFF;
   edges.Run(100);
   const int spanning = clock->test_next_interval() + 1;
@@ -1556,6 +1564,55 @@ void TestKnobDelayHashes() {
   }
 }
 
+// Clocked renders with a steady SEED clock, a period change, DENSITY and
+// FREEZE moves, and no options: captured from drizzlet before #574 and #593.
+uint32_t ClockedDelayHash(int media, bool mono) {
+  Rig r;
+  r.processor.Configure(Processor::Media(media), mono);
+  r.processor.delay_mode_transition_ = 1.5f;
+  r.mix.feedback = 0.82f;
+  r.mix.dry_wet = 0.7f;
+  r.mix.reverb_amount = 0.3f;
+  r.amplitude = 0.3f;
+  r.frequency = 330.0f;
+  stmlib::Random::Seed(11);
+  stmlib::GateFlags rise[12];
+  std::fill(&rise[0], &rise[12], stmlib::GATE_FLAG_HIGH);
+  rise[0] = stmlib::GateFlags(
+      stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING);
+  uint32_t hash = 2166136261U;
+  std::vector<float> audio;
+  for (int i = 0; i < 12000; ++i) {
+    const int period = i < 6000 ? 1000 : 700;
+    r.seed_input = i % period == 500 ? rise : kSeedLow;
+    r.density.base = i < 4000 ? 0.258f : (i < 8000 ? 0.3f : 0.6f);
+    r.frozen = i >= 10000 && i < 11000;
+    r.Block(&audio);
+  }
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&audio[0]);
+  for (size_t i = 0; i < audio.size() * sizeof(float); ++i) {
+    hash = (hash ^ bytes[i]) * 16777619U;
+  }
+  return hash;
+}
+
+void TestClockedDelayHashes() {
+  test_checker.Start("TestClockedDelayHashes");
+  const uint32_t expected[4][2] = {
+    { 0x102067af, 0x6e95d156 },
+    { 0x6c62754c, 0xe98c7dca },
+    { 0x12e637af, 0xa82168c9 },
+    { 0xeb42bb96, 0xeb42bb96 }
+  };
+  for (int media = 0; media < 4; ++media) {
+    for (int mono = 0; mono < 2; ++mono) {
+      const uint32_t hash = ClockedDelayHash(media, mono);
+      printf("Clocked delay q%d mono%d %08x\n", media, mono, hash);
+      CHECK(hash == expected[media][mono]);
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   setbuf(stdout, NULL);
   const HostTest tests[] = {
@@ -1573,7 +1630,7 @@ int main(int argc, char** argv) {
     { "TestSeedLatchFadeTransitions", TestSeedLatchFadeTransitions },
     { "TestSeedLatchFadeTaps", TestSeedLatchFadeTaps },
     { "TestSeedLatchFadeOff", TestSeedLatchFadeOff },
-    { "TestDelaySeedLatchHandoff", TestDelaySeedLatchHandoff },
+    { "TestDelayClockRestart", TestDelayClockRestart },
     { "TestDelaySeedLatchClock", TestDelaySeedLatchClock },
     { "TestUnityFeedbackLaw", TestUnityFeedbackLaw },
     { "TestUnityFeedbackLoop", TestUnityFeedbackLoop },
@@ -1586,6 +1643,7 @@ int main(int argc, char** argv) {
     { "TestDelayCrossfadeLatchFade", TestDelayCrossfadeLatchFade },
     { "TestDelayCrossfadeFrozen", TestDelayCrossfadeFrozen },
     { "TestKnobDelayHashes", TestKnobDelayHashes },
+    { "TestClockedDelayHashes", TestClockedDelayHashes },
   };
   const int result = RunHostTests(argc, argv, tests,
       sizeof(tests) / sizeof(tests[0]));

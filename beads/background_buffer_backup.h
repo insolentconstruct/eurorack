@@ -30,6 +30,7 @@
 #define BEADS_BACKGROUND_BUFFER_BACKUP_H_
 
 #include "stmlib/stmlib.h"
+#include "stmlib/system/system_clock.h"
 
 namespace beads {
   
@@ -47,6 +48,10 @@ class BackgroundBufferBackup {
   bool Load();
   void Process(bool freeze_state);
   inline void set_suspended(bool suspended) { suspended_ = suspended; }
+  // Process() may not have run for a while: a FREEZE waits from now.
+  inline void RestartFreezeTimer() {
+    freeze_start_time_ = stmlib::system_clock.milliseconds();
+  }
   
   void EraseSector();
   void WriteBlock();
