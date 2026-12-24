@@ -64,13 +64,13 @@ Green and red are Plaits' two original banks, described in the [Plaits manual](h
 
 The voice starts and stops as the synth does (after 10 s without input, or a **[A]** hold with Manual start) and follows the same rules:
 
-* It never starts while FREEZE is held, and FREEZE during the fade cancels the start; the wait begins again. The start commits after that fade, just before the tape is cleared. A FREEZE that arrives later and is still on when audio resumes, a quarter of a second or so afterwards, works as on a running voice: the old recording is already gone, the voice is heard in the dry signal, and the tape records nothing until release. Recording then resumes with the usual 256-sample crossfade, which can include the voice. One that ends before audio resumes has no effect. A frozen recording saved before loads into the grains at power-on, and the voice waits until FREEZE is released.
+* It never starts while FREEZE is held, and FREEZE during the fade cancels the start; the wait begins again. The start commits after that fade, just before the tape is cleared. A FREEZE that arrives later and is still on when audio resumes, a quarter of a second or so afterwards, works as on a running voice: the old recording is already gone, the voice is heard in the dry signal, and the tape records nothing until release. Recording then resumes with the usual crossfade of up to 256 samples, which can include the voice. One that ends before audio resumes has no effect. A frozen recording saved before loads into the grains at power-on, and the voice waits until FREEZE is released.
 * While FREEZE is held, patching an input, changing Synth or Processor, or a manual stop waits or is dropped, as for the synth. A manual start or stop pressed then is not run later.
 * Choosing another **Synth** while it plays, or Plaits while another synth plays, takes effect the next time Beads starts playing itself. Changing Processor leaves the voice.
 * Autosave is off. A thaw that could not be saved (low supply) is still retried while FREEZE is released; once saved, the old recording no longer restores. Until then a power cycle restores it, as without the voice.
 * **[A]** + **FREEZE** and **[A]** + **SEED** do what they do for the grains; there is no bank step. As after any **[A]** chord, the knobs turned before **[A]** is released set their usual values.
-* The resonator is tuned by the grains' pitch, not the voice's root.
-* A custom image without the waveshaping model has no voice: the assignment LEDs blink fast. The six voices play if their bank does not need that model; otherwise another synth plays, if the image has one.
+* The resonator does not follow the voice's root. In Chord it follows each grain's pitch, including the **PITCH** attenurandomizer's scatter; in the other placements it stays at its base pitch while the voice plays, whatever **PITCH** and its CV do.
+* A custom image without the waveshaping model has no voice: the assignment LEDs blink fast. The six voices play only if no configured bank needs that model; otherwise another synth plays, if the image has one.
 
 ## Delay mode
 
