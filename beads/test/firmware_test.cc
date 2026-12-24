@@ -3605,6 +3605,55 @@ void TestPauseDropsHeldGate() {
   }
 }
 
+// A held gate is output, so it restarts the automatic start's idle timer for
+// longer: by 1 ms at most (#581).
+void TestHeldGateDelaysAutomaticStart() {
+  test_checker.Start("TestHeldGateDelaysAutomaticStart");
+  int latest = 0;
+  int longest = 0;
+  // The pulse at each block of a millisecond.
+  for (int phase = 0; phase < 4; ++phase) {
+    int fired[2];
+    for (int held = 0; held < 2; ++held) {
+      Rig r(false, true);
+      r.seed_patched = true;
+      settings.mutable_state()->gate_output_mode = 1;
+      ui.seed_button_locked_ = true;
+      settings.SetFeatureValue(FEATURE_SEED_LATCH, 2);
+      SysTick_Handler();
+      r.Settle();
+      if (!held) {
+        processor.trigger_generator_.min_gate_length_ = 1;
+      }
+      int onset = 0;
+      int block = 0;
+      for (; block < 41000 && !transition.codec_fade_; ++block) {
+        test_seed_input = block == phase;
+        r.Block();
+        if (!onset && GateHigh(r)) {
+          onset = block;
+        }
+        if (block % 4 == 3) {
+          SysTick_Handler();
+        }
+        MainLoopStep();
+      }
+      CHECK(onset && transition.codec_fade_ && !synth_mode);
+      fired[held] = block - 1;
+      if (held) {
+        longest = std::max(longest, fired[held] - onset);
+      }
+    }
+    CHECK(fired[1] >= fired[0]);
+    latest = std::max(latest, fired[1] - fired[0]);
+  }
+  printf("held gate: automatic start %d blocks after the unstretched one, "
+      "%d after the gate rises\n", latest, longest);
+  // Four blocks a millisecond: 10 s + 1 ms.
+  CHECK(latest <= 4);
+  CHECK(longest <= 40004);
+}
+
 // The delay latch fade is a profile choice; Off or omitted keeps stock.
 void TestSeedLatchFadeProfile() {
   test_checker.Start("TestSeedLatchFadeProfile");
@@ -6940,6 +6989,7 @@ int main() {
   TestSeedLatchPatched();
   TestOutputGateMinimumLength();
   TestPauseDropsHeldGate();
+  TestHeldGateDelaysAutomaticStart();
   TestAttackTriggers();
   TestAttackTriggersPatched();
   TestSnapAfterThaw();
