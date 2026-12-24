@@ -66,7 +66,7 @@ Drizzlet can play Mutable Instruments Rings in place of the wavetable synth. Ope
 
 - FEEDBACK selects one of twelve equal zones: Rings' modal resonator, sympathetic strings, inharmonic string, FM voice, quantized sympathetic strings, and string and reverb, then Disastrous peace with its formant filter, chorus, reverb, second formant filter, ensemble and second reverb. A new zone applies, after a short fade, once FEEDBACK has stayed in it for 30 ms.
 - TIME, SIZE, SHAPE and DRY/WET are Rings' STRUCTURE, BRIGHTNESS, POSITION and DAMPING. TIME also picks one of eleven chords for the quantized sympathetic strings and Disastrous peace.
-- In Disastrous peace, SIZE mixes the harmonics, SHAPE sets the effect amount and DRY/WET the envelope: decay below noon, attack too above it, and a drone fully clockwise.
+- In Disastrous peace, SIZE mixes the harmonics, SHAPE sets the effect (the vowel in the two formant modes, its strength in the others) and DRY/WET the envelope: decay below noon, attack too above it, and a drone fully clockwise.
 - SEED, SEED gates and DENSITY strum notes as they play grains. At DENSITY noon with SEED latched and unpatched, DENSITY strums nothing; PITCH CV steps still do.
 - With PITCH CV patched and SEED unpatched, a quick change of more than 0.4 semitone also strums, as Rings does with no STRUM cable. With Pitch scale on, the change is between the snapped notes. A new random pitch does not count, and CV moving beyond the range strums only if the note moves. Strums are at least 10 ms apart.
 - PITCH and its CV set the note, 1 V/octave; PITCH at noon with 0 V is C3. Pitch scale applies; Random pitch steps does not.

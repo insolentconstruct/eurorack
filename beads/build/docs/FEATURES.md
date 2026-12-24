@@ -259,7 +259,7 @@ While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. W
 | **DRY/WET** | DAMPING |
 | **PITCH** | The note; C3 at noon with no CV |
 
-The attenurandomizer of **PITCH** draws a new random pitch with each strum, and every voice keeps its own. Those of **TIME**, **SIZE** and **SHAPE** move their settings slowly and at random.
+The attenurandomizer of **PITCH** draws a new random pitch with each strum, and every voice keeps its own. Those of **TIME**, **SIZE** and **SHAPE** move their settings slowly and at random; with a CV patched, only counter-clockwise.
 
 **FREEZE** holds the longest decay. In the string synth, notes keep sounding while FREEZE is held, and after release they keep sounding if **DRY/WET** is near fully CW. You can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
 
