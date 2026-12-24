@@ -64,10 +64,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   Plaits synth, it gives each note its own random pitch, whether or not PITCH
   CV is patched, and Pitch scale snaps the result. PITCH CV stays 1 V/octave.
   Known limit: as in stock Rings, a new note can retune a voice still ringing.
-  Known issue: a random pitch can reach MIDI notes 132 to 138.67, where some
-  Rings models are silent, as in Mutable Instruments' Rings (#620). On the
-  built-in Pitch scales, the very ends of the range can be off the scale by up
-  to 0.65 semitone at the bottom and 0.39 at the top.
+  Known issue: high up, some Rings models fall silent, as in Mutable
+  Instruments' Rings (#620), and at the very top the FM voice can alias.
+  With a built-in scale, the very lowest and highest notes can be slightly
+  off the scale.
 - In Spectral, FEEDBACK raises the reverb while FREEZE holds a spectrum, as
   on Clouds; it did nothing before. The extra reverb follows the freeze
   envelope: after release it fades over several seconds, heard later when
