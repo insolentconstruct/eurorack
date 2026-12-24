@@ -47,6 +47,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
+- In delay mode, a clock patched into SEED sets the delay time with the
+  SEED latch on Sync or Add too, as with it Off (#574). Before, they ran
+  on DENSITY's free time. Only Ignore does that now. This changes how
+  patches latched on Sync or Add sound.
 - The TIME, SIZE, SHAPE and PITCH attenurandomizers in Abyss move their
   settings slowly and at random, as in the Plaits drone, instead of drawing
   a new value every 0.25 ms (#569). With CV patched, counter-clockwise does

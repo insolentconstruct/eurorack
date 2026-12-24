@@ -133,6 +133,8 @@ What a cable in the **SEED** input does while **SEED** is latched.
 * **Sync** plays a grain at each pulse, and restarts the grain clock from there.
 * **Add** runs freely, plus one extra grain at each pulse.
 
+In delay mode there are no grains: **Off**, **Sync** and **Add** all take the delay time from the clock, with **DENSITY** dividing or multiplying it. Only **Ignore** leaves the delay time on **DENSITY**.
+
 With OUT R set to gates, in Granular, Spectral and the synths, a gate for a grain added by Sync or Add that passes the OUT R divider lasts at least 1 ms, unless a mode change cuts it short.
 
 ### SEED at power-on
