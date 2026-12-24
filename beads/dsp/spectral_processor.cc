@@ -82,6 +82,7 @@ void SpectralProcessor::Reset(
 
   feedback_ = 0.0f;
   freeze_lp_ = 0.0f;
+  frozen_send_ = 0.0f;
   feedback_return_gain_ = 1.0f;
   for (size_t i = 0; i < kMaxSpectralBlockSize; ++i) {
     feedback_buffer_[i].l = feedback_buffer_[i].r = 0.0f;

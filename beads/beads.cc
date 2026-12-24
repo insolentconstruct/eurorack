@@ -1297,6 +1297,9 @@ void MonitorStateChange() {
       }
       oliverb_restore_pending = false;
       processor.ClearReverb();
+      // FREEZE holds this change, so a paused frozen reverb was fading
+      // out: end it.
+      processor.EndFreezeFade();
     }
     SetResonatorAvailable();
     ConfigureAndStartCodec(false, true);
