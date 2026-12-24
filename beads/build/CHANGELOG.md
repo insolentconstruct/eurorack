@@ -4,6 +4,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- A frozen-buffer backup is read back and checked before it is marked
+  saved. One that reads back wrong is not marked saved and is written again
+  at the next freeze; the LEDs do not show this. The check is
+  one more CRC pass in the main loop, about 15 to 40 ms per backup
+  (estimated).
+- Known limit: a FREEZE gate that drops and rises again while the backup is
+  being checked or marked saved is not seen. The recording stays marked
+  saved and no new backup starts until the next release, so after a power
+  cut the module starts with the recording from before that gap (#552).
 - Autosave no longer counts the time spent in Oliverb or a synth: a FREEZE
   that arrives as the grains return waits the full delay, and no longer
   erases the saved recording at once.
@@ -36,7 +45,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   a replugged cable, unlatching an unpatched SEED or grain playback, the
   first clock edge or tap only starts a period and the delay time holds
   until the second (#593). Before, the first could end a period that was
-  never measured and jump the delay time.
+  never measured and jump the delay time. A period within 1 ms of the
+  held time leaves it, as with stock's jitter filter.
 - The TIME, SIZE, SHAPE and PITCH attenurandomizers in Abyss move their
   settings slowly and at random, as in the Plaits drone, instead of drawing
   a new value every 0.25 ms (#569). With CV patched, counter-clockwise does

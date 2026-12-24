@@ -88,7 +88,7 @@ SEED starts latched by default. Latching it in stock delay can pop (#183); the f
 
 ## Frozen-buffer autosave
 
-When enabled, autosave runs outside the synth, Spectral, Oliverb and Abyss. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
+When enabled, autosave runs outside the synth, Spectral, Oliverb and Abyss. The first backup starts after ten seconds of FREEZE. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. A backup that fails its read-back check looks the same on the LEDs as one that passes.
 
 Releasing FREEZE after a backup, finished or cut short, doubles the wait for the next freeze, up to 320 seconds. The wait returns to ten seconds after FREEZE has been off for a minute, or after a power cycle. It also returns to ten seconds on switching to Spectral or Abyss.
 
@@ -118,7 +118,7 @@ Page 4 controls:
 
 - Limiter selects Stock, Fast release or Off in thirds with REVERB on page 4.
 - LED brightness selects 100%, 66%, 33% or 15%, fixed or adjustable in quarters with preview; warnings dim too. The default is 100%; select it with FEEDBACK on page 4. There is no power-on gesture.
-- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes. In delay mode, Off, Sync and Add follow the clock, with DENSITY dividing or multiplying it; only Ignore runs on DENSITY's own time. When delay mode returns to the clock after Ignore, a replugged cable or grain playback, the delay time holds until the second clock edge: the first starts a period and the second sets it. In grain playback, not in delay mode, Snap and trigger hits add grains in every SEED latch mode.
+- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes. In delay mode, Off, Sync and Add follow the clock, with DENSITY dividing or multiplying it; only Ignore runs on DENSITY's own time. When delay mode returns to the clock after Ignore, a replugged cable or grain playback, the delay time holds until the second clock edge: the first starts a period and the second sets it. A period within 1 ms of the held time leaves that time as it is, like stock's jitter filter. With the SEED latch fade on, unplugging or selecting Ignore for less than its 10 ms fade does not restart the period. In grain playback, not in delay mode, Snap and trigger hits add grains in every SEED latch mode.
 
 The factory layout is a starting point. Customize it with Hygrostat and share
 feedback to help shape later releases.

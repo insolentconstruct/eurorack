@@ -875,8 +875,8 @@ void TestDelayClockTapAfterGrains() {
   }
 }
 
-// A change queued before the clock stops is dropped: the time holds until the
-// second edge, which sets it even close to the held time.
+// A change queued before the clock stops is dropped: the time holds, and a
+// period within 1 ms of it then leaves it, as stock's jitter filter does.
 void TestDelayClockRestartQueued() {
   test_checker.Start("TestDelayClockRestartQueued");
   for (int options = 0; options < 8; ++options) {
@@ -901,7 +901,8 @@ void TestDelayClockRestartQueued() {
     h.Run(SEED_BUTTON_STATE_SYNC, 100);
     printf("Options %d: held %.0f, measured %.0f\n",
         options, held, h.interval());
-    CHECK(fabsf(h.interval() - float(blocks * 12)) < 48.0f);
+    CHECK(fabsf(held - float(blocks * 12)) < 48.0f);
+    CHECK(h.interval() == held);
   }
 }
 

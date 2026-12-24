@@ -260,7 +260,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 
 Autosave, when enabled, runs only outside synth, Spectral, Oliverb and Abyss; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
 
-Saving erases the header's sector first and writes the header last, after the audio. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Saving the cleared flag when FREEZE is released, if refused for a low supply, gets up to three retries after 10, 20 and 40 seconds while FREEZE stays off, in every engine. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
+Saving erases the header's sector first and writes the header last, after the audio. The backup is then read back and checked as loading checks it; if that fails, the frozen flag is not saved and nothing is retried until FREEZE is engaged again. The LEDs do not show the failure. A gate that drops and rises within that main-loop pass is not seen: the flag stays set for the recording from before it until the next release. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Saving the cleared flag when FREEZE is released, if refused for a low supply, gets up to three retries after 10, 20 and 40 seconds while FREEZE stays off, in every engine. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
 Updater reception has no end-address guard; extending app/update files can overwrite FRZZ or settings. Reserve an update boundary as well as a linker boundary before assigning new flash storage. <!-- beads/bootloader/bootloader.cc:234-259,291,345-355 -->
 
@@ -470,7 +470,11 @@ delay has no grain clock, so Off, Sync and Add all give the clocked delay
 and only Ignore runs on knob timing (#574). The delay clock does not count
 during knob timing or grain playback, so after either the next SEED edge or
 tap only starts a period and the second sets it (#593). Any queued change
-is dropped and the delay time holds until then. Grain playback before the
+is dropped and the delay time holds until then; a period within 1 ms of
+the held time then leaves it, as stock's jitter filter does. With the
+latch fade, clock timing renders through its 10 ms fade-out, so a shorter
+interruption does not restart: the period is still real elapsed time,
+though an edge in the gap is missed. Grain playback before the
 clock has first run, as at power-on, is as stock. In spectral mode,
 Sync and Add behave like stock: cable gates pass through. Choose any options
 page slot or a Fixed Hygrostat value. TIME Scan applies only to granular
