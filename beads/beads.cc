@@ -80,7 +80,6 @@ extern EngineTransition transition;
 extern int synth_mode_start_time;
 extern bool synth_mode;
 extern GrainVoice grain_voice;
-extern bool grain_voice_waiting;
 #ifdef TEST
 extern void (*test_voice_rendered)();
 #endif  // TEST
@@ -151,9 +150,6 @@ GrainVoice grain_voice;
 uint8_t grain_voice_ram[kPlaitsVoiceRamSize] __attribute__ ((aligned (8)));
 bool grain_voice_available;
 bool grain_voice_playing;
-// A FREEZE raced the voice's start: it stays silent, off the tape and out of
-// the freeze tail, until the first block without FREEZE.
-bool grain_voice_waiting;
 #ifdef TEST
 // Called where SysTick may change the options, between the voice and grains.
 void (*test_voice_rendered)();
@@ -670,17 +666,6 @@ inline void ProcessAudio(
       // The voice replaces the input.
       grain_voice.Render(&p, processor.delay_active(), pitch_scale,
           float_in, size);
-      // Silent through a FREEZE that raced the start, then the output fades
-      // back in, as after a restart.
-      if (grain_voice_waiting) {
-        if (freeze_block) {
-          const FloatFrame silence = { 0.0f, 0.0f };
-          std::fill(&float_in[0], &float_in[size], silence);
-        } else {
-          grain_voice_waiting = false;
-          transition.FadeIn();
-        }
-      }
 #ifdef TEST
       if (test_voice_rendered) {
         test_voice_rendered();
@@ -1126,7 +1111,6 @@ void StartSelfPlay(bool voice) {
   }
   processor.Configure(Processor::MEDIA_CLEAN_TAPE, true);
   grain_voice.Start(grain_voice_ram);
-  grain_voice_waiting = true;
   ConfigureAndStartCodec(false, true, true);
 }
 
@@ -1431,6 +1415,9 @@ void MonitorStateChange() {
       }
       oliverb_restore_pending = false;
       processor.ClearReverb();
+      // FREEZE holds this change, so a paused frozen reverb was fading
+      // out: end it.
+      processor.EndFreezeFade();
     }
     SetResonatorAvailable();
     ConfigureAndStartCodec(false, true);

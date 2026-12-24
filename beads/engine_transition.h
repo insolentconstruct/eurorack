@@ -141,11 +141,6 @@ class EngineTransition {
 
   inline void Cancel() { codec_fade_ = false; }
 
-  // The output alone ramps up from silence; the engine plays on.
-  inline void FadeIn() {
-    reverb_style_previous_gain_ = reverb_style_gain_ = 0.0f;
-  }
-
   inline bool codec_running() const { return codec_running_; }
   inline bool blanking() const { return codec_transition_frames_ != 0; }
   inline bool busy() const {

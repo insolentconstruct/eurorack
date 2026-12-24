@@ -55,11 +55,9 @@
     const float kap = 0.625f;
 #endif  // BEADS_REVERB_BLOOM
     const float klp = lp_;
-#ifdef BEADS_REVERB_BLOOM
-    const float decay = reverb_time_;
-#else
-    const float krt = reverb_time_;
-#endif  // BEADS_REVERB_BLOOM
+    float decay = kRamp ? from : reverb_time_;
+
+    const float step = kRamp ? (reverb_time_ - from) / size : 0.0f;
 
     const float input_gain = 0.2f * (1.0f - 0.333f * reverb_time_);
     const float output_gain = 0.4f / input_gain;
@@ -86,6 +84,15 @@
         size);
 #endif  // BEADS_REVERB_BLOOM
     while (size--) {
+      if (kRamp) {
+        decay += step;
+      }
+#ifdef TEST
+      TrackDecay(decay);
+#endif  // TEST
+#ifndef BEADS_REVERB_BLOOM
+      const float krt = decay;
+#endif  // BEADS_REVERB_BLOOM
       const float dry_amount = dry_modulation.Next();
       const float wet_amount = wet_modulation.Next();
       const float send_amount = send_modulation.Next();

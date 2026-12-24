@@ -121,7 +121,6 @@ void ProcessGrainVoice(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 extern GrainVoice grain_voice;
 extern bool grain_voice_playing;
-extern bool grain_voice_waiting;
 void StartSelfPlay(bool voice);
 extern bool grain_voice_available;
 extern "C" void SysTick_Handler();
@@ -3545,6 +3544,41 @@ void TestOliverbEndsClockTracking() {
   }
 }
 
+// Spectral's frozen reverb pauses in Oliverb. The return, which FREEZE holds,
+// ends its fade, so neither the reverb send nor the muted FEEDBACK comes back.
+void TestOliverbEndsFreezeFade() {
+  test_checker.Start("TestOliverbEndsFreezeFade");
+  extern uint8_t active_processor_mode;
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 65535;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_SPECTRAL);
+  r.Settle();
+  CHECK(processor.spectral());
+  const SpectralProcessor& spectral = processor.spectral_processor_;
+  // As just after FREEZE is released.
+  processor.spectral_processor_.freeze_lp_ = 1.0f;
+  r.Tick(100, true);
+  CHECK(spectral.frozen_send_ > 0.5f);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  r.Settle();
+  CHECK(active_processor_mode == PROCESSOR_OLIVERB);
+  CHECK(spectral.freeze_lp_ > 0.5f && spectral.frozen_send_ > 0.5f);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_SPECTRAL);
+  for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_SPECTRAL;
+       ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(active_processor_mode == PROCESSOR_SPECTRAL);
+  // freeze_lp_ scales FEEDBACK down by (1 - freeze_lp_).
+  CHECK(spectral.freeze_lp_ == 0.0f);
+  CHECK(spectral.frozen_send_ == 0.0f);
+  r.Settle();
+  // REVERB is at zero: a decay above 0.3 is the frozen send.
+  printf("Back from Oliverb: freeze %.3f, decay %.4f\n", spectral.freeze_lp_,
+      processor.reverb_.reverb_time_);
+  CHECK(fabsf(processor.reverb_.reverb_time_ - 0.3f) < 0.001f);
+}
+
 // A quality tap in Oliverb only changes input clipping: the tail plays on.
 void RenderOliverbTail(bool tap, std::vector<int32_t>* tail) {
   Rig r(false, false);
@@ -6906,8 +6940,8 @@ void TestGrainVoiceFreeze() {
   r.StartAutomatic();
   CHECK(grain_voice_playing);
 
-  // A gate during the clear or the restart: the voice is silent, and so not
-  // in the freeze tail, until released.
+  // A gate after the start committed, still on as audio resumes: the voice
+  // runs as frozen, heard dry, and the tape does not advance.
   r.left = r.right = true;
   r.Settle();
   r.left = r.right = false;
@@ -6915,23 +6949,8 @@ void TestGrainVoiceFreeze() {
   StartSelfPlay(true);
   test_freeze_input = true;
   r.Tick(600, false);
-  CHECK(grain_voice_playing && Loudness(&r, 100) == 0);
-  CHECK(TapeSilent());
-  // The dry voice returns from silence, not in one step.
-  test_freeze_input = false;
-  int32_t released = 0;
-  for (int i = 0; i < 64 && grain_voice_waiting; ++i) {
-    released = Loudness(&r, 1);
-  }
-  CHECK(!grain_voice_waiting && released == 0);
-  const int32_t fading = Loudness(&r, 8);
-  r.Tick(20, false);
-  const int32_t faded = Loudness(&r, 100);
-  CHECK(faded > 0 && fading < faded / 2);
-  // Frozen after that, the running voice plays on.
-  test_freeze_input = true;
-  r.Tick(20, false);
-  CHECK(Loudness(&r, 100) > 0);
+  CHECK(grain_voice_playing && Loudness(&r, 100) > 0);
+  CHECK(*processor.mutable_delay_write_ptr() == 0);
   test_freeze_input = false;
 
   // Frozen, an input patched: the voice plays on over the frozen tape.
@@ -7500,6 +7519,7 @@ int main() {
   TestManualGainProfile();
   TestOliverbRate();
   TestOliverbEndsClockTracking();
+  TestOliverbEndsFreezeFade();
   TestSynthSwapEndsClockTracking();
   TestHeldReverbEndsClockTracking();
   TestOliverbQualityKeepsTail();

@@ -29,6 +29,7 @@ CC_FILES       = spectral_test.cc \
 		clouds_pvoc_reference.cc \
 		processor.cc \
 		processor_options.cc \
+		reverb_characters.cc \
 		spectral_processor.cc \
 		phase_vocoder.cc \
 		stft.cc \
