@@ -4,6 +4,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- A frozen-buffer backup is read back and checked before it is marked
+  saved. One that reads back wrong is not marked saved and is written again
+  at the next freeze; the LEDs do not show this. The check is
+  one more CRC pass in the main loop, about 15 to 40 ms per backup
+  (estimated).
+- Known limit: a FREEZE gate that drops and rises again while the backup is
+  being checked or marked saved is not seen. The recording stays marked
+  saved and no new backup starts until the next release, so after a power
+  cut the module starts with the recording from before that gap (#552).
 - Autosave no longer counts the time spent in Oliverb or a synth: a FREEZE
   that arrives as the grains return waits the full delay, and no longer
   erases the saved recording at once.
@@ -24,10 +33,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - A refused manual synth start (FREEZE on, or outside Granular) no longer
   resets the manual gain to automatic or writes flash, and [A] flashes red
   twice (#583).
-- OUT R gates for grains added by the SEED latch's Sync and Add, and by Snap
-  and trigger hits, now last at least 1 ms instead of one sample, in the
-  granular processor, Spectral and the synths. Grain timing, audio and other
-  gates are unchanged. At most about 280 instructions per audio block (#581).
+- OUT R gates for grains added by the SEED latch's Sync and Add now last at
+  least 1 ms instead of one sample, in the granular processor, Spectral and
+  the synths. So do gates for Snap and trigger hits, in Granular only. Grain
+  timing, audio and other gates are unchanged. At most about 280 instructions per audio block (#581).
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.

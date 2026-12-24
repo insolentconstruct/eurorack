@@ -2588,6 +2588,47 @@ void TestLowSupplyThawInOtherEngines() {
   }
 }
 
+int read_back_led = -1;
+
+// The FREEZE LED as a tick draws it on the first read of the read-back.
+void SampleReadBackLed() {
+  if (read_back_led < 0 &&
+      *reinterpret_cast<const uint32_t*>(0x08100000) != 0xffffffff) {  // The header, good or not.
+    read_back_led = 0;
+    SysTick_Handler();
+    read_back_led = ui.leds_.intensity_[LED_FREEZE];
+  }
+}
+
+// The save cue lasts through the read-back. A backup that reads back wrong
+// then looks like a good one, with "FREEZE during saves" off or on.
+void TestFailedBackupLed() {
+  test_checker.Start("TestFailedBackupLed");
+  for (int setting = 0; setting < 2; ++setting) {
+    for (int bad = 0; bad < 2; ++bad) {
+      Rig r(false, false);
+      settings.SetFeatureValue(FEATURE_SAVE_FREEZE, setting);
+      r.Settle();
+      TestFlash().miswritten_word = bad ? 0x08100000 : 0;
+      ui.freeze_button_state_ = true;
+      r.Tick(1, false);
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      r.Advance(10100);
+      CHECK(background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == (setting ? 255 : 128));
+      read_back_led = -1;
+      TestFlash().on_read = &SampleReadBackLed;
+      r.Advance(640000);
+      TestFlash().on_read = NULL;
+      TestFlash().miswritten_word = 0;
+      CHECK(read_back_led == (setting ? 255 : 128));
+      CHECK(!background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      CHECK(settings.state().frozen == !bad);
+    }
+  }
+}
+
 void TestSpectralEngine() {
   test_checker.Start("TestSpectralEngine");
   extern float& reverb_style_gain;
@@ -6879,6 +6920,7 @@ int main() {
   TestSelfPlayFrozenBackup();
   TestThawPendingAcrossEngines();
   TestLowSupplyThawInOtherEngines();
+  TestFailedBackupLed();
   TestLegacyPackedStereoBackup();
   TestRestoredBufferEnd();
   TestPlaitsSynthSelection();
