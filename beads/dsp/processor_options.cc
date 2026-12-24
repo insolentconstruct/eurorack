@@ -569,6 +569,9 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       ? dry_wet
       : dry_wet * (2.0f - dry_wet);
   const float wet = wet_law * post_gain_wet * wet_fade;
+  const float reverb_amount = spectral_
+      ? spectral_processor_.ReverbSend(mix_parameters.reverb_amount, feedback)
+      : mix_parameters.reverb_amount;
   if (send || (options_ & OPTION_FLAG_REVERB_ON_GRAINS)) {
     // Clouds' order: the reverb returns with the grains.
     pre_reverb_limiter_.Process(out, size);
@@ -578,7 +581,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
           parameters.pitch, strike, out, size, kBloomResonatorModes);
     }
 #endif  // BEADS_EXTENDED_REVERB
-    BEADS_DECAY_RENDER(ProcessReverb)(mix_parameters.reverb_amount, out, size);
+    BEADS_DECAY_RENDER(ProcessReverb)(reverb_amount, out, size);
     MixDryWet(dry_signal, dry, wet, out, size);
   } else {
     MixDryWet(dry_signal, dry, wet, out, size);
@@ -589,7 +592,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
           parameters.pitch, strike, out, size, kBloomResonatorModes);
     }
 #endif  // BEADS_EXTENDED_REVERB
-    BEADS_DECAY_RENDER(ProcessReverb)(mix_parameters.reverb_amount, out, size);
+    BEADS_DECAY_RENDER(ProcessReverb)(reverb_amount, out, size);
   }
 
   output_limiter_.ProcessOutput(out, size, output_limiter_mode_, sr);
@@ -688,6 +691,7 @@ void Processor::MixDryWet(
 void Processor::BEADS_DECAY_RENDER(ProcessReverb)(
     float reverb, FloatFrame* out, size_t size) {
   const bool caveman = media_ != MEDIA_DIGITAL;
+  const float last_time = reverb_.time();
   reverb_.set_mix(reverb * reverb * 0.9f, reverb * reverb);
 #ifndef BEADS_FIXED_REVERB_DECAY
   const float reverb_time = reverb * reverb * reverb;
@@ -706,6 +710,20 @@ void Processor::BEADS_DECAY_RENDER(ProcessReverb)(
 #endif  // BEADS_FIXED_REVERB_DECAY
   reverb_.set_lp(
       caveman ? 0.4f : (media_ == MEDIA_VINTAGE_DIGITAL ? 0.75f : 0.6f));
+  // Spectral ramps the decay over the block, so no move of REVERB or of the
+  // frozen FEEDBACK steps it.
+  if (spectral_) {
+#ifdef BEADS_EXTENDED_REVERB
+    reverb_.RampCharacter(reverb_character_, last_time, out, size);
+#else
+    if (clouds_style_) {
+      reverb_.RampClouds(last_time, out, size);
+    } else {
+      reverb_.Ramp(last_time, out, size);
+    }
+#endif  // BEADS_EXTENDED_REVERB
+    return;
+  }
 #ifdef BEADS_EXTENDED_REVERB
   reverb_.RenderCharacter(reverb_character_, out, size);
 #else

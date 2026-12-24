@@ -366,35 +366,42 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   
   // Reverb.
   const bool caveman = media_ != MEDIA_DIGITAL;
-  const float reverb = mix_parameters.reverb_amount;
-  const float reverb_mix = reverb * reverb * 0.9f;
-#ifndef BEADS_FIXED_REVERB_DECAY
-  const float reverb_time = reverb * reverb * reverb;
-#endif  // BEADS_FIXED_REVERB_DECAY
-  reverb_.set_mix(reverb_mix, reverb * reverb);
-#ifdef BEADS_FIXED_REVERB_DECAY
-  reverb_.set_time(Reverb::fixed_decay());
-#elif defined(BEADS_EXTENDED_REVERB)
-  reverb_.set_time(Reverb::fixed_decay() ? Reverb::fixed_decay()
-      : caveman
-          ? (0.45f + 0.5f * reverb_time)
-          : (0.3f + 0.6f * reverb_time));
-#else
-  reverb_.set_time(caveman
-      ? (0.45f + 0.5f * reverb_time)
-      : (0.3f + 0.6f * reverb_time));
-#endif  // BEADS_FIXED_REVERB_DECAY
-  reverb_.set_lp(
-      caveman ? 0.4f : (media_ == MEDIA_VINTAGE_DIGITAL ? 0.75f : 0.6f));
-#ifdef BEADS_EXTENDED_REVERB
-  reverb_.RenderCharacter(reverb_character_, out, size);
-#else
-  if (clouds_style_) {
-    reverb_.ProcessClouds(out, size);
+  const float reverb = spectral_
+      ? spectral_processor_.ReverbSend(mix_parameters.reverb_amount, feedback)
+      : mix_parameters.reverb_amount;
+  // Spectral goes through ProcessReverb, which ramps the decay over the block.
+  if (spectral_) {
+    BEADS_DECAY_RENDER(ProcessReverb)(reverb, out, size);
   } else {
-    reverb_.Process(out, size);
-  }
+    const float reverb_mix = reverb * reverb * 0.9f;
+#ifndef BEADS_FIXED_REVERB_DECAY
+    const float reverb_time = reverb * reverb * reverb;
+#endif  // BEADS_FIXED_REVERB_DECAY
+    reverb_.set_mix(reverb_mix, reverb * reverb);
+#ifdef BEADS_FIXED_REVERB_DECAY
+    reverb_.set_time(Reverb::fixed_decay());
+#elif defined(BEADS_EXTENDED_REVERB)
+    reverb_.set_time(Reverb::fixed_decay() ? Reverb::fixed_decay()
+        : caveman
+            ? (0.45f + 0.5f * reverb_time)
+            : (0.3f + 0.6f * reverb_time));
+#else
+    reverb_.set_time(caveman
+        ? (0.45f + 0.5f * reverb_time)
+        : (0.3f + 0.6f * reverb_time));
+#endif  // BEADS_FIXED_REVERB_DECAY
+    reverb_.set_lp(
+        caveman ? 0.4f : (media_ == MEDIA_VINTAGE_DIGITAL ? 0.75f : 0.6f));
+#ifdef BEADS_EXTENDED_REVERB
+    reverb_.RenderCharacter(reverb_character_, out, size);
+#else
+    if (clouds_style_) {
+      reverb_.ProcessClouds(out, size);
+    } else {
+      reverb_.Process(out, size);
+    }
 #endif  // BEADS_EXTENDED_REVERB
+  }
   
   // Final clipping/limiting
   output_limiter_.ProcessOutput(

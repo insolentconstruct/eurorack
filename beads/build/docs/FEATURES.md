@@ -207,7 +207,7 @@ Switching to Abyss, or between Granular and Spectral, clears the recording. Retu
 | **PITCH** | Shifts it | Shifts each repeat, up to two octaves either way |
 | **SHAPE** | Quantizes it | Damping, from low-pass to high-pass |
 | **DENSITY** | How often it's renewed | Decay. High settings can ring on by themselves |
-| **FEEDBACK** | Feedback | Modulation rate |
+| **FEEDBACK** | Feedback. While frozen, more reverb | Modulation rate |
 | **REVERB** | Reverb | Modulation depth |
 | **SEED** | Hold it, or send a gate, for glitches | Nothing |
 | **FREEZE** | Holds the spectrum | Holds the reverb |
