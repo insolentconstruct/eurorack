@@ -417,6 +417,48 @@ void TestSynthEntryCancelsBackup() {
   CHECK(!background_buffer_backup.busy());
 }
 
+int raise_at_pause;  // 1 the FREEZE gate, 2 the button.
+
+void RaiseFreezeAtPause(Codec::Call call) {
+  if (call == Codec::CALL_PAUSE && raise_at_pause) {
+    if (raise_at_pause == 1) {
+      test_freeze_input = true;
+    } else {
+      ui.set_freeze_button_state(true);
+    }
+  }
+}
+
+// FREEZE raised while a synth starts, after MonitorStateChange() has read it,
+// refuses the start (#616); without it the synth starts.
+void TestFreezeDuringSynthStart() {
+  test_checker.Start("TestFreezeDuringSynthStart");
+  for (int manual = 0; manual < 2; ++manual) {
+    for (int raise = 0; raise < 3; ++raise) {
+      Rig r(manual != 0, true);
+      r.Settle();
+      CHECK(!synth_mode);
+      raise_at_pause = raise;
+      codec.observer_ = &RaiseFreezeAtPause;
+      if (manual) {
+        r.HoldMedia(true);
+      } else {
+        r.Advance(10001);
+      }
+      r.Settle();
+      codec.observer_ = NULL;
+      CHECK(synth_mode == (raise == 0));
+      if (raise) {
+        // The grains play on at full level.
+        CHECK(codec.callback_ == &Process);
+        CHECK(transition.reverb_style_gain_ == 1.0f);
+        CHECK(!ui.self_play_requested());
+      }
+    }
+  }
+  raise_at_pause = 0;
+}
+
 // The backup does not run in Oliverb, Abyss, Spectral or the synth. A FREEZE
 // that rises as Granular returns waits the full delay, not one counted from
 // before the pause.
@@ -6676,6 +6718,7 @@ int main() {
   TestSynthSwitchBeforeCodecStart();
   TestSynthSwapClearsReverb();
   TestSynthEntryCancelsBackup();
+  TestFreezeDuringSynthStart();
   TestFreezeTimerAfterPause();
   TestRequestedSelfPlay();
   TestManualSelfPlayIdleQuality();

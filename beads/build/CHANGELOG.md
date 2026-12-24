@@ -4,6 +4,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- A FREEZE gate or press that arrives just as self-play starts now holds
+  the start, as an earlier one does; before, the synth could start with FREEZE
+  on (#616).
 - Autosave no longer counts the time spent in Oliverb or a synth: a FREEZE
   that arrives as the grains return waits the full delay, and no longer
   erases the saved recording at once.

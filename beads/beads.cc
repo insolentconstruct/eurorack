@@ -1012,6 +1012,18 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
       ProcessorMode(active_processor_mode), transition.busy());
 }
 
+// FREEZE raised since MonitorStateChange() read it refuses a synth start: the
+// paused grains play on.
+bool RefuseSynthStart() {
+  if (!ui.freeze_button_state() && !freeze_input.Read()) {
+    return false;
+  }
+  synth_fade = false;
+  synth_mode_start_time = 0;
+  transition.Resume(AudioCallback(false));
+  return true;
+}
+
 void SwapPaused(SynthEngine owner, SynthEngine playing) {
   transition.SwapPaused(owner, playing, AudioCallback(synth_mode));
 }
@@ -1377,6 +1389,9 @@ void MonitorStateChange() {
             processor.ClearReverb();
           }
         }
+        if (!synth_mode && RefuseSynthStart()) {
+          return;
+        }
         ConfigureAndStartCodec(!synth_mode, true);
       }
     } else if (!synth_mode) {
@@ -1389,6 +1404,9 @@ void MonitorStateChange() {
           return;
         }
         transition.Pause();
+        if (RefuseSynthStart()) {
+          return;
+        }
         ConfigureAndStartCodec(true, true);
       } else if (!start) {
         synth_mode_start_time = now ? now : 1;
