@@ -1853,6 +1853,26 @@ void TestKnobOwner() {
     r.Tick(30);
     CHECK(state.media == (media + 3) % 4);
   }
+  {
+    // While [M] has the knob, [A] is tapped as [M] bounces, too short for the
+    // calibration chord: the tap still steps the quality.
+    Rig r;
+    r.Tick(600);
+    const uint8_t media = state.media;
+    test_down[SWITCH_ASSIGN] = true;
+    r.Tick(20);
+    *knob = 40000;
+    r.Tick(50);
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(3);
+    test_down[SWITCH_ASSIGN] = false;
+    r.Tick(1);
+    test_down[SWITCH_ASSIGN] = true;
+    r.Tick(5);
+    test_down[SWITCH_MEDIA] = false;
+    r.Tick(30);
+    CHECK(state.media == (media + 3) % 4);
+  }
   // While [M] still has the knob, a pressed [A] does not show the gain meter.
   Rig r;
   r.Tick(600);

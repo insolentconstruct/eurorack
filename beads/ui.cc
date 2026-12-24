@@ -503,7 +503,8 @@ void Ui::OnSwitchReleased(const Event& e) {
 
     case SWITCH_MEDIA:
       {
-        if (!assignable_cv_pot_[0].editing_hidden_parameter()) {
+        if (!(knob_button_[0] == SWITCH_MEDIA &&
+              assignable_cv_pot_[0].editing_hidden_parameter())) {
           if (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4) {
             NextCalibrationStep();
           } else {
