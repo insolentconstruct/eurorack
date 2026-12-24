@@ -1042,8 +1042,10 @@ to a fifth and then an octave. The shifted reads replace up to 20% of one
 feedback tap before the matrix. The upward voices filter out high frequencies
 before shifting to reduce aliasing (#419).
 
-Gravity shapes the wet output with a retriggerable onset envelope. During
-full hold the loop bypasses damping and shimmer.
+Gravity shapes the wet output with a retriggerable onset envelope. Fully CW,
+the wet level swells from 20 dB down and returns there after the cut, so a
+sustained input stays audible. During full hold the loop bypasses damping and
+shimmer.
 
 Abyss uses both recording banks (512 KiB and 256 KiB) and runs at 24, 32
 and 48 kHz. The [RC1 module timing runs](TESTING.md#release-candidate-1)

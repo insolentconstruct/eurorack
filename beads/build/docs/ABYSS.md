@@ -36,7 +36,7 @@ To select it, open the options, go to page 3, and turn **FEEDBACK** fully CW: **
 | **PITCH** | Shimmer. Off at 12 o'clock, then a subtle detune, a fifth, and an octave: up when turned CW, down when turned CCW |
 | **SHAPE** | Movement: deeper and faster modulation |
 | **DENSITY** | Diffusion, for a smoother start to the tail |
-| **FEEDBACK** | Gravity. At 12 o'clock the tail decays normally. CCW, it blooms after each note. CW, it swells, then cuts off |
+| **FEEDBACK** | Gravity. At 12 o'clock the tail decays normally. CCW, it blooms after each note. CW, it swells, then drops. Fully CW it swells from a quiet level and drops back to it |
 | **REVERB** | Tone, from dark to bright |
 | **DRY/WET** | Balance between the input and the reverb |
 | **FREEZE** | Holds the tail. You can still play dry sound over it |
