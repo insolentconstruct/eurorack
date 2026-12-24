@@ -400,7 +400,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
 
   // Tap gains at the start of the block, for the unity notch.
   const bool unity = (options_ & OPTION_FLAG_UNITY_FEEDBACK) && delay_mode;
-  const bool synchronized = seed_button_state < SEED_BUTTON_STATE_IGNORE &&
+  const bool synchronized = seed_button_state != SEED_BUTTON_STATE_IGNORE &&
       (seed_button_state != SEED_BUTTON_STATE_LOCKED || seed_input);
   const float tap_gain = unity
       ? delay_controller_.tap_gain(synchronized)
@@ -408,7 +408,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   if (delay_mode) {
     trigger_generator_.EndClockTracking();
     trigger_generator_.DropGate();
-    const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
+    const bool free_running = seed_button_state == SEED_BUTTON_STATE_IGNORE;
     if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
       delay_controller_.RenderCrossfade(
           free_running ? SEED_BUTTON_STATE_LOCKED : seed_button_state,
