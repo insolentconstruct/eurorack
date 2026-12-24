@@ -645,10 +645,11 @@ This adds a value to ID 32 without changing Stock or Gentle.
 
 Hygrostat feature ID 51 chooses Stock, /2, /4, /8 or /16 (#29). When OUT R
 carries grain triggers, it passes the first grain's gate, then every chosen
-number of grains; accepted gates keep their original width. It changes only
+number of grains; accepted gates keep their original width, apart from the 1 ms
+hold on added grains (#581). It changes only
 OUT R, not the grain timing, recording or audio mix. The divider keeps its place between
-audio blocks while trigger output is on. Delay, spectral and synths keep
-the stock output. Chosen at power-on, Fixed only, with no panel slot or
+audio blocks while trigger output is on. The divider does not apply to delay,
+spectral or synths. Chosen at power-on, Fixed only, with no panel slot or
 saved byte; Off and omitted entries select Stock.
 
 ### Reverb input

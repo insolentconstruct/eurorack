@@ -130,7 +130,7 @@ Page 4 controls:
 
 - Limiter selects Stock, Fast release or Off in thirds with REVERB on page 4.
 - LED brightness selects 100%, 66%, 33% or 15%, fixed or adjustable in quarters with preview; warnings dim too. The default is 100%; select it with FEEDBACK on page 4. There is no power-on gesture.
-- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes; delay free-runs outside Off. Snap and trigger hits add grains in every mode. In gate output mode, a pulse for a grain added by Sync, Add or Snap and trigger keeps OUT R high for at least 1 ms. Only pulses that pass the OUT R divider start or extend that hold, and pulses less than 1 ms apart join into one gate. Other gates keep their length. Delay is the exception: there OUT R follows the delay taps.
+- SEED latch selects Off (Stock), Ignore, Sync or Add in quarters with DRY/WET on page 4. With a cable patched and SEED latched, Off retains the divider; Ignore free-runs without cable triggers or flashes; Sync starts a grain and restarts the grain clock at each edge; Add adds a grain per edge. Synth clocks follow these modes; delay free-runs outside Off. Snap and trigger hits add grains in every mode. In gate output mode, in Granular, Spectral and the synths, a pulse for a grain added by Sync, Add or Snap and trigger keeps OUT R high for at least 1 ms. Only pulses that pass the OUT R divider start or extend that hold, and pulses less than 1 ms apart join into one gate. Other gates keep their length. In Delay, OUT R follows the delay taps.
 
 The factory layout is a starting point. Customize it with Hygrostat and share
 feedback to help shape later releases.
@@ -222,7 +222,7 @@ Clouds-style changes the reverb character and, until a diffusion amount is set w
 
 A Hygrostat profile can make DRY/WET bring the grains in more gently ([Mix law](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#mix-law)) and reverb only the grains, before DRY/WET, as on Clouds ([Reverb input](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#reverb-input)); fully dry then has no reverb.
 
-Hygrostat can divide OUT R's grain gates by 2, 4, 8 or 16, keeping the first gate and the original pulse width ([Grain trigger output](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#grain-trigger-output)). Grain timing and audio stay unchanged; delay, spectral and synths keep their stock output.
+Hygrostat can divide OUT R's grain gates by 2, 4, 8 or 16, keeping the first gate and the original pulse width, apart from the 1 ms hold on added grains ([Grain trigger output](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#grain-trigger-output)). Grain timing and audio stay unchanged; the divider does not apply to delay, spectral or synths.
 
 Hygrostat's Mix law Send keeps dry at its fully dry level. DRY/WET sets each new grain's level; at zero no new grains start, while existing grains and reverb finish. Recording continues. Granular only ([Mix law](https://github.com/insolentconstruct/eurorack/blob/drizzlet/beads/build/docs/FEATURES.md#mix-law)).
 
