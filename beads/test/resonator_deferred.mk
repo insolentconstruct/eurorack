@@ -48,6 +48,8 @@ CC_FILES       = 		resonator_deferred_test.cc \
 		reverb_decay.cc \
 		reverb_characters.cc \
 		extended_audio.cc \
+		grain_audio.cc \
+		grain_voice.cc \
 		mu_law.cc \
 		delay_controller.cc \
 		delay_clock.cc \
@@ -66,5 +68,7 @@ CC_FILES       = 		resonator_deferred_test.cc \
 STUBS = beads/test/firmware_stubs beads/test/common_stubs
 HOST_FLAGS = -DSTM32H7XX -Wno-int-to-pointer-cast $(PLAITS_FLAGS)
 include beads/test/host.mk
+# firmware_test.cc records the controls ProcessAbyss passes on.
+HOST_LDFLAGS += -Wl,--wrap=_ZN5beads5Abyss7ProcessERKNS0_8ControlsEPKbPKNS_5FrameIfEEPS7_m
 
 $(BUILD_DIR)beads.o: EXTRA_FLAGS = -Dmain=BeadsMain

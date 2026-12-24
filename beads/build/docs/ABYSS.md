@@ -41,7 +41,9 @@ To select it, open the options, go to page 3, and turn **FEEDBACK** fully CW: **
 | **DRY/WET** | Balance between the input and the reverb |
 | **FREEZE** | Holds the tail. You can still play dry sound over it |
 
-Tap **[M]** to choose what the assignable CV input controls: Gravity, Mix or Tone.
+With nothing patched into their CV inputs, the **TIME**, **SIZE**, **SHAPE** and **PITCH** attenurandomizers move these settings slowly and at random: slowest CCW, faster CW.
+
+Tap **[M]** to choose what the assignable CV input controls: Gravity, Mix or Tone. If the CV is set to width or diffusion elsewhere, Abyss starts on Gravity each time, and your choice here is not saved.
 
 Changing the quality with **[A]** clears the tail.
 

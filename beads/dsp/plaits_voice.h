@@ -118,6 +118,11 @@ class PlaitsVoice {
 
   inline int model() const { return model_; }
 
+  // Builds the model, not a 6-op one, so that its output passes the low-pass
+  // gate by, as that of a model with its own envelope does. It must be
+  // available. Apart from Render's switch, whose code the six voices keep.
+  void BypassGate(int model);
+
 #ifdef PLAITS_BLOBS
   inline void set_region(const PlaitsRegion* region) { region_ = region; }
   inline void set_libraries(const PlaitsLibraries* libraries) {
@@ -154,9 +159,7 @@ class PlaitsVoice {
   int model_;
 
   bool sustain_;
-  bool unpatched_;
 #ifndef PLAITS_BLOBS
-  bool chiptune_tail_;
 #endif  // PLAITS_BLOBS
   float sustain_level_;
   float level_;

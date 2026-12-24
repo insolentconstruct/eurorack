@@ -29,6 +29,11 @@
 #ifndef BEADS_DSP_FX_REVERB_H_
 #define BEADS_DSP_FX_REVERB_H_
 
+#ifdef TEST
+#include <algorithm>
+#include <cmath>
+#endif  // TEST
+
 #include "stmlib/stmlib.h"
 #include "stmlib/dsp/parameter_interpolator.h"
 
@@ -65,6 +70,9 @@ class Reverb {
   
   void Init(uint16_t* buffer, float sample_rate) {
     engine_.Init(buffer);
+    // Read before the first render sets it. Reset keeps the last one, so a
+    // ramp starts from the tail's decay.
+    reverb_time_ = 0.0f;
     Reset(sample_rate);
   }
   
@@ -75,18 +83,30 @@ class Reverb {
     lp_1_ = 0.0f;
     lp_2_ = 0.0f;
     mix_ = 0.0f;
+    detector_mix_ = 0.0f;
     dry_ = 0.0f;
     wet_ = 0.0f;
     send_ = 0.0f;
+    detector_send_ = 0.0f;
+#ifdef TEST
+    largest_step_ = 0.0f;
+    last_decay_ = 0.0f;
+#endif  // TEST
   }
 
   void RenderCharacter(CharacterState& state, FloatFrame* in_out, size_t size);
 
   void Process(FloatFrame* in_out, size_t size) {
-#include "beads/dsp/fx/reverb_tank.inc"
+    Tank<false>(in_out, size, 0.0f);
   }
 
   void ProcessClouds(FloatFrame* in_out, size_t size);
+
+  // The same renders with the decay ramped from `from` to the one set.
+  void Ramp(float from, FloatFrame* in_out, size_t size);
+  void RampClouds(float from, FloatFrame* in_out, size_t size);
+  void RampCharacter(
+      CharacterState& state, float from, FloatFrame* in_out, size_t size);
 
   void Reset(float sample_rate, bool clear) {
     if (clear) {
@@ -105,25 +125,64 @@ class Reverb {
 
   static inline float fixed_decay() { return fixed_decay_; }
 
+  // REVERB at maximum leaves no dry signal. Set before audio starts.
+  static inline void set_full_wet(bool full_wet) { full_wet_ = full_wet; }
+
   inline void set_mix(float mix) { mix_ = mix; }
+  // With Full wet, Bloom still listens to the stock mix's send, so the
+  // option leaves its decay.
+  inline void set_mix(float stock, float full) {
+    mix_ = stock;
+    if (full_wet_) {
+      detector_mix_ = stock;
+      mix_ = full;
+    }
+  }
   inline void set_time(float reverb_time) { reverb_time_ = reverb_time; }
+  inline float time() const { return reverb_time_; }
   inline void set_lp(float lp) { lp_ = lp; }
   inline void Clear() { engine_.Clear(); }
 
  private:
-  void ProcessPlate(FloatFrame* in_out, size_t size);
+  template<bool kRamp>
+  void Tank(FloatFrame* in_out, size_t size, float from) {
+#include "beads/dsp/fx/reverb_tank.inc"
+  }
 
-  void ProcessBloom(CharacterState& state, FloatFrame* in_out, size_t size);
+  template<bool kRamp>
+  void CloudsTank(FloatFrame* in_out, size_t size, float from);
+
+  template<bool kRamp>
+  void PlateTank(FloatFrame* in_out, size_t size, float from);
+
+  template<bool full_wet, bool kRamp>
+  void BloomTank(
+      CharacterState& state, FloatFrame* in_out, size_t size, float from);
+
+#ifdef TEST
+  // The largest change of the decay between two samples.
+  void TrackDecay(float decay) {
+    largest_step_ = std::max(largest_step_, fabsf(decay - last_decay_));
+    last_decay_ = decay;
+  }
+#endif  // TEST
 
   typedef FxEngine<32768, FORMAT_16_BIT> E;
   static float fixed_decay_;
+  static bool full_wet_;
   E engine_;
   
   float mix_;
   float wet_;
   float dry_;
   float send_;
+  float detector_mix_;
+  float detector_send_;
   float reverb_time_;
+#ifdef TEST
+  float largest_step_;
+  float last_decay_;
+#endif  // TEST
   float lp_;
   
   float lp_1_;

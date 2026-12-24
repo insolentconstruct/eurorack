@@ -407,6 +407,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       : 1.0f;
   if (delay_mode) {
     trigger_generator_.EndClockTracking();
+    trigger_generator_.DropGate();
     const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
     if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
       delay_controller_.RenderCrossfade(
@@ -444,8 +445,8 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
         (1.0f - expo_fm_amount) * density.cv,
         expo_fm_amount * density.cv,
         triggers,
-        size);
-    AddAttackTrigger(triggers);
+        size,
+        attack_trigger_);
     for (size_t i = 0; i < size; ++i) {
       gate_out[i] = triggers[i].gate;
     }
@@ -568,6 +569,9 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       ? dry_wet
       : dry_wet * (2.0f - dry_wet);
   const float wet = wet_law * post_gain_wet * wet_fade;
+  const float reverb_amount = spectral_
+      ? spectral_processor_.ReverbSend(mix_parameters.reverb_amount, feedback)
+      : mix_parameters.reverb_amount;
   if (send || (options_ & OPTION_FLAG_REVERB_ON_GRAINS)) {
     // Clouds' order: the reverb returns with the grains.
     pre_reverb_limiter_.Process(out, size);
@@ -577,7 +581,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
           parameters.pitch, strike, out, size, kBloomResonatorModes);
     }
 #endif  // BEADS_EXTENDED_REVERB
-    BEADS_DECAY_RENDER(ProcessReverb)(mix_parameters.reverb_amount, out, size);
+    BEADS_DECAY_RENDER(ProcessReverb)(reverb_amount, out, size);
     MixDryWet(dry_signal, dry, wet, out, size);
   } else {
     MixDryWet(dry_signal, dry, wet, out, size);
@@ -588,7 +592,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
           parameters.pitch, strike, out, size, kBloomResonatorModes);
     }
 #endif  // BEADS_EXTENDED_REVERB
-    BEADS_DECAY_RENDER(ProcessReverb)(mix_parameters.reverb_amount, out, size);
+    BEADS_DECAY_RENDER(ProcessReverb)(reverb_amount, out, size);
   }
 
   output_limiter_.ProcessOutput(out, size, output_limiter_mode_, sr);
@@ -599,8 +603,12 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     }
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = gate_out[i] ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          grain_triggers && grain_triggers[i].added, gate_out[i])
+          ? -0.8f : 0.0f;
     }
+  } else {
+    trigger_generator_.DropGate();
   }
 }
 
@@ -687,7 +695,8 @@ void Processor::MixDryWet(
 void Processor::BEADS_DECAY_RENDER(ProcessReverb)(
     float reverb, FloatFrame* out, size_t size) {
   const bool caveman = media_ != MEDIA_DIGITAL;
-  reverb_.set_mix(reverb * reverb * 0.9f);
+  const float last_time = reverb_.time();
+  reverb_.set_mix(reverb * reverb * 0.9f, reverb * reverb);
 #ifndef BEADS_FIXED_REVERB_DECAY
   const float reverb_time = reverb * reverb * reverb;
 #endif  // BEADS_FIXED_REVERB_DECAY
@@ -705,6 +714,20 @@ void Processor::BEADS_DECAY_RENDER(ProcessReverb)(
 #endif  // BEADS_FIXED_REVERB_DECAY
   reverb_.set_lp(
       caveman ? 0.4f : (media_ == MEDIA_VINTAGE_DIGITAL ? 0.75f : 0.6f));
+  // Spectral ramps the decay over the block, so no move of REVERB or of the
+  // frozen FEEDBACK steps it.
+  if (spectral_) {
+#ifdef BEADS_EXTENDED_REVERB
+    reverb_.RampCharacter(reverb_character_, last_time, out, size);
+#else
+    if (clouds_style_) {
+      reverb_.RampClouds(last_time, out, size);
+    } else {
+      reverb_.Ramp(last_time, out, size);
+    }
+#endif  // BEADS_EXTENDED_REVERB
+    return;
+  }
 #ifdef BEADS_EXTENDED_REVERB
   reverb_.RenderCharacter(reverb_character_, out, size);
 #else

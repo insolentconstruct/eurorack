@@ -248,6 +248,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   if (delay_mode) {
     triggers = NULL;
     trigger_generator_.EndClockTracking();
+    trigger_generator_.DropGate();
     const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
     delay_controller_.Render(
         free_running ? SEED_BUTTON_STATE_LOCKED : seed_button_state,
@@ -272,8 +273,8 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
         (1.0f - expo_fm_amount) * density.cv,
         expo_fm_amount * density.cv,
         triggers,
-        size);
-    AddAttackTrigger(triggers);
+        size,
+        attack_trigger_);
     for (size_t i = 0; i < size; ++i) {
       gate_out[i] = triggers[i].gate;
     }
@@ -365,35 +366,42 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   
   // Reverb.
   const bool caveman = media_ != MEDIA_DIGITAL;
-  const float reverb = mix_parameters.reverb_amount;
-  const float reverb_mix = reverb * reverb * 0.9f;
-#ifndef BEADS_FIXED_REVERB_DECAY
-  const float reverb_time = reverb * reverb * reverb;
-#endif  // BEADS_FIXED_REVERB_DECAY
-  reverb_.set_mix(reverb_mix);
-#ifdef BEADS_FIXED_REVERB_DECAY
-  reverb_.set_time(Reverb::fixed_decay());
-#elif defined(BEADS_EXTENDED_REVERB)
-  reverb_.set_time(Reverb::fixed_decay() ? Reverb::fixed_decay()
-      : caveman
-          ? (0.45f + 0.5f * reverb_time)
-          : (0.3f + 0.6f * reverb_time));
-#else
-  reverb_.set_time(caveman
-      ? (0.45f + 0.5f * reverb_time)
-      : (0.3f + 0.6f * reverb_time));
-#endif  // BEADS_FIXED_REVERB_DECAY
-  reverb_.set_lp(
-      caveman ? 0.4f : (media_ == MEDIA_VINTAGE_DIGITAL ? 0.75f : 0.6f));
-#ifdef BEADS_EXTENDED_REVERB
-  reverb_.RenderCharacter(reverb_character_, out, size);
-#else
-  if (clouds_style_) {
-    reverb_.ProcessClouds(out, size);
+  const float reverb = spectral_
+      ? spectral_processor_.ReverbSend(mix_parameters.reverb_amount, feedback)
+      : mix_parameters.reverb_amount;
+  // Spectral goes through ProcessReverb, which ramps the decay over the block.
+  if (spectral_) {
+    BEADS_DECAY_RENDER(ProcessReverb)(reverb, out, size);
   } else {
-    reverb_.Process(out, size);
-  }
+    const float reverb_mix = reverb * reverb * 0.9f;
+#ifndef BEADS_FIXED_REVERB_DECAY
+    const float reverb_time = reverb * reverb * reverb;
+#endif  // BEADS_FIXED_REVERB_DECAY
+    reverb_.set_mix(reverb_mix, reverb * reverb);
+#ifdef BEADS_FIXED_REVERB_DECAY
+    reverb_.set_time(Reverb::fixed_decay());
+#elif defined(BEADS_EXTENDED_REVERB)
+    reverb_.set_time(Reverb::fixed_decay() ? Reverb::fixed_decay()
+        : caveman
+            ? (0.45f + 0.5f * reverb_time)
+            : (0.3f + 0.6f * reverb_time));
+#else
+    reverb_.set_time(caveman
+        ? (0.45f + 0.5f * reverb_time)
+        : (0.3f + 0.6f * reverb_time));
+#endif  // BEADS_FIXED_REVERB_DECAY
+    reverb_.set_lp(
+        caveman ? 0.4f : (media_ == MEDIA_VINTAGE_DIGITAL ? 0.75f : 0.6f));
+#ifdef BEADS_EXTENDED_REVERB
+    reverb_.RenderCharacter(reverb_character_, out, size);
+#else
+    if (clouds_style_) {
+      reverb_.ProcessClouds(out, size);
+    } else {
+      reverb_.Process(out, size);
+    }
 #endif  // BEADS_EXTENDED_REVERB
+  }
   
   // Final clipping/limiting
   output_limiter_.ProcessOutput(
@@ -402,8 +410,11 @@ void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
   if (mix_parameters.output_gate) {
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = gate_out[i] ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          triggers && triggers[i].added, gate_out[i]) ? -0.8f : 0.0f;
     }
+  } else {
+    trigger_generator_.DropGate();
   }
 }
 
