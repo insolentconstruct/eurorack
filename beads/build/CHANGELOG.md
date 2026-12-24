@@ -26,8 +26,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   twice (#583).
 - OUT R gates for grains added by the SEED latch's Sync and Add, and by Snap
   and trigger hits, now last at least 1 ms instead of one sample, in the
-  granular processor and the synths. Grain timing, audio and other gates are
-  unchanged. At most about 270 instructions per audio block (#581).
+  granular processor, Spectral and the synths. Grain timing, audio and other
+  gates are unchanged. At most about 270 instructions per audio block (#581).
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.

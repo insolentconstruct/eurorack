@@ -75,6 +75,7 @@ class RingsSynth {
     trigger_generator_.EndClockTracking();
     trigger_generator_.DropGate();
   }
+  inline void DropGate() { trigger_generator_.DropGate(); }
   inline void HoldClock(size_t size, int edge) {
     trigger_generator_.Hold(size, edge);
   }

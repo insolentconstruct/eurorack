@@ -3487,6 +3487,83 @@ void TestOutputGateMinimumLength() {
   }
 }
 
+// A Sync gate still held when a reverb character change or a Rings
+// reconfigure pauses the codec does not finish after the resume (#581).
+void TestPauseDropsHeldGate() {
+  test_checker.Start("TestPauseDropsHeldGate");
+  extern float& reverb_style_gain;
+  // A reverb character change in each engine, then a Rings reconfigure.
+  for (int variant = 0; variant < 5; ++variant) {
+    const int engine = variant < 4 ? variant : 3;
+    const bool reconfigure = variant == 4;
+    const SynthEngine wanted = engine == 3 ? SYNTH_RINGS :
+        (engine == 2 ? SYNTH_PLAITS : SYNTH_BEADS);
+    Rig r(false, engine > 0);
+    r.seed_patched = true;
+    // Its probe would move FEEDBACK between Rings' zones.
+    r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
+    settings.set_synth(wanted);
+    settings.mutable_state()->gate_output_mode = 1;
+    settings.SaveState();
+    r.Reboot(false);
+    if (engine == 3) {
+      rings_synth.set_entries(&HostInit, &HostConfigure, &HostRender);
+      playable_synths = SynthMask(true, true, true);
+      ui.set_playable_synths(playable_synths);
+      playing_synth = EffectiveSynth(ui.synth(), playable_synths);
+    }
+    if (engine) {
+      r.StartAutomatic();
+      CHECK(synth_mode && playing_synth == wanted);
+    }
+    ui.seed_button_locked_ = true;
+    settings.SetFeatureValue(FEATURE_SEED_LATCH, 2);
+    SysTick_Handler();
+    r.Settle();
+    const uint32_t configured = configure_calls;
+    if (reconfigure) {
+      settings.SetFeatureValue(FEATURE_RINGS_POLYPHONY, 2);
+    } else {
+      settings.SetFeatureValue(FEATURE_REVERB, REVERB_PLATE);
+      ui.LoadOptions();
+    }
+    // Single passes: RunMainLoop() would finish the fade itself.
+    for (int i = 0; i < 400 && !transition.codec_fade_; ++i) {
+      MainLoopStep();
+      r.Block();
+      SysTick_Handler();
+    }
+    CHECK(transition.codec_fade_ && !transition.faded_out());
+    // Edges under 1 ms apart hold the gate through the fade.
+    for (int i = 0; i < 96 && !transition.faded_out(); ++i) {
+      // SEED arrives 10 blocks late: none sent in the last 11, so none is
+      // still on its way at the pause.
+      test_seed_input = (i & 1) &&
+          reverb_style_gain > 11.5f * kReverbStyleFadeStep;
+      r.Block();
+    }
+    test_seed_input = false;
+    CHECK(transition.faded_out());
+    const TriggerGenerator* generators[] = { &processor.trigger_generator_,
+        &synth.trigger_generator_, &plaits_synth.trigger_generator_,
+        &rings_synth.trigger_generator_ };
+    CHECK(generators[engine]->hold_ > 0);
+    MainLoopStep();
+    CHECK(!transition.codec_fade_);
+    CHECK(reconfigure ? configure_calls == configured + 1
+        : transition.reverb_character() == REVERB_PLATE);
+    bool left_over = false;
+    for (int block = 0; block < 100; ++block) {
+      r.Block();
+      for (size_t i = 0; i < codec.block_size_; ++i) {
+        left_over |= r.out[i].r != 0;
+      }
+    }
+    CHECK(!left_over);
+    rings_synth.set_entries(NULL, NULL, NULL);
+  }
+}
+
 // The delay latch fade is a profile choice; Off or omitted keeps stock.
 void TestSeedLatchFadeProfile() {
   test_checker.Start("TestSeedLatchFadeProfile");
@@ -6820,6 +6897,7 @@ int main() {
   TestSeedReplugDiscardsDelayedGate();
   TestSeedLatchPatched();
   TestOutputGateMinimumLength();
+  TestPauseDropsHeldGate();
   TestAttackTriggers();
   TestAttackTriggersPatched();
   TestSnapAfterThaw();
