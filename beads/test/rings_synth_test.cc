@@ -908,7 +908,7 @@ void TestRingsStrumCommitsOnce() {
   s.p.pitch.has_cv = true;
   s.synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
   for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
-    s.Block(0.0f, false, true);
+    s.Block(0.0f, false, false);
   }
   s.p.pitch.attenuverter = 1.0f / 12.0f;
   // A seed whose draw lands the strum between +0.44 and +0.56 semitone.
@@ -922,7 +922,20 @@ void TestRingsStrumCommitsOnce() {
     drawn = pitch.value(NULL, 0, 24.0f, false);
   } while (seed < 100000 && (drawn < 0.45f || drawn > 0.55f));
   stmlib::Random::Seed(seed);
-  CHECK(s.Block(1.0f, true, true));
+  CHECK(s.Block(1.0f, false, false));
+  CHECK(rendered_note == 0.0f);
+
+  // With no strum, the note heard is the one kept: a new scale is taken up
+  // at once, and the hysteresis holds from there.
+  Player held;
+  held.p.pitch.has_cv = true;
+  held.synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+    held.Block(0.49f, false, false);
+  }
+  ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+  CHECK(!held.Block(0.49f, false, false));
+  CHECK(!held.Block(0.54f, false, false));
   CHECK(rendered_note == 0.0f);
 }
 

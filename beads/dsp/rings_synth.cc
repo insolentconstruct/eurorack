@@ -207,11 +207,14 @@ void RingsSynth::RenderBlock(
   // would hide.
   const float cv = p.pitch.base;
   float note = p.pitch.base + random_pitch_;
-  bool step = pitch_patched && !seed_input;
-  if (step) {
-    // Heard without moving the quantizer's note: a strum may not play it.
+  // A CV step can only strum when no trigger does and none is held off. It is
+  // heard on a copy of the quantizer: a strum plays another note.
+  const bool listen = pitch_patched && !seed_input && !trigger && !inhibit_;
+  PitchQuantizer heard = pitch_quantizer_;
+  bool step = false;
+  if (listen) {
     if (pitch_scale_ != PITCH_SCALE_OFF) {
-      note = pitch_quantizer_.Peek(note, pitch_scale_);
+      note = heard.Process(note, pitch_scale_);
     }
     step = fabsf(Limit(note) - Limit(note_)) > 0.4f ||
         (cv != cv_ && Limit(cv) == cv && Limit(cv_) == cv_ &&
@@ -229,9 +232,13 @@ void RingsSynth::RenderBlock(
     random_pitch_ = p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base;
   }
   // The one update of the quantizer: the note that sounds.
-  note = p.pitch.base + random_pitch_;
-  if (pitch_scale_ != PITCH_SCALE_OFF) {
-    note = pitch_quantizer_.Process(note, pitch_scale_);
+  if (listen && !strum) {
+    pitch_quantizer_ = heard;
+  } else {
+    note = p.pitch.base + random_pitch_;
+    if (pitch_scale_ != PITCH_SCALE_OFF) {
+      note = pitch_quantizer_.Process(note, pitch_scale_);
+    }
   }
   note_ = note;
   cv_ = cv;

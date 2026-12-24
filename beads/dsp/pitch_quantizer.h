@@ -103,23 +103,15 @@ class PitchQuantizer {
     upper_bound_ = 0.0f;
   }
 
-  // What Process would return, the held note unmoved.
-  inline float Peek(float pitch, PitchScale scale) const {
-    return Holds(pitch, scale) ? note_ : QuantizePitch(pitch, scale);
-  }
-
   inline float Process(float pitch, PitchScale scale) {
-    if (Holds(pitch, scale)) {
+    if (epoch_ == quantized_notes_epoch && scale == scale_ &&
+        pitch >= lower_bound_ && pitch <= upper_bound_) {
       return note_;
     }
     return Quantize(pitch, scale);
   }
 
  private:
-  inline bool Holds(float pitch, PitchScale scale) const {
-    return epoch_ == quantized_notes_epoch && scale == scale_ &&
-        pitch >= lower_bound_ && pitch <= upper_bound_;
-  }
   float Quantize(float pitch, PitchScale scale);
 
   static const uint8_t kNoScale = 0xff;
@@ -128,8 +120,7 @@ class PitchQuantizer {
   float note_;
   float lower_bound_;
   float upper_bound_;
-
-  DISALLOW_COPY_AND_ASSIGN(PitchQuantizer);
+  // Copyable: Rings hears a note on a copy and keeps it only if it sounds.
 };
 
 // Main loop: Recent notes remembers the notes sent to PITCH; amount is the
