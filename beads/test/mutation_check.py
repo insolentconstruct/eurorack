@@ -242,6 +242,8 @@ cases = [
     'frozen_ * tap;', 'frozen_ * 0.95f * tap;'),
   ('TestAbyss', 'abyss', 'beads/dsp/fx/abyss.cc',
     'const float inverse = bloom * cutoff;', 'const float inverse = bloom + 0.0f * cutoff;'),
+  ('TestAbyssSustained', 'abyss', 'beads/dsp/fx/abyss.cc',
+    'kClockwiseGravityDepth * gravity : -gravity', 'gravity : -gravity'),
   ('TestAbyssFold', 'abyss', 'beads/dsp/fx/abyss.cc',
     'pitch_lines_[1], lines_[0], pitch_lines_[2], lines_[0]',
     'lines_[0], lines_[0], pitch_lines_[2], lines_[0]'),

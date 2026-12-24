@@ -4,6 +4,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Abyss with FEEDBACK (Gravity) fully CW no longer goes silent on a sustained
+  input. The cut after the swell, and the swell's start, now stop 20 dB down
+  instead of at silence (#618).
 - Prototype, off by default: a profile can replace the six Plaits voices
   with one voice recorded by the grains in mono Sunny tape (feature 61,
   [Voice into grains](docs/FEATURES.md#voice-into-grains)). SHAPE plays its

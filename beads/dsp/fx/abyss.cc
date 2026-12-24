@@ -59,6 +59,7 @@ const float kFifthStart = 0.55f;
 const float kFifthEnd = 0.68f;
 const float kOctaveStart = 0.94f;
 const float kPitchMix = 0.2f;
+const float kClockwiseGravityDepth = 0.9f;  // Leaves -20 dB of wet.
 const float kFifth = 7.0f;
 const float kOctave = 12.0f;
 
@@ -249,6 +250,8 @@ void Abyss::Process(const Controls& c, const bool* freeze,
   const float gravity_position = 2.0f * c.gravity - 1.0f;
   const float gravity = copysignf(
       max(0.0f, fabsf(gravity_position) - 0.015f) / 0.985f, gravity_position);
+  const float gravity_depth =
+      gravity > 0.0f ? kClockwiseGravityDepth * gravity : -gravity;
   const float swell = 0.55f + 2.45f * c.room * min(1.0f, rt60 / 3.0f);
   const float tilt = 2.0f * c.tone - 1.0f;
   const float low_gain = 0.96f - 0.35f * max(tilt, 0.0f);
@@ -436,7 +439,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float envelope = gravity < 0.0f ? bloom * bloom : inverse * inverse;
     ONE_POLE(gravity_gain_, envelope, control_slew_);
     const float wet = wet_ * (1.0f - feedback_input *
-        fabsf(gravity) * (1.0f - gravity_gain_));
+        gravity_depth * (1.0f - gravity_gain_));
     out[i].l = (1.0f - wet_) * in[i].l + wet * wet_l;
     out[i].r = (1.0f - wet_) * in[i].r + wet * wet_r;
     was_frozen_ = freeze[i];

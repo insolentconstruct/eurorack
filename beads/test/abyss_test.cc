@@ -118,9 +118,11 @@ void TestAbyss() {
     CHECK(fabs(bloom.energy[3] - normal.energy[3]) < 1e-6);
     c.gravity = 1.0f;
     const Response inverse = Render(rate, c, false);
-    CHECK(fabs(inverse.energy[0] - bloom.energy[0]) < 1e-6);
+    // Fully CW swells from 20 dB down, not from silence as CCW does.
+    CHECK(inverse.energy[0] > bloom.energy[0]);
     CHECK(inverse.energy[1] > inverse.energy[0]);
-    CHECK(inverse.energy[4] < 1e-10);
+    // The cut leaves the tail 20 dB down.
+    CHECK(fabs(inverse.energy[4] / normal.energy[4] - 0.01) < 0.001);
     c.gravity = 0.5f;
     c.pitch = 0.6f;
     const Response shimmer = Render(rate, c, false);
@@ -134,6 +136,42 @@ void TestAbyss() {
     c.mix = 0.0f;
     const Response dry = Render(rate, c, false);
     CHECK(dry.first == -1 && dry.energy[0] > 0.6);
+  }
+}
+
+// A sustained input, every control at maximum, must not mute fully CW.
+double SustainedEnergy(int rate, float gravity) {
+  Abyss abyss;
+  InitAbyss(&abyss, rate);
+  const Abyss::Controls c = {
+    1.0f, 1.0f, 1.0f, 1.0f, gravity, 1.0f, 1.0f, 1.0f
+  };
+  const int block_size = rate / 4000;
+  double energy = 0.0;
+  for (int n = 0; n < 8 * rate; n += block_size) {
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12] = { };
+    for (int i = 0; i < block_size; ++i) {
+      in[i].l = in[i].r = (n + i) / (rate / 1000) & 1 ? -0.5f : 0.5f;
+    }
+    abyss.Process(c, freeze, in, out, block_size);
+    for (int i = 0; i < block_size; ++i) {
+      if (n >= 7 * rate) {
+        energy += double(out[i].l) * out[i].l;
+      }
+    }
+  }
+  return energy / rate;
+}
+
+void TestAbyssSustained() {
+  test_checker.Start("TestAbyssSustained");
+  for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
+    const double noon = SustainedEnergy(kRates[i], 0.5f);
+    const double clockwise = SustainedEnergy(kRates[i], 1.0f);
+    CHECK(noon > 1e-4);
+    CHECK(fabs(clockwise / noon - 0.01) < 0.001);
   }
 }
 
@@ -531,6 +569,7 @@ int main() {
   TestAbyssFold();
   TestAbyssRamp();
   TestAbyssEmptyBlock();
+  TestAbyssSustained();
   for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
     TestRightImpulse(kRates[i]);
     TestDry(kRates[i]);
