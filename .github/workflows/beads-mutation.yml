@@ -10,7 +10,8 @@ on:
   workflow_call:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    paths: ['beads/**', 'plaits/**', 'clouds/**', 'stmlib', '.github/workflows/beads-mutation.yml']
+    # No paths filter: it skipped rings/, which a host test compiles, and GitHub
+    # caps the files it checks. mutation_needed.sh alone decides.
 permissions:
   contents: read
 concurrency:

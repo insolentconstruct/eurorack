@@ -65,6 +65,13 @@ class MutationNeededTest(unittest.TestCase):
       with self.subTest(path):
         self.assertEqual(self.needed('README.md', path), 'full=true\n')
 
+  def test_rings_source_alone_runs_the_shards(self):
+    self.assertEqual(self.needed('rings/dsp/part.cc'), 'full=true\n')
+
+  def test_the_workflow_leaves_no_change_to_a_paths_filter(self):
+    workflow = SCRIPT.parents[2] / '.github/workflows/beads-mutation.yml'
+    self.assertNotRegex(workflow.read_text(), r'(?m)^\s*paths(-ignore)?:')
+
 
 if __name__ == '__main__':
   unittest.main()
