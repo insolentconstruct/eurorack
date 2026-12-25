@@ -4,11 +4,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
-- [A] with a mix knob keeps setting its amount after an [A] chord, such as
-  [A]+FREEZE stepping the Plaits bank, for as long as [A] stays held. Before,
-  the knob turned its usual parameter until [A] was held again (#585).
 - A knob catching up no longer jumps when calibration or a button chord
   releases knobs that were not held.
+- **Removed:** the Manual delay toggle (Hygrostat). A profile that sets it
+  still loads. Its [A]+SEED or [A]+FREEZE chord no longer switches to delay,
+  and **SIZE** fully CW does, unless Delay mode is Disabled: then it has no
+  delay. In a synth [A]+FREEZE still steps the Plaits bank or Rings polyphony.
 - Abyss with FEEDBACK (Gravity) fully CW no longer goes silent on a sustained
   input. The cut after the swell, and the swell's start, now stop 20 dB down
   instead of at silence (#618). Gravity's depth is now smoothed, so moving it
@@ -51,7 +52,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Holding [A] and pressing FREEZE or SEED again repeats the [A] action, as
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
-  Releasing [A] afterwards only saves a knob edit made since.
+  Releasing [A] afterwards does nothing.
 - In delay mode, a clock patched into SEED sets the delay time with the
   SEED latch on Sync or Add too, as with it Off (#574). Before, they ran
   on DENSITY's free time. Only Ignore does that now. This changes how

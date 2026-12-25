@@ -50,7 +50,6 @@ void GestureController::Init(Ui* ui, Settings* settings) {
   ui_->processor_busy_ = false;
   ui_->processor_cue_pending_ = false;
   cue_ = plaits_bank_cues_[0];
-  manual_delay_requested_ = false;
   trim_flag_ = false;
   self_play_requested_ = false;
   state_saved_ = false;
@@ -78,29 +77,13 @@ void GestureController::OnChord(uint8_t slot) {
   __set_PRIMASK(primask);
   state_saved_ = false;
   DoAction(slot);
-  // The [A] release's own event is consumed here. After the action's State
-  // save, only an options amount can still be unsaved.
+  // The [A] release that saves the knob's edit is consumed here. After the
+  // action's State save, only an options amount can still be unsaved.
   if (pot_touched && state_saved_) {
     settings_->SaveOptions();
   } else if (pot_touched) {
     settings_->SaveState();
   }
-  // A held [A] goes on editing its knobs. One open sample is not a release.
-  // A press made since the chord keeps its own release.
-  // As on any [A] press, a knob moves 3% before it edits, so that noise does
-  // not change an amount.
-  __disable_irq();
-  if (ui_->ignore_release_[SWITCH_MEDIA] &&
-      !ui_->switches_.released(SWITCH_MEDIA) &&
-      !ui_->switches_.up(SWITCH_MEDIA)) {
-    for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
-      if (ui_->media_amount(i)) {
-        ui_->assignable_cv_pot_[i].Lock();
-      }
-    }
-    ui_->media_relocked_ = true;
-  }
-  __set_PRIMASK(primask);
 }
 
 bool GestureController::OnReleased(const Event& e) {
@@ -316,12 +299,6 @@ bool GestureController::DoAction(uint8_t slot) {
     if (settings_->profile().adjustable(feature)) {
       state->monophonic_mode = !state->monophonic_mode;
       state_saved_ = settings_->SaveState();
-    }
-    return true;
-  } else if (feature == FEATURE_MANUAL_DELAY) {
-    if (!ui_->synth_mode_ && ui_->processor_mode() == PROCESSOR_GRANULAR) {
-      manual_delay_requested_ = !manual_delay_requested_;
-      ShowCue(kOptionColors[manual_delay_requested_ ? 1 : 0], PULSE_STEADY);
     }
     return true;
   } else if (feature == FEATURE_TRIM) {

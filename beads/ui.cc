@@ -163,7 +163,6 @@ void Ui::Init(
   fill(&press_time_[0], &press_time_[SWITCH_LAST], 0);
   media_chord_ = SWITCH_LAST;
   pending_freeze_press_ = false;
-  media_relocked_ = false;
   
   freeze_button_state_ = false;
   freeze_led_state_ = false;
@@ -355,22 +354,11 @@ void Ui::Poll() {
   }
   for (int i = 0; i < SWITCH_LAST; ++i) {
     Switch s = Switch(i);
-    // A chord consumed this [A] press: its release only ends the knob edits.
-    // Queued in the place of [A], so that [M] going down on the same poll
-    // still holds its knobs.
-    if (s == SWITCH_MEDIA && media_relocked_ &&
-        (switches_.released(s) || switches_.up(s))) {
-      media_relocked_ = false;
-      queue_.AddEvent(CONTROL_SWITCH, kMediaChord + SWITCH_MEDIA, 1);
-    }
     if (media_chord_ != SWITCH_LAST && (s == SWITCH_MEDIA || s == media_chord_)) {
       continue;
     }
 
-    // No release has been seen since the chord, so a new press of [A] is a
-    // bounce.
-    if (switches_.just_pressed(s) &&
-        !(s == SWITCH_MEDIA && media_relocked_)) {
+    if (switches_.just_pressed(s)) {
       ignore_release_[i] = !accept_switch_events || suppressed_press_[i];
       if (!accept_switch_events &&
           previous_stage != Options::STAGE_INACTIVE &&
@@ -894,7 +882,6 @@ void Ui::OnSwitchReleased(const Event& e) {
       break;
 
     case SWITCH_MEDIA:
-    case kMediaChord + SWITCH_MEDIA:
       {
         if (!assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].
                 editing_hidden_parameter() &&
@@ -902,10 +889,7 @@ void Ui::OnSwitchReleased(const Event& e) {
                 editing_hidden_parameter() &&
             !assignable_cv_pot_[MIX_PARAMETER_REVERB].
                 editing_hidden_parameter()) {
-          if (e.control_id != SWITCH_MEDIA) {
-            // Nothing was edited after the chord.
-          } else if (mode_ >= MODE_CALIBRATION_1 &&
-              mode_ <= MODE_CALIBRATION_4) {
+          if (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4) {
             NextCalibrationStep();
           } else {
             if (!gestures_.OnReleased(e)) {
@@ -923,8 +907,6 @@ void Ui::OnSwitchReleased(const Event& e) {
           // Save the manual gain, width or diffusion settings.
           settings_->SaveState();
         }
-        // This also unlocks knobs that an [M] press has just locked, as stock
-        // does (ui.cc:347-349 and 402-426 at d8f47391, issue #605).
         for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
           if (media_amount(i)) {
             assignable_cv_pot_[i].Unlock();

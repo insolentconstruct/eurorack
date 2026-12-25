@@ -3811,15 +3811,12 @@ cases = [
   ('TestFineTimeCvProfile', 'firmware', 'beads/calibrator.h',
     '      cv_reader_->RefreshFineTimeCv(c[CV_ADC_CHANNEL_TIME]);\n',
     ''),
-  ('TestManualDelayAction', 'firmware', 'beads/gesture_controller.cc',
-    'manual_delay_requested_ = !manual_delay_requested_;',
-    'manual_delay_requested_ = true;'),
-  ('TestManualDelayAction', 'firmware', 'beads/dsp/processor.cc',
-    'const float transition_direction = manual_delay',
-    'const float transition_direction = false'),
-  ('TestManualDelayAction', 'firmware', 'beads/dsp/processor_options.cc',
-    'const float transition_direction = manual_delay',
-    'const float transition_direction = false'),
+  ('TestManualDelayRetired', 'firmware', 'beads/gesture_controller.cc',
+    'if (feature == FEATURE_MONOPHONIC) {',
+    'if (feature == FEATURE_MANUAL_DELAY) {\n'
+    '    ShowCue(kOptionColors[1], PULSE_STEADY);\n'
+    '  }\n'
+    '  if (feature == FEATURE_MONOPHONIC) {'),
   ('TestAppendAfterBlankGap', 'storage', 'beads/settings_storage.h',
    '            !Flash::IsBlank(address + size, size)) ||',
    '            false) ||'),
@@ -4412,28 +4409,13 @@ cases = [
     'free_running = false;'),
   ('TestDelaySeedLatchModes', 'firmware', 'beads/beads.cc',
     '      seed_input = NULL;', '      seed_input = seed;'),
+  # Unlocking a knob that is not held changes nothing.
+  ('TestUnlockUnheld', 'pot', 'beads/pot_controller.h',
+    '} else if (state_ == POT_STATE_LOCKING) {', '} else {'),
   # #586: a hold during catch-up keeps the value being played.
   ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
     'if (!was_catching_up_) {',
     'if (true) {'),
-  # #585: [A]+knob goes on working after a chord, and its release is seen.
-  ('TestMediaChordKnob', 'options', 'beads/gesture_controller.cc',
-    'ui_->assignable_cv_pot_[i].Lock();', ''),
-  ('TestMediaChordKnob', 'options', 'beads/ui.cc',
-    'queue_.AddEvent(CONTROL_SWITCH, kMediaChord + SWITCH_MEDIA, 1);', ''),
-  ('TestMediaChordKnob', 'options', 'beads/ui.cc',
-    'if (e.control_id != SWITCH_MEDIA) {', 'if (false) {'),
-  ('TestMediaChordAssignOverlap', 'options', 'beads/ui.cc',
-    'queue_.AddEvent(CONTROL_SWITCH, kMediaChord + SWITCH_MEDIA, 1);', ''),
-  ('TestMediaChordBounce', 'options', 'beads/ui.cc',
-    '!(s == SWITCH_MEDIA && media_relocked_)) {', 'true) {'),
-  ('TestMediaChordLateDispatch', 'options', 'beads/gesture_controller.cc',
-    'ui_->ignore_release_[SWITCH_MEDIA] &&', ''),
-  ('TestMediaChordBounce', 'options', 'beads/gesture_controller.cc',
-    '!ui_->switches_.released(SWITCH_MEDIA) &&',
-    'ui_->chord_modifier(SWITCH_MEDIA) &&'),
-  ('TestUnlockUnheld', 'pot', 'beads/pot_controller.h',
-    '} else if (state_ == POT_STATE_LOCKING) {', '} else {'),
   # A refused Manual synth start stops there.
   ('TestSelfPlayHold', 'options', 'beads/gesture_controller.cc',
     '      WarnProcessor();\n    }\n    return true;\n'
