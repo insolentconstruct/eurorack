@@ -48,7 +48,7 @@ Drizzlet can play six Mutable Instruments Plaits voices in place of the wavetabl
 - FEEDBACK selects one of eight models in the current bank.
 - TIME, SIZE and SHAPE are Plaits' HARMONICS, TIMBRE and MORPH.
 - DRY/WET sets decay and FREEZE sustains, through Plaits' low-pass gate. As on Plaits, models with their own envelope bypass it: string, modal, drums, six-operator FM, square-wave chords and speech words.
-- The knobs and CVs of TIME, SIZE and SHAPE act on notes while they sound, as on Plaits, and each note keeps the random offsets its attenurandomizers gave it. The table below lists what each model reads live. The newest note follows at once; older notes take turns, all within 1.5 ms. A move smaller than 0.2% of the range waits for a larger one before older notes follow it.
+- The knobs and CVs of TIME, SIZE and SHAPE act on notes while they sound, as on Plaits, and each note keeps the random offsets its attenurandomizers gave it. The table below lists what each model reads live. The newest note follows at once; older notes take turns and follow almost at once. A very small move does not reach older notes until the knob moves further.
 - PITCH and its CV move the newest note while it sounds; earlier notes keep their pitch. The PITCH attenurandomizer offsets each note. Pitch scale applies; Random pitch steps does not.
 - SEED, SEED gates and DENSITY play notes as they play grains; each note takes the next of six voices. As in the wavetable synth's grains, DENSITY at noon with SEED unpatched plays no new notes; a SEED press still plays one (after power-on, the first press only releases the SEED latch). Square-wave chords have no decay: each note sounds until its voice takes another, at noon too.
 - REVERB, quality and stereo width work as usual.
