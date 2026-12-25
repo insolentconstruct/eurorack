@@ -86,10 +86,12 @@ void GestureController::OnChord(uint8_t slot) {
     settings_->SaveState();
   }
   // A held [A] goes on editing its knobs. One open sample is not a release.
+  // A press made since the chord keeps its own release.
   // As on any [A] press, a knob moves 3% before it edits, so that noise does
   // not change an amount.
   __disable_irq();
-  if (!ui_->switches_.released(SWITCH_MEDIA) &&
+  if (ui_->ignore_release_[SWITCH_MEDIA] &&
+      !ui_->switches_.released(SWITCH_MEDIA) &&
       !ui_->switches_.up(SWITCH_MEDIA)) {
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
       if (ui_->media_amount(i)) {

@@ -4185,6 +4185,7 @@ void TestMediaChordBounce() {
   test_checker.Start("TestMediaChordBounce");
   for (int held = 0; held <= 16; held += 16) {
     Rig r(false);
+    const uint8_t media = r.settings.state().media;
     r.settings.set_stereo_width(128);
     r.settings.mutable_state()->assignable_cv_destination = 2;
     r.settings.set_width_assigned(true);
@@ -4202,6 +4203,34 @@ void TestMediaChordBounce() {
     CHECK(r.settings.stereo_width() ==
         1 + int((0.9f - 0.13f) / 0.87f * 254.0f + 0.5f));
     CHECK(r.ui.mix_parameter(Ui::MIX_PARAMETER_DRY_WET) == 0.5f);
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.state().media == media);
+  }
+}
+
+// A chord still queued when [A] is pressed afresh leaves that press its own
+// release: it saves an edit, or steps the quality once without one.
+void TestMediaChordLateDispatch() {
+  test_checker.Start("TestMediaChordLateDispatch");
+  for (int edit = 0; edit < 2; ++edit) {
+    Rig r(false);
+    r.settings.set_stereo_width(128);
+    r.settings.mutable_state()->assignable_cv_destination = 2;
+    r.settings.set_width_assigned(true);
+    const uint8_t media = r.settings.state().media;
+    test_down[SWITCH_MEDIA] = test_down[SWITCH_FREEZE] = true;
+    r.Tick(8, false);
+    test_down[SWITCH_MEDIA] = test_down[SWITCH_FREEZE] = false;
+    r.Tick(8, false);
+    test_down[SWITCH_MEDIA] = true;
+    r.Tick(8, false);
+    r.ui.DoEvents();
+    if (edit) {
+      r.pot = 0.9f;
+      r.Tick(20, true);
+    }
+    r.Up(SWITCH_MEDIA);
+    CHECK(r.settings.state().media == (edit ? media : (media + 3) % 4));
   }
 }
 
@@ -6252,6 +6281,7 @@ int main() {
   TestMediaChordRepeat();
   TestMediaChordKnob();
   TestMediaChordBounce();
+  TestMediaChordLateDispatch();
   TestMediaChordAssignOverlap();
   TestMediaChordStepDuringWarning();
   TestAmountSavedByAction();

@@ -367,7 +367,10 @@ void Ui::Poll() {
       continue;
     }
 
-    if (switches_.just_pressed(s)) {
+    // No release has been seen since the chord, so a new press of [A] is a
+    // bounce.
+    if (switches_.just_pressed(s) &&
+        !(s == SWITCH_MEDIA && media_relocked_)) {
       ignore_release_[i] = !accept_switch_events || suppressed_press_[i];
       if (!accept_switch_events &&
           previous_stage != Options::STAGE_INACTIVE &&
