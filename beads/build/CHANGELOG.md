@@ -4,6 +4,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- **Removed:** the Manual delay toggle (Hygrostat). A profile that sets it
+  still loads. Its [A]+SEED or [A]+FREEZE chord no longer switches to delay,
+  and **SIZE** fully CW does, unless Delay mode is Disabled: then it has no
+  delay. In a synth [A]+FREEZE still steps the Plaits bank or Rings polyphony.
 - Abyss with FEEDBACK (Gravity) fully CW no longer goes silent on a sustained
   input. The cut after the swell, and the swell's start, now stop 20 dB down
   instead of at silence (#618). Gravity's depth is now smoothed, so moving it

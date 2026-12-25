@@ -61,7 +61,6 @@ class GestureController {
   inline const BankCue& cue() const { return cue_; }
   inline uint32_t cue_time() const { return cue_time_; }
   inline bool cue_active() const { return cue_active_; }
-  inline bool manual_delay_requested() const { return manual_delay_requested_; }
   inline bool trim_flag() const { return trim_flag_; }
   inline bool self_play_requested() const { return self_play_requested_; }
   inline void ClearTrimFlag() { trim_flag_ = false; }
@@ -90,7 +89,6 @@ class GestureController {
   uint32_t cue_time_;
   bool cue_active_;
   ProfileFeature amount_feature_[MIX_PARAMETER_LAST];
-  volatile bool manual_delay_requested_;
   bool trim_flag_;
   bool self_play_requested_;
   bool state_saved_;  // The action wrote State, with any knob edit in it.

@@ -134,7 +134,7 @@ https://hygrostat.insolentconstruct.net/ builds updates and guides locally. Choo
 A Hygrostat profile can assign these [A] gestures.
 
 - Hold [A] for Synth start.
-- [A]+SEED or [A]+FREEZE can take Synth start, Monophonic grains, Buffer trim, Manual delay, Processor, Reverb character, Frozen feedback or TIME modulation. Manual delay requires Fixed On. Synth uses [A]+SEED only. Synth start can use [A]+FREEZE only if the profile cannot select Plaits or Rings.
+- [A]+SEED or [A]+FREEZE can take Synth start, Monophonic grains, Buffer trim, Processor, Reverb character, Frozen feedback or TIME modulation. Synth uses [A]+SEED only. Synth start can use [A]+FREEZE only if the profile cannot select Plaits or Rings.
 - [A]+FEEDBACK, [A]+DRY/WET and [A]+REVERB can take Manual gain, Stereo width or Diffusion.
 
 The Processor chord switches to Spectral and back to the previous engine, or to Granular after booting into Spectral. The other settings go on options pages.

@@ -774,7 +774,7 @@ uint64_t RunBloomResonator(
   uint64_t hash = 14695981039346656037ull;
   for (int block = 0; block < 256; ++block) {
     FillSine(block, 0.3f);
-    processor.ProcessCharacter(false, false, SEED_BUTTON_STATE_LOCKED,
+    processor.ProcessCharacter(SEED_BUTTON_STATE_LOCKED,
         seed, freeze, density, parameters, mix, input, output, BlockSize());
     seed[0] = GATE_FLAG_LOW;
     hash = Hash(hash, output, BlockSize());

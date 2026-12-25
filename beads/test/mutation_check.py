@@ -3856,15 +3856,12 @@ cases = [
   ('TestFineTimeCvProfile', 'firmware', 'beads/calibrator.h',
     '      cv_reader_->RefreshFineTimeCv(c[CV_ADC_CHANNEL_TIME]);\n',
     ''),
-  ('TestManualDelayAction', 'firmware', 'beads/gesture_controller.cc',
-    'manual_delay_requested_ = !manual_delay_requested_;',
-    'manual_delay_requested_ = true;'),
-  ('TestManualDelayAction', 'firmware', 'beads/dsp/processor.cc',
-    'const float transition_direction = manual_delay',
-    'const float transition_direction = false'),
-  ('TestManualDelayAction', 'firmware', 'beads/dsp/processor_options.cc',
-    'const float transition_direction = manual_delay',
-    'const float transition_direction = false'),
+  ('TestManualDelayRetired', 'firmware', 'beads/gesture_controller.cc',
+    'if (feature == FEATURE_MONOPHONIC) {',
+    'if (feature == FEATURE_MANUAL_DELAY) {\n'
+    '    ShowCue(kOptionColors[1], PULSE_STEADY);\n'
+    '  }\n'
+    '  if (feature == FEATURE_MONOPHONIC) {'),
   ('TestAppendAfterBlankGap', 'storage', 'beads/settings_storage.h',
    '            !Flash::IsBlank(address + size, size)) ||',
    '            false) ||'),

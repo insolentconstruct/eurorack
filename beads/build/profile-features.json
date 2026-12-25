@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "7773df2aec2bac851c2394854b2641b331fdaacf75aad41d8b450bae040cea4a",
+  "manifest_sha256": "141e5e1daa5ebd19e67afc9c5a6eb4ae1348d1cf90f732f885eef6dfe41d24a3",
   "record_version": 1,
   "features": [
     {
@@ -1768,7 +1768,7 @@
     },
     {
       "id": 53,
-      "name": "Manual delay toggle",
+      "name": "Manual delay (retired)",
       "values": [
         "Off",
         "On"
