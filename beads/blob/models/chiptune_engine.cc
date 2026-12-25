@@ -60,13 +60,6 @@ void Chiptune::Reset() {
   plaits_blob_import_chord_bank_reset(chord_bank_, &chords_);
 }
 
-void Chiptune::RenderDroneTail(const EngineParameters& parameters,
-    float* out, float* aux, size_t size, bool* already_enveloped) {
-  EngineParameters drone = parameters;
-  drone.trigger = TRIGGER_UNPATCHED;
-  Render(drone, out, aux, size, already_enveloped);
-}
-
 void Chiptune::Render(
     const EngineParameters& parameters,
     float* out,

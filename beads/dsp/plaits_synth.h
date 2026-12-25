@@ -72,7 +72,9 @@ class PlaitsSynth {
   }
   inline void EndClockTracking() {
     trigger_generator_.EndClockTracking();
+    trigger_generator_.DropGate();
   }
+  inline void DropGate() { trigger_generator_.DropGate(); }
   inline void HoldClock(size_t size, int edge) {
     trigger_generator_.Hold(size, edge);
   }
@@ -169,7 +171,6 @@ class PlaitsSynth {
   static bool LatchesHarmonics(int model);
   // PITCH in semitones, on the scale, as a Plaits note.
   float Note(float pitch);
-  void SetPan(float pan);
 
   TriggerGenerator trigger_generator_;
 
@@ -183,13 +184,6 @@ class PlaitsSynth {
   float gain_l_[kNumPlaitsVoices];
   float gain_r_[kNumPlaitsVoices];
   int active_voice_;
-  bool noon_;
-  bool drone_;
-  float drone_pan_;
-
-  RandomWalkModulation harmonics_modulation_;
-  RandomWalkModulation timbre_modulation_;
-  RandomWalkModulation morph_modulation_;
 
   stmlib::HysteresisQuantizer2 model_quantizer_;
 #ifdef PLAITS_BLOBS

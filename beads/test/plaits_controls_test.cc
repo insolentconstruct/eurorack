@@ -28,6 +28,7 @@
 // the table in beads/build/docs/DETAILS.md.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -247,38 +248,38 @@ struct Stock {
 };
 template<int model> beads::PlaitsVoice* Stock<model>::voice;
 
-// Two notes, the second half way, with `control` at `value` from block
-// `from` and the others, and it until then, at `base`. Returns a hash of what
-// the first note plays; `whole` also takes the second.
+// Two notes, the second half way.
+const size_t kRender = kBlocks * 2 * kSize;
+
+// Plays both notes into `render`, with `control` at `value` from block `from`
+// and the others, and it until then, at `base`.
 template<typename M>
-uint32_t Notes(
-    float base, int control, float value, int from, uint32_t* whole) {
+void Notes(float base, int control, float value, int from, float* render) {
   stmlib::Random::Seed(0x21);
   M::Start();
   float controls[3] = { base, base, base };
-  uint32_t hash = 2166136261U;
-  uint32_t first = 0;
   for (int block = 0; block < kBlocks; ++block) {
     if (block == from) {
       controls[control] = value;
     }
     const bool trigger = block == 0 || block == kBlocks / 2;
-    if (block == kBlocks / 2) {
-      first = hash;
-    }
-    float out[2][kSize];
+    float* out = &render[block * 2 * kSize];
     M::Render(controls, trigger
         ? plaits::TRIGGER_RISING_EDGE | plaits::TRIGGER_HIGH
-        : plaits::TRIGGER_HIGH, out[0], out[1]);
-    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(out);
-    for (size_t i = 0; i < sizeof(out); ++i) {
-      hash = (hash ^ bytes[i]) * 16777619U;
+        : plaits::TRIGGER_HIGH, out, out + kSize);
+  }
+}
+
+// Above float rounding and dying tails: Natural Speech reads the new word bank's
+// mean while a word plays, which moves the last bits of the same filter, and
+// Kick's SHAPE only scales its excitation, spent in the first milliseconds.
+bool Differs(const float* a, const float* b, size_t size) {
+  for (size_t i = 0; i < size; ++i) {
+    if (fabsf(a[i] - b[i]) > 1e-4f) {
+      return true;
     }
   }
-  if (whole) {
-    *whole = hash;
-  }
-  return first;
+  return false;
 }
 
 // L: moving the control changes the sounding note. T: only a later note (read
@@ -292,14 +293,14 @@ void Probe(char* result) {
     bool live = false;
     bool heard = false;
     for (int b = 0; b < 2; ++b) {
-      uint32_t still_whole;
-      const uint32_t still = Notes<M>(bases[b], 0, bases[b], 0, &still_whole);
+      static float still[kRender];
+      static float moved[kRender];
+      Notes<M>(bases[b], 0, bases[b], 0, still);
       for (int i = 0; i < 3; ++i) {
-        live = live || Notes<M>(
-            bases[b], control, values[i], kMoveBlock, NULL) != still;
-        uint32_t whole;
-        Notes<M>(bases[b], control, values[i], 0, &whole);
-        heard = heard || whole != still_whole;
+        Notes<M>(bases[b], control, values[i], kMoveBlock, moved);
+        live = live || Differs(moved, still, kRender / 2);
+        Notes<M>(bases[b], control, values[i], 0, moved);
+        heard = heard || Differs(moved, still, kRender);
       }
     }
     result[control] = live ? 'L' : (heard ? 'T' : '-');
@@ -339,7 +340,7 @@ const Model kModels[] = {
   { 21, &Probe<Stock<21> >, "LLL" },
   { 22, &Probe<Stock<22> >, "LLL" },
   { 23, &Probe<Stock<23> >, "LLL" },
-  { 28, &Probe<Engine<plaits::NaturalSpeech> >, "LLT" },
+  { 28, &Probe<Engine<plaits::NaturalSpeech> >, "TLT" },
   { 29, &Probe<Engine<plaits::Glisson> >, "LLL" },
   { 30, &Probe<Engine<plaits::Gendy> >, "LLL" },
   { 31, &Probe<Engine<plaits::Scanned> >, "LLL" },
@@ -375,7 +376,7 @@ const Model kModels[] = {
   { 61, &Probe<Engine<plaits::Blown> >, "LLL" },
   { 62, &Probe<Engine<plaits::StruckBell> >, "LLT" },
   { 63, &Probe<Engine<plaits::StruckDrum> >, "LLL" },
-  { 64, &Probe<Engine<plaits::Kick> >, "LLL" },
+  { 64, &Probe<Engine<plaits::Kick> >, "LLT" },
   { 65, &Probe<Engine<plaits::Snare> >, "TLL" },
   { 66, &Probe<Engine<plaits::Cymbal> >, "LLL" },
   { 67, &Probe<Engine<plaits::WaveScan> >, "LLL" },

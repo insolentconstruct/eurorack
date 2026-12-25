@@ -40,10 +40,12 @@ using namespace stmlib;
 // 10 Vpp per voice in the centre, as the wavetable synth's dry oscillator.
 const float kPlaitsVoiceGain = 2.0f / 3.0f;
 const float kModelHysteresis = 0.048f;
-// Speech and LPC Words pick a synth or a word bank with HARMONICS. A new one
-// cuts the word off and loads a bank, so a note keeps the one it started on.
+// Speech and LPC Words pick a synth or a word bank with HARMONICS, and Shakers
+// an instrument. A new one cuts off what sounds, so a note keeps the one it
+// started on.
 const int kPlaitsSpeechModel = 15;
 const int kPlaitsLpcWordsModel = 99;
+const int kPlaitsShakersModel = 84;
 
 #ifdef PLAITS_BLOBS
 // Plaits' banks, until the profile's are set: green, red, yellow.
@@ -78,9 +80,6 @@ void PlaitsSynth::Init(uint16_t* reverb_buffer) {
   trigger_generator_.Init(sr);
   pre_reverb_limiter_.Init(1.0f / (sr * 4.0f), 0.9f);
   output_limiter_.Init(1.0f / (sr * 6.0f), 0.9f);
-  harmonics_modulation_.Init(1.01f / sr);
-  timbre_modulation_.Init(1.01f / sr);
-  morph_modulation_.Init(1.01f / sr);
 #ifdef PLAITS_BLOBS
   set_bank_table(kPlaitsStockBanks);
   region_ = NULL;
@@ -126,8 +125,6 @@ void PlaitsSynth::InitVoices(uint8_t* ram) {
   }
   active_voice_ = 0;
   pitch_offset_ = 0.0f;
-  noon_ = false;
-  drone_ = false;
 }
 
 #ifdef PLAITS_BLOBS
@@ -156,7 +153,8 @@ inline float Draw(const RandomizedParameter& x) {
 
 /* static */
 bool PlaitsSynth::LatchesHarmonics(int model) {
-  return model == kPlaitsSpeechModel || model == kPlaitsLpcWordsModel;
+  return model == kPlaitsSpeechModel || model == kPlaitsLpcWordsModel ||
+      model == kPlaitsShakersModel;
 }
 
 void PlaitsSynth::StartNote(const Parameters& p, int model) {
@@ -175,7 +173,8 @@ void PlaitsSynth::StartNote(const Parameters& p, int model) {
   const float pan = width_enabled_
       ? 0.5f + stereo_width_ * (Random::GetFloat() - 0.5f)
       : 0.5f;
-  SetPan(pan);
+  gain_l_[active_voice_] = kPlaitsVoiceGain * (1.0f - pan) * (1.0f + pan);
+  gain_r_[active_voice_] = kPlaitsVoiceGain * pan * (2.0f - pan);
 }
 
 float PlaitsSynth::Note(float pitch) {
@@ -203,11 +202,6 @@ void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
     CONSTRAIN(patch.timbre, 0.0f, 1.0f);
     CONSTRAIN(patch.morph, 0.0f, 1.0f);
   }
-}
-
-void PlaitsSynth::SetPan(float pan) {
-  gain_l_[active_voice_] = kPlaitsVoiceGain * (1.0f - pan) * (1.0f + pan);
-  gain_r_[active_voice_] = kPlaitsVoiceGain * pan * (2.0f - pan);
 }
 
 void PlaitsSynth::RenderBlock(
@@ -248,19 +242,6 @@ void PlaitsSynth::RenderBlock(
     sustain = sustain || freeze[i];
   }
 
-  // DENSITY at noon with SEED unpatched drones, as Plaits with TRIG
-  // unpatched, until a SEED press plays a note.
-  float d = density.base + (1.0f - expo_fm_amount) * density.cv;
-  CONSTRAIN(d, 0.0f, 1.0f);
-  const bool noon = !seed_input && d >= 0.48f && d <= 0.52f;
-  if (noon && !noon_) {
-    drone_ = true;
-    // Use a fixed position for this drone without advancing the shared RNG.
-    drone_pan_ = float(Random::state() >> 16) / 65536.0f - 0.5f;
-  }
-  noon_ = noon;
-  drone_ = drone_ && noon && !trigger;
-
 #ifdef PLAITS_BLOBS
   const int model = bank_models_[
       model_quantizer_.Process(mix_parameters.feedback)];
@@ -270,20 +251,8 @@ void PlaitsSynth::RenderBlock(
 #endif  // PLAITS_BLOBS
   if (trigger) {
     StartNote(p, model);
-  } else if (drone_) {
-    SetPan(0.5f + (width_enabled_ ? stereo_width_ * drone_pan_ : 0.0f));
-    patch_[active_voice_].model = model;
-    // The drone's offsets wander; they stay on the voice when it ends.
-    pitch_offset_ = 0.0f;
-    NoteOffset& offset = offset_[active_voice_];
-    offset.harmonics = p.time.value(
-        &harmonics_modulation_, size, 1.0f, false) - Steady(p.time);
-    offset.timbre = p.size.value(
-        &timbre_modulation_, size, 1.0f, false) - Steady(p.size);
-    offset.morph = p.shape.value(
-        &morph_modulation_, size, 1.0f, false) - Steady(p.shape);
   }
-  UpdatePatches(p, trigger || drone_);
+  UpdatePatches(p, trigger);
 
   const int bit_shift[4] = { 4, 6, 7, 16 };
 
@@ -292,10 +261,9 @@ void PlaitsSynth::RenderBlock(
   fill(&out[0], &out[size], zero);
   for (int v = 0; v < kNumPlaitsVoices; ++v) {
     const bool active = v == active_voice_;
-    const int voice_trigger = active && drone_
-        ? plaits::TRIGGER_UNPATCHED
-        : (active && trigger ? plaits::TRIGGER_RISING_EDGE : 0) |
-            ((active && gate) || sustain ? plaits::TRIGGER_HIGH : 0);
+    const int voice_trigger =
+        (active && trigger ? plaits::TRIGGER_RISING_EDGE : 0) |
+        ((active && gate) || sustain ? plaits::TRIGGER_HIGH : 0);
     float voice_out[size];
     voice_[v].Render(
         patch_[v],
@@ -320,7 +288,7 @@ void PlaitsSynth::RenderBlock(
   const float reverb_mix = reverb * reverb * 0.8f;
   const float reverb_time = reverb * reverb * reverb;
   const float decay = fixed_decay ? Reverb::fixed_decay() : 0.0f;
-  reverb_.set_mix(reverb_mix);
+  reverb_.set_mix(reverb_mix, reverb * reverb);
   reverb_.set_time(fixed_decay && (!character || decay)
       ? decay : 0.3f + 0.6f * reverb_time);
   reverb_.set_lp(0.6f);
@@ -339,8 +307,11 @@ void PlaitsSynth::RenderBlock(
   if (mix_parameters.output_gate) {
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = triggers[i].gate ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          triggers[i].added, triggers[i].gate) ? -0.8f : 0.0f;
     }
+  } else {
+    trigger_generator_.DropGate();
   }
 }
 

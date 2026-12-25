@@ -31,7 +31,10 @@
 #include <cstring>
 #include <vector>
 
+#include "stmlib/utils/random.h"
+
 #include "beads/dsp/fx/abyss.h"
+#include "beads/dsp/randomized_parameter.h"
 #include "beads/test/test_checker.h"
 
 using namespace beads;
@@ -115,9 +118,11 @@ void TestAbyss() {
     CHECK(fabs(bloom.energy[3] - normal.energy[3]) < 1e-6);
     c.gravity = 1.0f;
     const Response inverse = Render(rate, c, false);
-    CHECK(fabs(inverse.energy[0] - bloom.energy[0]) < 1e-6);
+    // Fully CW swells from 20 dB down, not from silence as CCW does.
+    CHECK(inverse.energy[0] > bloom.energy[0]);
     CHECK(inverse.energy[1] > inverse.energy[0]);
-    CHECK(inverse.energy[4] < 1e-10);
+    // The cut leaves the tail 20 dB down.
+    CHECK(fabs(inverse.energy[4] / normal.energy[4] - 0.01) < 0.001);
     c.gravity = 0.5f;
     c.pitch = 0.6f;
     const Response shimmer = Render(rate, c, false);
@@ -131,6 +136,42 @@ void TestAbyss() {
     c.mix = 0.0f;
     const Response dry = Render(rate, c, false);
     CHECK(dry.first == -1 && dry.energy[0] > 0.6);
+  }
+}
+
+// A sustained input, every control at maximum, must not mute fully CW.
+double SustainedEnergy(int rate, float gravity) {
+  Abyss abyss;
+  InitAbyss(&abyss, rate);
+  const Abyss::Controls c = {
+    1.0f, 1.0f, 1.0f, 1.0f, gravity, 1.0f, 1.0f, 1.0f
+  };
+  const int block_size = rate / 4000;
+  double energy = 0.0;
+  for (int n = 0; n < 8 * rate; n += block_size) {
+    FloatFrame in[12];
+    FloatFrame out[12];
+    bool freeze[12] = { };
+    for (int i = 0; i < block_size; ++i) {
+      in[i].l = in[i].r = (n + i) / (rate / 1000) & 1 ? -0.5f : 0.5f;
+    }
+    abyss.Process(c, freeze, in, out, block_size);
+    for (int i = 0; i < block_size; ++i) {
+      if (n >= 7 * rate) {
+        energy += double(out[i].l) * out[i].l;
+      }
+    }
+  }
+  return energy / rate;
+}
+
+void TestAbyssSustained() {
+  test_checker.Start("TestAbyssSustained");
+  for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
+    const double noon = SustainedEnergy(kRates[i], 0.5f);
+    const double clockwise = SustainedEnergy(kRates[i], 1.0f);
+    CHECK(noon > 1e-4);
+    CHECK(fabs(clockwise / noon - 0.01) < 0.001);
   }
 }
 
@@ -419,6 +460,110 @@ void TestFrozenDc(int rate) {
   }
 }
 
+// Largest second difference of the output, a step detector for a smooth input.
+// which: 0 nothing moves, 1 SHAPE walk, 2 SIZE walk, 3 SIZE knob jumps,
+// 4 TIME and SIZE jump with Gravity fully CCW, 5 SHAPE jumps end to end,
+// 6 Gravity jumps between noon and fully CW.
+float Roughness(int which) {
+  Abyss abyss;
+  InitAbyss(&abyss, 48000);
+  RandomWalkModulation walk;
+  walk.Init(1.01f / 48000.0f);
+  stmlib::Random::Seed(1);
+  RandomizedParameter p;
+  p.base = 0.5f;
+  p.attenuverter = 1.0f;
+  p.has_cv = false;
+  p.cv = 0.0f;
+  Abyss::Controls c = { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 1.0f };
+  const bool freeze[12] = { false };
+  float previous = 0.0f;
+  float slope = 0.0f;
+  float largest = 0.0f;
+  float phase = 0.0f;
+  for (int n = 0; n < 8 * 48000; n += 12) {
+    if (which == 1) c.drift = p.value(&walk, 12, 1.0f, true);
+    if (which == 2) c.decay = p.value(&walk, 12, 1.0f, true);
+    if (which == 3) c.decay = (n / 24000) & 1 ? 1.0f : 0.2f;
+    if (which == 5) c.drift = (n / 24000) & 1 ? 1.0f : 0.0f;
+    if (which == 6) c.gravity = (n / 24000) & 1 ? 1.0f : 0.5f;
+    if (which == 4) {
+      c.gravity = 0.0f;
+      c.room = c.decay = (n / 24000) & 1 ? 1.0f : 0.2f;
+    }
+    FloatFrame in[12];
+    FloatFrame out[12];
+    for (int i = 0; i < 12; ++i) {
+      phase += 2.0f * float(M_PI) * 100.0f / 48000.0f;
+      in[i].l = in[i].r = 0.2f * sinf(phase);
+    }
+    abyss.Process(c, freeze, in, out, 12);
+    for (int i = 0; i < 12; ++i) {
+      // fmaxf() would drop a NaN.
+      CHECK(fabsf(out[i].l) < 100.0f);
+      const float next = out[i].l - previous;
+      // After a second the lines are full.
+      if (n >= 48000) {
+        largest = fmaxf(largest, fabsf(next - slope));
+      }
+      slope = next;
+      previous = out[i].l;
+    }
+  }
+  return largest;
+}
+
+// The drift depth and decay gain reach the output without steps. The drift
+// rate still changes once per block (#615).
+void TestAbyssRamp() {
+  test_checker.Start("TestAbyssRamp");
+  // Nothing moving: 4e-6. Stepping once per block: 5e-5, and 4e-3 at a jump.
+  CHECK(Roughness(1) < 1.5e-5f);
+  CHECK(Roughness(2) < 1.5e-5f);
+  CHECK(Roughness(3) < 1e-3f);
+  // Gravity's gain ramps too: unramped it gives 7e-3.
+  CHECK(Roughness(4) < 1e-3f);
+  // Slewed depth gives 6e-5 at a SHAPE jump; ramped over one block, 2e-3.
+  CHECK(Roughness(5) < 3e-4f);
+  // Gravity's depth is slewed too.
+  CHECK(Roughness(6) < 3e-4f);
+}
+
+// A call without frames changes nothing: the next block still ramps.
+void TestAbyssEmptyBlock() {
+  test_checker.Start("TestAbyssEmptyBlock");
+  float largest = 0.0f;
+  std::vector<float> output[2];
+  for (int empty = 0; empty < 2; ++empty) {
+    Abyss abyss;
+    InitAbyss(&abyss, 48000);
+    Abyss::Controls c = { 0.5f, 0.2f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 1.0f };
+    const bool freeze[12] = { false };
+    FloatFrame in[12];
+    FloatFrame out[12];
+    float phase = 0.0f;
+    for (int block = 0; block < 4000; ++block) {
+      for (int i = 0; i < 12; ++i) {
+        phase += 2.0f * float(M_PI) * 100.0f / 48000.0f;
+        in[i].l = in[i].r = 0.2f * sinf(phase);
+      }
+      if (block == 3000) {
+        c.decay = 1.0f;
+        if (empty) {
+          abyss.Process(c, freeze, in, out, 0);
+        }
+      }
+      abyss.Process(c, freeze, in, out, 12);
+      for (int i = 0; i < 12; ++i) {
+        output[empty].push_back(out[i].l);
+        largest = fmaxf(largest, fabsf(out[i].l));
+      }
+    }
+  }
+  CHECK(largest > 0.01f);
+  CHECK(output[0] == output[1]);
+}
+
 int main() {
   for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
     TestFrozenDc(kRates[i]);
@@ -426,6 +571,9 @@ int main() {
   TestAbyss();
   TestPitch();
   TestAbyssFold();
+  TestAbyssRamp();
+  TestAbyssEmptyBlock();
+  TestAbyssSustained();
   for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i) {
     TestRightImpulse(kRates[i]);
     TestDry(kRates[i]);
