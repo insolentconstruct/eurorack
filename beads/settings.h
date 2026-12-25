@@ -327,6 +327,9 @@ class Settings {
 
  private:
   void NormalizeOptions();
+  bool WriteOptions();
+  uint8_t RecordCvTarget() const;
+  bool ClearsCvTarget() const;
   void CheckRecord();
   bool OptionsKept();
   // A record holding the profile's defaults; no value set.

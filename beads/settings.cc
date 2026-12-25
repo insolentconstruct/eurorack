@@ -327,13 +327,17 @@ bool Settings::SavePersistentData() {
       &persistent_data_.padding[0],
       &persistent_data_.padding[sizeof(persistent_data_.padding)],
       0);
+  const bool clears = ClearsCvTarget();
   PackRecord();
+  if (clears) {
+    record_.cv_target = stored_record_.cv_target;  // Until State is saved.
+  }
   PackState();
   const bool saved = chunk_storage_.SavePersistentData();
   CheckRecord();
-  if (saved && start_quality_pending_) {
+  if (saved && (start_quality_pending_ || clears)) {
     start_quality_pending_ = false;
-    SaveOptions();
+    WriteOptions();
   }
   return saved;
 }
@@ -395,25 +399,45 @@ void Settings::NormalizeOptions() {
   __set_PRIMASK(primask);
 }
 
+// The CV route is split between the two records, and a boot reads a record's
+// target before the State's destination. A record that drops the target goes
+// after its State, so a cut between them keeps the old route (ST AN3969).
+bool Settings::ClearsCvTarget() const {
+  return stored_record_.cv_target && !RecordCvTarget();
+}
+
 // Usually write options first, then append the stock State.
 bool Settings::SaveState() {
-  if (start_quality_pending_) {
-    NormalizeOptions();
-    ApplyProfile();
+  NormalizeOptions();
+  ApplyProfile();
+  const bool clears = ClearsCvTarget();
+  if (start_quality_pending_ || clears) {
+    if (clears) {
+      PackRecord();  // A sector rewrite carries it: keep the old target.
+      record_.cv_target = stored_record_.cv_target;
+    }
     PackState();
-    const bool saved = chunk_storage_.SaveState();
-    CheckRecord();
+    bool skipped_for_low_supply = false;
+    const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
+    if (!skipped_for_low_supply) {
+      CheckRecord();
+    }
     if (!saved) {
-      // The options wait for the start quality: lost unless boot loads them.
+      // The options wait for the State: lost unless boot loads them.
       options_refused_ = !OptionsKept();
       return false;
     }
     start_quality_pending_ = false;
-    SaveOptions();
+    WriteOptions();
     return true;
   }
-  SaveOptions();
+  const uint8_t destination = stored_state_.assignable_cv_destination;
+  const bool kept = WriteOptions();
   PackState();
+  // A refused record can't take the CV: the State keeps the old destination.
+  if (!kept && cv_target_ && !stored_record_.cv_target) {
+    stored_state_.assignable_cv_destination = destination;
+  }
   bool skipped_for_low_supply = false;
   const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);
   // A State save refused before touching flash cannot change what boot loads.
@@ -426,6 +450,9 @@ bool Settings::SaveState() {
 bool Settings::SaveOptions() {
   NormalizeOptions();
   ApplyProfile();
+  if (ClearsCvTarget()) {
+    return SaveState() && !options_refused_;  // State first.
+  }
   // Make the start quality durable before recording the new profile identity.
   if (start_quality_pending_) {
     const uint8_t media = stored_state_.media;
@@ -439,6 +466,13 @@ bool Settings::SaveOptions() {
     }
     start_quality_pending_ = false;
   }
+  return WriteOptions();
+}
+
+// The options record alone. A dropped CV target needs its State saved first.
+bool Settings::WriteOptions() {
+  NormalizeOptions();
+  ApplyProfile();
   PackRecord();
   if (chunk_storage_.record_pending() ||
       memcmp(&record_, &stored_record_, sizeof(OptionsRecord))) {
@@ -569,10 +603,16 @@ void Settings::PackRecord() {
   if (cv_target_ || state_.assignable_cv_destination) {
     dormant_destination_ = 0;
   }
-  record_.cv_target = \
-      (dormant_destination_ == 1 && !profile_.adjustable(FEATURE_WIDTH)) ||
-      (dormant_destination_ == 2 && !profile_.adjustable(FEATURE_DIFFUSION))
-      ? dormant_destination_ : cv_target_;
+  record_.cv_target = RecordCvTarget();
+}
+
+// The record's target: a dormant one stays until a new assignment.
+uint8_t Settings::RecordCvTarget() const {
+  const uint8_t dormant = cv_target_ || state_.assignable_cv_destination
+      ? 0 : dormant_destination_;
+  return (dormant == 1 && !profile_.adjustable(FEATURE_WIDTH)) ||
+      (dormant == 2 && !profile_.adjustable(FEATURE_DIFFUSION))
+      ? dormant : cv_target_;
 }
 
 // As stock writes it; a monophonic mode the profile fixes stays dormant.

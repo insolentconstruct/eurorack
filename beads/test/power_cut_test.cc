@@ -34,6 +34,12 @@ const PersistentData kNew = Calibration(-0.06f);
 const uint32_t kBank = 0x08100000;
 const uint32_t kBankSize = 0x100000;
 const int kTears = 4;
+// Erases of each route change, by what is full. The record-first order erased
+// as often, except that a page save wrote no State.
+const int kRouteErases[2][5] = {
+  { 0, 0, 0, 0, 0 },
+  { 2, 2, 2, 0, 2 },
+};
 
 static uint8_t image[kBankSize];
 
@@ -659,6 +665,230 @@ void TestLoadsReadsAfresh() {
   TestFlashRepairAll();
 }
 
+// #608: the CV route is split between the options record (target) and the
+// State (destination, amounts). A boot must find the old route or the new one.
+struct Route {
+  uint8_t target;
+  uint8_t destination;
+};
+
+const uint8_t kAmounts[3] = { 10, 200, 30 };
+bool route_full;  // The settings sector and the journal, both.
+
+bool HasRoute(const Settings& s, const Route& route) {
+  return s.cv_target_ == route.target && \
+      s.state().assignable_cv_destination == route.destination && \
+      (route.destination != 3 || \
+          !memcmp(s.state().assignable_cv_amount, kAmounts, sizeof(kAmounts)));
+}
+
+void FillForRoute(Settings* s) {
+  if (!route_full) {
+    return;
+  }
+  for (int i = 0;
+      s->chunk_storage_.next_state_chunk_index_ <= kStateChunks; ++i) {
+    s->mutable_state()->gain = uint8_t(1 + i % 200);
+    s->SaveState();
+  }
+  FillJournal(s);
+}
+
+void PrepareRouteWidth() {
+  PrepareInUse();
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_stereo_width(150);
+  s.set_width_assigned(true);
+  s.SaveState();
+  FillForRoute(&s);
+}
+
+void PrepareRouteCustom() {
+  PrepareInUse();
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_stereo_width(150);
+  s.mutable_state()->assignable_cv_destination = 3;
+  memcpy(s.mutable_state()->assignable_cv_amount, kAmounts, sizeof(kAmounts));
+  s.SaveState();
+  FillForRoute(&s);
+}
+
+// A cut left the new State under the old target.
+void PrepareRouteLeftover() {
+  PrepareRouteWidth();
+  Settings s;
+  CHECK(s.Init(false));
+  s.stored_state_.assignable_cv_destination = 3;
+  CHECK(s.chunk_storage_.SaveState());
+}
+
+void FillStates(Settings* s) {
+  for (int i = 0;
+      s->chunk_storage_.next_state_chunk_index_ <= kStateChunks; ++i) {
+    s->mutable_state()->gain = uint8_t(1 + i % 200);
+    s->SaveState();
+  }
+}
+
+// The options sector lost, the record only in the settings sector's
+// calibration, that sector full: its rewrite writes the options sector first.
+void PrepareRouteMirrorLost() {
+  PrepareRouteWidth();
+  Settings s;
+  CHECK(s.Init(false));
+  FillStates(&s);
+  s.mutable_state()->gain = 201;
+  s.SaveState();  // Rewrites, carrying the record.
+  FillStates(&s);
+  Blank(kMirror, kSectorSize);
+}
+
+void EditToCustom(Settings* s) {
+  s->set_width_assigned(false);
+  s->mutable_state()->assignable_cv_destination = 3;
+  memcpy(s->mutable_state()->assignable_cv_amount, kAmounts, sizeof(kAmounts));
+}
+
+void ActToCustom(Settings* s) {
+  EditToCustom(s);
+  s->SaveState();
+}
+
+// An options page's save, or its retry, with the assignment unsaved.
+void ActToCustomByPage(Settings* s) {
+  EditToCustom(s);
+  s->SaveOptions();
+}
+
+// [M]'s save refused for a low supply, then the page's retry.
+void ActToCustomRetried(Settings* s) {
+  const bool low = TestFlash().supply_low;
+  TestFlash().supply_low = true;
+  ActToCustom(s);
+  TestFlash().supply_low = low;
+  s->SaveOptions();
+}
+
+void ActToFeedback(Settings* s) {
+  s->set_width_assigned(false);
+  s->SaveState();
+}
+
+void ActToWidth(Settings* s) {
+  s->set_width_assigned(true);
+  s->SaveState();
+}
+
+void ActRecalibrateToCustom(Settings* s) {
+  EditToCustom(s);
+  ActRecalibrate(s);
+}
+
+void CheckRoute(const char* name, const char* fault, int at,
+    const Route& old_route, const Route& new_route) {
+  Settings b;
+  const bool booted = b.Init(false);
+  if (!CHECK(booted && !b.write_locked() && \
+      (HasRoute(b, old_route) || HasRoute(b, new_route)))) {
+    printf("  %s full %d: %s %d: target %d destination %d\n", name,
+        route_full, fault, at, b.cv_target_,
+        b.state().assignable_cv_destination);
+  }
+  Settings again;
+  CHECK(again.Init(false) && SameValues(again, b));
+}
+
+// Cut at every erase and program, lose the supply after each, and dip it at
+// each reading. Returns the erases of the fault-free save.
+int RunRoute(const char* name, void (*prepare)(), void (*act)(Settings*),
+    const Route& old_route, const Route& new_route) {
+  prepare();
+  SaveImage();
+  Settings s;
+  CHECK(s.Init(false) && HasRoute(s, old_route));
+  RestoreImage();
+  CHECK(s.Init(false));
+  TestFlash().pvd_reads = 0;
+  const uint32_t writes = test_writes;
+  const uint32_t erases = TestFlashErases();
+  act(&s);
+  const int reads = TestFlash().pvd_reads;
+  const int erased = int(TestFlashErases() - erases);
+  const int count = int(test_writes - writes) + erased;
+  Settings after;
+  CHECK(after.Init(false) && HasRoute(after, new_route));
+  printf("  %s full %d: %d operations, %d erases\n", name, route_full, count,
+      erased);
+  for (int cut = 0; cut < count; ++cut) {
+    for (int tear = 0; tear < 2; ++tear) {
+      RestoreImage();
+      Settings t;
+      CHECK(t.Init(false));
+      TestFlashBudget() = cut;
+      TestFlashTear() = tear;
+      act(&t);
+      TestFlashBudget() = -1;
+      TestFlashTear() = 0;
+      CheckRoute(name, "cut", cut, old_route, new_route);
+    }
+  }
+  for (int left = 1; left <= count; ++left) {
+    RestoreImage();
+    Settings t;
+    CHECK(t.Init(false));
+    TestFlash().supply_budget = left;
+    act(&t);
+    TestFlash().supply_budget = 0;
+    TestFlash().supply_low = false;
+    CheckRoute(name, "supply lost after", left, old_route, new_route);
+  }
+  for (int read = 0; read < reads && read < 32; ++read) {
+    RestoreImage();
+    Settings t;
+    CHECK(t.Init(false));
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 1u << read;
+    act(&t);
+    TestFlash().supply_dips = 0;
+    CheckRoute(name, "supply dip at read", read, old_route, new_route);
+  }
+  return erased;
+}
+
+void TestCutCvRoute() {
+  test_checker.Start("TestCutCvRoute");
+  const Route width = { 1, 0 };
+  const Route custom = { 0, 3 };
+  const Route feedback = { 0, 0 };
+  for (int full = 0; full < 2; ++full) {
+    route_full = full;
+    const int erases[] = {
+      RunRoute("width to custom", &PrepareRouteWidth, &ActToCustom,
+          width, custom),
+      RunRoute("by page", &PrepareRouteWidth, &ActToCustomByPage,
+          width, custom),
+      RunRoute("refused, retried", &PrepareRouteWidth, &ActToCustomRetried,
+          width, custom),
+      RunRoute("width to feedback", &PrepareRouteLeftover, &ActToFeedback,
+          width, feedback),
+      RunRoute("custom to width", &PrepareRouteCustom, &ActToWidth,
+          custom, width),
+      RunRoute("recalibration", &PrepareRouteWidth, &ActRecalibrateToCustom,
+          width, custom),
+    };
+    if (full) {
+      RunRoute("options sector lost", &PrepareRouteMirrorLost, &ActToCustom,
+          width, custom);
+    }
+    // A full store erases for the sector it fills, not once per record.
+    for (int i = 0; i < 5; ++i) {
+      CHECK(erases[i] == kRouteErases[full][i]);
+    }
+  }
+}
+
 int main() {
   if (!CHECK(MapBank2())) {
     return 1;
@@ -679,6 +909,7 @@ int main() {
   TestStockSameCalibration();
   TestLoadsReadsAfresh();
   TestDamagedBootQuiet();
+  TestCutCvRoute();
   test_checker.Start("main");
   CHECK(TestFlash().violations == 0);
   return test_checker.failures() ? 1 : 0;

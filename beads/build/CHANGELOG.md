@@ -4,6 +4,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- A power cut during an [M]+knob save no longer leaves ASSIGN CV on FEEDBACK.
+  A save that takes the CV off WIDTH or DIFFUSION writes the stock settings
+  before the options, so the module starts with the old route or the new one
+  (#608).
 - Abyss with FEEDBACK (Gravity) fully CW no longer goes silent on a sustained
   input. The cut after the swell, and the swell's start, now stop 20 dB down
   instead of at silence (#618). Gravity's depth is now smoothed, so moving it

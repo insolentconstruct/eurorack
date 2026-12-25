@@ -626,7 +626,7 @@ cases = [
     'if (!profile_.adjustable(FEATURE_MONOPHONIC)) {',
     'if (false) {'),
   ('TestProfileDormantAmounts', 'storage', 'beads/settings.cc',
-    '? dormant_destination_ : cv_target_;',
+    '? dormant : cv_target_;',
     '? 0 : cv_target_;'),
   ('TestProfileNewAssignment', 'storage', 'beads/settings.cc',
     'if (cv_target_ || state_.assignable_cv_destination) {',
@@ -3335,11 +3335,23 @@ cases = [
     'const uint8_t* bytes = static_cast<const uint8_t*>(data);',
     'const int8_t* bytes = static_cast<const int8_t*>(data);'),
   ('TestRecordJournal', 'record', 'beads/settings.cc',
-    '  SaveOptions();\n  PackState();\n  bool skipped_for_low_supply = false;\n'
-    '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);',
-    '  PackState();\n  bool skipped_for_low_supply = false;\n'
+    '  const bool kept = WriteOptions();\n'
+    '  PackState();\n'
+    '  // A refused record can\'t take the CV: the State keeps the old destination.\n'
+    '  if (!kept && cv_target_ && !stored_record_.cv_target) {\n'
+    '    stored_state_.assignable_cv_destination = destination;\n'
+    '  }\n'
+    '  bool skipped_for_low_supply = false;\n'
+    '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);\n',
+    '  PackState();\n'
+    '  // A refused record can\'t take the CV: the State keeps the old destination.\n'
+    '  const bool kept = true;\n'
+    '  if (!kept && cv_target_ && !stored_record_.cv_target) {\n'
+    '    stored_state_.assignable_cv_destination = destination;\n'
+    '  }\n'
+    '  bool skipped_for_low_supply = false;\n'
     '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);\n'
-    '  SaveOptions();'),
+    '  WriteOptions();\n'),
   ('TestFactoryCaliGuard', 'record', 'beads/settings.cc',
     'const bool factory_values = loaded && \\',
     'const bool factory_values = false && \\'),
@@ -4061,11 +4073,11 @@ cases = [
     '  if (false) {'),
   ('TestRefusedGestureSaves', 'options', 'beads/settings.cc',
     '      options_refused_ = !OptionsKept();\n      return false;\n    }\n'
-    '    start_quality_pending_ = false;\n    SaveOptions();',
+    '    start_quality_pending_ = false;\n    WriteOptions();',
     '      return false;\n    }\n'
-    '    start_quality_pending_ = false;\n    SaveOptions();'),
+    '    start_quality_pending_ = false;\n    WriteOptions();'),
   ('TestStartQualityRefusal', 'storage', 'beads/settings.cc',
-    '      // The options wait for the start quality: lost unless boot loads them.\n'
+    '      // The options wait for the State: lost unless boot loads them.\n'
     '      options_refused_ = !OptionsKept();',
     '      options_refused_ = true;'),
   # #453: a copy of the State in the mirror before the settings sector's erase,
@@ -4196,6 +4208,22 @@ cases = [
     '    // Saves go on from the journal as they found it.\n'
     '    record_data_ = record_data;\n',
     '    // Saves go on from the journal as they found it.\n    (void)record_data;\n'),
+  # #608: a dropped CV target is recorded after its State.
+  ('TestCutCvRoute', 'power_cut', 'beads/settings.cc',
+    '  const bool clears = ClearsCvTarget();\n  if (start_quality_pending_ || clears) {',
+    '  const bool clears = false;\n  if (start_quality_pending_ || clears) {'),
+  ('TestCutCvRoute', 'power_cut', 'beads/settings.cc',
+    '  if (ClearsCvTarget()) {\n    return SaveState()',
+    '  if (false) {\n    return SaveState()'),
+  ('TestCutCvRoute', 'power_cut', 'beads/settings.cc',
+    '      record_.cv_target = stored_record_.cv_target;\n    }\n    PackState();',
+    '    }\n    PackState();'),
+  ('TestCutCvRoute', 'power_cut', 'beads/settings.cc',
+    '    stored_state_.assignable_cv_destination = destination;\n',
+    '    (void)destination;\n'),
+  ('TestCutCvRoute', 'power_cut', 'beads/settings.cc',
+    '    record_.cv_target = stored_record_.cv_target;  // Until State is saved.\n',
+    ''),
   ('TestSeedReplugDiscardsDelayedGate', 'firmware', 'beads/beads.cc',
     '    event_delay.Reset();',
     '    (void)0;'),
