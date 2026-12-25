@@ -103,6 +103,7 @@ class Resonestor {
     float duck[2];
     float written[2];  // Largest magnitude written to the voice's combs.
     float fade[2];
+    float excitation[2];  // The gain of what is fed to the voice.
   };
   int configurations() const { return configurations_; }
   int clamped() const { return clamped_; }
@@ -180,6 +181,7 @@ class Resonestor {
   float loop_[4][2];
   float gain_[2][2];
   float route_[2];
+  float input_;  // Closes the sounding voice's input over a notice.
 
   // Per voice.
   float peak_[2];

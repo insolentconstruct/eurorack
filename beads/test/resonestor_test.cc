@@ -1362,6 +1362,54 @@ void TestPartialFade() {
   }
 }
 
+// A pluck moves the input to the other voice. The one it leaves closes over
+// the notice instead of in one step; the new one is open at once.
+void TestInputHandoff() {
+  test_checker.Start("TestInputHandoff");
+  for (size_t i = 0; i < 3; ++i) {
+    for (int frozen = 0; frozen < 2; ++frozen) {
+      Bench& b = a_bench;
+      // Loud leaves FREEZE on. The duck is off, so that the gain fed to a
+      // voice is the switch's alone.
+      Loud(&b, kRates[i]);
+      b.r.set_duck_off(true);
+      b.Block(NULL, -1, frozen ? -1 : 0);
+      b.trace.clear();
+      const int old = b.r.voice();
+      const int pluck = 10 * b.size - 1;
+      // A tone stays patched in.
+      for (int block = 0; block < 12; ++block) {
+        FloatFrame in[12];
+        for (int j = 0; j < b.size; ++j) {
+          in[j].l = in[j].r =
+              float(sin(2.0 * M_PI * kBase * (b.n + j) / b.rate));
+        }
+        b.Block(in, block == 9 ? b.size - 1 : -1, -1, block < 10 ? 0 : -1,
+            block == 9 ? b.size - 1 : b.size);
+      }
+      float step = 0.0f;
+      for (size_t n = 1; n < b.trace.size(); ++n) {
+        step = std::max(step, fabsf(
+            b.trace[n].excitation[old] - b.trace[n - 1].excitation[old]));
+      }
+      CHECK(b.trace[0].excitation[old] > 0.9f);
+      CHECK(step < 2.0f / float(pluck));
+      if (frozen) {
+        CHECK(b.r.voice() == old);
+        CHECK(b.trace[pluck - 1].excitation[old] > 0.9f);
+      } else {
+        CHECK(b.r.voice() == !old);
+        CHECK(b.trace[pluck].excitation[old] == 0.0f);
+        CHECK(b.trace[pluck].excitation[!old] > 0.99f);
+      }
+      if (!frozen) {
+        printf("input handoff at %d Hz: largest step %f of the input\n",
+            kRates[i], step);
+      }
+    }
+  }
+}
+
 // A reused voice keeps nothing of its last note.
 void TestReuse() {
   test_checker.Start("TestReuse");
@@ -1696,6 +1744,7 @@ int main(void) {
   TestSweep();
   TestReuseFade();
   TestPartialFade();
+  TestInputHandoff();
   TestReuse();
   TestAlias();
   TestDuckCorner();

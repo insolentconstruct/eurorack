@@ -147,6 +147,7 @@ void Resonestor::Init(float* buffer, float sample_rate) {
     Configure();
     Snap(voice_);
   }
+  input_ = 1.0f;
   voice_ = 0;
   configured_ = 0;
 #ifdef TEST
@@ -401,8 +402,9 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
   if (pluck_) {
     Restart(voice_);
     Snap(voice_);
-    // The burst goes to this voice alone.
+    // The burst goes to this voice alone, at once.
     route_[!voice_] = 0.0f;
+    input_ = 1.0f;
     burst_time_ = comb_period_[0][voice_];
     burst_time_ *= 2.0f * burst_duration_;
 
@@ -502,6 +504,11 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
         }
       }
     }
+    // The pluck takes the input from the sounding voice, so it closes over the
+    // notice rather than in one step. FREEZE keeps the voice.
+    input_ += coming && !freeze_ ? -fade : fade;
+    CONSTRAIN(input_, 0.0f, 1.0f);
+    excitation[voice_] *= input_;
 
     float largest[2] = { 0.0f, 0.0f };
     int broken = 0;
@@ -617,6 +624,7 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
           trace_->harmonic[p][v] = harmonic_tap[p][v];
         }
         trace_->duck[v] = duck_[v];
+        trace_->excitation[v] = excitation[v];
         trace_->written[v] = largest[v];
         trace_->fade[v] = fade_[v];
       }
