@@ -95,6 +95,9 @@ POTS = (0x6000, 0x9000, 0x6000, 0x8000, 0x8000, 0x8000, 0x8000,
 SQUARE_PERIOD = 96
 SQUARE_LEVEL = 0x20000000
 PROBE_LOW_CV, PROBE_HIGH_CV = 32768, 16000
+# The assignable CV jack is not wired to the normalization probe: unpatched,
+# it reads 0 V.
+UNPATCHED_ASSIGN_CV = 32768
 # Members read or written by the rig, found in beads.cc's DWARF.
 MEMBERS = {
     'Codec': ('block_size_', 'callback_'),
@@ -482,7 +485,9 @@ class Rig(object):
       return
     probe = self.probe()
     cv = PROBE_HIGH_CV if probe else PROBE_LOW_CV
-    assign = cv if self.assign_cv is None else self.assign_cv
+    assign = self.assign_cv
+    if assign is None:
+      assign = UNPATCHED_ASSIGN_CV
     m.write(self.image.address('_ZN5beads5CvAdc7values_E'),
             '<6H', assign, cv, cv, cv, cv, cv)
     frames, events = [], []
@@ -752,6 +757,21 @@ def scenario_release_synth(r):
             models.add(model)
       r.expect(len(models) > 1, 'the installed Plaits voice changes model')
       r.m.write(pots, '<H', POTS[0])
+    if selected == 2:
+      # Each FEEDBACK zone is what Rings is asked for, on every call.
+      target = r.image.member('rings_synth', 'RingsSynth', 'target_')
+      pots = r.image.address('_ZN5beads7PotsAdc7values_E')
+      for zone in range(12):
+        r.m.write(pots, '<H', (2 * zone + 1) * 65536 // 24)
+        r.tick(100)
+        r.watches['target'] = (target, '<I', set())
+        r.tick(50)
+        # RingsSynthTarget: core, model, polyphony, fx.
+        heard = set((v & 0xff, v >> (24 if zone >= 6 else 8) & 0xff)
+                    for v in r.watches.pop('target')[2])
+        r.expect(heard == {(zone // 6, zone % 6)},
+                 'FEEDBACK zone %d selects Rings %s' % (zone, sorted(heard)))
+      r.m.write(pots, '<H', POTS[0])
   r.left = r.right = True
   r.tick(700)
   r.expect(not r.m.read(r.image.address('synth_mode'), '<B')[0],
@@ -786,6 +806,11 @@ SCENARIOS = (
 def run(arguments):
   path, name, region, profile = arguments
   start = time.time()
+  # Set here: a worker need not inherit what main() changed.
+  if name == 'release_synth':
+    MEMBERS['PlaitsSynth'] = ('voice_', 'patch_')
+    MEMBERS['PlaitsVoice'] = ('model_', 'level_')
+    MEMBERS['RingsSynth'] = ('target_',)
   if name == 'saved_clouds':
     r = boot_saved_clouds(Image(path), region, profile)
   elif name == 'freeze_boot':
@@ -999,9 +1024,6 @@ def main(argv):
   path, out = argv[1], argv[2]
   names = argv[3:] or [n for n, _ in SCENARIOS
                        if n != 'release_synth']
-  if 'release_synth' in names:
-    MEMBERS['PlaitsSynth'] = ('voice_', 'patch_')
-    MEMBERS['PlaitsVoice'] = ('model_', 'level_')
   image = Image(path)
   pool = multiprocessing.Pool(min(len(names), multiprocessing.cpu_count()))
   results = pool.map(run, [(path, n, region, profile) for n in names])
