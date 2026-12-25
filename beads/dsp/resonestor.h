@@ -87,7 +87,7 @@ class Resonestor {
   // set from the sample a pluck is asked for up to the one before it lands.
   // Comb coefficients are computed for the voices and tunings that sound: at
   // most twice per voice in a call, and again for each pluck that draws a new
-  // pitch or chord.
+  // pitch, chord or damping.
   void Process(const Controls& controls, const bool* trigger,
       const bool* notice, const bool* freeze, const FloatFrame* in,
       FloatFrame* out, size_t size);

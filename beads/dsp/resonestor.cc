@@ -255,6 +255,8 @@ void Resonestor::SetControls(
   harmonicity_[voice_] = 1.0f - controls.harmonics * 0.5f;
 
   // Low-pass counter-clockwise of noon, band-pass clockwise.
+  const float narrow = narrow_[voice_];
+  const float damp = damp_[voice_];
   float t = controls.damping + offset_[voice_][RANDOM_DAMPING];
   CONSTRAIN(t, 0.0f, 1.0f);
   if (t < 0.5f) {
@@ -267,6 +269,10 @@ void Resonestor::SetControls(
     float n = (t - 0.5f) / 0.5f * 1.35f;
     n *= n * n * n;
     narrow_[voice_] = 0.001f + n * n * 0.6f;
+  }
+  // A pluck's own draw must reach its filters at once, too.
+  if (narrow != narrow_[voice_] || damp != damp_[voice_]) {
+    configured_ &= ~(1 << voice_);
   }
 
   // Seconds-long decays fill the middle; infinite near the top.

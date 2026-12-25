@@ -1500,6 +1500,18 @@ void TestDrawEveryPluck() {
   r.set_trace(NULL);
   const int v = r.voice();
   CHECK(fabsf(trace[1].tap[0][v] - trace[4].tap[0][v]) > 1.0f);
+  // SHAPE's draw alone sets the filters at each pluck: once for the block,
+  // and again for both plucks.
+  c.random[Resonestor::RANDOM_PITCH].attenuverter = 0.0f;
+  c.random[Resonestor::RANDOM_DAMPING].base = 0.3f;
+  c.random[Resonestor::RANDOM_DAMPING].attenuverter = -1.0f;
+  c.damping = 0.3f;
+  trigger[1] = trigger[4] = false;
+  r.Process(c, trigger, notice, freeze, in, out, 12);
+  const int before = r.configurations();
+  trigger[1] = trigger[4] = true;
+  r.Process(c, trigger, notice, freeze, in, out, 12);
+  CHECK(r.configurations() - before == 3);
 }
 
 // From Init and after every block, every tap and ramp stays in its line.
