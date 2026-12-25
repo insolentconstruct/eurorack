@@ -4540,7 +4540,7 @@ cases = [
     '    delay_[p][v] = comb_delay_[p][v];\n    harmonic_[p][v] = harmonic_delay_[p][v];\n    loop_',
     '    delay_[p][v] = 0.0f;\n    harmonic_[p][v] = harmonic_delay_[p][v];\n    loop_'),
   ('TestHeldPluck', 'resonestor', 'beads/dsp/resonestor.cc',
-    'configured_ &= ~(1 << voice_);',
+    '      configured_ &= ~(1 << voice_);',
     ''),
   ('TestHeldPluck', 'resonestor', 'beads/dsp/resonestor.cc',
     '    Snap(voice_);\n    // The burst',
