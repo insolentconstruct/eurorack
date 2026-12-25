@@ -120,8 +120,7 @@ class PitchQuantizer {
   float note_;
   float lower_bound_;
   float upper_bound_;
-
-  DISALLOW_COPY_AND_ASSIGN(PitchQuantizer);
+  // Copyable: Rings hears a note on a copy and keeps it only if it sounds.
 };
 
 // Main loop: Recent notes remembers the notes sent to PITCH; amount is the
