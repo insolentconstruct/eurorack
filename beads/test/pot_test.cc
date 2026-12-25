@@ -108,9 +108,33 @@ void TestLockAfterCatchUp() {
   CHECK(fabsf(pot.main_parameter() - 0.4f) < 0.04f);
 }
 
+// Unlocking a knob that is not held changes nothing.
+void TestUnlockUnheld() {
+  test_checker.Start("TestUnlockUnheld");
+  PotController pot;
+  HoldAndTurn(&pot);
+  pot.Unlock();
+  Turn(&pot, 0.76f);
+  CHECK(Near(pot.main_parameter(), 0.5199f));
+  // Held during catch-up, which the knob then completes: the flag stays set.
+  PotController stale;
+  HoldAndTurn(&stale);
+  stale.Lock();
+  stale.Unlock();
+  for (int i = 76; i <= 100; ++i) {
+    Turn(&stale, i * 0.01f);
+  }
+  Turn(&stale, 0.3f);
+  Turn(&stale, 0.2f);
+  stale.Unlock();
+  Turn(&stale, 0.21f);
+  CHECK(Near(stale.main_parameter(), 0.21f));
+}
+
 int main() {
   TestCatchUp();
   TestLockDuringCatchUp();
   TestLockAfterCatchUp();
+  TestUnlockUnheld();
   return test_checker.failures() ? 1 : 0;
 }
