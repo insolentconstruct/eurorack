@@ -41,6 +41,7 @@
 #include "stmlib/dsp/filter.h"
 #undef private
 #undef protected
+#include "beads/test/goertzel.h"
 #include "beads/test/test_checker.h"
 
 using namespace beads;
@@ -148,19 +149,6 @@ void RunSine(Processor::Media media, int placement, float dry_wet,
   }
   *out_hash = hash;
   *recording_hash = HashRecording();
-}
-
-float Goertzel(const float* x, size_t size, float frequency) {
-  const float w = 2.0f * float(M_PI) * frequency;
-  const float coefficient = 2.0f * cosf(w);
-  float s1 = 0.0f;
-  float s2 = 0.0f;
-  for (size_t i = 0; i < size; ++i) {
-    const float s = x[i] + coefficient * s1 - s2;
-    s2 = s1;
-    s1 = s;
-  }
-  return s1 * s1 + s2 * s2 - coefficient * s1 * s2;
 }
 
 // The defaults read table entries, the constants of the fixed resonator.
@@ -786,7 +774,7 @@ uint64_t RunBloomResonator(
   uint64_t hash = 14695981039346656037ull;
   for (int block = 0; block < 256; ++block) {
     FillSine(block, 0.3f);
-    processor.ProcessCharacter(false, false, SEED_BUTTON_STATE_LOCKED,
+    processor.ProcessCharacter(SEED_BUTTON_STATE_LOCKED,
         seed, freeze, density, parameters, mix, input, output, BlockSize());
     seed[0] = GATE_FLAG_LOW;
     hash = Hash(hash, output, BlockSize());

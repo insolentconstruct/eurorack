@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "7773df2aec2bac851c2394854b2641b331fdaacf75aad41d8b450bae040cea4a",
+  "manifest_sha256": "f2ac3af4113047ce34a5f4790439ce12eef3ed49ba036852ec9241892ccd82bf",
   "record_version": 1,
   "features": [
     {
@@ -1768,7 +1768,7 @@
     },
     {
       "id": 53,
-      "name": "Manual delay toggle",
+      "name": "Manual delay (retired)",
       "values": [
         "Off",
         "On"
@@ -1834,6 +1834,28 @@
       "default": 0,
       "factory": null,
       "touches_synth": true,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 56,
+      "name": "Bandwidth",
+      "values": [
+        "Delay only (stock)",
+        "Grains too"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": false,
       "cpu_cost": null,
       "saved": null
     },

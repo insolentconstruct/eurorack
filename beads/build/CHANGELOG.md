@@ -8,6 +8,12 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   A save that takes the CV off WIDTH or DIFFUSION writes the stock settings
   before the options, so the module starts with the old route or the new one
   (#511, #608).
+- A knob catching up no longer jumps when calibration or a button chord
+  releases knobs that were not held.
+- **Removed:** the Manual delay toggle (Hygrostat). A profile that sets it
+  still loads. Its [A]+SEED or [A]+FREEZE chord no longer switches to delay,
+  and **SIZE** fully CW does, unless Delay mode is Disabled: then it has no
+  delay. In a synth [A]+FREEZE still steps the Plaits bank or Rings polyphony.
 - Abyss with FEEDBACK (Gravity) fully CW no longer goes silent on a sustained
   input. The cut after the swell, and the swell's start, now stop 20 dB down
   instead of at silence (#618). Gravity's depth is now smoothed, so moving it
@@ -51,6 +57,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
+- New option **Bandwidth**, stock by default: **Grains too** brings delay
+  mode's low-pass/high-pass to the grains, on the SIZE attenurandomizer while
+  SIZE CV is unpatched. The knob then no longer randomizes SIZE or pan; with
+  SIZE CV patched it works as stock (#413).
 - In delay mode, a clock patched into SEED sets the delay time with the
   SEED latch on Sync or Add too, as with it Off (#574). Before, they ran
   on DENSITY's free time. Only Ignore does that now. This changes how
@@ -72,6 +82,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Custom profiles can let REVERB reach fully wet (Reverb full wet, #38). Off
   by default; the sound is unchanged without it. It covers the granular
   processor, delay, Spectral and all three synths.
+- The Rings synth no longer ignores the PITCH attenurandomizer: as on the
+  Plaits synth, it gives each note its own random pitch, whether or not PITCH
+  CV is patched, and Pitch scale snaps the result. PITCH CV stays 1 V/octave.
+  Known limit: as in stock Rings, a new note can retune a voice still ringing.
+  Known issue: high up, some Rings models fall silent, as in Mutable
+  Instruments' Rings (#620), and at the very top the FM voice can alias.
+  A note that the scale puts past Rings' range
+  plays the end of the range, which can be off the scale: slightly with a
+  built-in scale, possibly by much more with a wide-stepped custom one.
 - In Spectral, FEEDBACK raises the reverb while FREEZE holds a spectrum, as
   on Clouds; it did nothing before. The extra reverb follows the freeze
   envelope: after release it fades over several seconds, heard later when

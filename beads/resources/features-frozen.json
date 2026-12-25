@@ -55,11 +55,12 @@
     {"id": 53, "symbol": "MANUAL_DELAY", "values": ["Off", "On"]},
     {"id": 54, "symbol": "REVERB_DECAY", "values": ["Coupled (stock)", "Short", "Medium", "Long"]},
     {"id": 55, "symbol": "TIME_CV_RANGE", "values": ["Stock", "Fine (1/8)"]},
+    {"id": 56, "symbol": "BANDWIDTH", "values": ["Delay only (stock)", "Grains too"]},
     {"id": 59, "symbol": "REVERB_FULL_WET", "values": ["Stock", "Full wet"]},
     {"id": 61, "symbol": "GRAIN_VOICE", "values": ["Off", "One Plaits voice"]}
   ],
   "records": [
     {"version": 1, "saved": [[1, 8], [2, 9], [3, 10], [4, 11], [5, 12], [6, 13], [7, 14], [8, 15], [9, 16], [10, 17], [11, 18], [12, 19], [18, 20], [21, 21], [23, 22], [31, 23], [41, 24], [43, 25], [44, 26], [42, 27], [52, 28]]}
   ],
-  "reserved": [{"id": 56, "for": "Tone filter"}, {"id": 57, "for": "Delay divisions"}, {"id": 58, "for": "Density range"}, {"id": 60, "for": "Plaits AUX"}]
+  "reserved": [{"id": 57, "for": "Delay divisions"}, {"id": 58, "for": "Density range"}, {"id": 60, "for": "Plaits AUX"}]
 }

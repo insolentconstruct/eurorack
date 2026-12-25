@@ -3058,6 +3058,49 @@ void BootWithProfile(Rig* r, const uint8_t* pairs, size_t count) {
   FlashProfile(factory_profile);
 }
 
+// Bandwidth reaches the grains only if a profile sets it (#413).
+void TestBandwidthProfile() {
+  test_checker.Start("TestBandwidthProfile");
+  Rig r(false, false);
+  const uint16_t flag = Processor::OPTION_FLAG_GRAIN_BANDWIDTH;
+  r.Settle();
+  CHECK(!(processor.options_ & flag));
+  uint8_t pair[] = { FEATURE_BANDWIDTH, 1 };
+  BootWithProfile(&r, pair, 1);
+  CHECK(!settings.profile_locked());
+  CHECK(processor.options_ & flag);
+  // A value from later firmware refuses the whole profile.
+  pair[1] = 2;
+  BootWithProfile(&r, pair, 1);
+  CHECK(!(processor.options_ & flag));
+  pair[1] = 0;
+  BootWithProfile(&r, pair, 1);
+  CHECK(!(processor.options_ & flag));
+}
+
+// A reconfigure empties the filter: here into Abyss and back, at the same
+// quality (#413).
+void TestBandwidthReconfigure() {
+  test_checker.Start("TestBandwidthReconfigure");
+  extern uint8_t active_processor_mode;
+  Rig r(false, false);
+  const uint8_t pair[] = { FEATURE_BANDWIDTH, 1 };
+  BootWithProfile(&r, pair, 1);
+  PotsAdc::values_[POTS_ADC_CHANNEL_SIZE_AMOUNT] = 0;
+  r.Settle();
+  CHECK(!processor.bandwidth_filter_.bypassed());
+  const Processor::Media media = processor.media();
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_ABYSS);
+  r.Settle();
+  CHECK(active_processor_mode == PROCESSOR_ABYSS);
+  CHECK(processor.bandwidth_filter_.bypassed());
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+  r.Settle();
+  CHECK(active_processor_mode == PROCESSOR_GRANULAR);
+  CHECK(processor.media() == media);
+  CHECK(!processor.bandwidth_filter_.bypassed());
+}
+
 // Each flash operation of a save sees one calibration in use: fine TIME CV
 // follows the TIME channel's (#481).
 int fine_time_mismatches = 0;
@@ -5196,55 +5239,51 @@ void TestUnsupportedTrimPreservesFreeze() {
   }
 }
 
-void TestManualDelayAction() {
-  test_checker.Start("TestManualDelayAction");
+// Feature 53 is retired (#309): its profiles load and its chord does nothing.
+void TestManualDelayRetired() {
+  test_checker.Start("TestManualDelayRetired");
   Rig r(false, false);
   r.audio = 0x10000000;
-  for (int mode = DELAY_MODE_AUTO; mode <= DELAY_MODE_WIDE_DETENT; ++mode) {
+  for (int i = 0; i < 4; ++i) {
+    const bool freeze = i & 1;
+    // With Delay mode Disabled the chord was the only way into delay.
+    const uint8_t mode = i < 2 ? DELAY_MODE_WIDE_DETENT : DELAY_MODE_NEVER;
+    const bool delays = mode != DELAY_MODE_NEVER;
     uint8_t block[kProfileSize];
     const uint8_t entries[] = {
-      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, uint8_t(mode),
-      FEATURE_MIX_LAW, uint8_t(mode == DELAY_MODE_WIDE_DETENT)
+      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, mode, FEATURE_MIX_LAW, 1
     };
     BuildProfile(block, entries, 3);
-    const bool freeze = mode == DELAY_MODE_WIDE_DETENT;
     const Switch button = freeze ? SWITCH_FREEZE : SWITCH_SEED;
     MoveAction(block, freeze ? FEATURE_TRIM : FEATURE_MONOPHONIC, 0);
     MoveAction(block, FEATURE_MANUAL_DELAY,
         freeze ? ACTION_FREEZE : ACTION_SEED);
     FlashProfile(block);
-    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
-    r.Reboot(false);
-    CHECK(!settings.profile_locked());
-    r.Tick(2300, true);
-    CHECK(!processor.delay_active());
-
     PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 32768;
-    PressMediaChord(&r, button);
-    CHECK(!processor.delay_active());
-    CHECK(processor.delay_mode_transition_ > -kDelayModeTransitionTime);
-    PressMediaChord(&r, button);
-    r.Tick(300, true);
-    CHECK(processor.delay_mode_transition_ == -kDelayModeTransitionTime);
-    PressMediaChord(&r, button);
-    r.Tick(2300, true);
-    CHECK(processor.delay_active());
-    CHECK(!ui.freeze_button_state() && !ui.trim_flag());
-    CHECK(processor.processor_digital_.filter_mode_.wide_detent ==
-        (mode == DELAY_MODE_WIDE_DETENT));
-
-    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
-    PressMediaChord(&r, button);
-    CHECK(processor.delay_active());
-    CHECK(processor.delay_mode_transition_ < kDelayModeTransitionTime);
-    r.Tick(2300, true);
-    CHECK(!processor.delay_active());
-    PressMediaChord(&r, button);
-    r.Tick(2300, true);
-    CHECK(processor.delay_active());
     r.Reboot(false);
     r.Tick(2300, true);
+    // The rest of the profile loads.
+    CHECK(!settings.profile_locked());
+    CHECK(ui.delay_mode() == mode);
+    CHECK(settings.profile().entry(FEATURE_MIX_LAW).value == 1);
+
+    const State before = settings.state();
+    ui.gestures_.cue_active_ = false;
+    PressMediaChord(&r, button);
+    r.Tick(2300, true);
     CHECK(!processor.delay_active());
+    CHECK(!ui.gestures_.cue_active_);
+    CHECK(!ui.freeze_button_state() && !ui.trim_flag());
+    CHECK(!memcmp(&before, &settings.state(), sizeof(State)));
+
+    // SIZE switches as with the feature Off, and the chord leaves it.
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
+    r.Tick(2300, true);
+    CHECK(processor.delay_active() == delays);
+    PressMediaChord(&r, button);
+    r.Tick(2300, true);
+    CHECK(processor.delay_active() == delays);
+    CHECK(processor.processor_digital_.filter_mode_.wide_detent == delays);
   }
   FlashProfile(factory_profile);
 }
@@ -7778,6 +7817,8 @@ int main() {
   TestFailedBufferLoad();
   TestCallbackCvRouting();
   TestFineTimeCvProfile();
+  TestBandwidthProfile();
+  TestBandwidthReconfigure();
   TestPitchChain();
   TestQuantizedPitchChain();
   TestPitchScaleForgets();
@@ -7839,7 +7880,7 @@ int main() {
   TestEffectResonatorAssignment();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
-  TestManualDelayAction();
+  TestManualDelayRetired();
   TestHoldActionRestartsAutoGain();
   TestUnsupportedTrimPreservesFreeze();
   TestManualSynthStartNeedsGesture();

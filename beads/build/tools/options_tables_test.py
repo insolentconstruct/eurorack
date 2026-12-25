@@ -492,15 +492,18 @@ exported = subprocess.check_output(["build/options_tables", "--profile"],
                                   text=True).splitlines()
 # Reserved IDs have a placeholder definition and no catalogue row.
 reserved = [row for row in exported if row.split("\t")[1] == "Reserved"]
-assert [int(row.split("\t")[0]) for row in reserved] == [56, 57, 58, 60]
+assert [int(row.split("\t")[0]) for row in reserved] == [57, 58, 60]
 exported = [row for row in exported if row not in reserved]
-assert len(catalog["features"]) == len(exported) == 57
-decay, time_cv, full_wet, grain_voice = catalog["features"][-4:]
+assert len(catalog["features"]) == len(exported) == 58
+decay, time_cv, bandwidth, full_wet, grain_voice = catalog["features"][-5:]
 assert decay["id"] == 54 and decay["values"] == [
     "Coupled (stock)", "Short", "Medium", "Long"]
 assert decay["states"] == ["Off", "Fixed"] and decay["saved"] is None
 assert time_cv["id"] == 55 and time_cv["values"] == ["Stock", "Fine (1/8)"]
 assert time_cv["states"] == ["Off", "Fixed"] and time_cv["saved"] is None
+assert bandwidth["id"] == 56 and bandwidth["values"] == [
+    "Delay only (stock)", "Grains too"]
+assert bandwidth["states"] == ["Off", "Fixed"] and bandwidth["saved"] is None
 assert full_wet["id"] == 59 and full_wet["values"] == ["Stock", "Full wet"]
 assert full_wet["states"] == ["Off", "Fixed"] and full_wet["saved"] is None
 assert grain_voice["id"] == 61 and grain_voice["values"] == [
@@ -533,7 +536,7 @@ for feature, row, source in zip(catalog["features"], exported,
     assert feature.get("stateless", False) == bool(stateless)
     # The Plaits bank and Rings polyphony are Adjustable through gestures.
     gesture = (identity == 31 and field == 14 or identity == 42) and not page
-    # Manual delay is assigned in the profile and toggles only a RAM target.
+    # Manual delay is retired; its actions stay accepted in profiles.
     adjustable_action = action and identity != 53
     assert ("Adjustable" in feature["states"]) == bool(
         page or amount or adjustable_action or gesture), identity
