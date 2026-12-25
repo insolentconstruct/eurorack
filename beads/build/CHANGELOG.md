@@ -72,6 +72,15 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - Custom profiles can let REVERB reach fully wet (Reverb full wet, #38). Off
   by default; the sound is unchanged without it. It covers the granular
   processor, delay, Spectral and all three synths.
+- The Rings synth no longer ignores the PITCH attenurandomizer: as on the
+  Plaits synth, it gives each note its own random pitch, whether or not PITCH
+  CV is patched, and Pitch scale snaps the result. PITCH CV stays 1 V/octave.
+  Known limit: as in stock Rings, a new note can retune a voice still ringing.
+  Known issue: high up, some Rings models fall silent, as in Mutable
+  Instruments' Rings (#620), and at the very top the FM voice can alias.
+  A note that the scale puts past Rings' range
+  plays the end of the range, which can be off the scale: slightly with a
+  built-in scale, possibly by much more with a wide-stepped custom one.
 - In Spectral, FEEDBACK raises the reverb while FREEZE holds a spectrum, as
   on Clouds; it did nothing before. The extra reverb follows the freeze
   envelope: after release it fades over several seconds, heard later when
