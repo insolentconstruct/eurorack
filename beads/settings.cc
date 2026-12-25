@@ -440,12 +440,17 @@ bool Settings::SaveState() {
     WriteOptions();
     return true;
   }
-  const uint8_t destination = stored_state_.assignable_cv_destination;
   const bool kept = WriteOptions();
   PackState();
-  // A refused record can't take the CV: the State keeps the old destination.
-  if (!kept && cv_target_ && !stored_record_.cv_target) {
-    stored_state_.assignable_cv_destination = destination;
+  // A refused record can't take the CV: the State keeps the route boot loads.
+  State saved_state;
+  if (!kept && cv_target_ && !stored_record_.cv_target &&
+      chunk_storage_.NewestState(&saved_state)) {
+    stored_state_.assignable_cv_destination =
+        saved_state.assignable_cv_destination;
+    memcpy(stored_state_.assignable_cv_amount,
+        saved_state.assignable_cv_amount,
+        sizeof(stored_state_.assignable_cv_amount));
   }
   bool skipped_for_low_supply = false;
   const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);

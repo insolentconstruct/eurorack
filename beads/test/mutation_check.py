@@ -3435,17 +3435,29 @@ cases = [
   ('TestRecordJournal', 'record', 'beads/settings.cc',
     '  const bool kept = WriteOptions();\n'
     '  PackState();\n'
-    '  // A refused record can\'t take the CV: the State keeps the old destination.\n'
-    '  if (!kept && cv_target_ && !stored_record_.cv_target) {\n'
-    '    stored_state_.assignable_cv_destination = destination;\n'
+    "  // A refused record can't take the CV: the State keeps the route boot loads.\n"
+    '  State saved_state;\n'
+    '  if (!kept && cv_target_ && !stored_record_.cv_target &&\n'
+    '      chunk_storage_.NewestState(&saved_state)) {\n'
+    '    stored_state_.assignable_cv_destination =\n'
+    '        saved_state.assignable_cv_destination;\n'
+    '    memcpy(stored_state_.assignable_cv_amount,\n'
+    '        saved_state.assignable_cv_amount,\n'
+    '        sizeof(stored_state_.assignable_cv_amount));\n'
     '  }\n'
     '  bool skipped_for_low_supply = false;\n'
     '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);\n',
-    '  PackState();\n'
-    '  // A refused record can\'t take the CV: the State keeps the old destination.\n'
     '  const bool kept = true;\n'
-    '  if (!kept && cv_target_ && !stored_record_.cv_target) {\n'
-    '    stored_state_.assignable_cv_destination = destination;\n'
+    '  PackState();\n'
+    "  // A refused record can't take the CV: the State keeps the route boot loads.\n"
+    '  State saved_state;\n'
+    '  if (!kept && cv_target_ && !stored_record_.cv_target &&\n'
+    '      chunk_storage_.NewestState(&saved_state)) {\n'
+    '    stored_state_.assignable_cv_destination =\n'
+    '        saved_state.assignable_cv_destination;\n'
+    '    memcpy(stored_state_.assignable_cv_amount,\n'
+    '        saved_state.assignable_cv_amount,\n'
+    '        sizeof(stored_state_.assignable_cv_amount));\n'
     '  }\n'
     '  bool skipped_for_low_supply = false;\n'
     '  const bool saved = chunk_storage_.SaveState(&skipped_for_low_supply);\n'
@@ -4323,8 +4335,8 @@ cases = [
     '      record_.cv_target = stored_record_.cv_target;\n    }\n    PackState();',
     '    }\n    PackState();'),
   ('TestCutCvRoute', 'power_cut', 'beads/settings.cc',
-    '    stored_state_.assignable_cv_destination = destination;\n',
-    '    (void)destination;\n'),
+    '      chunk_storage_.NewestState(&saved_state)) {',
+    '      (saved_state = state_, true)) {'),
   ('TestCutCvRoute', 'power_cut', 'beads/settings.cc',
     '    record_.cv_target = stored_record_.cv_target;  // Until State is saved.\n',
     ''),

@@ -759,6 +759,27 @@ void ActWidthOffByPage(Settings* s) {
   s->SaveOptions();
 }
 
+// A step to REVERB refused for a low supply, then one to WIDTH: REVERB was
+// never saved, so no boot may find it.
+void PrepareRouteDryWet() {
+  PrepareInUse();
+  Settings s;
+  CHECK(s.Init(false));
+  s.set_stereo_width(150);
+  s.mutable_state()->assignable_cv_destination = 1;
+  s.SaveState();
+}
+
+void ActRefusedStepThenWidth(Settings* s) {
+  const bool low = TestFlash().supply_low;
+  TestFlash().supply_low = true;
+  s->mutable_state()->assignable_cv_destination = 2;
+  s->SaveState();
+  TestFlash().supply_low = low;
+  s->set_width_assigned(true);
+  s->SaveState();
+}
+
 void EditToCustom(Settings* s) {
   s->set_width_assigned(false);
   s->mutable_state()->assignable_cv_destination = 3;
@@ -893,6 +914,9 @@ void TestCutCvRoute() {
           width, custom),
     };
     if (!full) {
+      const Route dry_wet = { 0, 1 };
+      RunRoute("refused step, then width", &PrepareRouteDryWet,
+          &ActRefusedStepThenWidth, dry_wet, width);
       CHECK(!RunRoute("page, state unchanged", &PrepareRouteStateFull,
           &ActWidthOffByPage, width, feedback));
     }
