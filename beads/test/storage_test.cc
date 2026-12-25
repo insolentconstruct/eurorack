@@ -1956,6 +1956,13 @@ void TestProfileNewAssignment() {
     CHECK(!s.width_assigned());
     CHECK(choice ? s.state().assignable_cv_destination == 2
         : s.diffusion_assigned());
+    // Back on FEEDBACK, the replaced assignment stays gone.
+    p.set_diffusion_assigned(false);
+    p.mutable_state()->assignable_cv_destination = 0;
+    p.SaveState();
+    CHECK(!p.stored_record_.cv_target);
+    CHECK(s.Init(false));
+    CHECK(!s.width_assigned());
   }
 }
 

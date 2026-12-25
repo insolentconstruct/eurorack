@@ -929,6 +929,11 @@ void Ui::OnSwitchReleased(const Event& e) {
         }
         if (pot_touched || gestures_.StepAssignment()) {
           settings_->SaveState();
+          // A refused record may hold the CV route: retry it.
+          if (settings_->options_refused()) {
+            RefuseOptionsSave();
+            retry_options_save_ = true;
+          }
         }
       }
       break;

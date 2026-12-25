@@ -478,6 +478,29 @@ class ChunkStorage {
         (record_found_ && !record_slot_);
   }
 
+  // The newest durable State: the settings sector's, or a copy's.
+  bool NewestState(StateData* state) {
+    StateCopy copy;
+    Trailer trailer;
+    if (!StateInSector() && ReadCopy(&copy) == CHUNK_VALID) {
+      *state = copy.state;
+      return true;
+    }
+    bool found = false;
+    for (uint16_t index = 1;
+        chunk_address(index + 1) <= FLASH_STORAGE_LAST; ++index) {
+      if (ReadChunk(chunk_address(index), state) != CHUNK_VALID) {
+        break;
+      }
+      found = true;
+    }
+    if (!found && SectorTrailer(&trailer)) {
+      *state = trailer.state;
+      found = true;
+    }
+    return found;
+  }
+
   // The mirrored calibration, if it reads clean and passes its checks.
   bool ReadMirror(PersistentData* persistent_data) {
     return ReadCalibration(MIRROR_BASE, persistent_data) == CHUNK_VALID;
@@ -898,29 +921,6 @@ class ChunkStorage {
     next_state_chunk_index_ = 2;
     sector_rewritten_ = true;
     return true;
-  }
-
-  // The newest durable State: the settings sector's, or a copy's.
-  bool NewestState(StateData* state) {
-    StateCopy copy;
-    Trailer trailer;
-    if (!StateInSector() && ReadCopy(&copy) == CHUNK_VALID) {
-      *state = copy.state;
-      return true;
-    }
-    bool found = false;
-    for (uint16_t index = 1;
-        chunk_address(index + 1) <= FLASH_STORAGE_LAST; ++index) {
-      if (ReadChunk(chunk_address(index), state) != CHUNK_VALID) {
-        break;
-      }
-      found = true;
-    }
-    if (!found && SectorTrailer(&trailer)) {
-      *state = trailer.state;
-      found = true;
-    }
-    return found;
   }
 
   // Before this sector's erase, a record only its calibration carries goes

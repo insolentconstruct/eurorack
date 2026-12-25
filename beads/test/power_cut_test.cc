@@ -745,6 +745,20 @@ void PrepareRouteMirrorLost() {
   Blank(kMirror, kSectorSize);
 }
 
+// Only the settings sector full: a State write would erase it.
+void PrepareRouteStateFull() {
+  PrepareRouteWidth();
+  Settings s;
+  CHECK(s.Init(false));
+  FillStates(&s);
+}
+
+// WIDTH turned off on a page: the State already holds FEEDBACK.
+void ActWidthOffByPage(Settings* s) {
+  s->set_stereo_width(0);
+  s->SaveOptions();
+}
+
 void EditToCustom(Settings* s) {
   s->set_width_assigned(false);
   s->mutable_state()->assignable_cv_destination = 3;
@@ -878,6 +892,10 @@ void TestCutCvRoute() {
       RunRoute("recalibration", &PrepareRouteWidth, &ActRecalibrateToCustom,
           width, custom),
     };
+    if (!full) {
+      CHECK(!RunRoute("page, state unchanged", &PrepareRouteStateFull,
+          &ActWidthOffByPage, width, feedback));
+    }
     if (full) {
       RunRoute("options sector lost", &PrepareRouteMirrorLost, &ActToCustom,
           width, custom);

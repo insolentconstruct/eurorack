@@ -2537,6 +2537,32 @@ void TestOptionsSaveRefusalAndRetry() {
   CHECK(rebooted.FeatureValue(FEATURE_BRIGHTNESS) == 2);
 }
 
+// [M] takes the CV off WIDTH with a supply dip at each reading: the route is
+// saved by itself once the supply is back.
+void TestAssignmentRetry() {
+  test_checker.Start("TestAssignmentRetry");
+  int refused = 0;
+  for (int read = 0; read < 32; ++read) {
+    Rig r(false);
+    r.settings.set_stereo_width(150);
+    r.settings.set_width_assigned(true);
+    r.settings.SaveState();
+    r.Down(SWITCH_ASSIGN);
+    TestFlash().pvd_reads = 0;
+    TestFlash().supply_dips = 1u << read;
+    r.Up(SWITCH_ASSIGN);
+    TestFlash().supply_dips = 0;
+    CHECK(!r.settings.width_assigned());
+    refused += r.ui.options_save_refused_;
+    r.Tick(1100, true);
+    CHECK(!r.ui.options_save_refused_);
+    Settings rebooted;
+    CHECK(rebooted.Init(false));
+    CHECK(!rebooted.width_assigned());
+  }
+  CHECK(refused);
+}
+
 void TestOptionsSavedOutsidePage() {
   test_checker.Start("TestOptionsSavedOutsidePage");
   for (int path = 0; path < 2; ++path) {
@@ -6087,6 +6113,7 @@ int main() {
   TestOptionsPreview();
   TestOptionsPalette();
   TestOptionsSaveRefusalAndRetry();
+  TestAssignmentRetry();
   TestOptionsSavedOutsidePage();
   TestOptionsConfirmations();
   TestOptionsZonesAndSaveBatch();

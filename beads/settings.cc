@@ -401,9 +401,18 @@ void Settings::NormalizeOptions() {
 
 // The CV route is split between the two records, and a boot reads a record's
 // target before the State's destination. A record that drops the target goes
-// after its State, so a cut between them keeps the old route (ST AN3969).
-bool Settings::ClearsCvTarget() const {
-  return stored_record_.cv_target && !RecordCvTarget();
+// after its State, so a cut between them keeps the old route (ST AN3969),
+// unless the saved State already holds the new route.
+bool Settings::ClearsCvTarget() {
+  if (!stored_record_.cv_target || RecordCvTarget()) {
+    return false;
+  }
+  State saved;
+  const uint8_t destination = state_.assignable_cv_destination;
+  return !chunk_storage_.NewestState(&saved) ||
+      saved.assignable_cv_destination != destination ||
+      (destination == 3 && memcmp(saved.assignable_cv_amount,
+          state_.assignable_cv_amount, sizeof(saved.assignable_cv_amount)));
 }
 
 // Usually write options first, then append the stock State.
