@@ -60,6 +60,29 @@ While the Plaits synth plays, hold [A] and press FREEZE to step the bank. The fa
 
 Green and red are Plaits' two original banks, described in the [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/manual/); yellow holds the eight models added in [Plaits 1.2](https://pichenettes.github.io/mutable-instruments-documentation/modules/plaits/firmware/).
 
+## Rings synth
+
+Drizzlet can play Mutable Instruments Rings in place of the wavetable synth. Open the options page and tap [M] until the REVERB LED pulses (page 3). Turn DRY/WET until [A] shows steady red, then close the page. It plays when the wavetable synth would, as the Plaits synth does.
+
+- FEEDBACK selects one of twelve equal zones: Rings' modal resonator, sympathetic strings, inharmonic string, FM voice, quantized sympathetic strings, and string and reverb, then Disastrous peace with its formant filter, chorus, reverb, second formant filter, ensemble and second reverb. A new zone applies, after a short fade, once FEEDBACK has stayed in it for 30 ms.
+- TIME, SIZE, SHAPE and DRY/WET are Rings' STRUCTURE, BRIGHTNESS, POSITION and DAMPING. TIME also picks one of eleven chords for the quantized sympathetic strings and Disastrous peace.
+- In Disastrous peace, SIZE mixes the harmonics, SHAPE sets the effect (the vowel in the two formant modes, its strength in the others) and DRY/WET the envelope: decay below noon, attack too above it, and a drone fully clockwise.
+- SEED, SEED gates and DENSITY strum notes as they play grains. At DENSITY noon with SEED latched and unpatched and no DENSITY CV, DENSITY strums nothing; PITCH CV steps still do.
+- With PITCH CV patched and SEED unpatched, a quick change of more than 0.4 semitone also strums, as Rings does with no STRUM cable. With Pitch scale on, the change is between the snapped notes. A new random pitch does not count, and CV moving beyond the range strums only if the note moves. Strums are at least 10 ms apart.
+- PITCH and its CV set the note, 1 V/octave; PITCH at noon with 0 V is C3. Pitch scale applies; Random pitch steps does not.
+- Each strum draws a new random pitch from PITCH's attenurandomizer, held until the next strum, whether or not CV is patched. Every voice keeps its own pitch. Knobs and CV still move the sound between strums.
+- The TIME, SIZE and SHAPE attenurandomizers move their settings slowly and at random, not once per strum. They follow the usual rule: unpatched on either side, patched only counter-clockwise, where the CV sets how far.
+- Known limit: with the PITCH attenurandomizer up, a strum can retune a voice that is still ringing, as stock Rings does on a V/oct change. With one voice any strum can; with two or four, one that comes back to a ringing voice. Long damping makes it easiest to hear.
+- Known limit: as stock Rings, Disastrous peace starts a new note's attack at the voice's previous pitch for 0.75 ms (`rings/dsp/string_synth_part.cc`, `acquisition_delay_`).
+- Known limit: high up, some Rings models fall silent, as in Mutable Instruments' Rings (#620), and at the very top the FM voice can alias. A note that the scale puts past Rings' range plays the end of the range, which can be off the scale: slightly with a built-in scale, possibly by much more with a wide-stepped custom one.
+- FREEZE holds the longest damping; strums still play.
+- Rings excites itself: the synth plays only with both audio inputs unpatched.
+- REVERB, quality and stereo width work as usual. Until width is enabled, L and R carry Rings' two outputs; minimum width mixes them to mono. In gate output mode, L carries the summed audio and R the gates.
+
+While the Rings synth plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices. [A] flashes green, yellow or red, FREEZE stays as it was and the polyphony is saved. Each strum takes the next voice.
+
+The models and their controls are those of the [Rings manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/rings/manual/).
+
 ## Voice into grains
 
 The voice starts and stops as the synth does (after 10 s without input, or a **[A]** hold with Manual start) and follows the same rules:

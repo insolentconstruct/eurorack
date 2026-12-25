@@ -58,6 +58,10 @@ const float kRingsGain = 1.12f;
 // A FEEDBACK zone or polyphony is applied once held this many blocks
 // (30 ms), so a sweep reconfigures once.
 const int kRingsSettleBlocks = 120;
+// Rings' strummer holds off strums for 10 ms after one.
+const int kRingsInhibitBlocks = 40;
+// The strummer's note before the first block, as strummer.h.
+const float kRingsFirstNote = 69.0f;
 
 class RingsSynth {
  public:
@@ -164,7 +168,7 @@ class RingsSynth {
   void ComputeTarget(float feedback, int polyphony, RingsSynthTarget* target);
 
   // One block's controls. pitch: semitones from C3 after Pitch scale.
-  // trigger: SEED, its gate or the DENSITY clock fired in this block.
+  // strum: a note starts in this block.
   void ComputeControls(
       float pitch,
       float time,
@@ -172,8 +176,7 @@ class RingsSynth {
       float shape,
       float dry_wet,
       bool sustain,
-      bool trigger,
-      bool seed_patched,
+      bool strum,
       bool pitch_patched,
       RingsSynthControls* controls);
 
@@ -227,6 +230,14 @@ class RingsSynth {
   RandomWalkModulation position_modulation_;
   // TIME, SIZE and SHAPE, smoothed; -1: not yet rendered.
   float smoothed_[3];
+  // The playing note's random pitch offset in semitones, and the blocks left
+  // of the strummer's hold-off.
+  float random_pitch_;
+  int inhibit_;
+  // The sounding note before the range limit, and PITCH, as last rendered: a
+  // step is a move from them.
+  float note_;
+  float cv_;
 
   DISALLOW_COPY_AND_ASSIGN(RingsSynth);
 };
