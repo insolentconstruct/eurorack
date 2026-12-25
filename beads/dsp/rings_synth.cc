@@ -68,6 +68,7 @@ void RingsSynth::Init() {
   fill(&smoothed_[0], &smoothed_[3], -1.0f);
   random_pitch_ = 0.0f;
   inhibit_ = 0;
+  step_due_ = false;
   note_ = kRingsFirstNote;
   cv_ = kRingsFirstNote;
 }
@@ -144,6 +145,7 @@ void RingsSynth::InitVoices(
   context_ = init_(ram, ram_size, services);
   random_pitch_ = 0.0f;
   inhibit_ = 0;
+  step_due_ = false;
   note_ = kRingsFirstNote;
   cv_ = kRingsFirstNote;
   pitch_quantizer_.Init();
@@ -208,8 +210,10 @@ void RingsSynth::RenderBlock(
   const float cv = p.pitch.base;
   float note = p.pitch.base + random_pitch_;
   // A CV step can only strum when no trigger does and none is held off. It is
-  // heard on a copy of the quantizer: a strum plays another note.
-  const bool listen = pitch_patched && !seed_input && !trigger && !inhibit_;
+  // heard on a copy of the quantizer, and strums in the next block: the strum
+  // plays another note, and one block has no time to quantize both.
+  const bool listen = pitch_patched && !seed_input && !trigger && !inhibit_ &&
+      !step_due_;
   PitchQuantizer heard = pitch_quantizer_;
   bool step = false;
   if (listen) {
@@ -223,7 +227,7 @@ void RingsSynth::RenderBlock(
   bool strum = false;
   if (inhibit_) {
     --inhibit_;
-  } else if (trigger || step) {
+  } else if (trigger || step_due_) {
     strum = true;
     inhibit_ = kRingsInhibitBlocks;
     // A strum retunes the voice it takes at once, ringing or not, without a
@@ -231,8 +235,12 @@ void RingsSynth::RenderBlock(
     // as stock by the owner (2026-12-22 17:14 PT).
     random_pitch_ = p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base;
   }
-  // The one update of the quantizer: the note that sounds.
-  if (listen && !strum) {
+  step_due_ = step;
+  // The one update of the quantizer: the note that sounds. Until a step's
+  // strum, that is the note before the step.
+  if (step) {
+    note = note_;
+  } else if (listen) {
     pitch_quantizer_ = heard;
   } else {
     note = p.pitch.base + random_pitch_;

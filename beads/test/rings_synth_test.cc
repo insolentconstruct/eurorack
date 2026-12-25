@@ -584,6 +584,12 @@ struct Player {
         density, p, mix, out, kRingsBlockSize);
     return rendered_strum;
   }
+  // A CV step is heard in one block, which must not strum, and strums in the
+  // next.
+  bool Step(float pitch) {
+    CHECK(!Block(pitch, false, false));
+    return Block(pitch, false, false);
+  }
   Ram ram;
   RingsSynth synth;
   Parameters p;
@@ -604,6 +610,7 @@ void TestStrumPrecedence() {
         s.Block(0.0f, false, seed_patched);
       }
       // A PITCH step strums only with PITCH patched and SEED unpatched.
+      s.Block(7.0f, false, seed_patched);
       const bool step = s.Block(7.0f, false, seed_patched);
       CHECK(step == (pitch_patched && !seed_patched));
       for (int i = 0; i < 2 * inhibit; ++i) {
@@ -667,11 +674,11 @@ void TestRingsPitchStep() {
   stmlib::Random::Seed(1);
   int strums = 0;
   int clamped = 0;
-  float note = 0.0f;
+  float note = kRingsFirstNote;
   for (int b = 0; b < 3100; ++b) {
     const bool strum = s.Block(b % 200 < 100 ? -48.0f : -47.0f, false, false);
     strums += strum;
-    CHECK(strum == !(b % 100));
+    CHECK(strum == (b % 100 == 1));
     if (strum) {
       note = rendered_note;
       clamped += note == kRingsLowestNote - kRingsRootNote;
@@ -744,9 +751,38 @@ void TestRingsReentryStrum() {
       s.synth.InitVoices(s.ram.bytes, CoreSize(), NULL, 0.0f);
     }
     // Within 1/16 semitone past 69's midpoint: held if 69 is remembered.
-    CHECK(s.Block(69.54f, false, false));
+    CHECK(s.Step(69.54f));
     CHECK(rendered_note == 70.0f);
   }
+}
+
+// A CV step strums one block after it is heard, so that no block quantizes
+// twice: the old note sounds until then, and the strum takes PITCH as it is.
+void TestRingsStepStrumsNextBlock() {
+  test_checker.Start("TestRingsStepStrumsNextBlock");
+  Player s;
+  s.p.pitch.has_cv = true;
+  s.synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+    s.Block(0.0f, false, false);
+  }
+  CHECK(!s.Block(7.0f, false, false));
+  CHECK(rendered_note == 0.0f);
+  CHECK(s.Block(12.0f, false, false));
+  CHECK(rendered_note == 12.0f);
+  for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+    CHECK(!s.Block(12.0f, false, false));
+  }
+  // A trigger in the strum's block is the same strum.
+  CHECK(!s.Block(7.0f, false, false));
+  CHECK(s.Block(7.0f, true, false));
+  for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+    CHECK(!s.Block(7.0f, false, false));
+  }
+  // A rebuild forgets a step not yet strummed.
+  CHECK(!s.Block(12.0f, false, false));
+  s.synth.InitVoices(s.ram.bytes, CoreSize(), NULL, 0.0f);
+  CHECK(!s.Block(69.0f, false, false));
 }
 
 // As stock Rings' Part, a strum's new note retunes the voice it takes while
@@ -853,7 +889,7 @@ void TestRingsPelogStep() {
     s.Block(-56.0f, false, false);
   }
   CHECK(rendered_note == kRingsLowestNote - kRingsRootNote);
-  CHECK(s.Block(-54.0f, false, false));
+  CHECK(s.Step(-54.0f));
   CHECK(rendered_note > kRingsLowestNote - kRingsRootNote + 0.4f);
 }
 
@@ -881,7 +917,7 @@ void TestRingsStepAfterRandom() {
     s.Block(0.53f, false, false);
   }
   CHECK(rendered_note == 1.0f);  // Held by the hysteresis.
-  CHECK(s.Block(0.43f, false, false));
+  CHECK(s.Step(0.43f));
   CHECK(rendered_note == 0.0f);
 }
 
@@ -894,8 +930,9 @@ void TestRingsStepAcrossLimit() {
   const float pitches[3] = { -53.55f, -56.0f, -53.55f };
   for (int i = 0; i < 3; ++i) {
     for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
-      CHECK(s.Block(pitches[i], false, false) == (!i && !b));
-      CHECK(rendered_note == kRingsLowestNote - kRingsRootNote);
+      CHECK(s.Block(pitches[i], false, false) == (!i && b == 1));
+      // The strummer's first note sounds until the first strum.
+      CHECK((!i && !b) || rendered_note == kRingsLowestNote - kRingsRootNote);
     }
   }
 }
@@ -922,7 +959,7 @@ void TestRingsStrumCommitsOnce() {
     drawn = pitch.value(NULL, 0, 24.0f, false);
   } while (seed < 100000 && (drawn < 0.45f || drawn > 0.55f));
   stmlib::Random::Seed(seed);
-  CHECK(s.Block(1.0f, false, false));
+  CHECK(s.Step(1.0f));
   CHECK(rendered_note == 0.0f);
 
   // With no strum, the note heard is the one kept: a new scale is taken up
@@ -935,7 +972,10 @@ void TestRingsStrumCommitsOnce() {
   }
   ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
   CHECK(!held.Block(0.49f, false, false));
-  CHECK(!held.Block(0.54f, false, false));
+  // Two blocks: a step heard here would strum in the second.
+  for (int b = 0; b < 2; ++b) {
+    CHECK(!held.Block(0.54f, false, false));
+  }
   CHECK(rendered_note == 0.0f);
 }
 
@@ -1549,6 +1589,7 @@ int main() {
   TestRingsPelogStep();
   TestRingsStepAfterRandom();
   TestRingsStepAcrossLimit();
+  TestRingsStepStrumsNextBlock();
   TestRingsStrumCommitsOnce();
   TestRingsIgnoresRandomSteps();
   TestRingsSilentTop();

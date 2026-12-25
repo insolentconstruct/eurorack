@@ -234,6 +234,8 @@ class RingsSynth {
   // of the strummer's hold-off.
   float random_pitch_;
   int inhibit_;
+  // A PITCH CV step was heard: the next block strums it.
+  bool step_due_;
   // The sounding note before the range limit, and PITCH, as last rendered: a
   // step is a move from them.
   float note_;
