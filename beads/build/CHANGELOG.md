@@ -61,6 +61,10 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 - **Processor now has five positions** on options page 3 FEEDBACK. Each is
   narrower, and Abyss moved down one: fully clockwise now selects Resonestor.
   A saved Abyss selection stays Abyss.
+- New option **Bandwidth**, stock by default: **Grains too** brings delay
+  mode's low-pass/high-pass to the grains, on the SIZE attenurandomizer while
+  SIZE CV is unpatched. The knob then no longer randomizes SIZE or pan; with
+  SIZE CV patched it works as stock (#413).
 - In delay mode, a clock patched into SEED sets the delay time with the
   SEED latch on Sync or Add too, as with it Off (#574). Before, they ran
   on DENSITY's free time. Only Ignore does that now. This changes how

@@ -96,7 +96,7 @@ const char* const kOptionNames[] = {
   "Manual delay (retired)",
   "Reverb decay",
   "TIME CV range",
-  "Reserved",
+  "Bandwidth",
   "Reserved",
   "Reserved",
   "Reverb full wet",

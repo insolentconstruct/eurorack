@@ -32,7 +32,7 @@
 # Every call's instruction count (not cycles) and every output block's hash
 # are recorded, so that two ELFs can be compared call by call.
 #
-#   transition_emu.py [--summary] ELF OUT.json [SCENARIO ...]
+#   transition_emu.py [--summary] [--profile FILE] ELF OUT.json [SCENARIO ...]
 #   transition_emu.py --compare BASE.json CANDIDATE.json
 #   transition_emu.py --compare-audio BASE.json CANDIDATE.json
 #   transition_emu.py --check ELF
@@ -64,6 +64,7 @@ REGIONS = (
 STOP = 0x0FF00000
 FLASH = 0x08000000
 PROFILE_ADDRESS = FLASH + 0x20400
+PROFILE_SIZE = 0x1000
 GPIOA_IDR = 0x58020010
 GPIOB_IDR = 0x58020410
 GPIOE_IDR = 0x58021010
@@ -80,7 +81,8 @@ FEATURE_PLAITS_BANK = 31
 # State bytes (settings.h asserts the layout).
 STATE_GAIN, STATE_GATE_OUTPUT, STATE_NO_AUTOSAVE, STATE_MONOPHONIC = 5, 6, 8, 9
 BUDGET = 200000000
-USAGE = '''usage: transition_emu.py [--summary] [--region BIN] ELF OUT.json [SCENARIO ...]
+USAGE = '''usage: transition_emu.py [--summary] [--region BIN] [--profile BIN]
+                         ELF OUT.json [SCENARIO ...]
        transition_emu.py --compare BASE.json CANDIDATE.json
        transition_emu.py --compare-audio BASE.json CANDIDATE.json
        transition_emu.py --check ELF
@@ -562,12 +564,12 @@ class Rig(object):
       raise RuntimeError('gesture had no effect: %s' % what)
 
 
-def boot_saved_clouds(image, region):
-  warm = Rig(image, region)
+def boot_saved_clouds(image, region, profile):
+  warm = Rig(image, region, profile)
   warm.set_feature(FEATURE_REVERB, 1)
   warm.m.call('_ZN5beads8Settings9SaveStateEv', image.address('settings'))
   storage = bytes(warm.m.uc.mem_read(0x081c0000, 0x40000))
-  r = Rig(image, region, storage=storage)
+  r = Rig(image, region, profile, storage)
   r.expect(r.ui_flag('clouds_style_'), 'saved Clouds reverb loaded')
   r.recording = True
   r.tick(350)
@@ -580,9 +582,9 @@ def boot_saved_clouds(image, region):
   return r
 
 
-def boot_freeze_gate(image, region):
+def boot_freeze_gate(image, region, profile):
   # A FREEZE gate high from power-up, nothing frozen saved (#467).
-  r = Rig(image, region)
+  r = Rig(image, region, profile)
   r.freeze_gate = True
   r.m.gpio[GPIOB_IDR] = 0xffff & ~(1 << 11)
   r.m.write_gpio()
@@ -782,14 +784,14 @@ SCENARIOS = (
 
 
 def run(arguments):
-  path, name, region = arguments
+  path, name, region, profile = arguments
   start = time.time()
   if name == 'saved_clouds':
-    r = boot_saved_clouds(Image(path), region)
+    r = boot_saved_clouds(Image(path), region, profile)
   elif name == 'freeze_boot':
-    r = boot_freeze_gate(Image(path), region)
+    r = boot_freeze_gate(Image(path), region, profile)
   else:
-    r = Rig(Image(path), region)
+    r = Rig(Image(path), region, profile)
     r.settle()
     dict(SCENARIOS)[name](r)
   phases = {}
@@ -980,6 +982,17 @@ def main(argv):
     i = argv.index('--region')
     region = open(argv[i + 1], 'rb').read()
     del argv[i:i + 2]
+  # A 4 KB profile block in place of the ELF's factory profile.
+  profile = None
+  if '--profile' in argv:
+    i = argv.index('--profile')
+    profile = open(argv[i + 1], 'rb').read()
+    del argv[i:i + 2]
+    # Any more would overwrite the code after the section.
+    if len(profile) != PROFILE_SIZE:
+      sys.stderr.write('The profile must be %d bytes, not %d\n' % (
+          PROFILE_SIZE, len(profile)))
+      return 2
   if len(argv) < 3:
     sys.stderr.write(USAGE)
     return 2
@@ -991,7 +1004,7 @@ def main(argv):
     MEMBERS['PlaitsVoice'] = ('model_', 'level_')
   image = Image(path)
   pool = multiprocessing.Pool(min(len(names), multiprocessing.cpu_count()))
-  results = pool.map(run, [(path, n, region) for n in names])
+  results = pool.map(run, [(path, n, region, profile) for n in names])
   for s in results:
     print('%-14s %12d instructions' % (s['name'], s['total']))
     for key, (n, low, high, total) in sorted(s['phases'].items()):
@@ -1001,6 +1014,7 @@ def main(argv):
   # A summary is for reading; full call lists are kept compact.
   json.dump({'elf_sha256': image.sha256, 'unicorn': unicorn.__version__,
              'region_sha256': region and hashlib.sha256(region).hexdigest(),
+             'profile_sha256': profile and hashlib.sha256(profile).hexdigest(),
              'scenarios': results}, open(out, 'w'), sort_keys=True,
             indent=1 if summary else None)
   return 0

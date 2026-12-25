@@ -1191,6 +1191,7 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control,
   gain_control.Init(float(sr), SoftClipping(media), reset_gain_control);
   normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
   event_delay.Init();
+  processor.ResetBandwidth();
 
   if (DedicatedProcessor(active_processor_mode)) {
     processor.ResetDelayTransition();
@@ -1348,6 +1349,7 @@ void Init() {
   processor.set_output_division(
       1 << settings.FeatureValue(FEATURE_OUTPUT_DIVISION));
   processor.set_reverb_on_grains(settings.FeatureValue(FEATURE_REVERB_INPUT));
+  processor.set_bandwidth(settings.FeatureValue(FEATURE_BANDWIDTH));
   // 0, the default, is the 2021/2024 grain stealing; 1 is the 2026 source's.
   const bool legacy_stealing = !settings.FeatureValue(FEATURE_GRAIN_STEALING);
   processor.set_legacy_stealing(legacy_stealing);

@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "9dd5e5dc4ba7b4dce5cec597ba9a8d9c5fbc73cb19c5886f8faafb500eb0ad2d",
+  "manifest_sha256": "9ad268c5db9c3bad4728b21c9c49c823cb7c53bc8b65d8eb01c428f25f79359c",
   "record_version": 1,
   "features": [
     {
@@ -1835,6 +1835,28 @@
       "default": 0,
       "factory": null,
       "touches_synth": true,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 56,
+      "name": "Bandwidth",
+      "values": [
+        "Delay only (stock)",
+        "Grains too"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": false,
       "cpu_cost": null,
       "saved": null
     },
