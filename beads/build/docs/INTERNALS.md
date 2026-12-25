@@ -937,7 +937,8 @@ and REVERB pulse, and the CV adds to Ring time's or the exact damping,
 held between 0 and 1. The next tap returns to FEEDBACK. Turning the
 resonator off, or a synth starting, returns the CV to FEEDBACK. It is not
 saved yet: a power cycle starts at FEEDBACK. The controls are updated once
-a millisecond. While the CV moves damping the audio callback still adds it
+a millisecond, and Q updates once per block, as in the MI Rings resonator
+core. While the CV moves damping the audio callback still adds it
 to FEEDBACK, as for destination 0; the resonator's block plays FEEDBACK at
 its knob value instead, so the paths without the resonator are unchanged.
 
