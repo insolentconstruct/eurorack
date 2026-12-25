@@ -7127,6 +7127,33 @@ void TestPagePreviewSeedLatchAndTimeScan() {
   PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 0;
 }
 
+// Previewing another Reverb character does not fade the dedicated engines.
+void TestDedicatedReverbPreview() {
+  test_checker.Start("TestDedicatedReverbPreview");
+  const ProcessorMode modes[] = { PROCESSOR_ABYSS, PROCESSOR_RESONESTOR };
+  for (int m = 0; m < 2; ++m) {
+    Rig r(false, false);
+    r.audio = 0x10000000;
+    PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 0;
+    PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 0;
+    settings.SetFeatureValue(FEATURE_PROCESSOR, modes[m]);
+    r.Settle();
+    OpenOptionsPage(&r, 1);
+    std::vector<int32_t> peaks;
+    r.peaks = &peaks;
+    // Stock to Clouds-style and back, shown live while the page is open.
+    const int knob[] = { 24000, 0 };
+    for (int i = 0; i < 2; ++i) {
+      PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = knob[i];
+      r.Tick(100, true);
+      CHECK(ui.options_.Value(FEATURE_REVERB) == (i ? 0 : REVERB_CLOUDS));
+      CHECK(ui.clouds_style() == !i);
+    }
+    r.peaks = NULL;
+    CHECK(*std::min_element(peaks.begin(), peaks.end()) > (1 << 24));
+  }
+}
+
 void AbyssMixes(float cv, float* mix);
 
 float AbyssMix(Ui::MixParameter parameter, float cv) {
@@ -8276,6 +8303,7 @@ int main() {
   TestResonestorButtonAndJack();
   TestResonestorNotice();
   TestDedicatedSeedLed();
+  TestDedicatedReverbPreview();
   TestResonestorRandom();
   TestResonestorHeldPitch();
   TestResonestorReplug();

@@ -85,8 +85,9 @@ class Resonestor {
   // trigger (the SEED jack), notice and freeze are per sample. A rising
   // trigger, or a button press, plays a burst and changes voice. notice is
   // set from the sample a pluck is asked for up to the one before it lands.
-  // Comb coefficients are computed for the voices and tunings that sound, at
-  // most twice per voice in a call.
+  // Comb coefficients are computed for the voices and tunings that sound: at
+  // most twice per voice in a call, and again for each pluck that draws a new
+  // pitch or chord.
   void Process(const Controls& controls, const bool* trigger,
       const bool* notice, const bool* freeze, const FloatFrame* in,
       FloatFrame* out, size_t size);
@@ -157,8 +158,7 @@ class Resonestor {
   bool button_;
   bool freeze_;
   bool pluck_;
-  // In this call: a bit per voice configured, then one per voice drawn.
-  uint8_t configured_;
+  uint8_t configured_;  // A bit per voice, in this call.
 #ifdef TEST
   int configurations_;
   int clamped_;

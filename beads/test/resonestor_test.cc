@@ -1471,7 +1471,35 @@ void TestHeldEdgeCost() {
     }
   }
   printf("held edges: %d setups a block at most\n", most);
-  CHECK(most <= 4);
+  // Six plucks in 12 samples, each with its own draw, on top of the four.
+  CHECK(most <= 10);
+}
+
+// Two plucks of one voice in one block: each draws its own settings.
+void TestDrawEveryPluck() {
+  test_checker.Start("TestDrawEveryPluck");
+  Resonestor r;
+  Random::Seed(1);
+  r.Init(&storage[1], 48000.0f);
+  // Before any pluck the burst comb's four-point read is inside its line.
+  CHECK(r.burst_comb() * 300.0f + 3.0f <= 300.0f);
+  Resonestor::Controls c = Defaults();
+  c.random[Resonestor::RANDOM_PITCH].base = 0.0f;
+  c.random[Resonestor::RANDOM_PITCH].attenuverter = -1.0f;
+  FloatFrame in[12] = { };
+  FloatFrame out[12];
+  bool trigger[12] = { };
+  bool freeze[12];
+  const bool notice[12] = { };
+  std::fill(&freeze[0], &freeze[12], true);
+  r.Process(c, trigger, notice, freeze, in, out, 12);
+  Resonestor::Trace trace[12];
+  r.set_trace(trace);
+  trigger[1] = trigger[4] = true;
+  r.Process(c, trigger, notice, freeze, in, out, 12);
+  r.set_trace(NULL);
+  const int v = r.voice();
+  CHECK(fabsf(trace[1].tap[0][v] - trace[4].tap[0][v]) > 1.0f);
 }
 
 // From Init and after every block, every tap and ramp stays in its line.
@@ -1650,6 +1678,7 @@ int main(void) {
   TestRampTaps();
   TestHeldPluck();
   TestHeldEdgeCost();
+  TestDrawEveryPluck();
   TestRamps();
   TestSpread();
   TestSweep();

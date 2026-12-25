@@ -225,7 +225,7 @@ Switching to Abyss or Resonestor, or between Granular and Spectral, clears the r
 
 Two voices of four tuned comb filters, from Matthias Puech's Parasites firmware for Clouds. Play it from outside, or pluck it with **SEED**.
 
-Each pulse in the **SEED** input, or press of the button, plays a burst of noise into the combs and moves to the other voice, so the last chord rings on under the new one. The voice it moves to fades out over 2.5 ms and starts clean, keeping nothing of its old note. The audio inputs, summed to mono, ring the voice that is playing.
+Each pulse in the **SEED** input, or press of the button, plays a burst of noise into the combs and moves to the other voice, so the last chord rings on under the new one. The voice it moves to fades out over 2.5 ms and starts clean, keeping nothing of its old note. Plucks under 2.5 ms apart cut the previous tail short, without a click. The audio inputs, summed to mono, ring the voice that is playing.
 
 | Control | Effect |
 |---|---|

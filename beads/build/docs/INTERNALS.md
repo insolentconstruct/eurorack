@@ -969,8 +969,9 @@ with these changes:
   voice keeps its pitch and chord.
 - The SEED button and the SEED input each pluck on their own rising edges.
 - Comb coefficients are computed at most twice per voice in a block, however
-  many edges split it: once with the tuning held for a delayed pulse, once
-  with the new one.
+  many edges split it (once with the tuning held for a delayed pulse, once
+  with the new one), and again for each further pluck in the block that draws
+  a new pitch or chord.
 - SEED is delayed by 2.5 ms as in Granular, and each SEED and FREEZE edge
   within an audio block counts.
 - The loop is linear and passive. Parasites' soft limiter and high-pass in
@@ -1000,6 +1001,9 @@ with these changes:
   targets, and no comb feeds back a sample from before. The burst comb and the
   scatter line are shared by the voices and keep their history, as in
   Parasites.
+- Known limit: plucks under 2.5 ms apart (or FREEZE released during the
+  notice) cut the previous tail before its fade ends. The output does not
+  step: what the voice was playing decays over a few milliseconds instead.
 - DRY/WET, which Parasites does not have here, ramps over the block.
 - PITCH, SIZE, SHAPE and TIME have their attenurandomizers, which Parasites
   does not: one draw each at a pluck, kept per voice as an offset on the knob

@@ -111,7 +111,7 @@ void Resonestor::Init(float* buffer, float sample_rate) {
   spread_amount_ = 0.0f;
   stereo_ = 0.0f;
   burst_time_ = 0.0f;
-  burst_comb_ = 1.0f;
+  burst_comb_ = 1.0f - kMinBurst;
   burst_duration_ = 0.0f;
   mix_ = 0.0f;
   trigger_ = button_ = freeze_ = pluck_ = false;
@@ -217,8 +217,7 @@ void Resonestor::SetControls(
   if (froze) {
     voice_ = !voice_;
   }
-  if (pluck_ && !(configured_ & (4 << voice_))) {
-    configured_ |= 4 << voice_;
+  if (pluck_) {
     offset_[voice_][RANDOM_PITCH] =
         Draw(controls.random[RANDOM_PITCH], 24.0f, false);
     for (int i = RANDOM_CHORD; i < RANDOM_LAST; ++i) {
