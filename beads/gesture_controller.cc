@@ -50,6 +50,7 @@ void GestureController::Init(Ui* ui, Settings* settings) {
   ui_->processor_busy_ = false;
   ui_->processor_cue_pending_ = false;
   cue_ = plaits_bank_cues_[0];
+  manual_delay_requested_ = false;
   trim_flag_ = false;
   self_play_requested_ = false;
   state_saved_ = false;
@@ -299,6 +300,12 @@ bool GestureController::DoAction(uint8_t slot) {
     if (settings_->profile().adjustable(feature)) {
       state->monophonic_mode = !state->monophonic_mode;
       state_saved_ = settings_->SaveState();
+    }
+    return true;
+  } else if (feature == FEATURE_MANUAL_DELAY) {
+    if (!ui_->synth_mode_ && ui_->processor_mode() == PROCESSOR_GRANULAR) {
+      manual_delay_requested_ = !manual_delay_requested_;
+      ShowCue(kOptionColors[manual_delay_requested_ ? 1 : 0], PULSE_STEADY);
     }
     return true;
   } else if (feature == FEATURE_TRIM) {

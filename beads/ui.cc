@@ -536,11 +536,18 @@ void Ui::UpdateLeds() {
               ? int(Processor::MEDIA_CLEAN_TAPE) : int(state.media)];
           const float brightness = overwrite_reserve_ * \
               (state.monophonic_mode ? 0.5f : 1.0f);
-          leds_.set_media(media_color, brightness);
+          // A chord that latched the delay breathes [A], as a latched SEED
+          // breathes its LED.
+          float breath = 1.0f;
+          if (gestures_.manual_delay_requested() && !synth_mode_ &&
+              active_processor_ == PROCESSOR_GRANULAR) {
+            breath = float((triangle * 3 >> 2) + 64) / 255.0f;
+          }
+          leds_.set_media(media_color, brightness * breath);
           if (led_features && settings_->FeatureValue(FEATURE_PITCH_NOTCH) &&
               pitch_on_notch_) {
             const Leds::Color cue = { 0, 0, 255 };
-            leds_.set_media(cue);
+            leds_.set_media(cue, breath);
           }
           if (led_features && settings_->FeatureValue(FEATURE_DELAY_CUE) &&
               delay_cue_active_ &&
