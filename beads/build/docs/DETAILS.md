@@ -190,6 +190,8 @@ Stock settings and calibration carry over, and so do RC1's Drizzlet options, exc
 
 Known limits:
 
+- A save that runs while [M] is still held after a knob edit, the retry of a refused save included, can store the ASSIGN setting before it is finished. It is always a whole route, never a mix of two.
+- A save refused at [M]'s release for low voltage is retried once. If the voltage dips again during that retry, [A] blinks and the old route returns after a power cycle, unless another save comes first.
 - Switching to stock or Tuneup and back: Drizzlet's options can reset or revert to an older copy, and an ASSIGN destination chosen in the other firmware can be replaced by your earlier Drizzlet choice. Calibration is not at risk.
 
 ## Reset and recovery
