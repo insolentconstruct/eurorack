@@ -12,7 +12,7 @@ Features marked **Hygrostat** have no control on the standard release: you choos
 |---|---|
 | **Grains** | [Pitch scale](#pitch-scale) · [Random pitch steps](#random-pitch-steps) · [Attacks](#attacks) · [Stereo width](#stereo-width) · [Diffusion](#diffusion) · [Monophonic grains](#monophonic-grains) · [Buffer trim](#buffer-trim) · [Frozen feedback](#frozen-feedback) |
 | **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
-| **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
+| **Delay** | [Delay mode](#delay-mode) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
 | **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#rings) |
 | **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb full wet](#reverb-full-wet) · [Reverb input](#reverb-input) |
 | **Levels** | [Mix law](#mix-law) · [Limiter](#limiter) · [Input gain](#input-gain) · [Synth output level](#synth-output-level) |
@@ -169,10 +169,6 @@ With OUT R set to gates, in Granular, Spectral and the synths, a gate for a grai
 * **Disabled** keeps playing grains there.
 * **Wide/smooth filter** is Auto with a gentler delay filter, and a wide neutral zone around 12 o'clock on the **SIZE** attenurandomizer.
 
-### Manual delay toggle
-
-**Hygrostat.** Switches between grains and delay with a button gesture instead of the **SIZE** knob, which then only sets the grain size. Beads always starts with grains.
-
 ### Delay time
 
 **Hygrostat.** Moving **DENSITY** normally bends the pitch of the repeats, like changing the speed of a tape. **Crossfade** waits for the knob to stop, then fades to the new delay time with no change of pitch. It applies when the delay time is set by the knob, not by a clock or by tapping.
@@ -291,6 +287,9 @@ While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. W
 | **SIZE** | BRIGHTNESS |
 | **SHAPE** | POSITION |
 | **DRY/WET** | DAMPING |
+| **PITCH** | The note; C3 at noon with no CV |
+
+The attenurandomizer of **PITCH** draws a new random pitch with each strum, and every voice keeps its own. Those of **TIME**, **SIZE** and **SHAPE** move their settings slowly and at random; with a CV patched, only counter-clockwise.
 
 **FREEZE** holds the longest decay. In the string synth, notes keep sounding while FREEZE is held, and after release they keep sounding if **DRY/WET** is near fully CW. You can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
 

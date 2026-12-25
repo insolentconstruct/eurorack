@@ -47,6 +47,7 @@
 #include "beads/dsp/rings_synth.h"
 #undef private
 #include "beads/test/rings_core_host.h"
+#include "beads/test/goertzel.h"
 #include "beads/test/test_checker.h"
 
 using namespace beads;
@@ -178,7 +179,7 @@ void TestControlMapping() {
   synth.Init();
   RingsSynthControls c;
   synth.ComputeControls(
-      0.0f, 1.0f, 1.2f, -0.1f, 0.5f, false, false, false, false, &c);
+      0.0f, 1.0f, 1.2f, -0.1f, 0.5f, false, false, false, &c);
   CHECK(c.patch.structure == kRingsMaxStructure);
   CHECK(c.patch.brightness == 1.0f);
   CHECK(c.patch.position == 0.0f);
@@ -189,39 +190,39 @@ void TestControlMapping() {
   CHECK(c.performance_state.chord == kNumChords - 1);
   // FREEZE holds the longest decay the resonator's Q table reaches (#468).
   synth.ComputeControls(
-      0.0f, 0.5f, 0.5f, 0.5f, 0.2f, true, false, false, false, &c);
+      0.0f, 0.5f, 0.5f, 0.5f, 0.2f, true, false, false, &c);
   CHECK(c.patch.damping == kRingsMaxDamping);
   synth.ComputeControls(
-      0.0f, 0.5f, 0.5f, 0.5f, 1.2f, false, false, false, false, &c);
+      0.0f, 0.5f, 0.5f, 0.5f, 1.2f, false, false, false, &c);
   CHECK(c.patch.damping == kRingsMaxDamping);
   // The pitch stays inside Rings' own reach.
   synth.ComputeControls(
-      200.0f, 0.5f, 0.5f, 0.5f, 0.2f, false, false, false, false, &c);
+      200.0f, 0.5f, 0.5f, 0.5f, 0.2f, false, false, false, &c);
   CHECK(c.performance_state.tonic + c.performance_state.note ==
       kRingsHighestNote);
   synth.ComputeControls(
-      -200.0f, 0.5f, 0.5f, 0.5f, 0.2f, false, false, false, false, &c);
+      -200.0f, 0.5f, 0.5f, 0.5f, 0.2f, false, false, false, &c);
   CHECK(c.performance_state.tonic + c.performance_state.note ==
       kRingsLowestNote);
   synth.ComputeControls(
-      7.0f, 0.5f, 0.5f, 0.5f, 0.2f, false, false, false, false, &c);
+      7.0f, 0.5f, 0.5f, 0.5f, 0.2f, false, false, false, &c);
   CHECK(c.performance_state.note == 7.0f);
 
   // Chords: Rings' 0.1 hysteresis between the eleven steps.
   synth.ComputeControls(
-      0.0f, 0.0f, 0.5f, 0.5f, 0.5f, false, false, false, false, &c);
+      0.0f, 0.0f, 0.5f, 0.5f, 0.5f, false, false, false, &c);
   CHECK(c.performance_state.chord == 0);
   synth.ComputeControls(
-      0.0f, 0.059f, 0.5f, 0.5f, 0.5f, false, false, false, false, &c);
+      0.0f, 0.059f, 0.5f, 0.5f, 0.5f, false, false, false, &c);
   CHECK(c.performance_state.chord == 0);
   synth.ComputeControls(
-      0.0f, 0.061f, 0.5f, 0.5f, 0.5f, false, false, false, false, &c);
+      0.0f, 0.061f, 0.5f, 0.5f, 0.5f, false, false, false, &c);
   CHECK(c.performance_state.chord == 1);
   synth.ComputeControls(
-      0.0f, 0.041f, 0.5f, 0.5f, 0.5f, false, false, false, false, &c);
+      0.0f, 0.041f, 0.5f, 0.5f, 0.5f, false, false, false, &c);
   CHECK(c.performance_state.chord == 1);
   synth.ComputeControls(
-      0.0f, 0.039f, 0.5f, 0.5f, 0.5f, false, false, false, false, &c);
+      0.0f, 0.039f, 0.5f, 0.5f, 0.5f, false, false, false, &c);
   CHECK(c.performance_state.chord == 0);
 
   // FEEDBACK: twelve zones, models then FX; the idle core keeps its own.
@@ -269,7 +270,7 @@ void TestFullDamping() {
       void* core = ram.Build();
       RingsSynthControls c;
       synth.ComputeControls(0.0f, 0.4f, 0.5f, 0.5f, 1.0f, sustain, false,
-                            false, false, &c);
+                            false, &c);
       CHECK(c.patch.damping < 1.0f);
       CHECK(HostConfigure(core, &t, &c, true));
       float peak = 0.0f;
@@ -284,65 +285,6 @@ void TestFullDamping() {
         }
       }
       CHECK(peak > 0.001f);
-    }
-  }
-}
-
-// One block through the core's strummer; returns whether it strummed.
-bool Strum(RingsSynth* synth, void* core, float pitch, bool trigger,
-           bool seed_patched, bool pitch_patched) {
-  RingsSynthControls c;
-  synth->ComputeControls(pitch, 0.4f, 0.5f, 0.5f, 0.5f, false, trigger,
-                         seed_patched, pitch_patched, &c);
-  float out[kRingsBlockSize];
-  float aux[kRingsBlockSize];
-  HostRender(core, &c, out, aux, kRingsBlockSize);
-  return c.performance_state.strum;
-}
-
-void TestStrumPrecedence() {
-  test_checker.Start("TestStrumPrecedence");
-  // Rings' strummer inhibits strums for 10 ms after one: 40 blocks of 12.
-  const int inhibit = 40;
-  for (int core_type = 0; core_type < RINGS_CORE_LAST; ++core_type) {
-    for (int seed_patched = 0; seed_patched < 2; ++seed_patched) {
-      for (int pitch_patched = 0; pitch_patched < 2; ++pitch_patched) {
-        Ram ram(0);
-        void* core = ram.Build();
-        RingsSynth synth;
-        synth.Init();
-        RingsSynthControls c;
-        synth.ComputeControls(0.0f, 0.4f, 0.5f, 0.5f, 0.5f, false, false,
-                              seed_patched, pitch_patched, &c);
-        const RingsSynthTarget first = Target(core_type, 0, 1, 0);
-        HostConfigure(core, &first, &c, true);
-        // Settle the strummer's previous note.
-        for (int i = 0; i < 2 * inhibit; ++i) {
-          Strum(&synth, core, 0.0f, false, seed_patched, pitch_patched);
-        }
-        // A PITCH step strums only with PITCH patched and SEED unpatched.
-        const bool step = Strum(&synth, core, 7.0f, false, seed_patched,
-                                pitch_patched);
-        CHECK(step == (pitch_patched && !seed_patched));
-        for (int i = 0; i < 2 * inhibit; ++i) {
-          CHECK(!Strum(&synth, core, 7.0f, false, seed_patched,
-                       pitch_patched));
-        }
-        // A trigger strums whatever is patched; with a step, once.
-        CHECK(Strum(&synth, core, 7.0f, true, seed_patched, pitch_patched));
-        for (int i = 0; i < inhibit; ++i) {
-          CHECK(!Strum(&synth, core, i == 5 ? 0.0f : 7.0f, i == 10,
-                       seed_patched, pitch_patched));
-        }
-        CHECK(Strum(&synth, core, 12.0f, true, seed_patched, pitch_patched));
-        for (int i = 0; i < inhibit - 1; ++i) {
-          CHECK(!Strum(&synth, core, 12.0f, false, seed_patched,
-                       pitch_patched));
-        }
-        CHECK(!Strum(&synth, core, 12.0f, true, seed_patched, pitch_patched));
-        // Past the inhibit, the next trigger plays.
-        CHECK(Strum(&synth, core, 12.0f, true, seed_patched, pitch_patched));
-      }
     }
   }
 }
@@ -419,13 +361,13 @@ void TestPitchBound() {
         RingsSynthControls c;
         const float pitch = extreme ? 500.0f : -500.0f;
         synth.ComputeControls(pitch, 0.9f, 1.0f, 0.5f, 0.5f, false, true,
-                              false, true, &c);
+                              true, &c);
         HostConfigure(core, &t, &c, true);
         for (int b = 0; b < 50; ++b) {
           float out[kRingsBlockSize];
           float aux[kRingsBlockSize];
           synth.ComputeControls(pitch, float(b % 11) / 10.0f, 1.0f, 0.5f,
-                                0.5f, false, b % 10 == 0, false, true, &c);
+                                0.5f, false, b % 10 == 0, true, &c);
           HostRender(core, &c, out, aux, kRingsBlockSize);
           for (size_t i = 0; i < kRingsBlockSize; ++i) {
             CHECK(std::isfinite(out[i]) && std::isfinite(aux[i]));
@@ -500,6 +442,529 @@ void TestRingsPitchHysteresis() {
     }
     CHECK(fabsf(rendered_note - root - notes[i]) < 1e-4f);
   }
+}
+
+// The notes and strum of one rendered block; the strummer's choice.
+static bool rendered_strum;
+
+void StrumRender(void* context, RingsSynthControls* controls, float* out,
+                 float* aux, size_t size) {
+  NoteRender(context, controls, out, aux, size);
+  rendered_strum = controls->performance_state.strum;
+}
+
+// PITCH's attenurandomizer draws one offset per strum, as for a Plaits note;
+// PITCH CV stays 1V/O and Pitch scale snaps the sum.
+void TestRingsRandomPitch() {
+  test_checker.Start("TestRingsRandomPitch");
+  static uint16_t reverb_buffer[32768];
+  Processor::MixParameters mix;
+  memset(&mix, 0, sizeof(mix));
+  ModulatedParameter density;
+  memset(&density, 0, sizeof(density));
+  density.base = 0.5f;
+  bool freeze[kRingsBlockSize];
+  std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+  stmlib::GateFlags low[kRingsBlockSize];
+  stmlib::GateFlags edge[kRingsBlockSize];
+  std::fill(&low[0], &low[kRingsBlockSize], stmlib::GATE_FLAG_LOW);
+  std::fill(&edge[0], &edge[kRingsBlockSize], stmlib::GATE_FLAG_HIGH);
+  edge[0] = stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING;
+  FloatFrame out[kRingsBlockSize];
+
+  // Knob at noon, clockwise and counter-clockwise; unpatched and patched.
+  const float amounts[3] = { 0.0f, 1.0f, -1.0f };
+  for (int a = 0; a < 3; ++a) {
+    for (int patched = 0; patched < 2; ++patched) {
+      for (int scale = 0; scale < 2; ++scale) {
+        Ram ram(0);
+        RingsSynth synth;
+        synth.Init(reverb_buffer);
+        synth.set_entries(&HostInit, &HostConfigure, &StrumRender);
+        synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+        synth.set_pitch_scale(scale ? PITCH_SCALE_CHROMATIC : PITCH_SCALE_OFF);
+        Parameters p;
+        memset(&p, 0, sizeof(p));
+        p.time.base = p.size.base = p.shape.base = 0.5f;
+        p.pitch.base = 3.0f;
+        p.pitch.attenuverter = amounts[a];
+        p.pitch.has_cv = patched;
+        p.pitch.cv = patched ? 4.0f : 0.0f;
+        const float root = patched ? 7.0f : 3.0f;
+        float held = root;
+        int changed = 0;
+        stmlib::Random::Seed(1);
+        for (int strum = 0; strum < 8; ++strum) {
+          for (int b = 0; b < 60; ++b) {
+            synth.Render(SEED_BUTTON_STATE_OFF, b ? low : edge, freeze,
+                Synth::RESOLUTION_16_BIT, density, p, mix, out,
+                kRingsBlockSize);
+            CHECK(rendered_strum == !b);
+            if (!b) {
+              changed += fabsf(rendered_note - held) > 0.01f;
+              held = rendered_note;
+            } else {
+              CHECK(rendered_note == held);
+            }
+          }
+          CHECK(!scale || held == floorf(held));
+        }
+        CHECK(a ? changed >= 6 : changed == 0 && held == root);
+      }
+    }
+  }
+
+  // SEED unpatched: a drawn offset is not a PITCH step, so nothing strums
+  // itself, and a real step strums once.
+  Ram ram(0);
+  RingsSynth synth;
+  synth.Init(reverb_buffer);
+  synth.set_entries(&HostInit, &HostConfigure, &StrumRender);
+  synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+  Parameters p;
+  memset(&p, 0, sizeof(p));
+  p.time.base = p.size.base = p.shape.base = 0.5f;
+  p.pitch.attenuverter = 1.0f;
+  p.pitch.has_cv = true;
+  stmlib::Random::Seed(1);
+  int strums = 0;
+  float before = 0.0f;
+  for (int b = 0; b < 800; ++b) {
+    p.pitch.cv = b < 100 ? 0.0f : (b < 450 ? 5.0f : 12.0f);
+    synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+        Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+    strums += rendered_strum;
+    if (b == 449) {
+      before = rendered_note - 5.0f;
+    }
+  }
+  // The first block (the strummer's own first note) and the two steps.
+  CHECK(strums == 3);
+  CHECK(fabsf(before) > 0.01f && fabsf(rendered_note - 12.0f - before) > 0.01f);
+}
+
+// The patch the core last received.
+static rings::Patch rendered_patch;
+
+void PatchRender(void* context, RingsSynthControls* controls, float* out,
+                 float* aux, size_t size) {
+  rendered_patch = controls->patch;
+  StrumRender(context, controls, out, aux, size);
+}
+
+// A synth over a fresh core at noon, and one block of it. SEED is a press of
+// the button when unpatched and an edge in its cable when patched.
+struct Player {
+  Player() : ram(0) {
+    static uint16_t reverb_buffer[32768];
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    memset(&p, 0, sizeof(p));
+    p.time.base = p.size.base = p.shape.base = 0.5f;
+    memset(&density, 0, sizeof(density));
+    density.base = 0.5f;
+    memset(&mix, 0, sizeof(mix));
+    mix.dry_wet = 0.5f;
+  }
+  bool Block(float pitch, bool trigger, bool seed_patched) {
+    stmlib::GateFlags gates[kRingsBlockSize];
+    std::fill(&gates[0], &gates[kRingsBlockSize], stmlib::GATE_FLAG_LOW);
+    if (trigger) {
+      gates[0] = stmlib::GATE_FLAG_HIGH | stmlib::GATE_FLAG_RISING;
+    }
+    bool freeze[kRingsBlockSize];
+    std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+    (p.pitch.has_cv ? p.pitch.cv : p.pitch.base) = pitch;
+    FloatFrame out[kRingsBlockSize];
+    synth.Render(
+        trigger && !seed_patched ? SEED_BUTTON_STATE_ON
+                                 : SEED_BUTTON_STATE_OFF,
+        seed_patched ? gates : NULL, freeze, Synth::RESOLUTION_16_BIT,
+        density, p, mix, out, kRingsBlockSize);
+    return rendered_strum;
+  }
+  Ram ram;
+  RingsSynth synth;
+  Parameters p;
+  ModulatedParameter density;
+  Processor::MixParameters mix;
+};
+
+void TestStrumPrecedence() {
+  test_checker.Start("TestStrumPrecedence");
+  // Rings' strummer inhibits strums for 10 ms after one: 40 blocks of 12.
+  const int inhibit = 40;
+  for (int seed_patched = 0; seed_patched < 2; ++seed_patched) {
+    for (int pitch_patched = 0; pitch_patched < 2; ++pitch_patched) {
+      Player s;
+      s.p.pitch.has_cv = pitch_patched;
+      // Settle the strummer's first note.
+      for (int i = 0; i < 2 * inhibit; ++i) {
+        s.Block(0.0f, false, seed_patched);
+      }
+      // A PITCH step strums only with PITCH patched and SEED unpatched.
+      const bool step = s.Block(7.0f, false, seed_patched);
+      CHECK(step == (pitch_patched && !seed_patched));
+      for (int i = 0; i < 2 * inhibit; ++i) {
+        CHECK(!s.Block(7.0f, false, seed_patched));
+      }
+      // A trigger strums whatever is patched; with a step, once.
+      CHECK(s.Block(7.0f, true, seed_patched));
+      for (int i = 0; i < inhibit; ++i) {
+        CHECK(!s.Block(i == 5 ? 0.0f : 7.0f, i == 10, seed_patched));
+      }
+      CHECK(s.Block(12.0f, true, seed_patched));
+      for (int i = 0; i < inhibit - 1; ++i) {
+        CHECK(!s.Block(12.0f, false, seed_patched));
+      }
+      CHECK(!s.Block(12.0f, true, seed_patched));
+      s.Block(12.0f, false, seed_patched);
+      // Past the inhibit, the next trigger plays.
+      CHECK(s.Block(12.0f, true, seed_patched));
+    }
+  }
+}
+
+// TIME, SIZE and SHAPE keep following their CV between strums with the
+// attenurandomizer counter-clockwise: nothing at 0 V, then it moves.
+void TestRingsCvBetweenStrums() {
+  test_checker.Start("TestRingsCvBetweenStrums");
+  Player s;
+  RandomizedParameter* knobs[3] = { &s.p.time, &s.p.size, &s.p.shape };
+  for (int k = 0; k < 3; ++k) {
+    knobs[k]->attenuverter = -1.0f;
+    knobs[k]->has_cv = true;
+  }
+  stmlib::Random::Seed(1);
+  CHECK(s.Block(0.0f, true, false));
+  for (int b = 0; b < 100; ++b) {
+    CHECK(!s.Block(0.0f, false, false));
+    CHECK(rendered_patch.structure == 0.5f);
+    CHECK(rendered_patch.brightness == 0.5f);
+    CHECK(rendered_patch.position == 0.5f);
+  }
+  for (int k = 0; k < 3; ++k) {
+    knobs[k]->cv = 0.3f;
+  }
+  int moved[3] = { 0, 0, 0 };
+  for (int b = 0; b < 100; ++b) {
+    CHECK(!s.Block(0.0f, false, false));
+    moved[0] += rendered_patch.structure != 0.5f;
+    moved[1] += rendered_patch.brightness != 0.5f;
+    moved[2] += rendered_patch.position != 0.5f;
+  }
+  CHECK(moved[0] > 90 && moved[1] > 90 && moved[2] > 90);
+}
+
+// A PITCH step strums at the low limit too, where the drawn offset clamps
+// both notes to the same one, and its note draws before it is played.
+void TestRingsPitchStep() {
+  test_checker.Start("TestRingsPitchStep");
+  Player s;
+  s.p.pitch.has_cv = true;
+  s.p.pitch.attenuverter = 1.0f;
+  stmlib::Random::Seed(1);
+  int strums = 0;
+  int clamped = 0;
+  float note = 0.0f;
+  for (int b = 0; b < 3100; ++b) {
+    const bool strum = s.Block(b % 200 < 100 ? -48.0f : -47.0f, false, false);
+    strums += strum;
+    CHECK(strum == !(b % 100));
+    if (strum) {
+      note = rendered_note;
+      clamped += note == kRingsLowestNote - kRingsRootNote;
+    }
+    // A step under 0.4 semitone would not change a clamped note; unclamped
+    // ones move with the CV only.
+    CHECK(rendered_note == note);
+  }
+  CHECK(strums == 31);
+  CHECK(clamped > 3);
+}
+
+// The power of a first strum's 100 ms in the modal resonator, and its note.
+static double StrumPower(PitchScale scale, float base, float attenuverter,
+    uint32_t seed, float* note) {
+  Player s;
+  s.synth.set_pitch_scale(scale);
+  s.p.pitch.attenuverter = attenuverter;
+  stmlib::Random::Seed(seed);
+  double power = 0.0;
+  for (int b = 0; b < 400; ++b) {
+    s.Block(base, !b, true);
+    for (size_t i = 0; i < kRingsBlockSize; ++i) {
+      power += last_out[i] * last_out[i] + last_aux[i] * last_aux[i];
+    }
+  }
+  *note = rendered_note;
+  return power;
+}
+
+// A known limit: a random pitch that reaches the top of the range, on a
+// built-in and a custom scale, strums silently; at +72 the strum sounds.
+void TestRingsSilentTop() {
+  test_checker.Start("TestRingsSilentTop");
+  PitchScaleDefinition custom = { };
+  custom.id = PITCH_SCALE_FIFTHS;
+  custom.size = 1;
+  custom.period = 23.0f;
+  for (int c = 0; c < 2; ++c) {
+    if (c) {
+      ConfigurePitchScales(&custom, 1, true);
+    }
+    const PitchScale scale = c ? PITCH_SCALE_FIFTHS : PITCH_SCALE_MAJOR;
+    float note;
+    const double normal = StrumPower(scale, 72.0f, 0.0f, 1, &note);
+    CHECK(normal > 0.01);
+    double top = -1.0;
+    for (uint32_t i = 1; i <= 64 && top < 0.0; ++i) {
+      const double power = StrumPower(
+          scale, 72.0f, 1.0f, i * 2654435761u, &note);
+      if (note == kRingsHighestNote - kRingsRootNote) {
+        top = power;
+      }
+    }
+    CHECK(top >= 0.0 && top < 1e-9 * normal);
+  }
+  ConfigurePitchScales(NULL, 0, false);
+}
+
+// A voice rebuild forgets both quantizers' notes with the strummer's: the
+// first PITCH note after it strums and sounds as after power-up.
+void TestRingsReentryStrum() {
+  test_checker.Start("TestRingsReentryStrum");
+  for (int rebuilt = 0; rebuilt < 2; ++rebuilt) {
+    Player s;
+    s.p.pitch.has_cv = true;
+    s.synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+    if (rebuilt) {
+      CHECK(!s.Block(69.0f, false, false));
+      s.synth.InitVoices(s.ram.bytes, CoreSize(), NULL, 0.0f);
+    }
+    // Within 1/16 semitone past 69's midpoint: held if 69 is remembered.
+    CHECK(s.Block(69.54f, false, false));
+    CHECK(rendered_note == 70.0f);
+  }
+}
+
+// As stock Rings' Part, a strum's new note retunes the voice it takes while
+// that voice still rings: at once in one voice, when the voices wrap in two.
+void TestRingsStrumRetunesVoice() {
+  test_checker.Start("TestRingsStrumRetunesVoice");
+  const size_t kWindow = 400;
+  static float window[2][kWindow * kRingsBlockSize];
+  for (int polyphony = 1; polyphony <= 2; ++polyphony) {
+    for (int random = 0; random < 2; ++random) {
+      Player s;
+      s.p.pitch.attenuverter = random;
+      s.mix.dry_wet = 1.0f;  // The longest damping.
+      s.synth.set_polyphony(polyphony);
+      s.synth.InitVoices(s.ram.bytes, CoreSize(), NULL, 0.0f);
+      stmlib::Random::Seed(1);
+      float first = 0.0f;
+      float tail = 0.0f;
+      for (int strum = 0; strum < 3; ++strum) {
+        for (size_t b = 0; b < kWindow; ++b) {
+          CHECK(s.Block(0.0f, !b, true) == !b);
+          for (size_t i = 0; i < kRingsBlockSize; ++i) {
+            window[0][b * kRingsBlockSize + i] = last_out[i];
+            window[1][b * kRingsBlockSize + i] = last_aux[i];
+          }
+        }
+        if (!strum) {
+          first = rendered_note;
+        } else {
+          CHECK(random ? fabsf(rendered_note - first) > 2.0f
+                       : rendered_note == first);
+        }
+        // The power left at the first note's frequency.
+        const float frequency = 440.0f / kSynthSampleRate * powf(
+            2.0f, (first + kRingsRootNote - 69.0f) / 12.0f);
+        float power = 0.0f;
+        for (int c = 0; c < 2; ++c) {
+          power += Goertzel(window[c], kWindow * kRingsBlockSize, frequency);
+        }
+        if (!strum) {
+          tail = power;
+        } else if (random && (polyphony == 1 || strum == 2)) {
+          CHECK(power < 0.2f * tail);  // Its voice took the new note.
+        } else {
+          CHECK(power > 0.5f * tail);
+        }
+      }
+    }
+  }
+}
+
+// A known limit: a snap past either end of Rings' range plays the limit, off
+// the scale. PITCH sweeps across each end of each built-in scale.
+void TestRingsPitchScaleRange() {
+  test_checker.Start("TestRingsPitchScaleRange");
+  const float ends[2] = {
+      kRingsLowestNote - kRingsRootNote, kRingsHighestNote - kRingsRootNote };
+  // The worst distance from the scale in semitones, bottom and top.
+  const float limit[PITCH_SCALE_LAST - 1][2] = {
+    { 0.41f, 0.33f }, { 0.59f, 0.33f }, { 0.59f, 0.33f },
+    { 0.59f, 0.33f }, { 0.59f, 0.33f }, { 0.59f, 0.33f },
+    { 0.65f, 0.39f }, { 0.61f, 0.35f }, { 0.61f, 0.35f },
+  };
+  for (int scale = PITCH_SCALE_CHROMATIC; scale < PITCH_SCALE_LAST; ++scale) {
+    const PitchScale s = static_cast<PitchScale>(scale);
+    float worst[2] = { 0.0f, 0.0f };
+    for (int end = 0; end < 2; ++end) {
+      Player player;
+      player.synth.set_pitch_scale(s);
+      for (int i = -2400; i <= 2400; ++i) {
+        player.Block(ends[end] + 0.01f * i, false, false);
+        worst[end] = max(worst[end],
+            fabsf(rendered_note - QuantizePitch(rendered_note, s)));
+      }
+    }
+    CHECK(fabsf(worst[0] - limit[scale - 1][0]) < 0.005f);
+    CHECK(fabsf(worst[1] - limit[scale - 1][1]) < 0.005f);
+  }
+}
+
+// PITCH CV moving below the range is one note: it strums no further.
+void TestRingsStepBelowRange() {
+  test_checker.Start("TestRingsStepBelowRange");
+  for (int scale = 0; scale < 2; ++scale) {
+    Player s;
+    s.p.pitch.has_cv = true;
+    s.synth.set_pitch_scale(scale ? PITCH_SCALE_CHROMATIC : PITCH_SCALE_OFF);
+    int strums = 0;
+    for (int b = 0; b < 800; ++b) {
+      strums += s.Block(b % 200 < 100 ? -54.0f : -56.0f, false, false);
+    }
+    CHECK(strums == 1);  // From the strummer's first note.
+  }
+}
+
+// A step that moves the sounding note strums, at the bottom of the range too,
+// where the snap comes before the limit: -56 on Pelog sounds as the limit.
+void TestRingsPelogStep() {
+  test_checker.Start("TestRingsPelogStep");
+  Player s;
+  s.p.pitch.has_cv = true;
+  s.synth.set_pitch_scale(PITCH_SCALE_PELOG);
+  for (int b = 0; b < 100; ++b) {
+    s.Block(-56.0f, false, false);
+  }
+  CHECK(rendered_note == kRingsLowestNote - kRingsRootNote);
+  CHECK(s.Block(-54.0f, false, false));
+  CHECK(rendered_note > kRingsLowestNote - kRingsRootNote + 0.4f);
+}
+
+// The step detector hears the sounding note: after a random note on Chromatic,
+// with the attenurandomizer then at noon, a small CV move that changes the
+// note strums.
+void TestRingsStepAfterRandom() {
+  test_checker.Start("TestRingsStepAfterRandom");
+  Player s;
+  s.p.pitch.has_cv = true;
+  s.p.pitch.attenuverter = 1.0f / 12.0f;
+  s.synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  stmlib::Random::Seed(1);
+  for (int strum = 0; strum < 64 && (!strum || rendered_note != 1.0f);
+       ++strum) {
+    s.Block(0.0f, true, false);
+    for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+      s.Block(0.0f, false, false);
+    }
+  }
+  CHECK(rendered_note == 1.0f);
+  s.p.pitch.attenuverter = 0.0f;
+  s.Block(0.53f, true, false);
+  for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+    s.Block(0.53f, false, false);
+  }
+  CHECK(rendered_note == 1.0f);  // Held by the hysteresis.
+  CHECK(s.Block(0.43f, false, false));
+  CHECK(rendered_note == 0.0f);
+}
+
+// PITCH crossing the range limit, the note staying at it, is no step.
+void TestRingsStepAcrossLimit() {
+  test_checker.Start("TestRingsStepAcrossLimit");
+  Player s;
+  s.p.pitch.has_cv = true;
+  s.synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  const float pitches[3] = { -53.55f, -56.0f, -53.55f };
+  for (int i = 0; i < 3; ++i) {
+    for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+      CHECK(s.Block(pitches[i], false, false) == (!i && !b));
+      CHECK(rendered_note == kRingsLowestNote - kRingsRootNote);
+    }
+  }
+}
+
+// The quantizer's note moves only to what sounds. Chromatic holds 0; a SEED
+// edge at +1 whose draw brings the note within 0's hysteresis stays on 0.
+void TestRingsStrumCommitsOnce() {
+  test_checker.Start("TestRingsStrumCommitsOnce");
+  Player s;
+  s.p.pitch.has_cv = true;
+  s.synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+    s.Block(0.0f, false, false);
+  }
+  s.p.pitch.attenuverter = 1.0f / 12.0f;
+  // A seed whose draw lands the strum between +0.44 and +0.56 semitone.
+  RandomizedParameter pitch = s.p.pitch;
+  pitch.AddCv();
+  pitch.base += 1.0f;
+  uint32_t seed = 0;
+  float drawn;
+  do {
+    stmlib::Random::Seed(++seed);
+    drawn = pitch.value(NULL, 0, 24.0f, false);
+  } while (seed < 100000 && (drawn < 0.45f || drawn > 0.55f));
+  stmlib::Random::Seed(seed);
+  CHECK(s.Block(1.0f, false, false));
+  CHECK(rendered_note == 0.0f);
+
+  // With no strum, the note heard is the one kept: a new scale is taken up
+  // at once, and the hysteresis holds from there.
+  Player held;
+  held.p.pitch.has_cv = true;
+  held.synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+    held.Block(0.49f, false, false);
+  }
+  ForgetQuantizedNotes();  // As SysTick does when it publishes a scale.
+  CHECK(!held.Block(0.49f, false, false));
+  CHECK(!held.Block(0.54f, false, false));
+  CHECK(rendered_note == 0.0f);
+}
+
+// Random pitch steps is granular's: a strum draws the same note with the
+// setting's state (the Recent notes list) live as without it.
+void TestRingsIgnoresRandomSteps() {
+  test_checker.Start("TestRingsIgnoresRandomSteps");
+  float notes[2][4];
+  for (int recent = 0; recent < 2; ++recent) {
+    Player s;
+    s.p.pitch.attenuverter = -1.0f;
+    if (recent) {
+      RememberNote(RANDOM_INTERVALS_RECENT_NOTES, true, 5.0f, 1.0f, 0);
+      RememberNote(RANDOM_INTERVALS_RECENT_NOTES, true, 5.0f, 1.0f, 100000);
+      CHECK(NewestNote(-99.0f) == 5.0f);
+    }
+    stmlib::Random::Seed(1);
+    for (int strum = 0; strum < 4; ++strum) {
+      for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+        s.Block(0.0f, b == 0, true);
+      }
+      notes[recent][strum] = rendered_note;
+    }
+  }
+  RememberNote(RANDOM_INTERVALS_OFF, false, 0.0f, 0.0f, 0);
+  for (int strum = 0; strum < 4; ++strum) {
+    CHECK(notes[0][strum] == notes[1][strum]);
+  }
+  CHECK(notes[0][0] != notes[0][1]);
 }
 
 void TestRingsSynthApp() {
@@ -656,15 +1121,6 @@ void TestRingsSynthApp() {
   unbound.Render(SEED_BUTTON_STATE_ON, NULL, freeze, Synth::RESOLUTION_16_BIT,
                  density, p, mix, out, kRingsBlockSize);
   CHECK(render_calls == calls && out[0].l == 0.0f && out[0].r == 0.0f);
-}
-
-static Patch rendered_patch;
-
-void PatchRender(void* context, RingsSynthControls* controls, float* out,
-                 float* aux, size_t size) {
-  rendered_patch = controls->patch;
-  fill(&out[0], &out[size], 0.0f);
-  fill(&aux[0], &aux[size], 0.0f);
 }
 
 // A full-scale change moves a smoothed setting this far in one block.
@@ -886,7 +1342,7 @@ void Edges(int zone, const vector<Trajectory>& t, float* walk, float* jack) {
   *walk = *jack = 0.0f;
   for (int block = 0; block < kStockBlocks; ++block) {
     synth.ComputeControls(0.0f, t[block].value[0], t[block].value[1],
-        t[block].value[2], 0.8f, false, block % 1500 == 0, false, false, &c);
+        t[block].value[2], 0.8f, false, block % 1500 == 0, false, &c);
     if (!block) {
       CHECK(HostConfigure(core, &target, &c, true));
       held = c;
@@ -1085,6 +1541,17 @@ int main() {
   TestControlMapping();
   TestFullDamping();
   TestStrumPrecedence();
+  TestRingsPitchStep();
+  TestRingsReentryStrum();
+  TestRingsStrumRetunesVoice();
+  TestRingsPitchScaleRange();
+  TestRingsStepBelowRange();
+  TestRingsPelogStep();
+  TestRingsStepAfterRandom();
+  TestRingsStepAcrossLimit();
+  TestRingsStrumCommitsOnce();
+  TestRingsIgnoresRandomSteps();
+  TestRingsSilentTop();
   TestPitchBound();
   TestRingsSynthApp();
   TestRingsPitchHysteresis();
@@ -1092,6 +1559,8 @@ int main() {
   TestRingsControlSmoothing();
   TestRingsEntry();
   TestRingsShapeStep();
+  TestRingsRandomPitch();
+  TestRingsCvBetweenStrums();
   TestSynthChoice();
   TestReverbFullWetBloom();
   return test_checker.failures() ? 1 : 0;
