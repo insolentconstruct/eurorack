@@ -32,7 +32,13 @@ checks the per-call counts, silence and output hashes.
 Use `--compare-audio` for UI changes. It requires full traces and checks each
 audio interrupt's instruction count, silence flag and inclusive counts,
 then compares the audio SHA-256.
-`baseline-fd5a17a.json` is the `--summary` of that release ELF.
+`baseline-fd5a17a.json` is the `--summary` of that release ELF, taken while the
+rig still fed the normalization probe to the assignable CV input, so its counts
+and hashes differ from a run of the current rig.
+
+Unpatched, the CV inputs the firmware probes follow the normalization probe. The
+assignable CV input is not one of them and reads 0 V, unless a scenario sets
+`assign_cv`.
 
 `region_boots.py ELF REGION.bin OUT.json` checks the section-fault table in
 `beads/blob/ABI.md`. It inserts a terrain grid and a version 3 profile with
@@ -66,6 +72,7 @@ CI runs the release ELF and its region in four bounded shards after the build.
 Each shard checks its fault boots and transition scenarios. The
 explicit `release_synth` scenario requires all three installed synths, enters
 synth mode, switches Plaits/Rings/Plaits/Beads, checks shared bank ownership,
+reads back the Rings model or FX of each FEEDBACK zone,
 steps the Plaits bank and model control, then checks exit on plugged inputs.
 It is excluded from the default erased-region scenarios. Release publication
 waits for these checks; JSON evidence is retained per shard.
