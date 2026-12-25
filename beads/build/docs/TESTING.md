@@ -652,7 +652,7 @@ External checks; scripts and results are not in this repository.
 ## Totals and release builds
 
 The 27 host programs in the table below hold 657 named test sections and
-5,259 assertion sites; the mutation check has 1,430 deliberate fault patterns.
+5,259 assertion sites; the mutation check has 1,431 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
@@ -677,8 +677,7 @@ reproduces application `43a797da…`, full image `167e5392…`, combo
 `529a03df…` and WAV `1281ec24…`; the RC2 “Haar” release build
 ([CI](https://github.com/insolentconstruct/eurorack/actions/runs/49070961334))
 reproduces application `1586a7dd…`, full image `f939496d…`, combo
-`7b4d073f…` and WAV `21ef58c9…`. The checked-in manifests pin application
-`8c97989e…` and WAV `a8922d73…`.
+`7b4d073f…` and WAV `21ef58c9…`.
 Each decodes its WAV back to the full image, padded with erased bytes. The release documentation and
 generated guides pass their checker. The newest module results are under
 [Release candidate 2](#release-candidate-2).

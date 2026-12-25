@@ -939,6 +939,34 @@ void TestRingsStrumCommitsOnce() {
   CHECK(rendered_note == 0.0f);
 }
 
+// Random pitch steps is granular's: a strum draws the same note with the
+// setting's state (the Recent notes list) live as without it.
+void TestRingsIgnoresRandomSteps() {
+  test_checker.Start("TestRingsIgnoresRandomSteps");
+  float notes[2][4];
+  for (int recent = 0; recent < 2; ++recent) {
+    Player s;
+    s.p.pitch.attenuverter = -1.0f;
+    if (recent) {
+      RememberNote(RANDOM_INTERVALS_RECENT_NOTES, true, 5.0f, 1.0f, 0);
+      RememberNote(RANDOM_INTERVALS_RECENT_NOTES, true, 5.0f, 1.0f, 100000);
+      CHECK(NewestNote(-99.0f) == 5.0f);
+    }
+    stmlib::Random::Seed(1);
+    for (int strum = 0; strum < 4; ++strum) {
+      for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+        s.Block(0.0f, b == 0, true);
+      }
+      notes[recent][strum] = rendered_note;
+    }
+  }
+  RememberNote(RANDOM_INTERVALS_OFF, false, 0.0f, 0.0f, 0);
+  for (int strum = 0; strum < 4; ++strum) {
+    CHECK(notes[0][strum] == notes[1][strum]);
+  }
+  CHECK(notes[0][0] != notes[0][1]);
+}
+
 void TestRingsSynthApp() {
   test_checker.Start("TestRingsSynthApp");
   const PlaitsBlobSynthHeader good = SynthHeader();
@@ -1522,6 +1550,7 @@ int main() {
   TestRingsStepAfterRandom();
   TestRingsStepAcrossLimit();
   TestRingsStrumCommitsOnce();
+  TestRingsIgnoresRandomSteps();
   TestRingsSilentTop();
   TestPitchBound();
   TestRingsSynthApp();

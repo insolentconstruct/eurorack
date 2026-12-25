@@ -155,6 +155,10 @@ cases = [
   ('TestRingsRandomPitch', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '    random_pitch_ = p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base;',
     '    random_pitch_ = 0.0f;'),
+  ('TestRingsIgnoresRandomSteps', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'random_pitch_ = p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base;',
+    'random_pitch_ = RandomStep(\n'
+    '        p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base);'),
   ('TestRingsRandomPitch', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '  } else if (trigger || step) {',
     '  } else if (step) {'),
