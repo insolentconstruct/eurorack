@@ -5196,55 +5196,48 @@ void TestUnsupportedTrimPreservesFreeze() {
   }
 }
 
-void TestManualDelayAction() {
-  test_checker.Start("TestManualDelayAction");
+// Feature 53 is retired (#309): its profiles load and its chord does nothing.
+void TestManualDelayRetired() {
+  test_checker.Start("TestManualDelayRetired");
   Rig r(false, false);
   r.audio = 0x10000000;
-  for (int mode = DELAY_MODE_AUTO; mode <= DELAY_MODE_WIDE_DETENT; ++mode) {
+  for (int freeze = 0; freeze < 2; ++freeze) {
     uint8_t block[kProfileSize];
     const uint8_t entries[] = {
-      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, uint8_t(mode),
-      FEATURE_MIX_LAW, uint8_t(mode == DELAY_MODE_WIDE_DETENT)
+      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, DELAY_MODE_WIDE_DETENT,
+      FEATURE_MIX_LAW, 1
     };
     BuildProfile(block, entries, 3);
-    const bool freeze = mode == DELAY_MODE_WIDE_DETENT;
     const Switch button = freeze ? SWITCH_FREEZE : SWITCH_SEED;
     MoveAction(block, freeze ? FEATURE_TRIM : FEATURE_MONOPHONIC, 0);
     MoveAction(block, FEATURE_MANUAL_DELAY,
         freeze ? ACTION_FREEZE : ACTION_SEED);
     FlashProfile(block);
-    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
-    r.Reboot(false);
-    CHECK(!settings.profile_locked());
-    r.Tick(2300, true);
-    CHECK(!processor.delay_active());
-
     PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 32768;
-    PressMediaChord(&r, button);
-    CHECK(!processor.delay_active());
-    CHECK(processor.delay_mode_transition_ > -kDelayModeTransitionTime);
-    PressMediaChord(&r, button);
-    r.Tick(300, true);
-    CHECK(processor.delay_mode_transition_ == -kDelayModeTransitionTime);
-    PressMediaChord(&r, button);
-    r.Tick(2300, true);
-    CHECK(processor.delay_active());
-    CHECK(!ui.freeze_button_state() && !ui.trim_flag());
-    CHECK(processor.processor_digital_.filter_mode_.wide_detent ==
-        (mode == DELAY_MODE_WIDE_DETENT));
-
-    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
-    PressMediaChord(&r, button);
-    CHECK(processor.delay_active());
-    CHECK(processor.delay_mode_transition_ < kDelayModeTransitionTime);
-    r.Tick(2300, true);
-    CHECK(!processor.delay_active());
-    PressMediaChord(&r, button);
-    r.Tick(2300, true);
-    CHECK(processor.delay_active());
     r.Reboot(false);
     r.Tick(2300, true);
+    // The rest of the profile loads.
+    CHECK(!settings.profile_locked());
+    CHECK(ui.delay_mode() == DELAY_MODE_WIDE_DETENT);
+    CHECK(settings.profile().entry(FEATURE_MIX_LAW).value == 1);
+
+    const State before = settings.state();
+    ui.gestures_.cue_active_ = false;
+    PressMediaChord(&r, button);
+    r.Tick(2300, true);
     CHECK(!processor.delay_active());
+    CHECK(!ui.gestures_.cue_active_);
+    CHECK(!ui.freeze_button_state() && !ui.trim_flag());
+    CHECK(!memcmp(&before, &settings.state(), sizeof(State)));
+
+    // SIZE switches delay as with the feature Off, and the chord leaves it.
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
+    r.Tick(2300, true);
+    CHECK(processor.delay_active());
+    PressMediaChord(&r, button);
+    r.Tick(2300, true);
+    CHECK(processor.delay_active());
+    CHECK(processor.processor_digital_.filter_mode_.wide_detent);
   }
   FlashProfile(factory_profile);
 }
@@ -7839,7 +7832,7 @@ int main() {
   TestEffectResonatorAssignment();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
-  TestManualDelayAction();
+  TestManualDelayRetired();
   TestHoldActionRestartsAutoGain();
   TestUnsupportedTrimPreservesFreeze();
   TestManualSynthStartNeedsGesture();

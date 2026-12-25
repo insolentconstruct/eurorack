@@ -347,9 +347,8 @@ void Processor::SetFeedbackCutoff(bool low) {
 #ifdef BEADS_EXTENDED_REVERB
 void Processor::ProcessWithOptionsCharacter(
 #else
-void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
+void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
 #endif  // BEADS_EXTENDED_REVERB
-    bool manual_delay, bool delay_requested,
     SeedButtonState seed_button_state,
     const stmlib::GateFlags* seed_input,
     const bool* freeze,
@@ -383,9 +382,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   const float threshold = delay_mode ? 0.98f : 0.99f;
   const float direction = !spectral_ && delay_mode_ != DELAY_MODE_NEVER &&
       parameters.size.base > threshold ? 1.0f : -1.0f;
-  const float transition_direction = manual_delay
-      ? (!spectral_ && delay_requested ? 1.0f : -1.0f) : direction;
-  delay_mode_transition_ += transition_direction * float(size) / sr;
+  delay_mode_transition_ += direction * float(size) / sr;
 
   CONSTRAIN(delay_mode_transition_,
             -kDelayModeTransitionTime,
@@ -638,39 +635,6 @@ void Processor::DivideOutput(
   }
 }
 #endif  // BEADS_FIXED_REVERB_DECAY || BEADS_EXTENDED_REVERB
-
-#ifndef BEADS_EXTENDED_REVERB
-void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
-    SeedButtonState seed_button_state,
-    const stmlib::GateFlags* seed_input,
-    const bool* freeze,
-    const ModulatedParameter& density,
-    const Parameters& parameters,
-    const MixParameters& mix_parameters,
-    const FloatFrame* in,
-    FloatFrame* out,
-    size_t size) {
-  BEADS_DECAY_RENDER(ProcessOptions)(false, false, seed_button_state,
-      seed_input, freeze, density, parameters, mix_parameters, in, out, size);
-}
-
-void Processor::BEADS_DECAY_RENDER(ProcessManualDelayWithOptions)(
-    bool delay_requested,
-    SeedButtonState seed_button_state,
-    const stmlib::GateFlags* seed_input,
-    const bool* freeze,
-    const ModulatedParameter& density,
-    const Parameters& parameters,
-    const MixParameters& mix_parameters,
-    const FloatFrame* in,
-    FloatFrame* out,
-    size_t size) {
-  BEADS_DECAY_RENDER(ProcessOptions)(true, delay_requested,
-      seed_button_state, seed_input, freeze, density, parameters,
-      mix_parameters, in, out, size);
-}
-
-#endif  // BEADS_EXTENDED_REVERB
 
 #if !defined(BEADS_FIXED_REVERB_DECAY) && !defined(BEADS_EXTENDED_REVERB)
 void Processor::MixDryWet(
