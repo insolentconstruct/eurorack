@@ -202,10 +202,13 @@ factory_write_batch_2_candidate_eraser:
 				-c "verify_image beads/hardware_design/golden_firmware/beads_golden_bootloader_combo_batch_2_candidate_eraser.bin 0x08000000" \
 				$(POSTLUDE)
 
-# Flash is nearly full: build for size what neither the audio interrupt nor
-# SysTick, which preempts it, runs.
-SIZE_OBJS = settings profile factory_test debug_port \
-		system region_loader stm32h7xx_hal_rcc stm32h7xx_hal_rcc_ex \
-		stm32h7xx_hal_uart stm32h7xx_hal_tim_ex stm32h7xx_hal_adc_ex \
-		stm32h7xx_hal_cortex stm32h7xx_hal_gpio
+# Flash is nearly full: build for size objects that hold no audio callback.
+# SysTick, which preempts audio, still calls a few small functions in them (GPIO
+# reads, profile lookups): compare instruction counts before adding one.
+SIZE_OBJS = settings profile debug_port system region_loader \
+		stm32h7xx_hal_rcc stm32h7xx_hal_rcc_ex stm32h7xx_hal_uart \
+		stm32h7xx_hal_tim_ex stm32h7xx_hal_adc_ex stm32h7xx_hal_cortex \
+		stm32h7xx_hal_gpio
 $(addprefix $(BUILD_DIR),$(addsuffix .o,$(SIZE_OBJS))): CCFLAGS += -Os -fno-unroll-loops
+# A change of flags here rebuilds the objects.
+$(OBJS): beads/makefile
