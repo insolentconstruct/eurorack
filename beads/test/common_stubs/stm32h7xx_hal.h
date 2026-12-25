@@ -226,6 +226,10 @@ inline int HAL_FLASH_Program(int, uint32_t address, uint64_t source) {
     blank = blank && dst[i] == 0xff;
     dst[i] &= src[i];
   }
+  // A bit flipped, so the word reads back wrong whatever it held.
+  if (TestFlash().miswritten_word && address == TestFlash().miswritten_word) {
+    dst[0] ^= 1;
+  }
   TestFlashEndOperation();
   if (!blank) {
     ++TestFlashOverwrites();

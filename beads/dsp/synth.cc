@@ -137,7 +137,7 @@ void Synth::RenderBlock(
   const float reverb_mix = reverb * reverb * 0.8f;
   const float reverb_time = reverb * reverb * reverb;
   const float decay = fixed_decay ? Reverb::fixed_decay() : 0.0f;
-  reverb_.set_mix(reverb_mix);
+  reverb_.set_mix(reverb_mix, reverb * reverb);
   reverb_.set_time(fixed_decay && (!character || decay)
       ? decay : 0.3f + 0.6f * reverb_time);
   reverb_.set_lp(0.6f);
@@ -156,8 +156,11 @@ void Synth::RenderBlock(
   if (mix_parameters.output_gate) {
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = triggers[i].gate ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          triggers[i].added, triggers[i].gate) ? -0.8f : 0.0f;
     }
+  } else {
+    trigger_generator_.DropGate();
   }
 }
 

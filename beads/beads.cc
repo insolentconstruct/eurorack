@@ -49,6 +49,7 @@
 #include "beads/dsp/synth.h"
 #include "beads/blob/synth_choice.h"
 #include "beads/dwt_calibration.h"
+#include "beads/dsp/grain_voice.h"
 #include "beads/engine_transition.h"
 #include "beads/factory_test.h"
 #include "beads/gain_control.h"
@@ -62,6 +63,7 @@ using namespace stmlib;
 
 #ifdef BEADS_EXTENDED_AUDIO
 extern Abyss abyss;
+extern beads::RandomWalkModulation abyss_modulation[4];
 extern beads::Limiter abyss_limiter;
 extern Resonestor resonestor;
 extern CvReader cv_reader;
@@ -79,6 +81,13 @@ extern Ui ui;
 extern EngineTransition transition;
 extern int synth_mode_start_time;
 extern bool synth_mode;
+extern GrainVoice grain_voice;
+#ifdef TEST
+extern void (*test_voice_rendered)();
+#endif  // TEST
+#ifdef BEADS_GRAIN_AUDIO
+extern bool fixed_reverb_decay;
+#endif  // BEADS_GRAIN_AUDIO
 extern uint8_t seed_latch_mode;
 extern bool seed_latch_enabled;
 extern GateFlags previous_seed;
@@ -102,6 +111,8 @@ uint16_t reverb_buffer[32768] __attribute__ ((section (".ramd3")));
 
 // Plaits borrows bank 0; Configure clears it before other users return.
 // Exclude its last byte: 12-bit media never clear it.
+// STATIC_ASSERT names its type by line, so this stays off the lines
+// that plaits_region.h uses (107-109).
 STATIC_ASSERT(kPlaitsSynthRamSize < 256 * 1024, plaits_voices_in_bank_0);
 const size_t kBank0Size = 256 * 1024 - 1;
 
@@ -123,6 +134,8 @@ PlaitsRegion plaits_region;
 uint8_t playable_synths;
 EngineTransition transition;
 Abyss abyss;
+// TIME, SIZE, SHAPE and PITCH: smooth movement, as the Plaits drone.
+RandomWalkModulation abyss_modulation[4];
 beads::Limiter abyss_limiter;
 Resonestor resonestor;
 Processor processor;
@@ -134,6 +147,16 @@ Processor::Media oliverb_media;
 uint8_t active_processor_mode;
 SeedInput seed_input;
 Settings settings;
+// One Plaits voice recorded by the grains in place of the six, when the
+// profile asks; its RAM stays in DTCM, and the tape keeps all its memory.
+GrainVoice grain_voice;
+uint8_t grain_voice_ram[kPlaitsVoiceRamSize] __attribute__ ((aligned (8)));
+bool grain_voice_available;
+bool grain_voice_playing;
+#ifdef TEST
+// Called where SysTick may change the options, between the voice and grains.
+void (*test_voice_rendered)();
+#endif  // TEST
 Synth synth;
 Ui ui;
 
@@ -307,7 +330,7 @@ inline GateFlags* ReadSeed(
   return seed;
 }
 
-template<bool play_oliverb, bool extended_reverb>
+template<bool play_oliverb, bool extended_reverb, bool play_grain_voice>
 inline void ProcessAudio(
     bool manual_delay, bool fixed_decay,
     const Codec::Event* events,
@@ -315,7 +338,7 @@ inline void ProcessAudio(
     Codec::Frame* out,
     size_t size) __attribute__((always_inline));
 
-template<bool play_oliverb, bool extended_reverb>
+template<bool play_oliverb, bool extended_reverb, bool play_grain_voice>
 inline void ProcessAudio(
     bool manual_delay, bool fixed_decay,
     const Codec::Event* events,
@@ -362,7 +385,7 @@ inline void ProcessAudio(
   const bool attack_trigger_mode = attack_mode == ATTACK_MODE_SNAP_AND_TRIGGER;
   bool attack_onset = false;
   if (!play_oliverb && attack_mode && !transition.blanking() &&
-      !synth_mode && processor.attack_recording()) {
+      !synth_mode && processor.attack_recording() && !play_grain_voice) {
     attack_onset = processor.attack_input()->Process(
         in,
         size,
@@ -646,7 +669,20 @@ inline void ProcessAudio(
         dwt_calibration::Read() - calibration_start);
 #endif  // DWT_CALIBRATION
   } else {
-    processor.set_pitch_scale(ui.pitch_scale());
+    // One read per block: SysTick may change it, and the voice and the
+    // grains share it.
+    const PitchScale pitch_scale = ui.pitch_scale();
+    if (play_grain_voice) {
+      // The voice replaces the input.
+      grain_voice.Render(&p, processor.delay_active(), pitch_scale,
+          float_in, size);
+#ifdef TEST
+      if (test_voice_rendered) {
+        test_voice_rendered();
+      }
+#endif  // TEST
+    }
+    processor.set_pitch_scale(pitch_scale);
     processor.set_random_intervals(ui.random_intervals());
     processor.set_stereo_width(stereo_width, ui.stereo_width() != 0);
     processor.LimitGrainInterval();
@@ -741,7 +777,7 @@ void Process(
     size_t size) {
   const bool manual_delay =
       !synth_mode && settings.profile().entry(FEATURE_MANUAL_DELAY).action;
-  ProcessAudio<false, false>(manual_delay, fixed_reverb_decay,
+  ProcessAudio<false, false, false>(manual_delay, fixed_reverb_decay,
       events, in, out, size);
 }
 
@@ -751,18 +787,37 @@ void ProcessCalibrationSynth(
     const Codec::Frame* in,
     Codec::Frame* out,
     size_t size) {
-  ProcessAudio<false, false>(false, fixed_reverb_decay, events, in, out, size);
+  ProcessAudio<false, false, false>(false, fixed_reverb_decay, events, in, out, size);
 }
 #endif  // DWT_CALIBRATION
 
 #endif  // BEADS_EXTENDED_AUDIO
 
-#ifdef BEADS_EXTENDED_AUDIO
+#if defined(BEADS_GRAIN_AUDIO)
+
+// The grains record grain_voice. Apart from the other callbacks, so that
+// theirs compile as before.
+void ProcessGrainVoice(
+    const Codec::Event* events, const Codec::Frame* in,
+    Codec::Frame* out, size_t size) {
+  const bool manual_delay =
+      settings.profile().entry(FEATURE_MANUAL_DELAY).action;
+  ProcessAudio<false, false, true>(manual_delay, fixed_reverb_decay,
+      events, in, out, size);
+}
+
+void ProcessGrainVoiceExtended(
+    const Codec::Event* events, const Codec::Frame* in,
+    Codec::Frame* out, size_t size) {
+  ProcessAudio<false, true, true>(false, false, events, in, out, size);
+}
+
+#elif defined(BEADS_EXTENDED_AUDIO)
 
 void ProcessOliverb(
     const Codec::Event* events, const Codec::Frame* in,
     Codec::Frame* out, size_t size) {
-  ProcessAudio<true, false>(false, false, events, in, out, size);
+  ProcessAudio<true, false, false>(false, false, events, in, out, size);
 }
 
 float AbyssPitchPosition() {
@@ -943,13 +998,16 @@ void RenderAbyss(
   Abyss::Controls controls;
   controls.room = AbyssParameter(POTS_ADC_CHANNEL_TIME,
       POTS_ADC_CHANNEL_TIME_AMOUNT, CV_ADC_CHANNEL_TIME,
-      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV).value();
+      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV)
+      .value(&abyss_modulation[0], size, 1.0f, true);
   controls.decay = AbyssParameter(POTS_ADC_CHANNEL_SIZE,
       POTS_ADC_CHANNEL_SIZE_AMOUNT, CV_ADC_CHANNEL_SIZE,
-      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV).value();
+      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV)
+      .value(&abyss_modulation[1], size, 1.0f, true);
   controls.drift = AbyssParameter(POTS_ADC_CHANNEL_SHAPE,
       POTS_ADC_CHANNEL_SHAPE_AMOUNT, CV_ADC_CHANNEL_SHAPE,
-      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV).value();
+      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV)
+      .value(&abyss_modulation[2], size, 1.0f, true);
   ModulatedParameter diffusion;
   diffusion.base = cv_reader.pot(POTS_ADC_CHANNEL_DENSITY);
   diffusion.cv = normalization_detector.normalized(
@@ -964,7 +1022,10 @@ void RenderAbyss(
       POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
       NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
   pitch.base = AbyssPitchPosition() * 24.0f;
-  controls.pitch = pitch.value(NULL, 0, 24.0f, false) / 24.0f;
+  controls.pitch =
+      pitch.value(&abyss_modulation[3], size, 24.0f, false) / 24.0f;
+  // The knob and its walk can add to twice the range.
+  CONSTRAIN(controls.pitch, -1.0f, 1.0f);
   controls.tone = mix[Ui::MIX_PARAMETER_REVERB];
   controls.mix = mix[Ui::MIX_PARAMETER_DRY_WET];
 
@@ -978,14 +1039,8 @@ void RenderAbyss(
 #endif  // DWT_CALIBRATION
 }
 
-// Knob plus CV, without randomness: a value drawn per block would be noise.
-float ResonestorParameter(PotsAdcChannel knob, PotsAdcChannel amount,
-    CvAdcChannel cv, NormalizationDetectorChannel channel) {
-  const RandomizedParameter p = AbyssParameter(knob, amount, cv, channel);
-  return p.base + (p.has_cv ? max(p.attenuverter, 0.0f) * p.cv : 0.0f);
-}
-
-// PITCH is V/oct with its attenurandomizer clockwise; [M] as in Abyss.
+// PITCH is V/oct with its attenurandomizer clockwise; [M] as in Abyss. The
+// randomness is drawn at each pluck: a value per block would be noise.
 void RenderResonestor(
     bool button, bool hold_tuning, const bool* trigger, const bool* notice,
     const bool* freeze, const FloatFrame* input, FloatFrame* output,
@@ -993,21 +1048,23 @@ void RenderResonestor(
   Resonestor::Controls controls;
   controls.button = button;
   controls.hold_tuning = hold_tuning;
-  controls.pitch = ResonestorParameter(POTS_ADC_CHANNEL_PITCH,
+  RandomizedParameter* random = controls.random;
+  random[Resonestor::RANDOM_PITCH] = AbyssParameter(POTS_ADC_CHANNEL_PITCH,
       POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
       NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
-  controls.chord = ResonestorParameter(POTS_ADC_CHANNEL_SIZE,
+  random[Resonestor::RANDOM_CHORD] = AbyssParameter(POTS_ADC_CHANNEL_SIZE,
       POTS_ADC_CHANNEL_SIZE_AMOUNT, CV_ADC_CHANNEL_SIZE,
       NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV);
-  CONSTRAIN(controls.chord, 0.0f, 1.0f);
-  controls.damping = ResonestorParameter(POTS_ADC_CHANNEL_SHAPE,
+  random[Resonestor::RANDOM_DAMPING] = AbyssParameter(POTS_ADC_CHANNEL_SHAPE,
       POTS_ADC_CHANNEL_SHAPE_AMOUNT, CV_ADC_CHANNEL_SHAPE,
       NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV);
-  CONSTRAIN(controls.damping, 0.0f, 1.0f);
-  controls.burst = ResonestorParameter(POTS_ADC_CHANNEL_TIME,
+  random[Resonestor::RANDOM_BURST] = AbyssParameter(POTS_ADC_CHANNEL_TIME,
       POTS_ADC_CHANNEL_TIME_AMOUNT, CV_ADC_CHANNEL_TIME,
       NORMALIZATION_DETECTOR_CHANNEL_TIME_CV);
-  CONSTRAIN(controls.burst, 0.0f, 1.0f);
+  controls.pitch = Resonestor::Steady(random[Resonestor::RANDOM_PITCH]);
+  controls.chord = Resonestor::Steady(random[Resonestor::RANDOM_CHORD]);
+  controls.damping = Resonestor::Steady(random[Resonestor::RANDOM_DAMPING]);
+  controls.burst = Resonestor::Steady(random[Resonestor::RANDOM_BURST]);
   ModulatedParameter decay;
   decay.base = cv_reader.pot(POTS_ADC_CHANNEL_DENSITY);
   decay.cv = normalization_detector.normalized(
@@ -1035,7 +1092,7 @@ void RenderResonestor(
 void ProcessExtendedReverb(
     const Codec::Event* events, const Codec::Frame* in,
     Codec::Frame* out, size_t size) {
-  ProcessAudio<false, true>(false, false, events, in, out, size);
+  ProcessAudio<false, true, false>(false, false, events, in, out, size);
   if (synth_mode) {
     const uint8_t level = settings.FeatureValue(FEATURE_SYNTH_LEVEL);
     if (level) {
@@ -1053,6 +1110,10 @@ void ProcessDedicated(
 void ProcessExtendedReverb(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 float AbyssPitchPosition();
+void ProcessGrainVoice(
+    const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
+void ProcessGrainVoiceExtended(
+    const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 
 // Selected only for synth profiles with an output trim.
 void ProcessSynthLevel(
@@ -1075,6 +1136,10 @@ Codec::FillBufferCallback AudioCallback(bool synth) {
   }
   if (oliverb_mode) {
     return &ProcessOliverb;
+  }
+  if (grain_voice_playing) {
+    return transition.reverb_character() > REVERB_CLOUDS
+        ? &ProcessGrainVoiceExtended : &ProcessGrainVoice;
   }
   if (transition.reverb_character() > REVERB_CLOUDS) {
     return &ProcessExtendedReverb;
@@ -1100,7 +1165,8 @@ GainControl::SoftClippingMode SoftClipping(Processor::Media media) {
             : GainControl::SOFT_CLIPPING_MODE_OFF);
 }
 
-void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
+void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control,
+    bool new_grain_voice = false) {
   const Processor::Media media = oliverb_mode ? oliverb_media : processor.media();
   const int sr = new_synth_mode ? 48000
       : oliverb_mode ? kOliverbSampleRate : int(processor.sample_rate());
@@ -1111,6 +1177,12 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
     transition.EndClockTracking();
   }
   synth_mode = new_synth_mode;
+  // Into or out of the voice only: a quality change keeps it, as stock does.
+  if (new_grain_voice != grain_voice_playing) {
+    processor.ClearHistory();
+  }
+  grain_voice_playing = new_grain_voice;
+  ui.set_grain_voice(new_grain_voice);
   synth_fade = false;
   synth_mode_start_time = 0;
   if (synth_mode) {
@@ -1131,6 +1203,9 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
     processor.ClearReverb();
     if (active_processor_mode == PROCESSOR_ABYSS) {
       abyss.Init(delay_buffer_1, delay_buffer_2, float(sr));
+      for (int i = 0; i < 4; ++i) {
+        abyss_modulation[i].Init(1.01f / float(sr));
+      }
     } else {
       resonestor.Init(reinterpret_cast<float*>(delay_buffer_1), float(sr));
     }
@@ -1140,7 +1215,9 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
   const bool dedicated_reverb =
       oliverb_mode || DedicatedProcessor(active_processor_mode);
   processor.set_suspended(dedicated_reverb);
-  background_buffer_backup.set_suspended(dedicated_reverb);
+  // The voice's tape is never saved; a refused thaw save is still retried.
+  background_buffer_backup.set_suspended(dedicated_reverb || new_grain_voice);
+  background_buffer_backup.RestartFreezeTimer();
   if (transition.reverb_character() > REVERB_CLOUDS) {
     processor.ResetReverbCharacter();
   }
@@ -1151,6 +1228,36 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
 
 void SwapPaused(SynthEngine owner, SynthEngine playing) {
   transition.SwapPaused(owner, playing, AudioCallback(synth_mode));
+}
+
+// The voice takes the place of the Plaits synth in Granular.
+bool GrainVoiceWanted() {
+  return grain_voice_available &&
+      EffectiveSynth(ui.synth(), playable_synths) == SYNTH_PLAITS &&
+      ui.processor_mode() == PROCESSOR_GRANULAR;
+}
+
+// Codec paused: the synth, or the voice recorded in mono Sunny tape on a
+// cleared tape. The requested quality stays saved for the exit.
+void StartSelfPlay(bool voice) {
+  if (!voice) {
+    ConfigureAndStartCodec(true, true);
+    return;
+  }
+  if (background_buffer_backup.saving()) {
+    background_buffer_backup.Process(false);
+  }
+  // A FREEZE raised since the start was allowed keeps the recording: the
+  // paused grains resume and the wait starts again.
+  if (ui.freeze_button_state() || freeze_input.Read()) {
+    synth_fade = false;
+    synth_mode_start_time = 0;
+    transition.Resume(AudioCallback(false));
+    return;
+  }
+  processor.Configure(Processor::MEDIA_CLEAN_TAPE, true);
+  grain_voice.Start(grain_voice_ram);
+  ConfigureAndStartCodec(false, true, true);
 }
 
 void Init() {
@@ -1183,6 +1290,8 @@ void Init() {
   synth.Init(reverb_buffer);
   plaits_synth.Init(reverb_buffer);
   rings_synth.Init(reverb_buffer);
+  grain_voice.Init();
+  grain_voice_playing = false;
   playable_synths = SynthMask(true, true, false);
   transition.Init(&codec, &processor, &synth, &plaits_synth, &rings_synth,
       &ui, delay_buffer_1, kBank0Size);
@@ -1213,6 +1322,7 @@ void Init() {
   }
   fixed_reverb_decay = Reverb::InitFixedDecay(
       settings.FeatureValue(FEATURE_REVERB_DECAY));
+  Reverb::set_full_wet(settings.FeatureValue(FEATURE_REVERB_FULL_WET));
   if (ui.clouds_style()) {
     transition.set_clouds_style(true);
     processor.SetCloudsStyle(true);
@@ -1229,6 +1339,11 @@ void Init() {
       ? plaits_region.synth_blob() : NULL);
   plaits_synth.set_bank_table(profile.plaits_banks());
   plaits_synth.set_region(&plaits_region);
+  grain_voice.set_region(&plaits_region);
+  grain_voice_available = settings.FeatureValue(FEATURE_GRAIN_VOICE) &&
+      plaits_region.has_blob(kGrainVoiceModel);
+#else
+  grain_voice_available = settings.FeatureValue(FEATURE_GRAIN_VOICE);
 #endif  // PLAITS_BLOBS
   ui.set_playable_synths(playable_synths);
   transition.set_playing_synth(EffectiveSynth(ui.synth(), playable_synths));
@@ -1316,7 +1431,7 @@ void MonitorStateChange() {
   }
   // Oliverb suspends the recent-note history with the recording.
   if (!oliverb_mode) {
-    RememberNote(ui.intervals_mode(), !synth_mode &&
+    RememberNote(ui.intervals_mode(), !synth_mode && !grain_voice_playing &&
         !normalization_detector.normalized(
             NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV),
         cv_reader.cv(CV_ADC_CHANNEL_PITCH),
@@ -1327,8 +1442,17 @@ void MonitorStateChange() {
   ui.set_synth_mode(synth_mode);
   plaits_synth.set_bank(settings.FeatureValue(FEATURE_PLAITS_BANK));
   rings_synth.set_polyphony(settings.rings_polyphony());
-  const SynthEngine wanted = EffectiveSynth(ui.synth(), playable_synths);
-  ui.set_synth_fault(wanted == SYNTH_SILENT);
+  const SynthEngine selected = EffectiveSynth(ui.synth(), playable_synths);
+  // Nothing swaps into or out of the voice while Beads plays itself: such a
+  // Synth change waits for the next entry.
+  const bool held = grain_voice_playing || (synth_mode &&
+      grain_voice_available && selected == SYNTH_PLAITS);
+  const SynthEngine wanted = held ? transition.playing_synth() : selected;
+  // A custom image can leave out the voice's model: the six voices play.
+  // Without that model Plaits may not be playable either: go by the choice.
+  ui.set_synth_fault(selected == SYNTH_SILENT || (ui.synth() == SYNTH_PLAITS &&
+      !grain_voice_available &&
+      settings.FeatureValue(FEATURE_GRAIN_VOICE)));
   // FREEZE pressed or gated since the last block holds a handoff before it
   // shows; the first codec start is no handoff.
   const bool hold = ui.should_ignore_state_change() ||
@@ -1408,6 +1532,10 @@ void MonitorStateChange() {
         processor.Configure(media, normalization_detector.mono());
         oliverb_restore_pending = true;
       }
+      // The voice's tape does not stay under Oliverb.
+      if (grain_voice_playing) {
+        processor.Configure(media, normalization_detector.mono());
+      }
       active_processor_mode = PROCESSOR_OLIVERB;
       oliverb_media = media;
       oliverb.Init(reverb_buffer);
@@ -1433,6 +1561,9 @@ void MonitorStateChange() {
       }
       oliverb_restore_pending = false;
       processor.ClearReverb();
+      // FREEZE holds this change, so a paused frozen reverb was fading
+      // out: end it.
+      processor.EndFreezeFade();
     }
     SetResonatorAvailable();
     ConfigureAndStartCodec(false, true);
@@ -1475,7 +1606,8 @@ void MonitorStateChange() {
     }
     processor.Configure(Processor::Media(settings.state().media),
         normalization_detector.mono());
-    if (synth_mode && settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
+    const bool self_playing = synth_mode || grain_voice_playing;
+    if (self_playing && settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
       processor.ClearReverb();
     }
     if (active_processor_mode == PROCESSOR_GRANULAR &&
@@ -1484,7 +1616,7 @@ void MonitorStateChange() {
       settings.mutable_state()->media = processor.media();
       ui.set_freeze_button_state(true);
     }
-    ConfigureAndStartCodec(false, synth_mode);
+    ConfigureAndStartCodec(false, self_playing);
     return;
   }
   
@@ -1492,8 +1624,9 @@ void MonitorStateChange() {
   const bool granular_no_input = normalization_detector.no_input() &&
       active_processor_mode == PROCESSOR_GRANULAR;
   const bool manual_self_play = settings.self_play_on_request();
+  const bool self_playing = synth_mode || grain_voice_playing;
   if (granular_no_input &&
-      (!manual_self_play || synth_mode || ui.self_play_requested())) {
+      (!manual_self_play || self_playing || ui.self_play_requested())) {
     if (manual_self_play) {
       synth_fade = false;
       // Self-play starts and stops only on a MEDIA hold.
@@ -1503,16 +1636,18 @@ void MonitorStateChange() {
         }
         ui.ClearSelfPlayRequest();
         transition.Pause();
-        if (synth_mode) {
+        if (self_playing) {
           processor.Configure(Processor::Media(settings.state().media),
               normalization_detector.mono());
           if (settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
             processor.ClearReverb();
           }
+          ConfigureAndStartCodec(false, true);
+        } else {
+          StartSelfPlay(GrainVoiceWanted());
         }
-        ConfigureAndStartCodec(!synth_mode, true);
       }
-    } else if (!synth_mode) {
+    } else if (!self_playing) {
       const uint32_t now = system_clock.milliseconds();
       const int start = synth_mode_start_time;
       if (synth_fade || (start && now - start >= 10000)) {
@@ -1522,7 +1657,7 @@ void MonitorStateChange() {
           return;
         }
         transition.Pause();
-        ConfigureAndStartCodec(true, true);
+        StartSelfPlay(GrainVoiceWanted());
       } else if (!start) {
         synth_mode_start_time = now ? now : 1;
       }
@@ -1546,17 +1681,17 @@ void MonitorStateChange() {
     bool mono_changed = !DedicatedProcessor(active_processor_mode) &&
         mono != processor.mono();
     
-    if (synth_mode || mono_changed || media_changed) {
+    if (self_playing || mono_changed || media_changed) {
       if (!transition.Fade()) {
         return;
       }
       // elapsed = system_clock.milliseconds();
       transition.Pause();
       processor.Configure(media, mono);
-      if (synth_mode && settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
+      if (self_playing && settings.FeatureValue(FEATURE_SYNTH_TAIL)) {
         processor.ClearReverb();
       }
-      ConfigureAndStartCodec(false, mono_changed || synth_mode);
+      ConfigureAndStartCodec(false, mono_changed || self_playing);
     }
     synth_mode_start_time = 0;
     ui.ClearSelfPlayRequest();

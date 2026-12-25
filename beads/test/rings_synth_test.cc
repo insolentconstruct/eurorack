@@ -38,11 +38,14 @@
 #include <string>
 #include <vector>
 
+#include "stmlib/dsp/dsp.h"
 #include "stmlib/utils/random.h"
 
 #include "beads/blob/plaits_blob.h"
 #include "beads/blob/synth_choice.h"
+#define private public
 #include "beads/dsp/rings_synth.h"
+#undef private
 #include "beads/test/rings_core_host.h"
 #include "beads/test/test_checker.h"
 
@@ -655,6 +658,393 @@ void TestRingsSynthApp() {
   CHECK(render_calls == calls && out[0].l == 0.0f && out[0].r == 0.0f);
 }
 
+static Patch rendered_patch;
+
+void PatchRender(void* context, RingsSynthControls* controls, float* out,
+                 float* aux, size_t size) {
+  rendered_patch = controls->patch;
+  fill(&out[0], &out[size], 0.0f);
+  fill(&aux[0], &aux[size], 0.0f);
+}
+
+// A full-scale change moves a smoothed setting this far in one block.
+const float kRingsControlStep = 0.00501f;
+
+// TIME, SIZE and SHAPE attenurandomizers move smoothly (#570).
+void TestRingsRandomWalk() {
+  test_checker.Start("TestRingsRandomWalk");
+  float Patch::*const control[3] = {
+      &Patch::structure, &Patch::brightness, &Patch::position };
+  static uint16_t reverb_buffer[32768];
+  Ram ram(kPoison);
+  ModulatedParameter density;
+  memset(&density, 0, sizeof(density));
+  density.base = 0.5f;
+  Processor::MixParameters mix;
+  memset(&mix, 0, sizeof(mix));
+  bool freeze[kRingsBlockSize];
+  std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+  FloatFrame out[kRingsBlockSize];
+  // Unpatched CW, unpatched CCW, CV with CCW; then CV with CW.
+  for (int pass = 0; pass < 4; ++pass) {
+    RingsSynth synth;
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    Parameters p;
+    memset(&p, 0, sizeof(p));
+    RandomizedParameter* parameter[3] = { &p.time, &p.size, &p.shape };
+    for (int i = 0; i < 3; ++i) {
+      parameter[i]->base = 0.5f;
+      parameter[i]->attenuverter = pass == 0 ? 1.0f : pass == 3 ? 0.4f : -1.0f;
+      parameter[i]->has_cv = pass >= 2;
+      parameter[i]->cv = 0.5f;
+    }
+    float previous[3], low[3], high[3], step[3] = { 0 };
+    // Eight seconds: two periods of the slow walk.
+    for (int block = 0; block < 32000; ++block) {
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+      for (int i = 0; i < 3; ++i) {
+        const float value = rendered_patch.*control[i];
+        // max() and min() would drop a NaN.
+        CHECK(value >= 0.0f && value <= 1.0f);
+        if (block) {
+          step[i] = max(step[i], fabsf(value - previous[i]));
+        }
+        // The range, once settled from Init.
+        if (block <= 2000) {
+          previous[i] = low[i] = high[i] = value;
+        }
+        low[i] = min(low[i], value);
+        high[i] = max(high[i], value);
+        previous[i] = value;
+      }
+    }
+    for (int i = 0; i < 3; ++i) {
+      CHECK(step[i] < kRingsControlStep);
+      if (pass < 3) {
+        CHECK(high[i] - low[i] > 0.25f);
+      } else {
+        // Clockwise, the CV is only attenuated, as before.
+        CHECK(high[i] - low[i] < 1e-4f);
+        CHECK(fabsf(low[i] - 0.7f) < 1e-4f);
+      }
+    }
+  }
+}
+
+// A knob step follows Rings' 50 ms time constant (rings/cv_scaler.cc:51), and
+// patching or unplugging a jack while the tail sounds glides to the new setting.
+void TestRingsControlSmoothing() {
+  test_checker.Start("TestRingsControlSmoothing");
+  float Patch::*const control[3] = {
+      &Patch::structure, &Patch::brightness, &Patch::position };
+  static uint16_t reverb_buffer[32768];
+  Ram ram(kPoison);
+  ModulatedParameter density;
+  memset(&density, 0, sizeof(density));
+  density.base = 0.5f;
+  Processor::MixParameters mix;
+  memset(&mix, 0, sizeof(mix));
+  bool freeze[kRingsBlockSize];
+  std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+  FloatFrame out[kRingsBlockSize];
+  for (int jack = 0; jack < 2; ++jack) {
+    RingsSynth synth;
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    Parameters p;
+    memset(&p, 0, sizeof(p));
+    RandomizedParameter* parameter[3] = { &p.time, &p.size, &p.shape };
+    for (int i = 0; i < 3; ++i) {
+      parameter[i]->base = jack ? 0.5f : 0.0f;
+      parameter[i]->attenuverter = jack ? 1.0f : 0.0f;
+    }
+    // By now the first walk, clockwise, is near its top.
+    for (int block = 0; block < 900; ++block) {
+      synth.Render(block ? SEED_BUTTON_STATE_OFF : SEED_BUTTON_STATE_ON,
+          NULL, freeze, Synth::RESOLUTION_16_BIT, density, p, mix, out,
+          kRingsBlockSize);
+    }
+    float previous[3];
+    for (int i = 0; i < 3; ++i) {
+      previous[i] = rendered_patch.*control[i];
+      CHECK(jack ? previous[i] > 0.75f : previous[i] == 0.0f);
+      // A 0 V cable into each CV, or each knob fully clockwise.
+      parameter[i]->has_cv = jack;
+      parameter[i]->base = jack ? 0.5f : 1.0f;
+    }
+    float step[3] = { 0 };
+    for (int block = 1; block <= 4000; ++block) {
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+      for (int i = 0; i < 3; ++i) {
+        const float value = rendered_patch.*control[i];
+        step[i] = max(step[i], fabsf(value - previous[i]));
+        previous[i] = value;
+        // 50 ms is 200 blocks here, 100 of Rings' blocks of 24.
+        if (!jack && block == 200) {
+          CHECK(fabsf(value - (1.0f - powf(0.99f, 100.0f))) < 0.005f);
+        }
+      }
+    }
+    for (int i = 0; i < 3; ++i) {
+      CHECK(step[i] < kRingsControlStep);
+      // Rings stops structure short of 1.
+      CHECK(fabsf(previous[i] - (jack ? 0.5f : 1.0f)) < 1e-3f);
+    }
+    if (!jack) {
+      continue;
+    }
+    // A CV to the far end from the walk, then the cable unplugged.
+    for (int i = 0; i < 3; ++i) {
+      parameter[i]->cv = -0.5f;
+    }
+    for (int block = 0; block < 4000; ++block) {
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+    }
+    for (int i = 0; i < 3; ++i) {
+      previous[i] = rendered_patch.*control[i];
+      CHECK(previous[i] < 1e-3f);
+      parameter[i]->has_cv = false;
+      step[i] = 0.0f;
+    }
+    for (int block = 0; block < 400; ++block) {
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+      for (int i = 0; i < 3; ++i) {
+        const float value = rendered_patch.*control[i];
+        step[i] = max(step[i], fabsf(value - previous[i]));
+        previous[i] = value;
+      }
+    }
+    for (int i = 0; i < 3; ++i) {
+      CHECK(step[i] < kRingsControlStep);
+      // Far enough that an unsmoothed return would have stepped.
+      CHECK(previous[i] > 0.5f);
+    }
+  }
+}
+
+// On entry to Rings, the first block already plays the panel's settings.
+void TestRingsEntry() {
+  test_checker.Start("TestRingsEntry");
+  static uint16_t reverb_buffer[32768];
+  Ram ram(kPoison);
+  ModulatedParameter density;
+  memset(&density, 0, sizeof(density));
+  density.base = 0.5f;
+  Processor::MixParameters mix;
+  memset(&mix, 0, sizeof(mix));
+  bool freeze[kRingsBlockSize];
+  std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+  FloatFrame out[kRingsBlockSize];
+  RingsSynth synth;
+  synth.Init(reverb_buffer);
+  synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+  Parameters p;
+  memset(&p, 0, sizeof(p));
+  // The first entry, then another with the knobs moved meanwhile.
+  for (int entry = 0; entry < 2; ++entry) {
+    const float knob = entry ? 0.25f : 1.0f;
+    p.time.base = p.size.base = p.shape.base = knob;
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    synth.Render(SEED_BUTTON_STATE_ON, NULL, freeze,
+        Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+    CHECK(fabsf(rendered_patch.structure - knob) < 1e-3f);
+    CHECK(fabsf(rendered_patch.brightness - knob) < 1e-6f);
+    CHECK(fabsf(rendered_patch.position - knob) < 1e-6f);
+  }
+}
+
+// TIME, SIZE and SHAPE as three paths feed them to Rings' core: through the
+// synth, through Rings' own one-pole (rings/cv_scaler.cc:51 and :171, 0.01
+// every 24 samples), and unfiltered.
+struct Trajectory {
+  float value[3];
+};
+
+const int kStockBlocks = 40000;
+const int kJackBlock = 4000;
+
+// The largest step a change of controls makes at a block's first sample: the
+// block's output there against the same core state with the controls held.
+// Under the walk, then from the jack on.
+void Edges(int zone, const vector<Trajectory>& t, float* walk, float* jack) {
+  Ram ram(0);
+  void* core = ram.Build();
+  RingsSynth synth;
+  synth.Init();
+  RingsSynthTarget target;
+  synth.ComputeTarget((zone + 0.5f) / 12.0f, 1, &target);
+  vector<uint8_t> state(CoreSize());
+  stmlib::Random::Seed(1);
+  RingsSynthControls c, held;
+  *walk = *jack = 0.0f;
+  for (int block = 0; block < kStockBlocks; ++block) {
+    synth.ComputeControls(0.0f, t[block].value[0], t[block].value[1],
+        t[block].value[2], 0.8f, false, block % 1500 == 0, false, false, &c);
+    if (!block) {
+      CHECK(HostConfigure(core, &target, &c, true));
+      held = c;
+    }
+    float out[kRingsBlockSize];
+    float aux[kRingsBlockSize];
+    // The new chord in both: a chord change is a new note, not a setting.
+    held.performance_state = c.performance_state;
+    const uint32_t random = stmlib::Random::state();
+    memcpy(&state[0], ram.bytes, CoreSize());
+    RingsSynthControls previous = held;
+    HostRender(core, &previous, out, aux, kRingsBlockSize);
+    const float held_out = out[0];
+    const float held_aux = aux[0];
+    memcpy(ram.bytes, &state[0], CoreSize());
+    stmlib::Random::Seed(random);
+    held = c;
+    HostRender(core, &c, out, aux, kRingsBlockSize);
+    // Once settled from Init.
+    if (block >= 1000) {
+      float* largest = block < kJackBlock ? walk : jack;
+      *largest = max(*largest, fabsf(out[0] - held_out));
+      *largest = max(*largest, fabsf(aux[0] - held_aux));
+    }
+    // max() would drop a NaN.
+    CHECK(fabsf(out[0] - held_out) < 100.0f);
+    CHECK(fabsf(aux[0] - held_aux) < 100.0f);
+  }
+}
+
+// The walk, then CV jumps on patched inputs while tails sound: no larger step
+// at a block's edge than stock Rings' smoothing gives, in every
+// FEEDBACK zone. The stock path updates every 24 samples, on this core's blocks
+// of 12.
+void TestRingsShapeStep() {
+  test_checker.Start("TestRingsShapeStep");
+  static uint16_t reverb_buffer[32768];
+  vector<Trajectory> raw(kStockBlocks);
+  vector<Trajectory> ours(kStockBlocks);
+  vector<Trajectory> stock(kStockBlocks);
+  {
+    Ram ram(0);
+    RingsSynth synth;
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &PatchRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    Parameters p;
+    memset(&p, 0, sizeof(p));
+    p.time.has_cv = p.size.has_cv = p.shape.has_cv = true;
+    p.time.attenuverter = p.size.attenuverter = p.shape.attenuverter = 1.0f;
+    RandomizedParameter* parameter[3] = { &p.time, &p.size, &p.shape };
+    RandomWalkModulation modulation[3];
+    RandomizedParameter unpatched;
+    memset(&unpatched, 0, sizeof(unpatched));
+    unpatched.base = 0.5f;
+    unpatched.attenuverter = 1.0f;
+    ModulatedParameter density;
+    memset(&density, 0, sizeof(density));
+    density.base = 0.5f;
+    Processor::MixParameters mix;
+    memset(&mix, 0, sizeof(mix));
+    bool freeze[kRingsBlockSize];
+    std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+    FloatFrame out[kRingsBlockSize];
+    float smoothed[3] = { 0.0f };
+    stmlib::Random::Seed(1);
+    for (int i = 0; i < 3; ++i) {
+      modulation[i].Init(1.01f / kSynthSampleRate);
+    }
+    for (int block = 0; block < kStockBlocks; ++block) {
+      for (int i = 0; i < 3; ++i) {
+        // The attenurandomizer's walk; then CV jumps, to the far end and back.
+        raw[block].value[i] = block < kJackBlock
+            ? unpatched.value(&modulation[i], kRingsBlockSize, 1.0f, true)
+            : (block - kJackBlock) / 701 % 2
+                ? raw[kJackBlock - 1].value[i]
+                : raw[kJackBlock - 1].value[i] < 0.5f ? 1.0f : 0.0f;
+        parameter[i]->cv = raw[block].value[i];
+      }
+      synth.Render(SEED_BUTTON_STATE_OFF, NULL, freeze,
+          Synth::RESOLUTION_16_BIT, density, p, mix, out, kRingsBlockSize);
+      ours[block].value[0] = rendered_patch.structure;
+      ours[block].value[1] = rendered_patch.brightness;
+      ours[block].value[2] = rendered_patch.position;
+      for (int i = 0; i < 3; ++i) {
+        // Both start where the knobs are.
+        if (!block) {
+          smoothed[i] = raw[block].value[i];
+        } else if (!(block & 1)) {
+          ONE_POLE(smoothed[i], raw[block].value[i], 0.01f);
+        }
+        stock[block].value[i] = smoothed[i];
+      }
+    }
+  }
+  // The CV jump moves every setting far.
+  for (int i = 0; i < 3; ++i) {
+    const float before = raw[kJackBlock - 1].value[i];
+    CHECK(fabsf(raw[kJackBlock].value[i] - before) >= 0.5f);
+  }
+  for (int zone = 0; zone < kNumRingsZones; ++zone) {
+    float walk[4], jack[4];
+    const vector<Trajectory>* path[4] = { &stock, &stock, &ours, &raw };
+    for (int i = 0; i < 4; ++i) {
+      Edges(zone, *path[i], &walk[i], &jack[i]);
+    }
+    // Stock against itself.
+    CHECK(walk[0] == walk[1] && jack[0] == jack[1]);
+    CHECK(walk[2] > 0.0f && walk[2] <= walk[0]);
+    CHECK(jack[2] <= jack[0]);
+    // Unfiltered, the CV jumps step the effects' gains and coefficients.
+    if (zone >= kNumRingsModels) {
+      CHECK(jack[3] > 2.0f * jack[0]);
+    }
+  }
+}
+
+// Full wet leaves what drives Bloom's onsets, and so its decay.
+void TestReverbFullWetBloom() {
+  test_checker.Start("TestReverbFullWetBloom");
+  static uint16_t reverb_buffer[32768];
+  float peaks[2] = { 0.0f, 0.0f };
+  for (int full = 0; full < 2; ++full) {
+    stmlib::Random::Seed(1);
+    Reverb::set_full_wet(full);
+    Ram ram(0);
+    RingsSynth synth;
+    memset(reverb_buffer, 0, sizeof(reverb_buffer));
+    synth.Init(reverb_buffer);
+    synth.set_entries(&HostInit, &HostConfigure, &HostRender);
+    synth.InitVoices(ram.bytes, CoreSize(), NULL, 0.0f);
+    synth.SetReverbCharacter(REVERB_BLOOM, true);
+    Parameters p;
+    memset(&p, 0, sizeof(p));
+    p.time.base = p.size.base = p.shape.base = 0.5f;
+    ModulatedParameter density;
+    memset(&density, 0, sizeof(density));
+    density.base = 0.5f;
+    Processor::MixParameters mix;
+    memset(&mix, 0, sizeof(mix));
+    mix.dry_wet = 0.7f;
+    mix.reverb_amount = 0.8f;
+    bool freeze[kRingsBlockSize];
+    std::fill(&freeze[0], &freeze[kRingsBlockSize], false);
+    FloatFrame out[kRingsBlockSize];
+    for (int b = 0; b < 400; ++b) {
+      synth.RenderCharacter(
+          b % 100 ? SEED_BUTTON_STATE_OFF : SEED_BUTTON_STATE_ON, NULL,
+          freeze, Synth::RESOLUTION_16_BIT, density, p, mix, out,
+          kRingsBlockSize);
+      peaks[full] += synth.reverb_character_.peak;
+    }
+  }
+  CHECK(peaks[0] > 0.0f);
+  CHECK(peaks[0] == peaks[1]);
+  Reverb::set_full_wet(false);
+}
+
 // RINGS-SYNTH-PLAN.md section 7: every availability against each selection.
 void TestSynthChoice() {
   test_checker.Start("TestSynthChoice");
@@ -698,6 +1088,11 @@ int main() {
   TestPitchBound();
   TestRingsSynthApp();
   TestRingsPitchHysteresis();
+  TestRingsRandomWalk();
+  TestRingsControlSmoothing();
+  TestRingsEntry();
+  TestRingsShapeStep();
   TestSynthChoice();
+  TestReverbFullWetBloom();
   return test_checker.failures() ? 1 : 0;
 }

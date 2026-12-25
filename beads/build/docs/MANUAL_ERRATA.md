@@ -14,7 +14,7 @@ Jump to: [Corrections](#corrections) · [Changed in April 2021](#changed-by-the-
 ## Corrections
 
 - **Sunny tape buffer:** holds about 10.67 s in stereo or 21.33 s in mono, rather than 10 or 20 s.
-- **Restarting automatic gain** (Recording quality): hold [A] for about **1.5 s**, not one second; releasing earlier changes the recording quality. Drizzlet acts when [A] is released, and not at all if a knob or button was used meanwhile, so a slow [A] gesture never clears a saved manual gain. With Drizzlet's wavetable synth Manual setting, both inputs unpatched and FREEZE off, this hold starts or stops wavetable synth instead.
+- **Restarting automatic gain** (Recording quality): hold [A] for about **1.5 s**, not one second; releasing earlier changes the recording quality. Drizzlet acts when [A] is released, and not at all if a knob or button was used meanwhile, so a slow [A] gesture never clears a saved manual gain. With Drizzlet's wavetable synth Manual setting and both inputs unplugged, this hold acts on the synth instead: in Granular with FREEZE off it starts or stops it; otherwise [A] flashes red twice and the input gain stays as it was.
 - **Synth quality table** (Beads as a granular wavetable synth): the amber setting is **16-bit dry, 6-bit grains**, not 4-bit.
 - **Update error** (Firmware update procedure): the [A] and input-level LEDs keep showing the input level; the other LEDs blink.
 

@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "49cce98a129b1b90eeb86e8fdedde17a44ffeafa80d96d0545dc2857a489f258",
+  "manifest_sha256": "1bedf5c5cc5e1d4a60d3599ee502fae5cb39fe4c4c5ac98aaca3afaaadbd2b4c",
   "record_version": 1,
   "features": [
     {
@@ -1822,6 +1822,50 @@
       "values": [
         "Stock",
         "Fine (1/8)"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": true,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 59,
+      "name": "Reverb full wet",
+      "values": [
+        "Stock",
+        "Full wet"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": true,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 61,
+      "name": "Voice into grains",
+      "values": [
+        "Off",
+        "One Plaits voice"
       ],
       "states": [
         "Off",

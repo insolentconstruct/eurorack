@@ -32,4 +32,5 @@ CC_FILES       = 		trigger_test.cc \
 		random.cc
 
 STUBS = beads/test/common_stubs
+HOST_FLAGS = -ftrivial-auto-var-init=pattern
 include beads/test/host.mk

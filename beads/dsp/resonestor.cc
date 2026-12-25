@@ -132,6 +132,7 @@ void Resonestor::Init(float* buffer, float sample_rate) {
     narrow_[v] = 0.001f;
     damp_[v] = 1.0f;
     harmonicity_[v] = 1.0f;
+    std::fill(&offset_[v][0], &offset_[v][RANDOM_LAST], 0.0f);
     for (int p = 0; p < 4; p++) {
       lp_[p][v].Init();
       bp_[p][v].Init();
@@ -181,6 +182,15 @@ void Resonestor::Snap(int v) {
   route_[v] = float(v == voice_);
 }
 
+// What this pluck's draw adds to the knob and CV: nothing, and no random number
+// taken, without randomness.
+inline float Draw(const RandomizedParameter& p, float range, bool clamp) {
+  if (p.randomness_amount() <= 0.0f) {
+    return 0.0f;
+  }
+  return p.value(NULL, 0, range, clamp) - Resonestor::Steady(p);
+}
+
 // Parasites' mapping (granular_processor.cc), on Beads' controls.
 void Resonestor::SetControls(
     const Controls& controls, bool trigger, bool freeze) {
@@ -198,16 +208,25 @@ void Resonestor::SetControls(
   if (froze) {
     voice_ = !voice_;
   }
+  if (pluck_) {
+    offset_[voice_][RANDOM_PITCH] =
+        Draw(controls.random[RANDOM_PITCH], 24.0f, false);
+    for (int i = RANDOM_CHORD; i < RANDOM_LAST; ++i) {
+      offset_[voice_][i] = Draw(controls.random[i], 1.0f, true);
+    }
+  }
+  float chord = controls.chord + offset_[voice_][RANDOM_CHORD];
+  CONSTRAIN(chord, 0.0f, 1.0f);
 
   if (!controls.hold_tuning || pluck_ || froze) {
-    float pitch = controls.pitch;
+    float pitch = controls.pitch + offset_[voice_][RANDOM_PITCH];
     CONSTRAIN(pitch, -96.0f, 96.0f);
     // A voice configured with the held tuning is configured again.
-    if (pitch != pitch_[voice_] || controls.chord != chord_[voice_]) {
+    if (pitch != pitch_[voice_] || chord != chord_[voice_]) {
       configured_ &= ~(1 << voice_);
     }
     pitch_[voice_] = pitch;
-    chord_[voice_] = controls.chord;
+    chord_[voice_] = chord;
   }
 
   // Parasites' position: darker and longer to brighter and shorter. Its ends
@@ -215,7 +234,9 @@ void Resonestor::SetControls(
   // The burst's colour and the scatter are set at the pluck: live, they are
   // jumps of whole samples.
   if (pluck_) {
-    const float burst = kMinBurst + controls.burst * (kMaxBurst - kMinBurst);
+    float burst = controls.burst + offset_[voice_][RANDOM_BURST];
+    CONSTRAIN(burst, 0.0f, 1.0f);
+    burst = kMinBurst + burst * (kMaxBurst - kMinBurst);
     burst_lp_.set_f_q<FREQUENCY_FAST>(burst * burst * 0.5f, 0.8f);
     burst_comb_ = 1.0f - burst;
     burst_duration_ = 1.0f - burst;
@@ -225,7 +246,8 @@ void Resonestor::SetControls(
   harmonicity_[voice_] = 1.0f - controls.harmonics * 0.5f;
 
   // Low-pass counter-clockwise of noon, band-pass clockwise.
-  const float t = controls.damping;
+  float t = controls.damping + offset_[voice_][RANDOM_DAMPING];
+  CONSTRAIN(t, 0.0f, 1.0f);
   if (t < 0.5f) {
     narrow_[voice_] = 0.001f;
     float l = 1.0f - (0.5f - t) / 0.5f;

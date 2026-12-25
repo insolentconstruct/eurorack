@@ -1482,8 +1482,132 @@ void TestRampTaps() {
   }
 }
 
+// An attenurandomizer's draw on top of the knob at `base`.
+void Randomize(Bench* b, int which, float base, float attenuverter) {
+  RandomizedParameter* p = &b->c.random[which];
+  p->base = base;
+  p->attenuverter = attenuverter;
+  p->has_cv = false;
+  p->cv = 0.0f;
+}
+
+float Measure(const Resonestor& r, int which) {
+  switch (which) {
+    case Resonestor::RANDOM_CHORD:
+      return r.tap(3) / r.tap(0);
+    case Resonestor::RANDOM_BURST:
+      return r.burst_comb();
+    default:
+      return r.tap(0);
+  }
+}
+
+// Each attenurandomizer draws once at a pluck, for the voice it starts.
+void TestRandom() {
+  test_checker.Start("TestRandom");
+  const float base[Resonestor::RANDOM_LAST] = { 0.0f, 0.5f, 0.3f, 0.5f };
+  for (int which = 0; which < Resonestor::RANDOM_LAST; ++which) {
+    Bench& b = a_bench;
+    b.Init(48000);
+    b.c.pitch = 0.0f;
+    b.c.chord = base[Resonestor::RANDOM_CHORD];
+    b.c.damping = base[Resonestor::RANDOM_DAMPING];
+    b.c.burst = base[Resonestor::RANDOM_BURST];
+    Randomize(&b, which, base[which], -1.0f);
+    std::vector<float> drawn;
+    bool held = true;
+    for (int i = 0; i < 16; ++i) {
+      b.Pluck();
+      const float value = Measure(b.r, which);
+      for (int block = 0; block < 20; ++block) {
+        b.Block(NULL);
+        held &= Measure(b.r, which) == value;
+      }
+      drawn.push_back(value);
+    }
+    CHECK(held);
+    std::sort(drawn.begin(), drawn.end());
+    CHECK(std::unique(drawn.begin(), drawn.end()) - drawn.begin() >= 4);
+
+    // FREEZE moves to the other voice and its own draw, without a new one.
+    b.Pluck();
+    const float first = Measure(b.r, which);
+    b.Pluck();
+    const float second = Measure(b.r, which);
+    b.Block(NULL, -1, 0);
+    CHECK(which == Resonestor::RANDOM_BURST || Measure(b.r, which) == first);
+    b.Block(NULL, -1, 0);
+    b.Block(NULL, -1, 0);
+    CHECK(which == Resonestor::RANDOM_BURST || Measure(b.r, which) == second);
+  }
+
+  // With CV patched and the attenurandomizer clockwise there is no draw: the
+  // output is that of a resonator that was never told about randomness.
+  for (int twin = 0; twin < 2; ++twin) {
+    Bench& b = twin ? b_bench : a_bench;
+    b.Init(48000);
+    if (!twin) {
+      for (int which = 0; which < Resonestor::RANDOM_LAST; ++which) {
+        Randomize(&b, which, 0.0f, 1.0f);
+        b.c.random[which].has_cv = true;
+        b.c.random[which].cv = 0.5f;
+      }
+    }
+    b.Pluck();
+    b.Run(0.05);
+    b.Pluck();
+    b.Run(0.05);
+  }
+  CHECK(!memcmp(&a_bench.out[0], &b_bench.out[0],
+      a_bench.out.size() * sizeof(FloatFrame)));
+
+  // A knob raised after the draw stays at its end.
+  float top;
+  {
+    Bench& twin = b_bench;
+    twin.Init(48000);
+    twin.c.chord = 1.0f;
+    twin.Pluck();
+    top = Measure(twin.r, Resonestor::RANDOM_CHORD);
+    twin.Init(48000);
+    twin.c.chord = 0.5f;
+    twin.Pluck();
+    CHECK(fabsf(Measure(twin.r, Resonestor::RANDOM_CHORD) - top) > 1e-2f);
+  }
+  int at_top = 0;
+  for (int i = 0; i < 32; ++i) {
+    Bench& b = a_bench;
+    b.Init(48000);
+    Random::Seed(i + 1);
+    Randomize(&b, Resonestor::RANDOM_CHORD, 0.0f, 1.0f);
+    b.Pluck();
+    b.c.chord = 1.0f;
+    b.Block(NULL);
+    at_top += fabsf(Measure(b.r, Resonestor::RANDOM_CHORD) - top) < 1e-3f;
+  }
+  CHECK(at_top == 32);
+
+  // Every attenurandomizer at once, with every knob raised: the chord table has
+  // no entry past its end.
+  Bench& b = a_bench;
+  b.Init(48000);
+  for (int i = 0; i < 64; ++i) {
+    b.c.chord = b.c.damping = b.c.burst = 0.0f;
+    for (int which = 0; which < Resonestor::RANDOM_LAST; ++which) {
+      Randomize(&b, which, 0.0f, 1.0f);
+    }
+    b.Pluck();
+    b.c.chord = b.c.damping = b.c.burst = 1.0f;
+    b.Block(NULL);
+    for (int p = 0; p < 4; ++p) {
+      CHECK(b.r.tap(p) >= 2.0f && b.r.tap(p) <= float(kResonestorMaxComb - 3));
+    }
+  }
+}
+
 int main(void) {
   TestShortBurst();
+  TestRandom();
   TestNewVoice();
   TestOneSide();
   TestTaps();

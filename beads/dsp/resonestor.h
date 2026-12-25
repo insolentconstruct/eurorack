@@ -35,6 +35,7 @@
 
 #include "beads/dsp/frame.h"
 #include "beads/dsp/fx/fx_engine.h"
+#include "beads/dsp/randomized_parameter.h"
 
 namespace beads {
 
@@ -44,6 +45,20 @@ const size_t kResonestorBufferSize = 32768;
 
 class Resonestor {
  public:
+  // The controls with an attenurandomizer.
+  enum RandomControl {
+    RANDOM_PITCH,
+    RANDOM_CHORD,
+    RANDOM_DAMPING,
+    RANDOM_BURST,
+    RANDOM_LAST
+  };
+
+  // Knob plus CV, without randomness: what a value below is between draws.
+  static float Steady(const RandomizedParameter& p) {
+    return p.base + (p.has_cv ? std::max(p.attenuverter, 0.0f) * p.cv : 0.0f);
+  }
+
   // All 0..1 but pitch, in semitones from C4.
   struct Controls {
     float pitch;
@@ -58,6 +73,9 @@ class Resonestor {
     // A SEED pulse is on its way: the sounding voice keeps its pitch and
     // chord, which the CV already holds for the next one.
     bool hold_tuning;
+    // The attenurandomizers, drawn once at each pluck for the voice it
+    // starts and added to its pitch, chord, damping and burst.
+    RandomizedParameter random[RANDOM_LAST];
   };
 
   Resonestor() { }
@@ -128,6 +146,7 @@ class Resonestor {
   float narrow_[2];
   float damp_[2];
   float harmonicity_[2];
+  float offset_[2][RANDOM_LAST];  // This pluck's draw.
   float spread_amount_;
   float stereo_;
   float mix_;
