@@ -495,8 +495,10 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
       // A pluck takes the input from the sounding voice, which closes over
       // the notice rather than in one step, and reopens as gently if FREEZE
       // moves the voices first.
-      input_[v] += coming && v == closing ? -fade : fade;
-      CONSTRAIN(input_[v], 0.0f, 1.0f);
+      // Each way has one end to stop at.
+      input_[v] = coming && v == closing
+          ? std::max(input_[v] - fade, 0.0f)
+          : std::min(input_[v] + fade, 1.0f);
       excitation[v] = route[v].Next() * duck_[v] * input_[v];
       for (int p = 0; p < 4; p++) {
         tap[p][v] = delay[p][v].Next();
