@@ -303,7 +303,7 @@ bool GestureController::DoAction(uint8_t slot) {
     }
     return true;
   } else if (feature == FEATURE_MANUAL_DELAY) {
-    if (!ui_->synth_mode_ && ui_->processor_mode() == PROCESSOR_GRANULAR) {
+    if (!ui_->synth_mode_ && ui_->active_processor_ == PROCESSOR_GRANULAR) {
       manual_delay_requested_ = !manual_delay_requested_;
       ShowCue(kOptionColors[manual_delay_requested_ ? 1 : 0], PULSE_STEADY);
     }

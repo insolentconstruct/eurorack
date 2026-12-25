@@ -414,7 +414,7 @@ class Processor {
       const FloatFrame* in,
       FloatFrame* out,
       size_t size);
-  
+
   inline void set_output_limiter_mode(OutputLimiterMode mode) {
     output_limiter_mode_ = mode;
   }

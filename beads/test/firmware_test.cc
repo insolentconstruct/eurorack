@@ -5361,6 +5361,10 @@ void TestManualDelayLight() {
         BreathRange(1, &synth_low, &synth_high);
         CHECK(synth_low == full && synth_high == full);
       }
+      // The chord follows the engine playing, not one still pending.
+      CHECK(ui.processor_mode() == PROCESSOR_GRANULAR);
+      ui.gestures_.DoAction(ACTION_SEED);
+      CHECK(ui.manual_delay_requested());
       ui.set_synth_mode(false);
       ui.ObserveProcessor(PROCESSOR_GRANULAR, false);
     } else {
