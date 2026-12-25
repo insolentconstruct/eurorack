@@ -168,6 +168,8 @@ class PlaitsSynth {
   void StartNote(const Parameters& p, int model);
   // new_note also sets HARMONICS on the newest voice where it latches.
   void UpdatePatches(const Parameters& p, bool new_note);
+  // One voice from the controls, TIME, SIZE and SHAPE.
+  void UpdatePatch(int i, const float* controls, bool new_note);
   static bool LatchesHarmonics(int model);
   // PITCH in semitones, on the scale, as a Plaits note.
   float Note(float pitch);
@@ -205,6 +207,11 @@ class PlaitsSynth {
   NoteOffset offset_[kNumPlaitsVoices];
   // The newest note's random semitones from PITCH.
   float pitch_offset_;
+  // The controls the voices last followed, the voice whose turn it was and
+  // the turns left.
+  float followed_[3];
+  int turn_;
+  int turns_;
 
   DISALLOW_COPY_AND_ASSIGN(PlaitsSynth);
 };

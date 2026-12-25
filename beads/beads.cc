@@ -309,7 +309,7 @@ inline float OliverbControl(const RandomizedParameter& control, float lo, float 
 
 template<bool play_oliverb, bool extended_reverb, bool play_grain_voice>
 inline void ProcessAudio(
-    bool manual_delay, bool fixed_decay,
+    bool fixed_decay,
     const Codec::Event* events,
     const Codec::Frame* in,
     Codec::Frame* out,
@@ -317,7 +317,7 @@ inline void ProcessAudio(
 
 template<bool play_oliverb, bool extended_reverb, bool play_grain_voice>
 inline void ProcessAudio(
-    bool manual_delay, bool fixed_decay,
+    bool fixed_decay,
     const Codec::Event* events,
     const Codec::Frame* in,
     Codec::Frame* out,
@@ -690,38 +690,25 @@ inline void ProcessAudio(
     const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
     if (extended_reverb) {
-      const bool manual = settings.profile().entry(FEATURE_MANUAL_DELAY).action;
-      processor.ProcessCharacter(manual, ui.manual_delay_requested(),
+      processor.ProcessCharacter(
           seed_button_state, seed_input, freeze, d, p, m,
           float_in, float_out, size);
-    } else if (manual_delay) {
-      if (fixed_decay) {
-        processor.ProcessManualDelayFixedDecay(ui.manual_delay_requested(),
-            seed_button_state, seed_input, freeze, d, p, m,
-            float_in, float_out, size);
-      } else {
-        processor.ProcessManualDelay(ui.manual_delay_requested(),
-            seed_button_state, seed_input, freeze, d, p, m,
-            float_in, float_out, size);
-      }
+    } else if (fixed_decay) {
+      processor.ProcessFixedDecay(
+          seed_button_state,
+          seed_input,
+          freeze,
+          d, p, m,
+          float_in,
+          float_out, size);
     } else {
-      if (fixed_decay) {
-        processor.ProcessFixedDecay(
-            seed_button_state,
-            seed_input,
-            freeze,
-            d, p, m,
-            float_in,
-            float_out, size);
-      } else {
-        processor.Process(
-            seed_button_state,
-            seed_input,
-            freeze,
-            d, p, m,
-            float_in,
-            float_out, size);
-      }
+      processor.Process(
+          seed_button_state,
+          seed_input,
+          freeze,
+          d, p, m,
+          float_in,
+          float_out, size);
     }
 #ifdef DWT_CALIBRATION
     dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
@@ -765,9 +752,7 @@ void Process(
     const Codec::Frame* in,
     Codec::Frame* out,
     size_t size) {
-  const bool manual_delay =
-      !synth_mode && settings.profile().entry(FEATURE_MANUAL_DELAY).action;
-  ProcessAudio<false, false, false>(manual_delay, fixed_reverb_decay,
+  ProcessAudio<false, false, false>(fixed_reverb_decay,
       events, in, out, size);
 }
 
@@ -777,7 +762,7 @@ void ProcessCalibrationSynth(
     const Codec::Frame* in,
     Codec::Frame* out,
     size_t size) {
-  ProcessAudio<false, false, false>(false, fixed_reverb_decay, events, in, out, size);
+  ProcessAudio<false, false, false>(fixed_reverb_decay, events, in, out, size);
 }
 #endif  // DWT_CALIBRATION
 
@@ -790,16 +775,14 @@ void ProcessCalibrationSynth(
 void ProcessGrainVoice(
     const Codec::Event* events, const Codec::Frame* in,
     Codec::Frame* out, size_t size) {
-  const bool manual_delay =
-      settings.profile().entry(FEATURE_MANUAL_DELAY).action;
-  ProcessAudio<false, false, true>(manual_delay, fixed_reverb_decay,
+  ProcessAudio<false, false, true>(fixed_reverb_decay,
       events, in, out, size);
 }
 
 void ProcessGrainVoiceExtended(
     const Codec::Event* events, const Codec::Frame* in,
     Codec::Frame* out, size_t size) {
-  ProcessAudio<false, true, true>(false, false, events, in, out, size);
+  ProcessAudio<false, true, true>(false, events, in, out, size);
 }
 
 #elif defined(BEADS_EXTENDED_AUDIO)
@@ -807,7 +790,7 @@ void ProcessGrainVoiceExtended(
 void ProcessOliverb(
     const Codec::Event* events, const Codec::Frame* in,
     Codec::Frame* out, size_t size) {
-  ProcessAudio<true, false, false>(false, false, events, in, out, size);
+  ProcessAudio<true, false, false>(false, events, in, out, size);
 }
 
 float AbyssPitchPosition() {
@@ -950,7 +933,7 @@ void ProcessAbyss(
 void ProcessExtendedReverb(
     const Codec::Event* events, const Codec::Frame* in,
     Codec::Frame* out, size_t size) {
-  ProcessAudio<false, true, false>(false, false, events, in, out, size);
+  ProcessAudio<false, true, false>(false, events, in, out, size);
   if (synth_mode) {
     const uint8_t level = settings.FeatureValue(FEATURE_SYNTH_LEVEL);
     if (level) {
@@ -1055,6 +1038,7 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control,
   gain_control.Init(float(sr), SoftClipping(media), reset_gain_control);
   normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
   event_delay.Init();
+  processor.ResetBandwidth();
 
   if (active_processor_mode == PROCESSOR_ABYSS) {
     processor.ResetDelayTransition();
@@ -1208,6 +1192,7 @@ void Init() {
   processor.set_output_division(
       1 << settings.FeatureValue(FEATURE_OUTPUT_DIVISION));
   processor.set_reverb_on_grains(settings.FeatureValue(FEATURE_REVERB_INPUT));
+  processor.set_bandwidth(settings.FeatureValue(FEATURE_BANDWIDTH));
   // 0, the default, is the 2021/2024 grain stealing; 1 is the 2026 source's.
   const bool legacy_stealing = !settings.FeatureValue(FEATURE_GRAIN_STEALING);
   processor.set_legacy_stealing(legacy_stealing);

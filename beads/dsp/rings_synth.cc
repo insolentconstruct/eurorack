@@ -47,6 +47,13 @@ const float kZoneHysteresis = 0.048f;
 // (50 ms). Half of that, for blocks of 12.
 const float kRingsControlCoefficient = 0.005f;
 
+// Semitones from C3 within Rings' range.
+static float Limit(float note) {
+  CONSTRAIN(note, kRingsLowestNote - kRingsRootNote,
+            kRingsHighestNote - kRingsRootNote);
+  return note;
+}
+
 void RingsSynth::Init() {
   zone_quantizer_.Init(kNumRingsZones, kZoneHysteresis, false);
   target_.core = RINGS_CORE_PART;
@@ -59,6 +66,10 @@ void RingsSynth::Init() {
   brightness_modulation_.Init(1.01f / kSynthSampleRate);
   position_modulation_.Init(1.01f / kSynthSampleRate);
   fill(&smoothed_[0], &smoothed_[3], -1.0f);
+  random_pitch_ = 0.0f;
+  inhibit_ = 0;
+  note_ = kRingsFirstNote;
+  cv_ = kRingsFirstNote;
 }
 
 void RingsSynth::Init(uint16_t* reverb_buffer) {
@@ -77,7 +88,7 @@ void RingsSynth::Init(uint16_t* reverb_buffer) {
   pitch_quantizer_.Init();
   polyphony_ = 1;
   feedback_ = 0.0f;
-  ComputeControls(0.0f, 0.5f, 0.5f, 0.5f, 0.5f, false, false, false, false,
+  ComputeControls(0.0f, 0.5f, 0.5f, 0.5f, 0.5f, false, false, false,
                   &controls_);
   set_blob(NULL);
 }
@@ -131,6 +142,11 @@ void RingsSynth::InitVoices(
   // Rings' objects start from zeroed .bss; a used bank would leave old bytes.
   fill(&ram[0], &ram[ram_size], 0);
   context_ = init_(ram, ram_size, services);
+  random_pitch_ = 0.0f;
+  inhibit_ = 0;
+  note_ = kRingsFirstNote;
+  cv_ = kRingsFirstNote;
+  pitch_quantizer_.Init();
   // FEEDBACK's zone now; the controls Rings last played with prime it.
   feedback_ = feedback;
   ComputeTarget(feedback_, polyphony_, &configured_);
@@ -164,10 +180,7 @@ void RingsSynth::RenderBlock(
     size_t size) {
   Parameters p = parameters;
   const bool pitch_patched = p.pitch.has_cv;
-  float pitch = p.pitch.base + (pitch_patched ? p.pitch.cv : 0.0f);
-  if (pitch_scale_ != PITCH_SCALE_OFF) {
-    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
-  }
+  p.pitch.AddCv();
 
   float expo_fm_amount = 20.0f * (fabsf(density.base - 0.5f) - 0.225f);
   CONSTRAIN(expo_fm_amount, 0.0f, 1.0f);
@@ -186,6 +199,49 @@ void RingsSynth::RenderBlock(
     trigger = trigger || triggers[i].trigger;
     sustain = sustain || freeze[i];
   }
+
+  // Rings' strummer (strummer.h), decided here so that a new note draws its
+  // random pitch before it is played. A PITCH step is a move of the sounding
+  // note; with PITCH moving inside the range (at both ends of the move), also
+  // of that note before the range limit, which a random offset past the limit
+  // would hide.
+  const float cv = p.pitch.base;
+  float note = p.pitch.base + random_pitch_;
+  // A CV step can only strum when no trigger does and none is held off. It is
+  // heard on a copy of the quantizer: a strum plays another note.
+  const bool listen = pitch_patched && !seed_input && !trigger && !inhibit_;
+  PitchQuantizer heard = pitch_quantizer_;
+  bool step = false;
+  if (listen) {
+    if (pitch_scale_ != PITCH_SCALE_OFF) {
+      note = heard.Process(note, pitch_scale_);
+    }
+    step = fabsf(Limit(note) - Limit(note_)) > 0.4f ||
+        (cv != cv_ && Limit(cv) == cv && Limit(cv_) == cv_ &&
+         fabsf(note - note_) > 0.4f);
+  }
+  bool strum = false;
+  if (inhibit_) {
+    --inhibit_;
+  } else if (trigger || step) {
+    strum = true;
+    inhibit_ = kRingsInhibitBlocks;
+    // A strum retunes the voice it takes at once, ringing or not, without a
+    // fade, as stock Rings does (rings/dsp/part.cc:480-494 at d8f47391): kept
+    // as stock by the owner (2026-12-22 17:14 PT).
+    random_pitch_ = p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base;
+  }
+  // The one update of the quantizer: the note that sounds.
+  if (listen && !strum) {
+    pitch_quantizer_ = heard;
+  } else {
+    note = p.pitch.base + random_pitch_;
+    if (pitch_scale_ != PITCH_SCALE_OFF) {
+      note = pitch_quantizer_.Process(note, pitch_scale_);
+    }
+  }
+  note_ = note;
+  cv_ = cv;
 
   // A zone or polyphony change, once held, waits for main to configure.
   feedback_ = mix_parameters.feedback;
@@ -215,14 +271,13 @@ void RingsSynth::RenderBlock(
       p.shape.value(&position_modulation_, size, 1.0f, true),
       coefficient);
   ComputeControls(
-      pitch,
+      note,
       smoothed_[0],
       smoothed_[1],
       smoothed_[2],
       mix_parameters.dry_wet,
       sustain,
-      trigger,
-      seed_input != NULL,
+      strum,
       pitch_patched,
       &controls_);
 
@@ -302,8 +357,7 @@ void RingsSynth::ComputeControls(
     float shape,
     float dry_wet,
     bool sustain,
-    bool trigger,
-    bool seed_patched,
+    bool strum,
     bool pitch_patched,
     RingsSynthControls* controls) {
   Patch* patch = &controls->patch;
@@ -320,14 +374,11 @@ void RingsSynth::ComputeControls(
   PerformanceState* s = &controls->performance_state;
   s->internal_exciter = true;
   s->internal_note = !pitch_patched;
-  // A Beads trigger is Rings' STRUM input; without one, Rings' strummer
-  // follows PITCH CV steps while SEED is unpatched.
-  s->strum = trigger;
-  s->internal_strum = !trigger && !seed_patched;
+  // RenderBlock decides every strum: Rings' strummer only holds them off.
+  s->strum = strum;
+  s->internal_strum = false;
   s->tonic = kRingsRootNote;
-  s->note = pitch;
-  CONSTRAIN(s->note, kRingsLowestNote - kRingsRootNote,
-            kRingsHighestNote - kRingsRootNote);
+  s->note = Limit(pitch);
   s->fm = 0.0f;
 
   // Rings' chord hysteresis (cv_scaler.cc), on STRUCTURE.

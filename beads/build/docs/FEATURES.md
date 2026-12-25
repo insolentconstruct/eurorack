@@ -12,7 +12,7 @@ Features marked **Hygrostat** have no control on the standard release: you choos
 |---|---|
 | **Grains** | [Pitch scale](#pitch-scale) · [Random pitch steps](#random-pitch-steps) · [Attacks](#attacks) · [Stereo width](#stereo-width) · [Diffusion](#diffusion) · [Monophonic grains](#monophonic-grains) · [Buffer trim](#buffer-trim) · [Frozen feedback](#frozen-feedback) |
 | **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
-| **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
+| **Delay** | [Delay mode](#delay-mode) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
 | **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#rings) |
 | **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb full wet](#reverb-full-wet) · [Reverb input](#reverb-input) |
 | **Levels** | [Mix law](#mix-law) · [Limiter](#limiter) · [Input gain](#input-gain) · [Synth output level](#synth-output-level) |
@@ -149,6 +149,12 @@ With OUT R set to gates, in Granular, Spectral and the synths, a gate for a grai
 
 **Hygrostat.** **Fine** makes the **TIME** CV input eight times less sensitive, for small, precise moves.
 
+### Bandwidth
+
+**Hygrostat.** Granular only, also while frozen ([#413](https://github.com/insolentconstruct/eurorack/issues/413)). **Grains too** brings delay mode's bandwidth control to the grains: with nothing patched into **SIZE** CV, the **SIZE** attenurandomizer is a filter on them: a low-pass to the left (down to 184 Hz), a high-pass to the right (up to 2.9 kHz), off from about 27% to 73% of the knob's travel. There is no resonance. With it, the knob no longer randomizes SIZE, nor the pan that goes with it. Delay mode keeps its own filter; on the way into it and back, the filter on the grains opens and closes with the mode fade. The stock choice is **Delay only**.
+
+**The tradeoff:** while nothing is patched into **SIZE** CV, the **SIZE** attenurandomizer is only the filter and stops randomizing **SIZE** and pan. Patch a cable into **SIZE** CV and the knob does its usual job again (CV amount one way, CV-controlled randomness the other), with no filter.
+
 ### PITCH knob
 
 **Hygrostat.** **Smooth** removes the notches from the **PITCH** knob. The intervals stay in the same places.
@@ -168,10 +174,6 @@ With OUT R set to gates, in Granular, Spectral and the synths, a gate for a grai
 * **Auto** turns Beads into a delay when **SIZE** is fully CW, as on a stock Beads.
 * **Disabled** keeps playing grains there.
 * **Wide/smooth filter** is Auto with a gentler delay filter, and a wide neutral zone around 12 o'clock on the **SIZE** attenurandomizer.
-
-### Manual delay toggle
-
-**Hygrostat.** Switches between grains and delay with a button gesture instead of the **SIZE** knob, which then only sets the grain size. Beads always starts with grains.
 
 ### Delay time
 
@@ -261,6 +263,9 @@ While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. W
 | **SIZE** | BRIGHTNESS |
 | **SHAPE** | POSITION |
 | **DRY/WET** | DAMPING |
+| **PITCH** | The note; C3 at noon with no CV |
+
+The attenurandomizer of **PITCH** draws a new random pitch with each strum, and every voice keeps its own. Those of **TIME**, **SIZE** and **SHAPE** move their settings slowly and at random; with a CV patched, only counter-clockwise.
 
 **FREEZE** holds the longest decay. In the string synth, notes keep sounding while FREEZE is held, and after release they keep sounding if **DRY/WET** is near fully CW. You can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
 

@@ -40,6 +40,9 @@ using namespace stmlib;
 // 10 Vpp per voice in the centre, as the wavetable synth's dry oscillator.
 const float kPlaitsVoiceGain = 2.0f / 3.0f;
 const float kModelHysteresis = 0.048f;
+// A control moves once it is this far from where the voices last followed it:
+// above the noise of a pot or CV at rest.
+const float kControlThreshold = 0.002f;
 // Speech and LPC Words pick a synth or a word bank with HARMONICS, and Shakers
 // an instrument. A new one cuts off what sounds, so a note keeps the one it
 // started on.
@@ -125,6 +128,9 @@ void PlaitsSynth::InitVoices(uint8_t* ram) {
   }
   active_voice_ = 0;
   pitch_offset_ = 0.0f;
+  // Out of any control's reach, so the first block is a move.
+  followed_[0] = followed_[1] = followed_[2] = -10.0f;
+  turn_ = turns_ = 0;
 }
 
 #ifdef PLAITS_BLOBS
@@ -184,23 +190,36 @@ float PlaitsSynth::Note(float pitch) {
   return kPlaitsRootNote + pitch;
 }
 
+void PlaitsSynth::UpdatePatch(int i, const float* controls, bool new_note) {
+  PlaitsPatch& patch = patch_[i];
+  if (!LatchesHarmonics(patch.model) || new_note) {
+    patch.harmonics = controls[0] + offset_[i].harmonics;
+    CONSTRAIN(patch.harmonics, 0.0f, 1.0f);
+  }
+  patch.timbre = controls[1] + offset_[i].timbre;
+  patch.morph = controls[2] + offset_[i].morph;
+  CONSTRAIN(patch.timbre, 0.0f, 1.0f);
+  CONSTRAIN(patch.morph, 0.0f, 1.0f);
+}
+
 void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
   // The newest note follows PITCH; earlier notes keep their own.
   patch_[active_voice_].note = Note(p.pitch.base + pitch_offset_);
 
-  const float harmonics = Steady(p.time);
-  const float timbre = Steady(p.size);
-  const float morph = Steady(p.shape);
-  for (int i = 0; i < kNumPlaitsVoices; ++i) {
-    PlaitsPatch& patch = patch_[i];
-    if (!LatchesHarmonics(patch.model) || (i == active_voice_ && new_note)) {
-      patch.harmonics = harmonics + offset_[i].harmonics;
-      CONSTRAIN(patch.harmonics, 0.0f, 1.0f);
+  const float controls[3] = { Steady(p.time), Steady(p.size), Steady(p.shape) };
+  for (int i = 0; i < 3; ++i) {
+    if (fabsf(controls[i] - followed_[i]) > kControlThreshold) {
+      followed_[i] = controls[i];
+      turns_ = kNumPlaitsVoices;
     }
-    patch.timbre = timbre + offset_[i].timbre;
-    patch.morph = morph + offset_[i].morph;
-    CONSTRAIN(patch.timbre, 0.0f, 1.0f);
-    CONSTRAIN(patch.morph, 0.0f, 1.0f);
+  }
+  UpdatePatch(active_voice_, controls, new_note);
+  // The other voices take their turns, one a block, only while a control
+  // moves: a full pass takes 1.5 ms.
+  if (turns_) {
+    --turns_;
+    turn_ = (turn_ + 1) % kNumPlaitsVoices;
+    UpdatePatch(turn_, controls, false);
   }
 }
 
@@ -217,8 +236,7 @@ void PlaitsSynth::RenderBlock(
     size_t size) {
 
   Parameters p = parameters;
-  p.pitch.base = p.pitch.base + (p.pitch.has_cv ? p.pitch.cv : 0.0f);
-  p.pitch.has_cv = false;
+  p.pitch.AddCv();
 
   float expo_fm_amount = 20.0f * (fabsf(density.base - 0.5f) - 0.225f);
   CONSTRAIN(expo_fm_amount, 0.0f, 1.0f);

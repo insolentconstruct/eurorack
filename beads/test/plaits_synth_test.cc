@@ -245,7 +245,7 @@ void TestFmBanksShared() {
 
 // Every 6-op patch and bank on all six voices, and another model every fourth
 // note. Earlier notes follow TIME, so they change patch too.
-const uint32_t kFmBankSwitchHash = 0x65f66c09;
+const uint32_t kFmBankSwitchHash = 0xb8f6d791;
 
 void TestFmBankSwitches() {
   test_checker.Start("TestFmBankSwitches");
@@ -387,6 +387,13 @@ void Play(Controls* c) {
   Block(*c, out);
 }
 
+// Blocks until every voice has taken its turn after a move.
+void Settle(const Controls& c, FloatFrame* out) {
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Block(c, out);
+  }
+}
+
 // HARMONICS, TIMBRE and MORPH follow knob and CV on every voice (#572).
 void TestLiveTimbre() {
   test_checker.Start("TestLiveTimbre");
@@ -404,12 +411,47 @@ void TestLiveTimbre() {
   c.p.size.attenuverter = 0.5f;
   c.p.size.cv = -0.4f;
   FloatFrame out[kBlockSize];
-  Block(c, out);
+  Settle(c, out);
   for (int v = 0; v < kNumPlaitsVoices; ++v) {
     CHECK(Near(synth.patch_[v].harmonics, 0.2f));
     CHECK(Near(synth.patch_[v].timbre, 0.6f));
     CHECK(Near(synth.patch_[v].morph, 0.3f));
   }
+}
+
+// The newest voice follows at once and the others one a block, only once a
+// control has moved past the noise threshold.
+void TestOlderVoicesTakeTurns() {
+  test_checker.Start("TestOlderVoicesTakeTurns");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  for (int note = 0; note < kNumPlaitsVoices; ++note) {
+    Play(&c);
+  }
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  c.p.size.base = 0.8f;
+  for (int block = 1; block <= kNumPlaitsVoices; ++block) {
+    Block(c, out);
+    int followed = 0;
+    for (int v = 0; v < kNumPlaitsVoices; ++v) {
+      followed += Near(synth.patch_[v].timbre, 0.8f);
+    }
+    CHECK(Near(synth.patch_[synth.active_voice_].timbre, 0.8f));
+    CHECK(followed >= block);
+    CHECK(followed <= block + 1);
+  }
+  // At rest, and below the threshold, the older voices are left alone.
+  const int older = (synth.active_voice_ + 1) % kNumPlaitsVoices;
+  c.p.size.base = 0.801f;
+  Settle(c, out);
+  CHECK(Near(synth.patch_[older].timbre, 0.8f));
+  CHECK(Near(synth.patch_[synth.active_voice_].timbre, 0.801f));
+  c.p.size.base = 0.81f;
+  Settle(c, out);
+  CHECK(Near(synth.patch_[older].timbre, 0.81f));
 }
 
 // Each note keeps its own random offsets while the knobs move.
@@ -440,7 +482,7 @@ void TestNoteSpread() {
   c.p.size.base = 0.7f;
   c.p.pitch.base = 3.0f;
   FloatFrame out[kBlockSize];
-  Block(c, out);
+  Settle(c, out);
   for (int v = 0; v < kNumPlaitsVoices; ++v) {
     CHECK(Near(synth.patch_[v].timbre - timbre[v], 0.2f));
     CHECK(Near(synth.patch_[v].note - note[v],
@@ -647,7 +689,7 @@ void RandomSize(float start, float* timbre) {
   }
   c.p.size.base = 0.5f;
   FloatFrame out[kBlockSize];
-  Block(c, out);
+  Settle(c, out);
   for (int v = 0; v < kNumPlaitsVoices; ++v) {
     timbre[v] = synth.patch_[v].timbre;
   }
@@ -1158,6 +1200,7 @@ int main() {
   TestSharedWordBanks();
   TestVoiceAllocation();
   TestLiveTimbre();
+  TestOlderVoicesTakeTurns();
   TestNoteSpread();
   TestNewestFollowsPitch();
   TestSustainedNoteHearsSize();

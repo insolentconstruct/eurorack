@@ -20,6 +20,7 @@ Needs Python 3, `unicorn==2.1.4` and `pyelftools`:
     transition_emu.py --compare-audio base.json candidate.json
     transition_emu.py --check BASE.elf  # block counts vs instruction hooks
     transition_emu.py --summary BASE.elf summary.json
+    transition_emu.py --profile PROFILE.bin APP.elf out.json  # 4 KB block
 
 Boot holds SEED so blank storage skips the factory test; clock, regulator and
 ADC flags read ready. Each millisecond runs one main loop pass, four audio

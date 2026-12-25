@@ -108,9 +108,11 @@ assert frozen['features'][53] == {
     'values': ['Coupled (stock)', 'Short', 'Medium', 'Long']}
 assert frozen['features'][54:] == [{
     'id': 55, 'symbol': 'TIME_CV_RANGE', 'values': ['Stock', 'Fine (1/8)']}, {
+    'id': 56, 'symbol': 'BANDWIDTH',
+    'values': ['Delay only (stock)', 'Grains too']}, {
     'id': 59, 'symbol': 'REVERB_FULL_WET', 'values': ['Stock', 'Full wet']}, {
     'id': 61, 'symbol': 'GRAIN_VOICE', 'values': ['Off', 'One Plaits voice']}]
-assert [r['id'] for r in frozen['reserved']] == [56, 57, 58, 60]
+assert [r['id'] for r in frozen['reserved']] == [57, 58, 60]
 RESERVED_ROWS = next(
     line for line in (ROOT / features.FROZEN).read_text().splitlines()
     if line.startswith('  "reserved"'))

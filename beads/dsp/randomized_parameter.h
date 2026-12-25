@@ -97,6 +97,13 @@ struct RandomizedParameter {
   float cv;
   bool has_cv;
   
+  // For the synths: PITCH CV is 1V/O and the attenurandomizer always
+  // randomizes, as when unpatched.
+  inline void AddCv() {
+    base += has_cv ? cv : 0.0f;
+    has_cv = false;
+  }
+
   inline float randomness_amount() const {
     if (has_cv) {
       return std::max(-attenuverter, 0.0f);
