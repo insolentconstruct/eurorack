@@ -416,8 +416,6 @@ void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
       ? delay_controller_.tap_gain(synchronized)
       : 1.0f;
   if (delay_mode) {
-    // Bandwidth restarts from bypass when the grains come back.
-    bandwidth_filter_.Reset();
     trigger_generator_.EndClockTracking();
     trigger_generator_.DropGate();
     const bool free_running = seed_button_state == SEED_BUTTON_STATE_IGNORE;
@@ -575,7 +573,9 @@ void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
   // After the diffuser, outside the feedback loop. It opens with the mode fade,
   // so that the reset in delay mode removes nothing from the reverb input.
   if (filtering) {
-    bandwidth_filter_.Process(bandwidth * wet_fade, sr, out, size);
+    // Closed in the block that crosses into delay mode.
+    const float open = delay_mode_transition_ > 0.0f ? 0.0f : wet_fade;
+    bandwidth_filter_.Process(bandwidth * open, sr, out, size);
   }
 
   // Dry/wet balance; the gentle law makes the wet side linear.

@@ -489,6 +489,23 @@ void TestBandwidthClicks() {
   }
 }
 
+// Settled delay, the loop fed with a high tone.
+float DelayRms(float attenuverter) {
+  Rig* r = new Rig;
+  r->processor.set_bandwidth(1);
+  r->frequency = 6000.0f;
+  r->parameters.size.base = 1.0f;
+  r->parameters.size.attenuverter = attenuverter;
+  r->Run(16000);
+  const std::vector<FloatFrame> audio = r->Capture(4000);
+  double energy = 0.0;
+  for (size_t i = 0; i < audio.size(); ++i) {
+    energy += audio[i].l * audio[i].l;
+  }
+  delete r;
+  return sqrt(energy / audio.size());
+}
+
 void TestBandwidthHandoffs() {
   test_checker.Start("TestBandwidthHandoffs");
   Rig* r = BandwidthRig(-0.6f);
@@ -505,7 +522,7 @@ void TestBandwidthHandoffs() {
   CHECK(filter.bypassed());
   r->parameters.size.attenuverter = -0.6f;
   r->Run(101);
-  // Delay empties the filter: SIZE CV patched meanwhile finds nothing of the
+  // Delay entry empties the filter: SIZE CV patched meanwhile finds nothing of the
   // earlier sound to fade out into the reverb.
   r->parameters.size.base = 1.0f;
   int blocks = 0;
@@ -516,7 +533,7 @@ void TestBandwidthHandoffs() {
   CHECK(r->processor.delay_mode_transition_ > 0.0f);
   // The last block of grains has opened the filter with the mode fade: the
   // reset removes nothing from the reverb input.
-  CHECK(filter.wet_ < 1.0e-5f);
+  CHECK(filter.wet_ == 0.0f);
   r->Run(4000);
   CHECK(filter.bypassed());
   r->parameters.size.has_cv = true;
@@ -538,6 +555,10 @@ void TestBandwidthHandoffs() {
   CHECK(!filter.bypassed());
   CHECK(filter.offset_ > -0.006f);
   delete r;
+  // Delay mode's own filter keeps the knob.
+  const float centred = DelayRms(0.0f);
+  CHECK(centred > 0.01f);
+  CHECK(DelayRms(-1.0f) < 0.5f * centred);
 }
 
 // The output's hash, and the grains as they were left.

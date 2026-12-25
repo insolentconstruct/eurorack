@@ -214,12 +214,13 @@ output and instructions per audio block are identical, and the stock
 `Processor::Process` paths disassemble the same. With the gentle mix law, alone
 or with TIME scan, the output is identical and a block runs 0 to 16 more
 instructions; with Send mix, up to 13 more (some FREEZE fade blocks, up to 47
-fewer). The options block is larger by the
-inlined filters. With **Grains
+fewer). The options block calls the
+filter out of line. With **Grains
 too** and the knob at noon a filter returns before any per-sample work; a
 steady block still runs 308 more instructions than stock when it is the only
 option, as any option switches to the options
-block. Cycles and stack are not
+block. These counts are from the build before the third value was cut and the
+filter moved out of line. Cycles and stack are not
 measured ([TESTING.md](TESTING.md#grain-bandwidth-timing-not-yet-measured)).
 
 **Untried ideas** (none fits the rules below): whole-block rendering per granular grain (changes the sound through feedback and per-sample triggers); delay versus granular as a per-block template (1.7k slower); the local-sum idea in the multitap delay (not the peak).
