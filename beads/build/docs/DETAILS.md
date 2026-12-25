@@ -74,7 +74,7 @@ Drizzlet can play Mutable Instruments Rings in place of the wavetable synth. Ope
 - The TIME, SIZE and SHAPE attenurandomizers move their settings slowly and at random, not once per strum. They follow the usual rule: unpatched on either side, patched only counter-clockwise, where the CV sets how far.
 - Known limit: with the PITCH attenurandomizer up, a strum can retune a voice that is still ringing, as stock Rings does on a V/oct change. With one voice any strum can; with two or four, one that comes back to a ringing voice. Long damping makes it easiest to hear.
 - Known limit: as stock Rings, Disastrous peace starts a new note's attack at the voice's previous pitch for 0.75 ms (`rings/dsp/string_synth_part.cc`, `acquisition_delay_`).
-- Known limit: high up, some Rings models fall silent, as in Mutable Instruments' Rings (#620), and at the very top the FM voice can alias. With a built-in scale, the very lowest and highest notes can be slightly off the scale.
+- Known limit: high up, some Rings models fall silent, as in Mutable Instruments' Rings (#620), and at the very top the FM voice can alias. A note that the scale puts past Rings' range plays the end of the range, which can be off the scale: slightly with a built-in scale, possibly by much more with a wide-stepped custom one.
 - FREEZE holds the longest damping; strums still play.
 - Rings excites itself: the synth plays only with both audio inputs unpatched.
 - REVERB, quality and stereo width work as usual. Until width is enabled, L and R carry Rings' two outputs; minimum width mixes them to mono. In gate output mode, L carries the summed audio and R the gates.

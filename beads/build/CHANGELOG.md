@@ -74,8 +74,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   Known limit: as in stock Rings, a new note can retune a voice still ringing.
   Known issue: high up, some Rings models fall silent, as in Mutable
   Instruments' Rings (#620), and at the very top the FM voice can alias.
-  With a built-in scale, the very lowest and highest notes can be slightly
-  off the scale.
+  A note that the scale puts past Rings' range
+  plays the end of the range, which can be off the scale: slightly with a
+  built-in scale, possibly by much more with a wide-stepped custom one.
 - In Spectral, FEEDBACK raises the reverb while FREEZE holds a spectrum, as
   on Clouds; it did nothing before. The extra reverb follows the freeze
   envelope: after release it fades over several seconds, heard later when
