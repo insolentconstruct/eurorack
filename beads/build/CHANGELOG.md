@@ -4,6 +4,8 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- A knob catching up no longer jumps when calibration or a button chord
+  releases knobs that were not held.
 - **Removed:** the Manual delay toggle (Hygrostat). A profile that sets it
   still loads. Its [A]+SEED or [A]+FREEZE chord no longer switches to delay,
   and **SIZE** fully CW does, unless Delay mode is Disabled: then it has no

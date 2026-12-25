@@ -4516,6 +4516,9 @@ cases = [
     'free_running = false;'),
   ('TestDelaySeedLatchModes', 'firmware', 'beads/beads.cc',
     '      seed_input = NULL;', '      seed_input = seed;'),
+  # Unlocking a knob that is not held changes nothing.
+  ('TestUnlockUnheld', 'pot', 'beads/pot_controller.h',
+    '} else if (state_ == POT_STATE_LOCKING) {', '} else {'),
   # #586: a hold during catch-up keeps the value being played.
   ('TestLockDuringCatchUp', 'pot', 'beads/pot_controller.h',
     'if (!was_catching_up_) {',

@@ -85,10 +85,12 @@ class PotController {
   }
   
   inline void Unlock() {
-    if (state_ == POT_STATE_HIDDEN_PARAMETER || was_catching_up_) {
+    // Releases and chords also unlock knobs that were never locked.
+    if (state_ == POT_STATE_HIDDEN_PARAMETER) {
       state_ = POT_STATE_CATCHING_UP;
-    } else {
-      state_ = POT_STATE_TRACKING;
+    } else if (state_ == POT_STATE_LOCKING) {
+      state_ = was_catching_up_
+          ? POT_STATE_CATCHING_UP : POT_STATE_TRACKING;
     }
   }
   
