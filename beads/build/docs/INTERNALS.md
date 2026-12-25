@@ -37,9 +37,11 @@ Low supply voltage blocks settings and buffer saves. Interrupted saves follow th
 
 Feature 53 switched between grains and delay with [A]+SEED or [A]+FREEZE
 ([#309](https://github.com/insolentconstruct/eurorack/issues/309)). It is
-retired: a profile that sets it still loads, under the same checks, and the
-feature reads as Off. Its chord does nothing and **SIZE** switches to delay
-as usual.
+retired: a profile that sets it still loads, under the same checks, but the
+firmware ignores it. Its chord no longer switches to delay; in a synth
+[A]+FREEZE still steps the Plaits bank or Rings polyphony. **SIZE** fully CW
+switches to delay, unless Delay mode is Disabled: then the profile has no
+delay.
 
 ## Buttons and startup
 
