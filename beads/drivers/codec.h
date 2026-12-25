@@ -37,6 +37,23 @@
 
 namespace beads {
 
+#ifdef DWT_CALIBRATION
+// The timing build's record of the TX DMA once a half is stored: the fewest
+// word slots it still was from reading the half's third word, the first the
+// callback must reach, -1 if it had, and how many blocks were that late.
+extern volatile int32_t codec_tx_slack_minimum;
+extern volatile uint32_t codec_tx_late;
+
+// Word slots the TX DMA still is from reading ring word `target`, from its
+// NDTR; -1 once it has read it. Before that it is in the other half of the
+// ring or at its end, at most half a ring and two words away.
+inline int32_t TxSlackSlots(uint32_t ndtr, uint32_t ring, uint32_t target) {
+  const uint32_t read = ring - ndtr;
+  const uint32_t slots = (target + ring - read) % ring;
+  return slots > ring / 2 + 2 ? -1 : int32_t(slots);
+}
+#endif  // DWT_CALIBRATION
+
 // Audio buffer size in stereo samples (= frames)
 const size_t kMaxCodecBlockSize = 24;
 

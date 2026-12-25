@@ -51,6 +51,7 @@
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
 #include "beads/dsp/processor.h"
+#include "beads/dsp/resonestor.h"
 #include "beads/dsp/synth.h"
 #include "beads/engine_transition.h"
 #include "beads/factory_test.h"
@@ -244,7 +245,8 @@ struct Rig {
       if (peaks) {
         int32_t peak = 0;
         for (size_t i = 0; i < codec.block_size_; ++i) {
-          peak = std::max(peak, std::abs(out[i].l));
+          // A clipped negative sample has no positive int32.
+          peak = std::max(peak, std::abs(std::max(out[i].l, -INT32_MAX)));
         }
         peaks->push_back(peak);
       }
@@ -2548,7 +2550,8 @@ void TestLowSupplyThawInOtherEngines() {
   test_checker.Start("TestLowSupplyThawInOtherEngines");
   extern uint8_t active_processor_mode;
   const ProcessorMode engines[] = {
-    PROCESSOR_GRANULAR, PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+    PROCESSOR_GRANULAR, PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS,
+    PROCESSOR_RESONESTOR
   };
   for (size_t i = 0; i < sizeof(engines) / sizeof(engines[0]); ++i) {
     Rig r(false, false);
@@ -5035,8 +5038,10 @@ void TestSpectralResonatorAssignment() {
 void TestEffectResonatorAssignment() {
   test_checker.Start("TestEffectResonatorAssignment");
   extern uint8_t active_processor_mode;
-  const ProcessorMode modes[2] = { PROCESSOR_OLIVERB, PROCESSOR_ABYSS };
-  for (int i = 0; i < 2; ++i) {
+  const ProcessorMode modes[3] = {
+    PROCESSOR_OLIVERB, PROCESSOR_ABYSS, PROCESSOR_RESONESTOR
+  };
+  for (int i = 0; i < 3; ++i) {
     Rig r(false, false);
     r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
     r.Settle();
@@ -5209,7 +5214,8 @@ void PressMediaChord(Rig* r, Switch button) {
 void TestUnsupportedTrimPreservesFreeze() {
   test_checker.Start("TestUnsupportedTrimPreservesFreeze");
   const ProcessorMode modes[] = {
-    PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS
+    PROCESSOR_SPECTRAL, PROCESSOR_OLIVERB, PROCESSOR_ABYSS,
+    PROCESSOR_RESONESTOR
   };
   for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
     Rig r(false, false);
@@ -5236,6 +5242,361 @@ void TestUnsupportedTrimPreservesFreeze() {
     CHECK(ui.gestures_.cue().color.r == 255);
     CHECK(!ui.gestures_.cue().color.g && !ui.gestures_.cue().color.b);
     CHECK(test_writes == writes);
+  }
+}
+
+// One callback with the given events, as the patched SEED and FREEZE jacks.
+void EventBlock(const Codec::Event* events) {
+  Codec::Frame in[kMaxCodecBlockSize] = { };
+  Codec::Frame out[kMaxCodecBlockSize];
+  in_audio = true;
+  codec.callback_(events, in, out, codec.block_size_);
+  in_audio = false;
+}
+
+// Short SEED and FREEZE pulses reach the Resonestor's voices, SEED 2.5 ms late.
+void TestResonestorEdges() {
+  test_checker.Start("TestResonestorEdges");
+  extern Resonestor resonestor;
+  Rig r(false, false);
+  r.seed_patched = true;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+  r.Settle();
+  for (int pulses = 1; pulses <= 2; ++pulses) {
+    const int voice = resonestor.voice();
+    Codec::Event events[kMaxCodecBlockSize] = { };
+    for (int i = 0; i < pulses; ++i) {
+      events[2 * i] = Codec::EVENT_SEED;
+    }
+    EventBlock(events);
+    CHECK(resonestor.voice() == voice);
+    r.Tick(10, true);
+    CHECK(resonestor.voice() == (pulses & 1 ? !voice : voice));
+  }
+  const int voice = resonestor.voice();
+  Codec::Event events[kMaxCodecBlockSize] = { };
+  events[2] = Codec::EVENT_FREEZE;
+  EventBlock(events);
+  CHECK(resonestor.voice() == !voice);
+}
+
+// Under FREEZE the sounding voice is the one every pluck lands on: its fade
+// shows the notice, sample by sample, and jumps back at the pluck.
+Resonestor::Trace resonestor_trace[64 * kMaxCodecBlockSize];
+
+// Blocks with FREEZE held and a jack edge at sample `edge` from the start.
+void RecordNotice(int blocks, int edge) {
+  extern Resonestor resonestor;
+  resonestor.set_trace(resonestor_trace);
+  for (int block = 0; block < blocks; ++block) {
+    Codec::Event events[kMaxCodecBlockSize];
+    for (size_t i = 0; i < codec.block_size_; ++i) {
+      const int n = block * codec.block_size_ + i;
+      events[i] = Codec::Event(Codec::EVENT_FREEZE |
+          (edge >= 0 && n >= edge && n < edge + 4 ? Codec::EVENT_SEED : 0));
+    }
+    EventBlock(events);
+  }
+  resonestor.set_trace(NULL);
+}
+
+// Samples where the fade comes back up: the plucks.
+std::vector<int> Plucks(int voice, int samples) {
+  std::vector<int> plucks;
+  for (int i = 1; i < samples; ++i) {
+    // A jump back: a pulse still waiting takes a first step at once.
+    if (resonestor_trace[i].fade[voice] -
+        resonestor_trace[i - 1].fade[voice] > 0.1f) {
+      plucks.push_back(i);
+    }
+  }
+  return plucks;
+}
+
+void TestResonestorNotice() {
+  test_checker.Start("TestResonestorNotice");
+  extern Resonestor resonestor;
+  extern uint8_t active_processor_mode;
+  for (int media = 0; media < 3; ++media) {
+    // The jack, its edge off the start of a block.
+    {
+      Rig r(false, false);
+      r.seed_patched = true;
+      settings.mutable_state()->media = media;
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+      r.Settle();
+      // FREEZE after the engine change, which waits for it to be off.
+      test_freeze_input = true;
+      r.Tick(20, true);
+      CHECK(active_processor_mode == PROCESSOR_RESONESTOR);
+      const int size = codec.block_size_;
+      const int delay = 10 * size;
+      const int voice = resonestor.voice();
+      const int edge = 3;
+      RecordNotice(14, edge);
+      const std::vector<int> plucks = Plucks(voice, 14 * size);
+      CHECK(plucks.size() == 1 && plucks[0] == edge + delay - 1);
+      // Its notice is used up: the voice starts at full level.
+      CHECK(resonestor_trace[edge + delay - 1].fade[voice] == 1.0f);
+      CHECK(resonestor_trace[edge - 1].fade[voice] == 1.0f);
+      CHECK(resonestor_trace[edge].fade[voice] < 1.0f);
+      CHECK(resonestor_trace[edge + delay - 2].fade[voice] < 0.01f);
+      CHECK(resonestor.voice() == voice);
+      test_freeze_input = false;
+    }
+    // The button, with nothing in the SEED jack.
+    {
+      Rig r(false, false);
+      settings.mutable_state()->media = media;
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+      r.Settle();
+      // FREEZE after the engine change, which waits for it to be off.
+      test_freeze_input = true;
+      r.Tick(20, true);
+      CHECK(active_processor_mode == PROCESSOR_RESONESTOR);
+      const int size = codec.block_size_;
+      const int delay = 10 * size;
+      const int voice = resonestor.voice();
+      test_down[SWITCH_SEED] = true;
+      // The button is read by the interface, not by the audio callback.
+      for (int i = 0; i < 20 && !ui.seed_button_state(); ++i) {
+        SysTick_Handler();
+        RunMainLoop();
+      }
+      CHECK(ui.seed_button_state());
+      RecordNotice(14, -1);
+      const std::vector<int> plucks = Plucks(voice, 14 * size);
+      CHECK(plucks.size() == 1 && plucks[0] == delay);
+      CHECK(resonestor_trace[0].fade[voice] < 1.0f);
+      CHECK(resonestor_trace[delay - 1].fade[voice] < 0.01f);
+      test_down[SWITCH_SEED] = false;
+      test_freeze_input = false;
+    }
+    // Both, the jack's pulse starting while the button's waits.
+    {
+      Rig r(false, false);
+      r.seed_patched = true;
+      settings.mutable_state()->media = media;
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+      r.Settle();
+      // FREEZE after the engine change, which waits for it to be off.
+      test_freeze_input = true;
+      r.Tick(20, true);
+      CHECK(active_processor_mode == PROCESSOR_RESONESTOR);
+      const int size = codec.block_size_;
+      const int delay = 10 * size;
+      const int voice = resonestor.voice();
+      test_down[SWITCH_SEED] = true;
+      // The button is read by the interface, not by the audio callback.
+      for (int i = 0; i < 20 && !ui.seed_button_state(); ++i) {
+        SysTick_Handler();
+        RunMainLoop();
+      }
+      CHECK(ui.seed_button_state());
+      const int edge = 3 * size + 5;
+      RecordNotice(18, edge);
+      const std::vector<int> plucks = Plucks(voice, 18 * size);
+      CHECK(plucks.size() == 2 && plucks[0] == delay &&
+          plucks[1] == edge + delay - 1);
+      // Nothing is left waiting.
+      CHECK(resonestor_trace[18 * size - 1].fade[voice] == 1.0f);
+      test_down[SWITCH_SEED] = false;
+      test_freeze_input = false;
+    }
+  }
+}
+
+// Each attenurandomizer reaches the Resonestor and draws at a pluck; at noon
+// nothing moves.
+void TestResonestorRandom() {
+  test_checker.Start("TestResonestorRandom");
+  extern Resonestor resonestor;
+  const PotsAdcChannel amount[] = { POTS_ADC_CHANNEL_PITCH_AMOUNT,
+      POTS_ADC_CHANNEL_SIZE_AMOUNT, POTS_ADC_CHANNEL_SHAPE_AMOUNT,
+      POTS_ADC_CHANNEL_TIME_AMOUNT };
+  for (int which = -1; which < Resonestor::RANDOM_LAST; ++which) {
+    Rig r(false, false);
+    r.seed_patched = true;
+    for (int i = 0; i < Resonestor::RANDOM_LAST; ++i) {
+      PotsAdc::values_[amount[i]] = i == which ? 0 : 32768;
+    }
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 32768;
+    settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+    r.Settle();
+    std::vector<float> tap, ratio, comb;
+    for (int pluck = 0; pluck < 12; ++pluck) {
+      Codec::Event events[kMaxCodecBlockSize] = { };
+      events[0] = Codec::EVENT_SEED;
+      EventBlock(events);
+      r.Tick(12, true);
+      tap.push_back(resonestor.tap(0));
+      ratio.push_back(resonestor.tap(3) / resonestor.tap(0));
+      comb.push_back(resonestor.burst_comb());
+    }
+    const std::vector<float>& measured = which == Resonestor::RANDOM_CHORD
+        ? ratio : (which == Resonestor::RANDOM_BURST ? comb : tap);
+    int moved = 0;
+    for (size_t i = 1; i < measured.size(); ++i) {
+      moved += fabsf(measured[i] - measured[i - 1]) > 1e-3f * measured[i];
+    }
+    if (which < 0) {
+      for (size_t i = 1; i < tap.size(); ++i) {
+        CHECK(fabsf(tap[i] - tap[0]) < 1e-3f * tap[0]);
+        CHECK(comb[i] == comb[0]);
+      }
+    } else {
+      CHECK(moved >= 3);
+    }
+  }
+}
+
+// The SEED LED follows the jack's gate in its own block, in both engines.
+void TestDedicatedSeedLed() {
+  test_checker.Start("TestDedicatedSeedLed");
+  const ProcessorMode modes[] = { PROCESSOR_ABYSS, PROCESSOR_RESONESTOR };
+  for (int m = 0; m < 2; ++m) {
+    Rig r(false, false);
+    r.seed_patched = true;
+    settings.SetFeatureValue(FEATURE_PROCESSOR, modes[m]);
+    r.Settle();
+    CHECK(!ui.seed_led_state_);
+    test_seed_input = true;
+    r.Block();
+    CHECK(ui.seed_led_state_);
+    test_seed_input = false;
+    r.Block();
+    CHECK(!ui.seed_led_state_);
+  }
+}
+
+// A held SEED button masks no pulse on the jack, and a high jack no press.
+void TestResonestorButtonAndJack() {
+  test_checker.Start("TestResonestorButtonAndJack");
+  extern Resonestor resonestor;
+  Rig r(false, false);
+  r.seed_patched = true;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+  r.Settle();
+  test_down[SWITCH_SEED] = true;
+  r.Tick(20, true);
+  int voice = resonestor.voice();
+  Codec::Event events[kMaxCodecBlockSize] = { };
+  events[0] = Codec::EVENT_SEED;
+  EventBlock(events);
+  r.Tick(10, true);
+  CHECK(resonestor.voice() == !voice);
+  test_down[SWITCH_SEED] = false;
+  r.Tick(20, true);
+  test_seed_input = true;
+  r.Tick(20, true);
+  voice = resonestor.voice();
+  test_down[SWITCH_SEED] = true;
+  r.Tick(20, true);
+  CHECK(resonestor.voice() == !voice);
+  test_down[SWITCH_SEED] = false;
+  test_seed_input = false;
+}
+
+// PITCH moving with a SEED pulse reaches the new voice only: the ringing one
+// keeps its tune while the pulse is delayed.
+void TestResonestorHeldPitch() {
+  test_checker.Start("TestResonestorHeldPitch");
+  extern Resonestor resonestor;
+  Rig r(false, false);
+  r.seed_patched = true;
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 32768;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+  r.Settle();
+  const int voice = resonestor.voice();
+  const float tap = resonestor.tap(0);
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 65535;
+  Codec::Event events[kMaxCodecBlockSize] = { };
+  events[0] = Codec::EVENT_SEED;
+  EventBlock(events);
+  CHECK(resonestor.tap(0) == tap);
+  for (int block = 1; block < 9; ++block) {
+    r.Block();
+    CHECK(resonestor.voice() == voice);
+    CHECK(resonestor.tap(0) == tap);
+  }
+  r.Block();
+  CHECK(resonestor.voice() == !voice);
+  CHECK(resonestor.tap(0) < 0.9f * tap);
+  // Heard, the pitch follows the knob again.
+  const float heard = resonestor.tap(0);
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 32768;
+  r.Tick(20, true);
+  CHECK(resonestor.tap(0) > heard);
+}
+
+// A pulse still in the delay when the SEED cable comes out never plays.
+void TestResonestorReplug() {
+  test_checker.Start("TestResonestorReplug");
+  extern Resonestor resonestor;
+  Rig r(false, false);
+  r.seed_patched = true;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_RESONESTOR);
+  r.Settle();
+  // Control the detector's decision independently of the audio callback.
+  normalization_detector.Stop();
+  bool& normalized = normalization_detector.normalized_[
+      NORMALIZATION_DETECTOR_CHANNEL_SEED];
+  normalized = false;
+  const int voice = resonestor.voice();
+  test_seed_input = true;
+  r.Block();
+  CHECK(resonestor.voice() == voice);
+
+  r.seed_patched = false;
+  test_seed_input = false;
+  normalization_detector.prescaler_count_ = 1;
+  normalization_detector.decision_count_ =
+      NormalizationDetector::kProbeSequenceDuration - 1;
+  normalization_detector.mismatch_count_[NORMALIZATION_DETECTOR_CHANNEL_SEED]
+      = 0;
+  r.Block();
+  CHECK(normalized);
+  normalization_detector.Stop();
+  r.seed_patched = true;
+  normalized = false;
+  r.Tick(20, true);
+  CHECK(resonestor.voice() == voice);
+}
+
+// The Resonestor through the firmware: SEED plucks it with silent inputs at
+// every quality, and it hands over to Abyss, back, and to Granular.
+void TestResonestorCallback() {
+  test_checker.Start("TestResonestorCallback");
+  extern uint8_t active_processor_mode;
+  for (int media = 0; media < 4; ++media) {
+    Rig r(false, false);
+    PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
+    settings.mutable_state()->media = media;
+    r.Settle();
+    const ProcessorMode modes[] = {
+      PROCESSOR_RESONESTOR, PROCESSOR_ABYSS, PROCESSOR_RESONESTOR,
+      PROCESSOR_GRANULAR, PROCESSOR_RESONESTOR
+    };
+    for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+      settings.SetFeatureValue(FEATURE_PROCESSOR, modes[i]);
+      r.Settle();
+      CHECK(active_processor_mode == modes[i]);
+      if (modes[i] != PROCESSOR_RESONESTOR) {
+        continue;
+      }
+      std::vector<int32_t> quiet;
+      r.peaks = &quiet;
+      r.Tick(50, true);
+      std::vector<int32_t> plucked;
+      r.peaks = &plucked;
+      test_down[SWITCH_SEED] = true;
+      r.Tick(50, true);
+      test_down[SWITCH_SEED] = false;
+      r.Tick(50, true);
+      r.peaks = NULL;
+      CHECK(*std::max_element(quiet.begin(), quiet.end()) < (1 << 24));
+      CHECK(*std::max_element(plucked.begin(), plucked.end()) > (1 << 24));
+    }
   }
 }
 
@@ -6766,7 +7127,40 @@ void TestPagePreviewSeedLatchAndTimeScan() {
   PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 0;
 }
 
-float AbyssMix(Ui::MixParameter parameter, float cv);
+// Previewing another Reverb character does not fade the dedicated engines.
+void TestDedicatedReverbPreview() {
+  test_checker.Start("TestDedicatedReverbPreview");
+  const ProcessorMode modes[] = { PROCESSOR_ABYSS, PROCESSOR_RESONESTOR };
+  for (int m = 0; m < 2; ++m) {
+    Rig r(false, false);
+    r.audio = 0x10000000;
+    PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 0;
+    PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 0;
+    settings.SetFeatureValue(FEATURE_PROCESSOR, modes[m]);
+    r.Settle();
+    OpenOptionsPage(&r, 1);
+    std::vector<int32_t> peaks;
+    r.peaks = &peaks;
+    // Stock to Clouds-style and back, shown live while the page is open.
+    const int knob[] = { 24000, 0 };
+    for (int i = 0; i < 2; ++i) {
+      PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = knob[i];
+      r.Tick(100, true);
+      CHECK(ui.options_.Value(FEATURE_REVERB) == (i ? 0 : REVERB_CLOUDS));
+      CHECK(ui.clouds_style() == !i);
+    }
+    r.peaks = NULL;
+    CHECK(*std::min_element(peaks.begin(), peaks.end()) > (1 << 24));
+  }
+}
+
+void AbyssMixes(float cv, float* mix);
+
+float AbyssMix(Ui::MixParameter parameter, float cv) {
+  float mix[Ui::MIX_PARAMETER_LAST];
+  AbyssMixes(cv, mix);
+  return mix[parameter];
+}
 
 void TestAbyssAssignFallback() {
   test_checker.Start("TestAbyssAssignFallback");
@@ -6793,7 +7187,8 @@ void TestAbyssAssignFallback() {
       // The factory profile reopens options on the previous page.
       OpenOptionsPage(&r, engine == 0 ? 2 : 0);
       CHECK(ui.options_.page() == 2);
-      PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = engine == 0 ? 62000 : 0;
+      // Abyss is the fourth of five positions; the Resonestor is the last.
+      PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = engine == 0 ? 46000 : 0;
       r.Tick(1500, true);
       CHECK(settings.processor_mode() == wanted);
       const uint32_t writes = test_writes;
@@ -6845,6 +7240,31 @@ void TestAbyssAssignFallback() {
     CHECK(target == 1 ? settings.width_assigned()
         : settings.diffusion_assigned());
   }
+}
+
+void EditAbyssRouting() {
+  State* state = settings.mutable_state();
+  state->assignable_cv_destination = 0;
+  state->assignable_cv_amount[0] = 0;
+  state->assignable_cv_amount[1] = 255;
+  state->assignable_cv_amount[2] = 64;
+}
+
+// A SysTick edit that lands while the routing is read waits for the read.
+void TestAbyssRoutingSnapshot() {
+  test_checker.Start("TestAbyssRoutingSnapshot");
+  Rig r(false, false);
+  State* state = settings.mutable_state();
+  state->assignable_cv_destination = 3;
+  float before[Ui::MIX_PARAMETER_LAST];
+  float during[Ui::MIX_PARAMETER_LAST];
+  AbyssMixes(0.5f, before);
+  TestArrivingInterrupt() = &EditAbyssRouting;
+  AbyssMixes(0.5f, during);
+  CHECK(!TestArrivingInterrupt());
+  CHECK(state->assignable_cv_destination == 0);
+  CHECK(!memcmp(before, during, sizeof(before)));
+  TestArrivingInterrupt() = 0;
 }
 
 float AbyssPitchPosition();
@@ -7878,6 +8298,15 @@ int main() {
   TestResonatorPage();
   TestSpectralResonatorAssignment();
   TestEffectResonatorAssignment();
+  TestResonestorCallback();
+  TestResonestorEdges();
+  TestResonestorButtonAndJack();
+  TestResonestorNotice();
+  TestDedicatedSeedLed();
+  TestDedicatedReverbPreview();
+  TestResonestorRandom();
+  TestResonestorHeldPitch();
+  TestResonestorReplug();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
   TestManualDelayRetired();
@@ -7902,6 +8331,7 @@ int main() {
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
   TestAbyssAssignFallback();
+  TestAbyssRoutingSnapshot();
   TestGrainVoiceEntryAndExit();
   TestGrainVoiceControls();
   TestGrainVoiceIgnoresSeed();

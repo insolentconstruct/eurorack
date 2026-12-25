@@ -584,7 +584,7 @@ void Ui::UpdateLeds() {
               (seed_button_state_ || seed_led_state_) ? 255 : 0);
         }
         
-        const bool extended_assign = active_processor_ != PROCESSOR_ABYSS;
+        const bool extended_assign = !DedicatedProcessor(active_processor_);
         const uint8_t destination = extended_assign
             ? state.assignable_cv_destination : abyss_cv_destination();
         if (extended_assign && resonator_assigned_) {

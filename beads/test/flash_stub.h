@@ -301,8 +301,20 @@ inline void TestRaiseInterrupt(TestInterrupt handler) {
     handler();
   }
 }
+// An interrupt that arrives as they are next disabled.
+inline TestInterrupt& TestArrivingInterrupt() {
+  static TestInterrupt arriving = 0;
+  return arriving;
+}
 inline uint32_t __get_PRIMASK() { return TestPrimask(); }
-inline void __disable_irq() { TestPrimask() = 1; }
+inline void __disable_irq() {
+  TestPrimask() = 1;
+  const TestInterrupt arriving = TestArrivingInterrupt();
+  if (arriving) {
+    TestArrivingInterrupt() = 0;
+    TestRaiseInterrupt(arriving);
+  }
+}
 inline void __set_PRIMASK(uint32_t primask) {
   TestPrimask() = primask;
   const TestInterrupt pending = TestPendingInterrupt();

@@ -495,6 +495,70 @@ void TestPauseFinishesQueuedBlocks() {
   CHECK(callback_calls == 1 && !HalfSilent(1, size));
 }
 
+// The TX DMA's distance from the half's third word, at its store: a later
+// callback reads shorter by as much, and a read already made is -1.
+uint32_t slack_ndtr;
+
+void MoveDma(const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t) {
+  fake_dma_tx.NDTR = slack_ndtr;
+}
+
+void TestTxSlack() {
+  test_checker.Start("TestTxSlack");
+  const uint32_t sizes[] = { 12, 8, 6 };
+  for (size_t r = 0; r < sizeof(sizes) / sizeof(sizes[0]); ++r) {
+    const uint32_t ring = 4 * sizes[r];
+    const uint32_t half = ring / 2;
+    for (uint32_t offset = 0; offset < 2; ++offset) {
+      const uint32_t target = offset * half + 2;
+      // The DMA has `read` words of the ring behind it.
+      const uint32_t other = (1 - offset) * half;
+      CHECK(TxSlackSlots(ring - other, ring, target) == int32_t(half + 2));
+      for (uint32_t delay = 0; delay <= half; ++delay) {
+        const uint32_t read = (other + delay) % ring;
+        CHECK(TxSlackSlots(ring - read, ring, target) ==
+            int32_t(half + 2 - delay));
+      }
+      // Two words into this half it is at the target; past it, too late.
+      CHECK(TxSlackSlots(ring - target, ring, target) == 0);
+      CHECK(TxSlackSlots(ring - target - 1, ring, target) == -1);
+      CHECK(TxSlackSlots(ring - target - 4, ring, target) == -1);
+    }
+
+    // Read at the store: the callback moves the DMA.
+    const int32_t rates[] = { 48000, 32000, 24000 };
+    ResetHarness();
+    probe_callback = false;
+    CHECK(codec.Start(rates[r], sizes[r], &MoveDma));
+    fake_dma_tx.NDTR = ring;
+    DMA1->LISR = 0;
+    codec_tx_slack_minimum = 1000;
+    codec_tx_late = 0;
+    // Half 1, the DMA 3 words into half 0.
+    slack_ndtr = ring - 3;
+    codec.Fill(1);
+    CHECK(codec_tx_slack_minimum == int32_t(half - 1));
+    CHECK(codec_tx_late == 0);
+    // 5 words later.
+    slack_ndtr = ring - 8;
+    codec.Fill(1);
+    CHECK(codec_tx_slack_minimum == int32_t(half - 6));
+    // Past the word.
+    slack_ndtr = ring - half - 3;
+    codec.Fill(1);
+    CHECK(codec_tx_slack_minimum == -1);
+    CHECK(codec_tx_late == 1);
+    // A whole block late, the next interrupt already pending.
+    slack_ndtr = ring - 3;
+    codec_tx_slack_minimum = 1000;
+    DMA1->LISR = DMA_LISR_HTIF1;
+    codec.Fill(1);
+    CHECK(codec_tx_slack_minimum == -1);
+    CHECK(codec_tx_late == 2);
+    DMA1->LISR = 0;
+  }
+}
+
 int main() {
   TestRestartOrder();
   TestStartUnchanged();
@@ -505,6 +569,7 @@ int main() {
   TestRestartDmaAbortTimeout();
   TestOneFrameDelay();
   TestPauseFinishesQueuedBlocks();
-  printf("Codec: 8 tests, %d failures\n", test_checker.failures());
+  TestTxSlack();
+  printf("Codec: 9 tests, %d failures\n", test_checker.failures());
   return test_checker.failures() ? 1 : 0;
 }

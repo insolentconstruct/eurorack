@@ -84,8 +84,14 @@ enum ProcessorMode {
   PROCESSOR_GRANULAR = 0,
   PROCESSOR_SPECTRAL = 1,
   PROCESSOR_OLIVERB = 2,
-  PROCESSOR_ABYSS = 3
+  PROCESSOR_ABYSS = 3,
+  PROCESSOR_RESONESTOR = 4
 };
+
+// Abyss and the Resonestor suspend the grains and play their own callback.
+inline bool DedicatedProcessor(int mode) {
+  return mode == PROCESSOR_ABYSS || mode == PROCESSOR_RESONESTOR;
+}
 
 enum ProfileFeature {
   FEATURE_NONE = 0,

@@ -398,6 +398,11 @@ void Codec::Pause() {
 #endif  // APPLICATION
 }
 
+#ifdef DWT_CALIBRATION
+volatile int32_t codec_tx_slack_minimum;
+volatile uint32_t codec_tx_late;
+#endif  // DWT_CALIBRATION
+
 void Codec::Fill(size_t offset) {
   if (callback_) {
     offset *= block_size_;
@@ -423,6 +428,26 @@ void Codec::Fill(size_t offset) {
     for (size_t i = 1; i < block_size_; ++i) {
       out[i] = out_buffer_[i];
     }
+#ifdef DWT_CALIBRATION
+    // The whole half is stored: if the DMA has yet to reach its third word,
+    // the first the callback must reach, every word was in time.
+    if (block_size_) {
+      __DSB();
+      int32_t slack = TxSlackSlots(
+          ((DMA_Stream_TypeDef*) dma_sai_tx_.Instance)->NDTR,
+          4 * block_size_, 2 * offset + 2);
+      // A whole block late, the DMA is back in the other half: the next half's
+      // interrupt is then already pending.
+      if (CODEC_ADC_DMA_ISR & (offset ? CODEC_ADC_DMA_ISR_FLAG_HT
+          : CODEC_ADC_DMA_ISR_FLAG_TC)) {
+        slack = -1;
+      }
+      if (slack < codec_tx_slack_minimum) {
+        codec_tx_slack_minimum = slack;
+      }
+      codec_tx_late += slack < 0;
+    }
+#endif  // DWT_CALIBRATION
     // Carry this block's last frame to the start of the next half.
     out_buffer_[0] = out_buffer_[block_size_];
 #else

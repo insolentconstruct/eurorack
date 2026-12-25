@@ -27,6 +27,7 @@ include beads/test/plaits_sources.mk
 CC_FILES       = 		resonator_deferred_test.cc \
 		beads.cc \
 		abyss.cc \
+		resonestor.cc \
 		engine_transition.cc \
 		cv_reader.cc \
 		normalization_detector.cc \

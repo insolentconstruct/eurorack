@@ -163,8 +163,8 @@ for setting in ("Delay mode", "Attacks", "Limiter", "Random pitch steps",
     assert len(values[setting]) == 3, setting
 for setting in ("Frozen feedback", "Synth start"):
     assert len(values[setting]) == 2, setting
-for setting in ("Reverb character", "Processor"):
-    assert len(values[setting]) == 4, setting
+assert len(values["Reverb character"]) == 4
+assert len(values["Processor"]) == 5
 assert values["LED brightness"] == {
     ("green", "steady"), ("yellow", "steady"), ("red", "steady"),
     ("red", "slow (0.98 Hz)"),

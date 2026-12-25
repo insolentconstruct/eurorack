@@ -52,7 +52,7 @@ delay.
 | [A] + feedback knob | TAKEN: manual input gain; release saves. A profile can start a blank gain in manual gain ([ID 27](#input-gain-at-power-on)), or put width, diffusion or nothing here instead ([ID 40](#a-gestures-in-profiles)) | Yes <!-- beads/ui.cc:174-177,491-495 --> |
 | [A] + dry/wet knob | TAKEN by Drizzlet: stereo width; release saves. A profile can choose diffusion, manual gain or nothing | Yes |
 | [A] + reverb knob | TAKEN by Drizzlet: grain diffusion; release saves. A profile can choose width, manual gain or nothing | Yes |
-| FREEZE tap | TAKEN: toggle freeze | Buffer/state save starts after 10 s (with the backoff below) if autosave enabled, outside the synths, Spectral, Oliverb and Abyss <!-- beads/ui.cc:402-404; beads/background_buffer_backup.cc:144-161; beads/beads.cc:406-408 --> |
+| FREEZE tap | TAKEN: toggle freeze | Buffer/state save starts after 10 s (with the backoff below) if autosave enabled, outside the synths, Spectral, Oliverb, Abyss and Resonestor <!-- beads/ui.cc:402-404; beads/background_buffer_backup.cc:144-161; beads/beads.cc:406-408 --> |
 | FREEZE hold | FREE dedicated long action; tap already toggles, 4 s event has no extra action | — <!-- beads/ui.cc:48-50,402-404,461-520 --> |
 | SEED press / release | TAKEN: unlatch, then generate while held; release stops | No; starts latched at boot, or unlatched with [ID 29](#seed-at-power-on) <!-- beads/ui.cc:81-83,406-411,463-469 --> |
 | SEED hold, 4 s | TAKEN: latch generation | No <!-- beads/ui.cc:48-50,463-469; manual.md:59 --> |
@@ -256,7 +256,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 | 24–29 | `reserved` | Zero |
 | 30–31 | `overhang` | Bytes 768,000–768,001 of the buffer: the end of the last 12-bit item, past the saved audio; CRC-covered; stock ignores them. Loading restores them, then rebuilds the four-frame copy past the end that interpolation reads (#514) |
 
-Autosave, when enabled, runs only outside synth, Spectral, Oliverb and Abyss; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
+Autosave, when enabled, runs only outside synth, Spectral, Oliverb, Abyss and Resonestor; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb, Abyss and Resonestor, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
 
 Saving erases the header's sector first and writes the header last, after the audio. The backup is then read back and checked as loading checks it; if that fails, the frozen flag is not saved and nothing is retried until FREEZE is engaged again. The LEDs do not show the failure. A gate that drops and rises within that main-loop pass is not seen: the flag stays set for the recording from before it until the next release. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Saving the cleared flag when FREEZE is released, if refused for a low supply, gets up to three retries after 10, 20 and 40 seconds while FREEZE stays off, in every engine. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
@@ -383,7 +383,7 @@ Free and clockwise remain continuous before Pitch scale; subsequent scale quanti
 
 The user guides (OPTIONS.md, README) describe positions and timing in words. The numbers behind them are below; `tools/options_tables_test.py` checks each against the firmware export.
 
-- **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Processor, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Resonator uses fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
+- **Open and close:** hold [M] 3 s. A knob must move more than 10% of its travel to take over. Pitch scale, Random pitch steps, Delay mode, Attacks and Limiter use thirds with a 3% dead band: thirds switch at 1/3 ± 3% and 2/3 ± 3%; ordinary two-value settings use halves, switching below 47% and above 53%. Synth uses those thirds with three playable synths and those halves with two. LED brightness, Reverb character, SEED latch and Resonator ring time use quarters at 1/4 ± 2.5%, 1/2 ± 2.5% and 3/4 ± 2.5%; Processor and Resonator use fifths and Resonator material eighths, with the same ± 2.5%. A button press that closes options is consumed until release. On page 1 with Scale selected, SEED taps step the scale instead of closing. All three mix LEDs pulse while entry is held. Opening a page shows each stored value for 2.048 s each.
 - **Stereo width ([A] + DRY/WET):** Stock below 7%; leaves Stock above 13%, returns below 7%. Enabled width runs from zero spread at 13% to full spread at 100%, saved as 1..255 (0 = Stock). Releasing [A] saves it. The assignable CV input (7) adds to the saved width, clamped to zero and full spread.
 - **Saving and LEDs:** changes save after 1 second without movement that changes the setting or passes the movement threshold; pending changes also save on close. The page LED flashes for 100 ms on entry, close and a confirmed save. A refused save leaves the edits live in RAM and blinks [A] slowly red; so does a refused save from an [A] gesture (Plaits bank, Rings polyphony, Spectral, profile toggles) or of a width or diffusion amount; an options refusal doesn't block the State save (#448). After at least a second, a refused options-page save retries once, with no newer edit pending, when the supply is safe and storage is unlocked; gesture saves have no retry of their own. A later successful options save clears the warning. Slow blink is 0.98 Hz; fast blink is 3.91 Hz; two yellow pulses repeat as a 2.048 s group.
 - **Delay mode, Wide/smooth filter:** unfiltered zone from 40% to 60% of the SIZE attenurandomizer plus SIZE CV range.
@@ -394,7 +394,7 @@ The user guides (OPTIONS.md, README) describe positions and timing in words. The
 - **Processor, Oliverb:** Parasites' Oliverb adapted for Beads, always at Parasites' 32 kHz whatever the quality. The quality sets input clipping and the quality to return to; its LED shows the selected quality, and changing it keeps the tail. TIME sets pre-delay from 18 to 150 ms. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold. [Issue #420](https://github.com/insolentconstruct/eurorack/issues/420)
 - **Monophonic grains:** the [A] LED is half as bright when on; the recording reserve can dim it further.
 - **Frozen-buffer autosave:** releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s; entering Spectral resets it. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on.
-- **Buffer trim:** active Granular trims and clears the latch. Spectral, Oliverb and Abyss leave FREEZE as it was and flash [A] red twice.
+- **Buffer trim:** active Granular trims and clears the latch. Spectral, Oliverb, Abyss and Resonestor leave FREEZE as it was and flash [A] red twice.
 - **Quality:** with both audio inputs open and Manual self-play idle, a quality request takes effect after FREEZE clears. A running synth keeps its playback rate.
 - **Live synth changes:** fade out and back in, including when returning to a retained Plaits or Rings bank.
 
@@ -586,7 +586,7 @@ still sustains. Custom banks repeat the green, red and yellow colours.
 While Rings plays, [A]+FREEZE steps its polyphony. Otherwise the chord
 runs the profile's action. The default Buffer trim action starts a fresh
 recording window and clears the FREEZE latch in Granular. Spectral,
-Oliverb and Abyss keep FREEZE as it was and flash [A] red twice.
+Oliverb, Abyss and Resonestor keep FREEZE as it was and flash [A] red twice.
 
 Two placements are refused, by the firmware's profile check and by
 Hygrostat: Monophonic grains or Buffer trim on the [A] hold, which would
@@ -688,7 +688,7 @@ processor, delay and Spectral, and about 9 dB down (0.36) in the synths.
 Full wet raises the top of the mix from 0.90 and 0.80 to 1.0, so no dry
 signal is left at maximum. The whole REVERB curve scales with it, so there is
 also a little more reverb at lower settings. It applies to every reverb
-character; Oliverb and Abyss are unaffected. Decay is unchanged, coupled to
+character; Oliverb, Abyss and Resonestor are unaffected. Decay is unchanged, coupled to
 REVERB or fixed by ID 54: Bloom's onset detector keeps listening at the stock
 send level, so its density and feedback match Stock. With Reverb input on
 Grains (ID 33) or Mix law on Send (ID 32), the direct signal is mixed back
@@ -950,6 +950,72 @@ grains still play: on the development
 board, 32 grains plus the resonator measured 77.1% at Bright digital, an
 estimated 88.9% on a module against the 90% limit then in force.
 
+### Resonestor
+
+The player's controls are in [FEATURES.md](FEATURES.md#resonestor). It shares
+Abyss's audio callback and transitions: the grains and the FREEZE backup are
+suspended, and its 32,768 floats of delay memory are the start of the first
+recording bank. `dsp/resonestor.cc` is Parasites' engine at Beads' sample rates,
+with these changes:
+
+- TIME runs over 0.15 to 0.85 of Parasites' position, whose ends are silent.
+- Each comb is shortened by the delay of its damping low-pass, which keeps
+  damped notes in tune.
+- Comb taps stay between 2 and 1,497 samples, inside their own delay lines.
+- Both inputs, summed to mono, feed one excitation line. Parasites does that
+  only in its mono qualities.
+- A trigger changes voice before its controls are applied, so the ringing
+  voice keeps its own. While a SEED pulse is in its delay, the sounding
+  voice keeps its pitch and chord.
+- The SEED button and the SEED input each pluck on their own rising edges.
+- Comb coefficients are computed at most twice per voice in a block, however
+  many edges split it (once with the tuning held for a delayed pulse, once
+  with the new one), and again for each further pluck in the block that draws
+  a new pitch or chord.
+- SEED is delayed by 2.5 ms as in Granular, and each SEED and FREEZE edge
+  within an audio block counts.
+- The loop is linear and passive. Parasites' soft limiter and high-pass in
+  each comb are gone (a limiter at the codec rate folds its harmonics, and a
+  comb amplifies the alias), and a comb's feedback is never over 1. Its fast
+  log2 had a constant off by one, which doubled every decay rate in dB.
+- Every sample written to a comb line is clamped to 8, as Elements clamps its
+  tube. This is the bound on what a line holds; a Hermite tap between such
+  samples may read up to 1.25 times it, and it bounds nothing else: the
+  headroom of the duck below it is measured, not proved, and a clamp that did
+  engage would clip and fold. A NaN or an infinity is written as zero and
+  restarts its voice.
+- A duck keeps a driven voice under the clamp. Per voice and every sample, a
+  follower of the largest sample written (instant up, 0.5 s down) sets the
+  excitation's gain: 1 up to 2, 0 at 4. The gain falls at once and recovers
+  over 1 s, only when it is more than 0.1 under its target, so that it holds
+  still on a steady tone: a sawtooth on it would be amplified by a lightly
+  damped mode. A pluck alone peaks under 2. After a loud drive stops, the
+  gain can stay up to 0.1 short of 1 until the voice's next pluck.
+- Taps, feedbacks, output gains and the excitation's routing ramp per sample
+  over the block. The filters' coefficients step once a block. The burst's
+  colour and the scatter are set at the pluck, as live changes of them jump
+  by whole samples.
+- Every pluck restarts the voice it lands on. While it is on its way (the
+  jack's 2.5 ms delay, which the button is given too) that voice's output
+  fades to zero; at the pluck its filters and duck reset, its taps go to their
+  targets, and no comb feeds back a sample from before. The burst comb and the
+  scatter line are shared by the voices and keep their history, as in
+  Parasites.
+- Known limit: plucks under 2.5 ms apart (or FREEZE released during the
+  notice) cut the previous tail before its fade ends. The output does not
+  step: what the voice was playing decays over a few milliseconds instead.
+- DRY/WET, which Parasites does not have here, ramps over the block.
+- PITCH, SIZE, SHAPE and TIME have their attenurandomizers, which Parasites
+  does not: one draw each at a pluck, kept per voice as an offset on the knob
+  and CV.
+
+The burst and scatter delays are counted in samples, so their length in time
+follows the quality.
+
+A held note loses a little at each pass through the Hermite interpolation,
+which matters for high notes at the lower codec rates: they fade slowly
+instead of holding.
+
 ### Abyss shimmer
 
 Abyss filters the feedback sent to upward pitch voices before shifting.
@@ -970,11 +1036,13 @@ Options entry and exit also use debounced presses.
   modulation. Synth goes on [A]+SEED and steps through the playable synths.
   Synth start can use [A]+FREEZE only in profiles that cannot select Plaits
   or Rings. The [A] hold stays reserved for Synth start.
-- An assigned Processor gesture switches Granular, Oliverb or Abyss to
+- An assigned Processor gesture switches Granular, Oliverb, Abyss or
+  Resonestor to
   Spectral and back to the previous engine. After booting into Spectral,
   it returns to Granular. The selection saves and the return engine lives
   in RAM. After the handoff, [A] shows steady yellow for Spectral, green
-  for Granular, red for Oliverb or slow blinking red for Abyss, then
+  for Granular, red for Oliverb, slow blinking red for Abyss or slow blinking green for
+  Resonestor, then
   resumes the quality display. Two red flashes indicate a refusal while
   FREEZE is held by latch or CV, options are open, calibration or service
   is active, or a handoff is in progress. During Plaits or Rings play,
@@ -1005,8 +1073,8 @@ in options record byte 28. The factory pages stay unchanged and use Stock.
 
 The player's page is [ABYSS.md](ABYSS.md).
 
-Select Abyss in the Processor option with the FEEDBACK knob in its top
-quarter. The indication pulses red. Entering Abyss overwrites the live
+Select Abyss in the Processor option with the FEEDBACK knob in the fourth of
+its five positions. The indication pulses red. Entering Abyss overwrites the live
 recording. Returning to Granular reloads the saved frozen recording when
 available. Changing quality clears the Abyss tail.
 

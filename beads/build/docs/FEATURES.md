@@ -201,8 +201,9 @@ Replaces the grains with another effect. The change happens when you close the p
 * **Spectral** is the spectral mode of Clouds: **FREEZE** holds a spectrum, and **SIZE**, **SHAPE** and **PITCH** bend it.
 * **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
 * **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
+* **Resonestor** is the tuned resonator from the Parasites firmware for Clouds. It has [its own section](#resonestor).
 
-Switching to Abyss, or between Granular and Spectral, clears the recording. Returning from Oliverb with a different quality or channel count can clear the recording, and so can leaving Oliverb for a different processor than the one you entered it from.
+Switching to Abyss or Resonestor, or between Granular and Spectral, clears the recording. Returning from Oliverb with a different quality or channel count can clear the recording, and so can leaving Oliverb for a different processor than the one you entered it from.
 
 | Control | Spectral | Oliverb |
 |---|---|---|
@@ -215,6 +216,37 @@ Switching to Abyss, or between Granular and Spectral, clears the recording. Retu
 | **REVERB** | Reverb | Modulation depth |
 | **SEED** | Hold it, or send a gate, for glitches | Nothing |
 | **FREEZE** | Holds the spectrum | Holds the reverb |
+
+* * *
+
+## Resonestor
+
+*Page 3, FEEDBACK, Processor fully clockwise*
+
+Two voices of four tuned comb filters, from Matthias Puech's Parasites firmware for Clouds. Play it from outside, or pluck it with **SEED**.
+
+Each pulse in the **SEED** input, or press of the button, plays a burst of noise into the combs and moves to the other voice, so the last chord rings on under the new one. The voice it moves to fades out over 2.5 ms and starts clean, keeping nothing of its old note. Plucks under 2.5 ms apart cut the previous tail short, without a click. The audio inputs, summed to mono, ring the voice that is playing.
+
+| Control | Effect |
+|---|---|
+| **PITCH** | The note. 1 V/oct with its attenurandomizer fully clockwise |
+| **SIZE** | The chord: from unison, through detunings, to wide chords |
+| **DENSITY** | How long it rings. From about 86% up it holds |
+| **SHAPE** | Damping: darker counterclockwise of noon, more resonant clockwise |
+| **TIME** | The pluck: dark and long counterclockwise, bright and short clockwise |
+| **FEEDBACK** | Detunes the combs' second reading, for inharmonic tones |
+| **REVERB** | Spreads the voices across the two outputs |
+| **DRY/WET** | Crossfades input and resonance |
+| **FREEZE** | Holds the last voice and plays the other. A pluck then restarts that one voice every time |
+| **[M]** | Sends the assignable CV to **FEEDBACK**, **DRY/WET** or **REVERB** |
+
+The **TIME**, **SIZE**, **SHAPE** and **PITCH** attenurandomizers draw once at each pluck, and the voice keeps that draw until it is plucked again. They work as on the grains: with no CV patched, either side of noon moves the setting at random; with CV patched, clockwise sets how far the CV moves it and counterclockwise lets the CV set how far the draw can go. Sounds played in from the inputs draw nothing. With **SHAPE** far counterclockwise the sound is a muted thud with little pitch.
+
+The **SEED** input is read 2.5 ms late, so that a pitch CV sent with it arrives first; meanwhile the ringing voice keeps its pitch and chord. The button is heard 2.5 ms late too. The button and the input pluck independently, so holding one does not silence the other.
+
+The combs do not saturate. A loud input on a note that is ringing long is turned down for as long as it would overload the combs, so it sits at a steady level instead of growing or distorting. **DRY/WET** and the other controls glide; the burst's tone and the scatter that **REVERB** adds are set at each pluck. A large jump in **PITCH** without a pluck is heard as a short chirp.
+
+A held note keeps its level at 48 kHz. At the 32 and 24 kHz qualities, high notes fade slowly instead of holding.
 
 * * *
 
@@ -338,7 +370,7 @@ Changing it clears the reverb tail.
 
 ### Reverb full wet
 
-**Hygrostat.** At maximum, **REVERB** normally leaves a little of the dry signal. **Full wet** removes it, in every reverb character and in the synths. The decay doesn't change. It has no effect in [Oliverb or Abyss](#processor), which don't use this reverb mix. **Full wet** doesn't remove the dry signal where it joins after the reverb. With [Reverb input](#reverb-input) on **Grains**, **DRY/WET** sets how much of it you hear. With [Mix law](#mix-law) on **Send** (granular only), it stays at full level, and **DRY/WET** sets how loud each new grain is.
+**Hygrostat.** At maximum, **REVERB** normally leaves a little of the dry signal. **Full wet** removes it, in every reverb character and in the synths. The decay doesn't change. It has no effect in [Oliverb, Abyss or Resonestor](#processor), which don't use this reverb mix. **Full wet** doesn't remove the dry signal where it joins after the reverb. With [Reverb input](#reverb-input) on **Grains**, **DRY/WET** sets how much of it you hear. With [Mix law](#mix-law) on **Send** (granular only), it stays at full level, and **DRY/WET** sets how loud each new grain is.
 
 ### Reverb input
 

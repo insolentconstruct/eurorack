@@ -37,6 +37,7 @@
 #include "beads/drivers/system.h"
 #include "beads/drivers/watchdog.h"
 #include "beads/dsp/fx/abyss.h"
+#include "beads/dsp/resonestor.h"
 #include "beads/dsp/fx/oliverb.h"
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
@@ -64,6 +65,7 @@ using namespace stmlib;
 extern Abyss abyss;
 extern beads::RandomWalkModulation abyss_modulation[4];
 extern beads::Limiter abyss_limiter;
+extern Resonestor resonestor;
 extern CvReader cv_reader;
 extern GainControl gain_control;
 extern NormalizationDetector normalization_detector;
@@ -90,8 +92,8 @@ extern uint8_t seed_latch_mode;
 extern bool seed_latch_enabled;
 extern GateFlags previous_seed;
 extern stmlib::DelayLine<Codec::Event, 256> event_delay;
-#ifdef DWT_CALIBRATION
 extern uint8_t active_processor_mode;
+#ifdef DWT_CALIBRATION
 extern uint8_t delay_buffer_1[512 * 1024];
 extern uint8_t delay_buffer_2[256 * 1024];
 extern uint16_t reverb_buffer[32768];
@@ -135,6 +137,7 @@ Abyss abyss;
 // TIME, SIZE, SHAPE and PITCH: smooth movement, as the Plaits drone.
 RandomWalkModulation abyss_modulation[4];
 beads::Limiter abyss_limiter;
+Resonestor resonestor;
 Processor processor;
 Oliverb oliverb;
 beads::Limiter oliverb_limiter;
@@ -166,10 +169,10 @@ float ResonatorValue(ProfileFeature feature, float curated, float scale) {
   return e.state == PROFILE_FIXED ? float(e.value) * scale : curated;
 }
 
-// Oliverb and Abyss replace the engine that runs the resonator.
+// Oliverb and the dedicated processors replace the resonator's engine.
 void SetResonatorAvailable() {
   ui.set_resonator_available(active_processor_mode != PROCESSOR_OLIVERB &&
-      active_processor_mode != PROCESSOR_ABYSS &&
+      !DedicatedProcessor(active_processor_mode) &&
       processor.resonator_available());
 }
 
@@ -307,6 +310,26 @@ inline float OliverbControl(const RandomizedParameter& control, float lo, float 
   return value;
 }
 
+// The SEED input's delay, for its CV to settle: 2.5 ms, in blocks.
+const uint8_t kSeedDelayBlocks = 10;
+
+// The SEED input, delayed: NULL without a cable. Sets high if the input is
+// high in the block.
+inline GateFlags* ReadSeed(
+    const Codec::Event* events, GateFlags* seed, size_t size, bool* high) {
+  if (normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED)) {
+    previous_seed = GATE_FLAG_LOW;
+    return NULL;
+  }
+  for (size_t i = 0; i < size; ++i) {
+    event_delay.Write(events[i]);
+    const bool has_seed = event_delay.Read(size * kSeedDelayBlocks) & Codec::EVENT_SEED;
+    previous_seed = seed[i] = ExtractGateFlags(previous_seed, has_seed);
+    *high |= has_seed;
+  }
+  return seed;
+}
+
 template<bool play_oliverb, bool extended_reverb, bool play_grain_voice>
 inline void ProcessAudio(
     bool fixed_decay,
@@ -383,20 +406,7 @@ inline void ProcessAudio(
     processor.set_attack_trigger(attack_trigger);
   }
   bool seed_block = attack_trigger;
-  GateFlags* seed_input = NULL;
-  if (!normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED)) {
-    for (size_t i = 0; i < size; ++i) {
-      event_delay.Write(events[i]);
-      // Delay the seed input by 2.5ms.
-      Codec::Event delayed_event = event_delay.Read(size * 10);
-      bool has_seed = delayed_event & Codec::EVENT_SEED;
-      previous_seed = seed[i] = ExtractGateFlags(previous_seed, has_seed);
-      seed_block |= has_seed;
-    }
-    seed_input = seed;
-  } else {
-    previous_seed = GATE_FLAG_LOW;
-  }
+  GateFlags* seed_input = ReadSeed(events, seed, size, &seed_block);
   ui.set_seed_led_state(seed_block && !transition.blanking());
   ui.set_overwrite_reserve(play_oliverb || synth_mode || processor.spectral()
       ? 1.0f : processor.overwrite_reserve());
@@ -808,18 +818,89 @@ RandomizedParameter AbyssParameter(PotsAdcChannel knob,
   return parameter;
 }
 
-float AbyssMix(Ui::MixParameter parameter, float cv) {
-  const State& state = settings.state();
+// FEEDBACK, DRY/WET and REVERB with the assignable CV, routed by one read of
+// its destination and amounts: SysTick changes them while this runs.
+void AbyssMixes(float cv, float* mix) {
+  uint8_t amounts[Ui::MIX_PARAMETER_LAST];
+  // Masked, so that the destination and amounts are from one SysTick update.
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   const uint8_t destination = ui.abyss_cv_destination();
-  const float amount = destination == 3
-      ? float(state.assignable_cv_amount[parameter]) / 256.0f
-      : float(destination == parameter);
-  float value = ui.mix_parameter(parameter) * 1.005f + cv * amount;
-  CONSTRAIN(value, 0.0f, 1.0f);
-  return value;
+  memcpy(amounts, settings.state().assignable_cv_amount, sizeof(amounts));
+  __set_PRIMASK(primask);
+  for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
+    const float amount = destination == 3
+        ? float(amounts[i]) / 256.0f : float(destination == i);
+    mix[i] = ui.mix_parameter(Ui::MixParameter(i)) * 1.005f + cv * amount;
+    CONSTRAIN(mix[i], 0.0f, 1.0f);
+  }
 }
 
-void ProcessAbyss(
+void RenderAbyss(
+    const bool* freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size);
+void RenderResonestor(
+    bool button, bool hold_tuning, const bool* trigger, const bool* notice,
+    const bool* freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size);
+
+// The SEED jack and button before their delays, and the samples until the
+// last rising edge of each is heard. The delayed jack can be dropped by
+// unpatching; the button cannot.
+bool seed_jack;
+bool seed_button;
+bool button_delay[kSeedDelayBlocks];
+uint8_t button_delay_ptr;
+uint16_t jack_pending;
+uint16_t button_pending;
+
+// The Resonestor's plucks: where the delayed jack is high, where an edge is on
+// its way, and the delayed button. Only it pays for this.
+void ReadPlucks(
+    const Codec::Event* events, size_t size, bool* trigger, bool* notice,
+    bool* button, bool* hold_tuning) {
+  static GateFlags seed[kMaxCodecBlockSize];
+  bool seeded = false;
+  const bool patched = ReadSeed(events, seed, size, &seeded) != NULL;
+  // The button is delayed as the jack is, so that every pluck has 2.5 ms of
+  // notice.
+  const bool pressed = ui.seed_button_state();
+  if (pressed && !seed_button) {
+    button_pending = size * kSeedDelayBlocks;
+  }
+  seed_button = pressed;
+  *button = button_delay[button_delay_ptr];
+  button_delay[button_delay_ptr] = pressed;
+  button_delay_ptr = (button_delay_ptr + 1) % kSeedDelayBlocks;
+  if (!patched) {
+    seed_jack = false;
+    jack_pending = 0;
+  }
+  *hold_tuning = false;
+  for (size_t i = 0; i < size; ++i) {
+    trigger[i] = patched && (seed[i] & GATE_FLAG_HIGH);
+    if (patched) {
+      const bool high = events[i] & Codec::EVENT_SEED;
+      if (high && !seed_jack) {
+        // event_delay returns this sample one short of the whole delay.
+        jack_pending = size * kSeedDelayBlocks - 1;
+      }
+      seed_jack = high;
+    }
+    notice[i] = jack_pending || button_pending;
+    *hold_tuning |= notice[i];
+    if (jack_pending) {
+      --jack_pending;
+    }
+    if (button_pending) {
+      --button_pending;
+    }
+  }
+}
+
+// The callback of a dedicated processor: Abyss or the Resonestor. The mode
+// changes only while the codec is paused.
+void ProcessDedicated(
     const Codec::Event* events,
     const Codec::Frame* in,
     Codec::Frame* codec_out,
@@ -842,14 +923,23 @@ void ProcessAbyss(
 
   bool frozen = false;
   bool seeded = false;
+  const bool freeze_button = ui.freeze_button_state();
   for (size_t i = 0; i < size; ++i) {
-    freeze[i] = ui.freeze_button_state() || (events[i] & Codec::EVENT_FREEZE);
+    freeze[i] = freeze_button || (events[i] & Codec::EVENT_FREEZE);
     frozen |= freeze[i];
     seeded |= events[i] & Codec::EVENT_SEED;
   }
   ui.set_freeze_led_state(frozen);
+  // The LED shows the jack, ahead of the Resonestor's delayed event.
   ui.set_seed_led_state(seeded && !transition.blanking() &&
       !normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED));
+  static bool trigger[kMaxCodecBlockSize];
+  static bool notice[kMaxCodecBlockSize];
+  bool button = false;
+  bool hold_tuning = false;
+  if (active_processor_mode == PROCESSOR_RESONESTOR) {
+    ReadPlucks(events, size, trigger, notice, &button, &hold_tuning);
+  }
   ui.set_overwrite_reserve(1.0f);
 
   gain_control.Process(
@@ -864,13 +954,41 @@ void ProcessAbyss(
   }
 
   ui.ClearTrimFlag();
-  const bool change = ui.processor_mode() != PROCESSOR_ABYSS &&
+  const bool change = ui.processor_mode() != active_processor_mode &&
       !ui.should_ignore_state_change();
   if (transition.Hold(transition.clouds_style(), change, &processor, &synth,
       &plaits_synth, &rings_synth, NULL, codec_out, size)) {
     return;
   }
 
+  if (active_processor_mode == PROCESSOR_RESONESTOR) {
+    RenderResonestor(button, hold_tuning, trigger, notice, freeze,
+        input, output, size);
+  } else {
+    RenderAbyss(freeze, input, output, size);
+  }
+  abyss_limiter.ProcessOutput(
+      output, size, ui.output_limiter_mode(), processor.sample_rate());
+  transition.Apply(output, size);
+
+  const bool gate_output = settings.state().gate_output_mode;
+  for (size_t i = 0; i < size; ++i) {
+    float left = output[i].l;
+    float right = output[i].r;
+    if (gate_output) {
+      left = (left + right) * 0.5f;
+      right = 0.0f;
+    }
+    CONSTRAIN(left, -1.0f, 0.999999f);
+    CONSTRAIN(right, -1.0f, 0.999999f);
+    codec_out[i].l = int32_t(left * 2147483648.0f);
+    codec_out[i].r = int32_t(right * 2147483648.0f);
+  }
+}
+
+void RenderAbyss(
+    const bool* freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size) {
   Abyss::Controls controls;
   controls.room = AbyssParameter(POTS_ADC_CHANNEL_TIME,
       POTS_ADC_CHANNEL_TIME_AMOUNT, CV_ADC_CHANNEL_TIME,
@@ -891,7 +1009,9 @@ void ProcessAbyss(
       ? 0.0f : cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
   controls.diffusion = diffusion.value();
   const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
-  controls.gravity = AbyssMix(Ui::MIX_PARAMETER_FEEDBACK, cv);
+  float mix[Ui::MIX_PARAMETER_LAST];
+  AbyssMixes(cv, mix);
+  controls.gravity = mix[Ui::MIX_PARAMETER_FEEDBACK];
   RandomizedParameter pitch = AbyssParameter(POTS_ADC_CHANNEL_PITCH,
       POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
       NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
@@ -900,8 +1020,8 @@ void ProcessAbyss(
       pitch.value(&abyss_modulation[3], size, 24.0f, false) / 24.0f;
   // The knob and its walk can add to twice the range.
   CONSTRAIN(controls.pitch, -1.0f, 1.0f);
-  controls.tone = AbyssMix(Ui::MIX_PARAMETER_REVERB, cv);
-  controls.mix = AbyssMix(Ui::MIX_PARAMETER_DRY_WET, cv);
+  controls.tone = mix[Ui::MIX_PARAMETER_REVERB];
+  controls.mix = mix[Ui::MIX_PARAMETER_DRY_WET];
 
 #ifdef DWT_CALIBRATION
   const uint32_t start = dwt_calibration::Read();
@@ -911,23 +1031,56 @@ void ProcessAbyss(
   dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
       dwt_calibration::Read() - start);
 #endif  // DWT_CALIBRATION
-  abyss_limiter.ProcessOutput(
-      output, size, ui.output_limiter_mode(), processor.sample_rate());
-  transition.Apply(output, size);
+}
 
-  const bool gate_output = settings.state().gate_output_mode;
-  for (size_t i = 0; i < size; ++i) {
-    float left = output[i].l;
-    float right = output[i].r;
-    if (gate_output) {
-      left = (left + right) * 0.5f;
-      right = 0.0f;
-    }
-    CONSTRAIN(left, -1.0f, 0.999999f);
-    CONSTRAIN(right, -1.0f, 0.999999f);
-    codec_out[i].l = int32_t(left * 2147483648.0f);
-    codec_out[i].r = int32_t(right * 2147483648.0f);
-  }
+// PITCH is V/oct with its attenurandomizer clockwise; [M] as in Abyss. The
+// randomness is drawn at each pluck: a value per block would be noise.
+void RenderResonestor(
+    bool button, bool hold_tuning, const bool* trigger, const bool* notice,
+    const bool* freeze, const FloatFrame* input, FloatFrame* output,
+    size_t size) {
+  Resonestor::Controls controls;
+  controls.button = button;
+  controls.hold_tuning = hold_tuning;
+  RandomizedParameter* random = controls.random;
+  random[Resonestor::RANDOM_PITCH] = AbyssParameter(POTS_ADC_CHANNEL_PITCH,
+      POTS_ADC_CHANNEL_PITCH_AMOUNT, CV_ADC_CHANNEL_PITCH,
+      NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
+  random[Resonestor::RANDOM_CHORD] = AbyssParameter(POTS_ADC_CHANNEL_SIZE,
+      POTS_ADC_CHANNEL_SIZE_AMOUNT, CV_ADC_CHANNEL_SIZE,
+      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV);
+  random[Resonestor::RANDOM_DAMPING] = AbyssParameter(POTS_ADC_CHANNEL_SHAPE,
+      POTS_ADC_CHANNEL_SHAPE_AMOUNT, CV_ADC_CHANNEL_SHAPE,
+      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV);
+  random[Resonestor::RANDOM_BURST] = AbyssParameter(POTS_ADC_CHANNEL_TIME,
+      POTS_ADC_CHANNEL_TIME_AMOUNT, CV_ADC_CHANNEL_TIME,
+      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV);
+  controls.pitch = Resonestor::Steady(random[Resonestor::RANDOM_PITCH]);
+  controls.chord = Resonestor::Steady(random[Resonestor::RANDOM_CHORD]);
+  controls.damping = Resonestor::Steady(random[Resonestor::RANDOM_DAMPING]);
+  controls.burst = Resonestor::Steady(random[Resonestor::RANDOM_BURST]);
+  ModulatedParameter decay;
+  decay.base = cv_reader.pot(POTS_ADC_CHANNEL_DENSITY);
+  decay.cv = normalization_detector.normalized(
+      NORMALIZATION_DETECTOR_CHANNEL_DENSITY_CV)
+      ? 0.0f : cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
+  controls.decay = decay.value();
+  const float cv = cv_reader.cv(CV_ADC_CHANNEL_ASSIGN) - 0.002f;
+  float mix[Ui::MIX_PARAMETER_LAST];
+  AbyssMixes(cv, mix);
+  controls.harmonics = mix[Ui::MIX_PARAMETER_FEEDBACK];
+  controls.spread = mix[Ui::MIX_PARAMETER_REVERB];
+  controls.mix = mix[Ui::MIX_PARAMETER_DRY_WET];
+
+#ifdef DWT_CALIBRATION
+  const uint32_t start = dwt_calibration::Read();
+#endif  // DWT_CALIBRATION
+  resonestor.Process(
+      controls, trigger, notice, freeze, input, output, size);
+#ifdef DWT_CALIBRATION
+  dwt_calibration::Record(dwt_calibration::BRACKET_INNER,
+      dwt_calibration::Read() - start);
+#endif  // DWT_CALIBRATION
 }
 
 void ProcessExtendedReverb(
@@ -946,7 +1099,7 @@ void ProcessExtendedReverb(
 
 void ProcessOliverb(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
-void ProcessAbyss(
+void ProcessDedicated(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
 void ProcessExtendedReverb(
     const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
@@ -972,8 +1125,8 @@ void ProcessSynthLevel(
 }
 
 Codec::FillBufferCallback AudioCallback(bool synth) {
-  if (active_processor_mode == PROCESSOR_ABYSS) {
-    return &ProcessAbyss;
+  if (DedicatedProcessor(active_processor_mode)) {
+    return &ProcessDedicated;
   }
   if (oliverb_mode) {
     return &ProcessOliverb;
@@ -1040,18 +1193,22 @@ void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control,
   event_delay.Init();
   processor.ResetBandwidth();
 
-  if (active_processor_mode == PROCESSOR_ABYSS) {
+  if (DedicatedProcessor(active_processor_mode)) {
     processor.ResetDelayTransition();
     processor.ClearReverb();
-    abyss.Init(delay_buffer_1, delay_buffer_2, float(sr));
-    for (int i = 0; i < 4; ++i) {
-      abyss_modulation[i].Init(1.01f / float(sr));
+    if (active_processor_mode == PROCESSOR_ABYSS) {
+      abyss.Init(delay_buffer_1, delay_buffer_2, float(sr));
+      for (int i = 0; i < 4; ++i) {
+        abyss_modulation[i].Init(1.01f / float(sr));
+      }
+    } else {
+      resonestor.Init(reinterpret_cast<float*>(delay_buffer_1), float(sr));
     }
     abyss_limiter.Init(
         1.0f / (float(sr) * kReverbLimiterRelease), kReverbLimiterThreshold);
   }
   const bool dedicated_reverb =
-      oliverb_mode || active_processor_mode == PROCESSOR_ABYSS;
+      oliverb_mode || DedicatedProcessor(active_processor_mode);
   processor.set_suspended(dedicated_reverb);
   // The voice's tape is never saved; a refused thaw save is still retried.
   background_buffer_backup.set_suspended(dedicated_reverb || new_grain_voice);
@@ -1218,9 +1375,9 @@ void Init() {
     synth_mode = true;
   }
   active_processor_mode = ui.processor_mode();
-  const bool abyss_selected = active_processor_mode == PROCESSOR_ABYSS;
-  processor.set_suspended(abyss_selected);
-  background_buffer_backup.set_suspended(abyss_selected);
+  const bool dedicated = DedicatedProcessor(active_processor_mode);
+  processor.set_suspended(dedicated);
+  background_buffer_backup.set_suspended(dedicated);
   ready = true;
   
   // A frozen buffer saved by the granular engine stays in flash.
@@ -1243,7 +1400,7 @@ void MonitorStateChange() {
   if (transition.RetryCodec()) {
     return;
   }
-  if (!oliverb_mode && active_processor_mode != PROCESSOR_ABYSS) {
+  if (!oliverb_mode && !DedicatedProcessor(active_processor_mode)) {
     UpdateResonator();
   }
   seed_latch_mode = ui.seed_latch();
@@ -1316,7 +1473,7 @@ void MonitorStateChange() {
   }
   const uint8_t reverb_character = ui.reverb_character();
   const uint8_t playing_character = transition.reverb_character();
-  if (!oliverb_mode && active_processor_mode != PROCESSOR_ABYSS &&
+  if (!oliverb_mode && !DedicatedProcessor(active_processor_mode) &&
       !factory_test.running() && !ui.calibrating_or_testing() &&
       !transition.blanking() && reverb_character != playing_character &&
       (reverb_character > REVERB_CLOUDS || playing_character > REVERB_CLOUDS)) {
@@ -1343,7 +1500,7 @@ void MonitorStateChange() {
   const ProcessorMode wanted_processor = ui.processor_mode();
   const bool wants_oliverb = wanted_processor == PROCESSOR_OLIVERB;
   if (wants_oliverb ||
-      (oliverb_mode && wanted_processor != PROCESSOR_ABYSS)) {
+      (oliverb_mode && !DedicatedProcessor(wanted_processor))) {
     const Processor::Media media = Processor::Media(settings.state().media);
     if (oliverb_mode == wants_oliverb && media == oliverb_media) {
       transition.Cancel();
@@ -1367,7 +1524,7 @@ void MonitorStateChange() {
       if (background_buffer_backup.saving()) {
         background_buffer_backup.Process(false);
       }
-      if (active_processor_mode == PROCESSOR_ABYSS) {
+      if (DedicatedProcessor(active_processor_mode)) {
         processor.Configure(media, normalization_detector.mono());
         oliverb_restore_pending = true;
       }
@@ -1427,14 +1584,14 @@ void MonitorStateChange() {
   // Once faded out, swap the engine. This clears the recording; a frozen
   // buffer saved to flash returns with the granular engine.
   if (wanted_processor != active_processor_mode &&
-      (wanted_processor == PROCESSOR_ABYSS || transition.faded_out())) {
-    if (wanted_processor == PROCESSOR_ABYSS && !transition.Fade()) {
+      (DedicatedProcessor(wanted_processor) || transition.faded_out())) {
+    if (DedicatedProcessor(wanted_processor) && !transition.Fade()) {
       return;
     }
     transition.Pause();
     oliverb_mode = false;
     active_processor_mode = wanted_processor;
-    if (active_processor_mode == PROCESSOR_ABYSS &&
+    if (DedicatedProcessor(active_processor_mode) &&
         background_buffer_backup.saving()) {
       background_buffer_backup.Process(false);
     }
@@ -1517,7 +1674,7 @@ void MonitorStateChange() {
     bool mono = granular_no_input ? processor.mono()
         : normalization_detector.mono();
     bool media_changed = media != processor.media();
-    bool mono_changed = active_processor_mode != PROCESSOR_ABYSS &&
+    bool mono_changed = !DedicatedProcessor(active_processor_mode) &&
         mono != processor.mono();
     
     if (self_playing || mono_changed || media_changed) {

@@ -469,6 +469,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/power_cut.mk` | Power cut at every erase and program of each save that erases a sector (rollover, compaction, recalibration, a recalibration from the copy alone, a boot restore, an RC1 journal with no free slot, a stale copy calibration, a staged restore, restores from factory values and a stock recalibration, a stock sector's rollover), clean or tearing the operation: never the defaults, [A]'s refusal cue exactly when the reboot loses the options, a second boot agrees and leaves nothing pending, a calibration stays in flash, the next save works, and stock reads, appends and recalibrates over the result; stock reads the calibration carrying the snapshot (#447, #453); the save's read-back answering as a boot from flash, staged records included, and only under a usable calibration; a boot with no usable calibration keeping [A] quiet |
 | `beads/test/bandwidth_filter.mk` | The grain bandwidth filter with sanitizers: cutoffs and no resonance at every rate; exact passthrough at the centre with nothing kept from before; the cutoff ramped across each block; a fresh start after every reconfigure (in the firmware harness); no larger steps on a sweep, a SIZE CV plug or delay entry; the knob leaving SIZE and pan unrandomized; the knob stock again with SIZE CV patched; the grain filter opened with the mode fade before delay mode empties it; Spectral identical with Bandwidth on; with Delay only, output identical to the previous build, with and without other options |
 | `beads/test/resonator.mk` | The modal resonator with sanitizers: the bank alone (the fundamental rings, decays, modes at 0.49 of the rate silent, the mono sum equal to both halves); tuning by PITCH and CV (not randomness), Recent notes, Pitch scale and the range clamp at every rate; its level on full-scale noise and strikes; after the grains (recording and dry unchanged) and before the buffer (resonance recorded, dry unchanged); Off and spectral identical to the stock block; strikes from Snap and trigger and Snap hits only; every quality, mono, stereo and delay mode finite and bounded; a full-scale sine at a mode held under its ceiling at every rate; every option played identically through the resonator's instance of the options block; Spectral restarting it from silence; the curated Material and Ring time values (defaults equal to the fixed resonator, bit for bit; each Ring time rings longer; Materials within 4 dB of String), Amount exact, controls kept across a rate change; the strike, SEED's and a hit's alike (level from silence), its edge policy (button and jack as one gate, latched jack edges, no strike when turned on held) and, through the block, none in delay mode, a hit striking as SEED does, one per block with both, and none heard before the buffer while frozen |
+| `beads/test/resonestor.mk` | The Resonestor with sanitizers at 48, 32 and 24 kHz: pitch over four octaves (within 15 cents from SHAPE 0.3 to 0.75), decay rising with DENSITY and holding fully clockwise, a burst across the whole TIME knob, at six octaves up too, and silence without one, FREEZE keeping a voice while PITCH moves, level on plucks and full-scale noise, a trigger's controls going to the voice it starts, input on one side, every comb tap inside its line, SEED and FREEZE edges within a block, a held button or input masking neither, pitch and chord held while a pulse is delayed, coefficients computed at most twice per voice in a block, the DRY/WET ramp, the delay memory's bounds; the decay rate, no alias at 3 kHz with the duck idle or holding (80 dB under the tone), the duck still at the lowest note at 24 kHz and recovering, no sample clamped under a full-scale driven hold, notes held a minute, feedback never over 1, the clamp with feedback forced over 1, every control moving under drive, a tail running out, DC, plucks untouched by the duck, a NaN or infinity recovered; per-sample ramps of taps and stereo, fast sweeps, the fade of the voice a pluck lands on (also plucks 1 ms apart and FREEZE moving), nothing of a voice's old note after a pluck, the pluck's own tuning from its first sample, each attenurandomizer drawing once per pluck per voice, none with CV clockwise, and a raised knob staying in range |
 
 | Program | Tests | Assertion sites |
 |---|---:|---:|
@@ -477,11 +478,11 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | backup | 36 | 263 |
 | bandwidth_filter | 11 | 52 |
 | clouds | 5 | 17 |
-| codec | 9 | 82 |
+| codec | 10 | 95 |
 | delay | 14 | 50 |
 | delay_mode | 27 | 177 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 140 | 1,267 |
+| firmware | 150 | 1,312 |
 | gain | 8 | 40 |
 | granular | 30 | 134 |
 | mix | 17 | 80 |
@@ -492,15 +493,16 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | pot | 4 | 12 |
 | power_cut | 16 | 70 |
 | processor | 15 | 59 |
-| profile | 12 | 154 |
+| profile | 12 | 155 |
 | record | 35 | 319 |
 | resonator | 36 | 260 |
+| resonestor | 40 | 136 |
 | spectral | 17 | 68 |
 | storage | 47 | 621 |
 | trigger | 17 | 56 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **671** | **5,321** |
+| **Total** | **722** | **5,516** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -669,8 +671,8 @@ External checks; scripts and results are not in this repository.
 
 ## Totals and release builds
 
-The 28 host programs in the table below hold 671 named test sections and
-5,321 assertion sites; the mutation check has 1,450 deliberate fault patterns.
+The 29 host programs in the table below hold 722 named test sections and
+5,516 assertion sites; the mutation check has 1,504 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),
