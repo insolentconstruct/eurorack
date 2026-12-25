@@ -147,7 +147,8 @@ void Resonestor::Init(float* buffer, float sample_rate) {
     Configure();
     Snap(voice_);
   }
-  input_ = 1.0f;
+  input_[0] = input_[1] = 1.0f;
+  route_[1] = 0.0f;  // Voice 0 plays: only it is fed.
   voice_ = 0;
   configured_ = 0;
 #ifdef TEST
@@ -404,7 +405,7 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
     Snap(voice_);
     // The burst goes to this voice alone, at once.
     route_[!voice_] = 0.0f;
-    input_ = 1.0f;
+    input_[voice_] = 1.0f;
     burst_time_ = comb_period_[0][voice_];
     burst_time_ *= 2.0f * burst_duration_;
 
@@ -424,6 +425,8 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
   // 2.5 ms of notice, the last sample of which the pluck takes.
   const float fade = 1.0f / (sample_rate_ * 0.0025f - 1.0f);
   const int landing = freeze_ ? voice_ : !voice_;
+  // FREEZE keeps the voice, so a pluck takes no input from it.
+  const int closing = freeze_ ? -1 : voice_;
   const float declick = 1.0f - 1.0f / (sample_rate_ * 0.0025f);
 
   ParameterInterpolator delay[4][2];
@@ -489,7 +492,12 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
     for (int v = 0; v < 2; v++) {
       fade_[v] += coming && v == landing ? -fade : fade;
       CONSTRAIN(fade_[v], 0.0f, 1.0f);
-      excitation[v] = route[v].Next() * duck_[v];
+      // A pluck takes the input from the sounding voice, which closes over
+      // the notice rather than in one step, and reopens as gently if FREEZE
+      // moves the voices first.
+      input_[v] += coming && v == closing ? -fade : fade;
+      CONSTRAIN(input_[v], 0.0f, 1.0f);
+      excitation[v] = route[v].Next() * duck_[v] * input_[v];
       for (int p = 0; p < 4; p++) {
         tap[p][v] = delay[p][v].Next();
         harmonic_tap[p][v] = harmonic[p][v].Next();
@@ -504,11 +512,6 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
         }
       }
     }
-    // The pluck takes the input from the sounding voice, so it closes over the
-    // notice rather than in one step. FREEZE keeps the voice.
-    input_ += coming && !freeze_ ? -fade : fade;
-    CONSTRAIN(input_, 0.0f, 1.0f);
-    excitation[voice_] *= input_;
 
     float largest[2] = { 0.0f, 0.0f };
     int broken = 0;

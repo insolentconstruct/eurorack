@@ -181,7 +181,7 @@ class Resonestor {
   float loop_[4][2];
   float gain_[2][2];
   float route_[2];
-  float input_;  // Closes the sounding voice's input over a notice.
+  float input_[2];  // Closes the sounding voice's input over a notice.
 
   // Per voice.
   float peak_[2];

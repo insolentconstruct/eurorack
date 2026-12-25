@@ -1407,6 +1407,64 @@ void TestInputHandoff() {
             kRates[i], step);
       }
     }
+    // A second pluck inside the notice takes back a voice that is still
+    // closed, and it is open at once too.
+    Bench& b = a_bench;
+    Loud(&b, kRates[i]);
+    b.r.set_duck_off(true);
+    b.Block(NULL, -1, 0);
+    b.trace.clear();
+    const int apart = b.rate / 1000;
+    const int voice = b.r.voice();
+    b.DelayedPulse(0, apart);
+    const int second = apart + 10 * b.size - 1;
+    CHECK(b.r.voice() == voice);
+    CHECK(b.trace[second - 1].excitation[!voice] < 0.7f);
+    CHECK(b.trace[second].excitation[voice] > 0.99f);
+  }
+}
+
+// FREEZE pressed half way through a pluck's notice moves the voices: the one
+// left, partly closed, must not reopen in one step. The route crosses over the
+// block, so no sample may move further than that does.
+void TestInputFreeze() {
+  test_checker.Start("TestInputFreeze");
+  for (size_t i = 0; i < 3; ++i) {
+    Bench& b = a_bench;
+    Loud(&b, kRates[i]);
+    b.r.set_duck_off(true);
+    b.Block(NULL, -1, 0);
+    b.trace.clear();
+    const int old = b.r.voice();
+    for (int block = 0; block < 12; ++block) {
+      b.Block(NULL, block == 9 ? b.size - 1 : -1, block == 5 ? 0 : -1,
+          block < 10 ? 0 : -1, block == 9 ? b.size - 1 : b.size);
+    }
+    float step = 0.0f;
+    for (size_t n = 1; n < b.trace.size(); ++n) {
+      for (int v = 0; v < 2; ++v) {
+        step = std::max(step, fabsf(
+            b.trace[n].excitation[v] - b.trace[n - 1].excitation[v]));
+      }
+    }
+    CHECK(b.r.voice() == !old);
+    CHECK(b.trace[5 * b.size - 1].excitation[old] < 0.6f);
+    CHECK(step < 1.5f / float(b.size));
+    printf("input under FREEZE at %d Hz: largest step %f\n", kRates[i], step);
+  }
+}
+
+// Only the voice that plays is fed, from the first sample.
+void TestFirstBlock() {
+  test_checker.Start("TestFirstBlock");
+  for (size_t i = 0; i < 3; ++i) {
+    Bench& b = a_bench;
+    b.Init(kRates[i]);
+    b.Block(NULL);
+    for (int n = 0; n < b.size; ++n) {
+      CHECK(b.trace[n].excitation[b.r.voice()] == 1.0f);
+      CHECK(b.trace[n].excitation[!b.r.voice()] == 0.0f);
+    }
   }
 }
 
@@ -1745,6 +1803,8 @@ int main(void) {
   TestReuseFade();
   TestPartialFade();
   TestInputHandoff();
+  TestInputFreeze();
+  TestFirstBlock();
   TestReuse();
   TestAlias();
   TestDuckCorner();
