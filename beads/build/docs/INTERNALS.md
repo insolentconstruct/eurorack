@@ -37,9 +37,11 @@ Low supply voltage blocks settings and buffer saves. Interrupted saves follow th
 
 Feature 53 switched between grains and delay with [A]+SEED or [A]+FREEZE
 ([#309](https://github.com/insolentconstruct/eurorack/issues/309)). It is
-retired: a profile that sets it still loads, under the same checks, and the
-feature reads as Off. Its chord does nothing and **SIZE** switches to delay
-as usual.
+retired: a profile that sets it still loads, under the same checks, but the
+firmware ignores it. Its chord no longer switches to delay; in a synth
+[A]+FREEZE still steps the Plaits bank or Rings polyphony. **SIZE** fully CW
+switches to delay, unless Delay mode is Disabled: then the profile has no
+delay.
 
 ## Buttons and startup
 
@@ -933,7 +935,8 @@ and REVERB pulse, and the CV adds to Ring time's or the exact damping,
 held between 0 and 1. The next tap returns to FEEDBACK. Turning the
 resonator off, or a synth starting, returns the CV to FEEDBACK. It is not
 saved yet: a power cycle starts at FEEDBACK. The controls are updated once
-a millisecond. While the CV moves damping the audio callback still adds it
+a millisecond, and Q updates once per block, as in the MI Rings resonator
+core. While the CV moves damping the audio callback still adds it
 to FEEDBACK, as for destination 0; the resonator's block plays FEEDBACK at
 its knob value instead, so the paths without the resonator are unchanged.
 

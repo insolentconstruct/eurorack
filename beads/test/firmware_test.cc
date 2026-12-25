@@ -5244,11 +5244,14 @@ void TestManualDelayRetired() {
   test_checker.Start("TestManualDelayRetired");
   Rig r(false, false);
   r.audio = 0x10000000;
-  for (int freeze = 0; freeze < 2; ++freeze) {
+  for (int i = 0; i < 4; ++i) {
+    const bool freeze = i & 1;
+    // With Delay mode Disabled the chord was the only way into delay.
+    const uint8_t mode = i < 2 ? DELAY_MODE_WIDE_DETENT : DELAY_MODE_NEVER;
+    const bool delays = mode != DELAY_MODE_NEVER;
     uint8_t block[kProfileSize];
     const uint8_t entries[] = {
-      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, DELAY_MODE_WIDE_DETENT,
-      FEATURE_MIX_LAW, 1
+      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, mode, FEATURE_MIX_LAW, 1
     };
     BuildProfile(block, entries, 3);
     const Switch button = freeze ? SWITCH_FREEZE : SWITCH_SEED;
@@ -5261,7 +5264,7 @@ void TestManualDelayRetired() {
     r.Tick(2300, true);
     // The rest of the profile loads.
     CHECK(!settings.profile_locked());
-    CHECK(ui.delay_mode() == DELAY_MODE_WIDE_DETENT);
+    CHECK(ui.delay_mode() == mode);
     CHECK(settings.profile().entry(FEATURE_MIX_LAW).value == 1);
 
     const State before = settings.state();
@@ -5273,14 +5276,14 @@ void TestManualDelayRetired() {
     CHECK(!ui.freeze_button_state() && !ui.trim_flag());
     CHECK(!memcmp(&before, &settings.state(), sizeof(State)));
 
-    // SIZE switches delay as with the feature Off, and the chord leaves it.
+    // SIZE switches as with the feature Off, and the chord leaves it.
     PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
     r.Tick(2300, true);
-    CHECK(processor.delay_active());
+    CHECK(processor.delay_active() == delays);
     PressMediaChord(&r, button);
     r.Tick(2300, true);
-    CHECK(processor.delay_active());
-    CHECK(processor.processor_digital_.filter_mode_.wide_detent);
+    CHECK(processor.delay_active() == delays);
+    CHECK(processor.processor_digital_.filter_mode_.wide_detent == delays);
   }
   FlashProfile(factory_profile);
 }

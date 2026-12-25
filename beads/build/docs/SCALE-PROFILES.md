@@ -87,7 +87,7 @@ Each slot holds one setting.
 - Reverb character, Processor, Frozen feedback, Synth and TIME modulation
   can take action 1 or 2 when Adjustable. Synth uses action 1 only.
   These gestures change and save the value.
-- Manual delay is retired: its profiles load and its chord does nothing.
+- Manual delay is retired: its profiles load and its chord no longer switches to delay.
 - Synth start can use either chord in a Beads-only profile. If the profile can select Plaits or Rings, assign
   Synth start to [A]+SEED or the [A] hold. The hold is reserved for Synth start.
 
