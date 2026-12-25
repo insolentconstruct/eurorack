@@ -854,6 +854,50 @@ uint8_t button_delay_ptr;
 uint16_t jack_pending;
 uint16_t button_pending;
 
+// The Resonestor's plucks: where the delayed jack is high, where an edge is on
+// its way, and the delayed button. Only it pays for this.
+void ReadPlucks(
+    const Codec::Event* events, size_t size, bool* trigger, bool* notice,
+    bool* button, bool* hold_tuning) {
+  GateFlags seed[kMaxCodecBlockSize];
+  bool seeded = false;
+  const bool patched = ReadSeed(events, seed, size, &seeded) != NULL;
+  // The button is delayed as the jack is, so that every pluck has 2.5 ms of
+  // notice.
+  const bool pressed = ui.seed_button_state();
+  if (pressed && !seed_button) {
+    button_pending = size * kSeedDelayBlocks;
+  }
+  seed_button = pressed;
+  *button = button_delay[button_delay_ptr];
+  button_delay[button_delay_ptr] = pressed;
+  button_delay_ptr = (button_delay_ptr + 1) % kSeedDelayBlocks;
+  if (!patched) {
+    seed_jack = false;
+    jack_pending = 0;
+  }
+  *hold_tuning = false;
+  for (size_t i = 0; i < size; ++i) {
+    trigger[i] = patched && (seed[i] & GATE_FLAG_HIGH);
+    if (patched) {
+      const bool high = events[i] & Codec::EVENT_SEED;
+      if (high && !seed_jack) {
+        // event_delay returns this sample one short of the whole delay.
+        jack_pending = size * kSeedDelayBlocks - 1;
+      }
+      seed_jack = high;
+    }
+    notice[i] = jack_pending || button_pending;
+    *hold_tuning |= notice[i];
+    if (jack_pending) {
+      --jack_pending;
+    }
+    if (button_pending) {
+      --button_pending;
+    }
+  }
+}
+
 // The callback of a dedicated processor: Abyss or the Resonestor. The mode
 // changes only while the codec is paused.
 void ProcessDedicated(
@@ -878,53 +922,24 @@ void ProcessDedicated(
   }
 
   bool frozen = false;
+  bool seeded = false;
   const bool freeze_button = ui.freeze_button_state();
   for (size_t i = 0; i < size; ++i) {
     freeze[i] = freeze_button || (events[i] & Codec::EVENT_FREEZE);
     frozen |= freeze[i];
+    seeded |= events[i] & Codec::EVENT_SEED;
   }
   ui.set_freeze_led_state(frozen);
-  GateFlags seed[kMaxCodecBlockSize];
-  bool seeded = false;
-  const bool patched = ReadSeed(events, seed, size, &seeded) != NULL;
-  // The button is delayed as the jack is, so that every pluck has 2.5 ms of
-  // notice.
-  const bool pressed = ui.seed_button_state();
-  if (pressed && !seed_button) {
-    button_pending = size * kSeedDelayBlocks;
-  }
-  seed_button = pressed;
-  const bool button = button_delay[button_delay_ptr];
-  button_delay[button_delay_ptr] = pressed;
-  button_delay_ptr = (button_delay_ptr + 1) % kSeedDelayBlocks;
-  if (!patched) {
-    seed_jack = false;
-    jack_pending = 0;
-  }
+  // The LED shows the jack, ahead of the Resonestor's delayed event.
+  ui.set_seed_led_state(seeded && !transition.blanking() &&
+      !normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED));
+  bool trigger[kMaxCodecBlockSize];
   bool notice[kMaxCodecBlockSize];
+  bool button = false;
   bool hold_tuning = false;
-  bool gate = false;
-  for (size_t i = 0; i < size; ++i) {
-    if (patched) {
-      const bool high = events[i] & Codec::EVENT_SEED;
-      if (high && !seed_jack) {
-        // event_delay returns this sample one short of the whole delay.
-        jack_pending = size * kSeedDelayBlocks - 1;
-      }
-      seed_jack = high;
-      gate |= high;
-    }
-    notice[i] = jack_pending || button_pending;
-    hold_tuning |= notice[i];
-    if (jack_pending) {
-      --jack_pending;
-    }
-    if (button_pending) {
-      --button_pending;
-    }
+  if (active_processor_mode == PROCESSOR_RESONESTOR) {
+    ReadPlucks(events, size, trigger, notice, &button, &hold_tuning);
   }
-  // The LED shows the jack, ahead of the delayed event.
-  ui.set_seed_led_state(gate && !transition.blanking());
   ui.set_overwrite_reserve(1.0f);
 
   gain_control.Process(
@@ -947,10 +962,6 @@ void ProcessDedicated(
   }
 
   if (active_processor_mode == PROCESSOR_RESONESTOR) {
-    bool trigger[kMaxCodecBlockSize];
-    for (size_t i = 0; i < size; ++i) {
-      trigger[i] = patched && (seed[i] & GATE_FLAG_HIGH);
-    }
     RenderResonestor(button, hold_tuning, trigger, notice, freeze,
         input, output, size);
   } else {
