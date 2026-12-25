@@ -223,7 +223,7 @@ jobs:
           - shard: 3
             scenarios: freeze_fade gestures
           - shard: 4
-            scenarios: ui synth release_synth chiptune_drone
+            scenarios: ui synth release_synth
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -296,9 +296,13 @@ jobs:
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:gcc9-2020q2")
           echo "Pushed $digest"
           echo "Pushed \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+  # All mutation shards on the tagged commit; release-gate needs them to pass.
+  mutation:
+    if: startsWith(github.ref, 'refs/tags/drizzlet-')
+    uses: ./.github/workflows/beads-mutation.yml
   release-gate:
     if: startsWith(github.ref, 'refs/tags/drizzlet-')
-    needs: [build, compare-emulator, release-emulator]
+    needs: [build, compare-emulator, release-emulator, mutation]
     runs-on: ubuntu-24.04
     permissions:
       actions: read

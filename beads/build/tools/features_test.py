@@ -107,8 +107,13 @@ assert frozen['features'][53] == {
     'id': 54, 'symbol': 'REVERB_DECAY',
     'values': ['Coupled (stock)', 'Short', 'Medium', 'Long']}
 assert frozen['features'][54:] == [{
-    'id': 55, 'symbol': 'TIME_CV_RANGE', 'values': ['Stock', 'Fine (1/8)']}]
-assert not frozen['reserved']
+    'id': 55, 'symbol': 'TIME_CV_RANGE', 'values': ['Stock', 'Fine (1/8)']}, {
+    'id': 59, 'symbol': 'REVERB_FULL_WET', 'values': ['Stock', 'Full wet']}, {
+    'id': 61, 'symbol': 'GRAIN_VOICE', 'values': ['Off', 'One Plaits voice']}]
+assert [r['id'] for r in frozen['reserved']] == [56, 57, 58, 60]
+RESERVED_ROWS = next(
+    line for line in (ROOT / features.FROZEN).read_text().splitlines()
+    if line.startswith('  "reserved"'))
 RESONATOR = '"id": 41,\n      "symbol": "RESONATOR"'
 faults = [
   ('Frozen ID 53', features.MANIFEST,
@@ -127,6 +132,8 @@ faults = [
       '{"name": "Coupled (stock)"}', '{"name": "Separate"}'),
   ('Frozen ID 55: value meanings', features.MANIFEST,
       '{"name": "Fine (1/8)"}', '{"name": "Fine (1/4)"}'),
+  ('Frozen ID 59: value meanings', features.MANIFEST,
+      '{"name": "Full wet"}', '{"name": "Half wet"}'),
   ('Frozen ID 29', features.MANIFEST,
       '"symbol": "SEED_START"', '"symbol": "SEED_BEGIN"'),
   ('Frozen ID 5: value meanings', features.MANIFEST,
@@ -137,8 +144,8 @@ faults = [
       '{"name": "Snap", "led": [255, 0, 0]}'),
   ('without gaps', features.MANIFEST, RESONATOR,
       RESONATOR.replace('41', '43')),
-  ('reserved for Rings polyphony', features.FROZEN, '"reserved": []',
-      '"reserved": [{"id": 42, "for": "Rings polyphony"}]'),
+  ('reserved for Rings polyphony', features.FROZEN, RESERVED_ROWS,
+      '  "reserved": [{"id": 42, "for": "Rings polyphony"}]'),
   ('Frozen ID 7: value meanings', features.MANIFEST,
       '{"name": "Rings", "led": [255, 0, 0]}',
       '{"name": "Resonator", "led": [255, 0, 0]}'),

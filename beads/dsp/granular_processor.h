@@ -97,6 +97,19 @@ class GranularProcessor {
   inline int max_delay_times_ratio() const {
     return max_delay * ratio;
   }
+
+  // The signal still in the feedback path, the delay filter, the rate
+  // converters and the input limiter, which Reset leaves. Codec paused.
+  inline void ClearHistory() {
+    previous_sample_.l = previous_sample_.r = 0.0f;
+    multitap_delay_.ResetFilters();
+    input_limiter_.Rest();
+    for (size_t i = 0; i < 2; ++i) {
+      dc_blocker_[i].Reset();
+      src_down_[i].Init();
+      src_up_[i].Init();
+    }
+  }
   
   inline void Trim(bool mono) {
     if (mono) {
@@ -167,6 +180,7 @@ class GranularProcessor {
       TriggerGenerator::Output trigger;
       trigger.trigger = i == 0;
       trigger.gate = false;
+      trigger.added = false;
       trigger.fractional_sample = 0.0f;
       trigger.regularity = 1.0f;
       trigger.phase = 0.0f;
@@ -343,6 +357,7 @@ class GranularProcessor {
       }
       out->trigger = has_trigger;
       out->gate = gate;
+      out->added = false;
       out->fractional_sample = fractional_sample;
       ++out;
     }

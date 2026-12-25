@@ -1388,16 +1388,23 @@ void TestSelfPlayHold() {
   test_checker.Start("TestSelfPlayHold");
   for (int mode = 0; mode < 2; ++mode) {
     for (int no_input = 0; no_input < 2; ++no_input) {
-      for (int frozen = 0; frozen < 2; ++frozen) {
+      for (int state = 0; state < 4; ++state) {
+        const bool frozen = state & 1;
+        const bool outside = state & 2;
         Rig r(false);
         r.settings.set_self_play_on_request(mode);
+        if (outside) {
+          r.settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+        }
         r.ui.set_no_input(no_input);
         r.ui.freeze_led_state_ = frozen;
+        r.Tick(8, true);
         r.settings.mutable_state()->gain = 123;
         uint32_t writes = test_writes;
         uint8_t media = r.settings.state().media;
-        // While frozen, the hold restarts automatic gain as in stock.
-        const bool request = mode && no_input && !frozen;
+        // A Manual start that is refused leaves the gain alone and warns.
+        const bool request = mode && no_input && !state;
+        const bool refused = mode && no_input && state;
         for (int hold = 0; hold < 2; ++hold) {
           // The hold acts on release (#289), however long it lasts.
           r.Down(SWITCH_MEDIA);
@@ -1406,13 +1413,17 @@ void TestSelfPlayHold() {
             r.Tick(1, true);
           }
           CHECK(!r.ui.self_play_requested());
-          CHECK(r.gain.restarts == (request ? 0 : hold));
+          const bool restart = !request && !refused;
+          CHECK(r.gain.restarts == (restart ? hold : 0));
           r.Up(SWITCH_MEDIA);
           CHECK(r.ui.self_play_requested() == request);
-          CHECK(r.gain.restarts == (request ? 0 : hold + 1));
-          if (request) {
-            CHECK(r.settings.state().gain == 123 && test_writes == writes);
+          CHECK(r.gain.restarts == (restart ? hold + 1 : 0));
+          CHECK(r.settings.state().gain == (restart ? 0 : 123));
+          if (!restart) {
+            CHECK(test_writes == writes);
           }
+          CHECK((r.ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+              r.ui.gestures_.cue_.pulses == PULSE_DOUBLE) == refused);
           r.ui.ClearSelfPlayRequest();
           CHECK(!r.ui.self_play_requested());
           CHECK(r.settings.state().media == media);
@@ -1902,7 +1913,7 @@ void TestIgnoredSettingsSkipped() {
     r.Down(SWITCH_SEED);
     CHECK(bool(r.settings.state().monophonic_mode) == heard);
     CHECK(test_writes == writes + (heard ? 1 : 0));
-    CHECK(bool(r.ui.gestures_.cue_time()) == !heard);
+    CHECK(r.ui.gestures_.cue_active() == !heard);
     r.Up(SWITCH_SEED);
     r.Up(SWITCH_MEDIA);
   }
@@ -2923,7 +2934,7 @@ void TestOptionsIdleTimeout() {
     CHECK(r.ui.options_.preview_knob() == 1);
     CHECK(Idle(&r, 1980));
     CHECK(!Idle(&r, 20));
-    CHECK(r.ui.options_flash_time_);
+    CHECK(r.ui.options_flash_active_);
     r.Tick(10, true);
     CHECK(r.ui.options_.stage() == Options::STAGE_INACTIVE);
     CHECK(test_writes == writes);
@@ -4194,6 +4205,60 @@ void TestMediaChordBounce() {
   }
 }
 
+// [M] going down around the release of [A] ends the same after a chord as
+// after an ordinary [A] edit, which is the control. Negative offsets press
+// [M] that many polls before [A] is let go, the others that many after.
+void TestMediaChordAssignOverlap() {
+  test_checker.Start("TestMediaChordAssignOverlap");
+  for (int offset = -16; offset <= 16; ++offset) {
+    int width[2], destination[2], amount[2], mode[2], media[2];
+    float mix[2];
+    bool held[2];
+    for (int chord = 0; chord < 2; ++chord) {
+      Rig r(false);
+      r.ui.set_synth_mode(true);
+      r.ui.set_playing_synth(SYNTH_PLAITS);
+      r.settings.set_stereo_width(128);
+      r.settings.mutable_state()->assignable_cv_destination = 2;
+      r.settings.set_width_assigned(true);
+      r.Down(SWITCH_MEDIA);
+      if (chord) {
+        r.Down(SWITCH_FREEZE);
+        r.Up(SWITCH_FREEZE);
+      }
+      r.pot = 0.7f;
+      r.Tick(20, true);
+      for (int t = -16; t <= 32; ++t) {
+        if (t == offset) {
+          test_down[SWITCH_ASSIGN] = true;
+        }
+        if (t == 0) {
+          test_down[SWITCH_MEDIA] = false;
+        }
+        r.Tick(1, true);
+      }
+      r.pot = 0.9f;
+      r.Tick(20, true);
+      width[chord] = r.settings.stereo_width();
+      destination[chord] = r.settings.state().assignable_cv_destination;
+      amount[chord] = r.settings.state().assignable_cv_amount[
+          Ui::MIX_PARAMETER_DRY_WET];
+      mode[chord] = r.ui.mode_;
+      media[chord] = r.settings.state().media;
+      mix[chord] = r.ui.mix_parameter(Ui::MIX_PARAMETER_DRY_WET);
+      held[chord] = r.ui.assignable_cv_pot_[Ui::MIX_PARAMETER_DRY_WET].
+          editing_hidden_parameter();
+    }
+    CHECK(width[1] == width[0]);
+    CHECK(destination[1] == destination[0]);
+    CHECK(amount[1] == amount[0]);
+    CHECK(mode[1] == mode[0]);
+    CHECK(media[1] == media[0]);
+    CHECK(mix[1] == mix[0]);
+    CHECK(held[1] == held[0]);
+  }
+}
+
 // A step chorded during a refusal warning shows its own confirmation.
 void TestMediaChordStepDuringWarning() {
   test_checker.Start("TestMediaChordStepDuringWarning");
@@ -5409,14 +5474,14 @@ void TestRefusalCueYieldsToPanic() {
   // A refusal cue already showing ends when the blink starts; the chord
   // during the blink is refused without one.
   r.ui.gestures_.WarnProcessor();
-  CHECK(r.ui.gestures_.cue_time());
+  CHECK(r.ui.gestures_.cue_active());
   r.ui.Panic();
   r.Down(SWITCH_MEDIA);
   r.Down(SWITCH_SEED);
   r.Up(SWITCH_SEED);
   r.Up(SWITCH_MEDIA);
   CHECK(r.settings.processor_mode() == PROCESSOR_GRANULAR);
-  CHECK(!r.ui.gestures_.cue_time());
+  CHECK(!r.ui.gestures_.cue_active());
   int lit = 0;
   for (int tick = 0; tick < 600; ++tick) {
     r.Tick(1, true);
@@ -5519,6 +5584,7 @@ void TestCueClampAfterTick() {
     }
     ++raised;
     CHECK(flashed_at && r.ui.options_flash_time_ == flashed_at);
+    CHECK(r.ui.options_flash_active_);
   }
   CHECK(raised > 4);
 }
@@ -6186,6 +6252,7 @@ int main() {
   TestMediaChordRepeat();
   TestMediaChordKnob();
   TestMediaChordBounce();
+  TestMediaChordAssignOverlap();
   TestMediaChordStepDuringWarning();
   TestAmountSavedByAction();
   TestAudioPatchDetection();

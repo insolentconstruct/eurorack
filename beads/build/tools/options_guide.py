@@ -240,6 +240,11 @@ def indication(row):
     return colour + "; " + pulse
 
 
+SYNTH_HOLD = (
+    "hold [A] for about a second and a half and release it. In Granular "
+    "with FREEZE off, this starts or stops the synth; otherwise [A] "
+    "flashes red twice and the input gain stays as it was."
+)
 DETAILS = [
     "What each setting does to the sound is in the [feature guide](" +
     DOCS_URL + "FEATURES.md). Every limit and exception is in the "
@@ -262,9 +267,8 @@ DETAILS = [
     "wide neutral zone in the middle.",
     "**Processor.** The new engine takes over once the page is closed and "
     "FREEZE is off.",
-    "**Synth start.** On Manual, unplug both audio inputs, release FREEZE, "
-    "then hold [A] for about a second and a half and release it to start or "
-    "stop the synth.",
+    "**Synth start.** On Manual with both audio inputs unplugged, " +
+    SYNTH_HOLD,
     "**Stereo width** isn't on the pages: hold [A] and turn DRY/WET.",
 ]
 
@@ -324,10 +328,9 @@ GESTURES = [
     ),
     (
         "Wavetable synth (Manual)",
-        "With Synth start on Manual, both inputs unplugged and FREEZE off, "
-        "hold [A] for about a second and a half and release it to start or "
-        "stop it.",
-        "Synth start Manual, no inputs, FREEZE off: hold [A] 1.5 s, release.",
+        "With Synth start on Manual and both inputs unplugged, " +
+        SYNTH_HOLD,
+        "Manual start, both inputs unplugged: " + SYNTH_HOLD,
     ),
 ]
 WARNING = (

@@ -73,7 +73,9 @@ class RingsSynth {
   }
   inline void EndClockTracking() {
     trigger_generator_.EndClockTracking();
+    trigger_generator_.DropGate();
   }
+  inline void DropGate() { trigger_generator_.DropGate(); }
   inline void HoldClock(size_t size, int edge) {
     trigger_generator_.Hold(size, edge);
   }
@@ -219,6 +221,12 @@ class RingsSynth {
   Reverb::CharacterState reverb_character_;
   // Last, so the members above keep their offsets.
   PitchQuantizer pitch_quantizer_;
+  // TIME, SIZE and SHAPE attenurandomizers.
+  RandomWalkModulation structure_modulation_;
+  RandomWalkModulation brightness_modulation_;
+  RandomWalkModulation position_modulation_;
+  // TIME, SIZE and SHAPE, smoothed; -1: not yet rendered.
+  float smoothed_[3];
 
   DISALLOW_COPY_AND_ASSIGN(RingsSynth);
 };

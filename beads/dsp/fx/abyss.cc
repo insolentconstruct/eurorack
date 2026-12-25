@@ -59,6 +59,7 @@ const float kFifthStart = 0.55f;
 const float kFifthEnd = 0.68f;
 const float kOctaveStart = 0.94f;
 const float kPitchMix = 0.2f;
+const float kClockwiseGravityDepth = 0.9f;  // Leaves -20 dB of wet.
 const float kFifth = 7.0f;
 const float kOctave = 12.0f;
 
@@ -143,7 +144,10 @@ void Abyss::Init(
   fill(pitch_phase_, pitch_phase_ + kPitchVoices, 0.0f);
   detune_step_[0] = detune_step_[1] = 0.0f;
   fill(pitch_mix_, pitch_mix_ + kPitchMixes, 0.0f);
+  depth_ = 0.0f;
+  fill(gain_, gain_ + kLines, 0.0f);
   gravity_gain_ = 1.0f;
+  gravity_depth_ = 0.0f;
   was_frozen_ = false;
   write_ = 0;
   pitch_write_ = 0;
@@ -229,8 +233,12 @@ float Abyss::Shift(const float* samples, float* phase,
 
 void Abyss::Process(const Controls& c, const bool* freeze,
     const FloatFrame* in, FloatFrame* out, size_t size) {
+  if (!size) {
+    return;
+  }
   const float room_target = 0.24f + 0.76f * c.room;
-  if (room_ < 0.0f) {
+  const bool first_block = room_ < 0.0f;
+  if (first_block) {
     room_ = room_target;
     wet_ = c.mix;
   }
@@ -243,6 +251,8 @@ void Abyss::Process(const Controls& c, const bool* freeze,
   const float gravity_position = 2.0f * c.gravity - 1.0f;
   const float gravity = copysignf(
       max(0.0f, fabsf(gravity_position) - 0.015f) / 0.985f, gravity_position);
+  const float gravity_depth =
+      gravity > 0.0f ? kClockwiseGravityDepth * gravity : -gravity;
   const float swell = 0.55f + 2.45f * c.room * min(1.0f, rt60 / 3.0f);
   const float tilt = 2.0f * c.tone - 1.0f;
   const float low_gain = 0.96f - 0.35f * max(tilt, 0.0f);
@@ -291,6 +301,18 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     length[i] = line_time[i] * sample_rate_;
     phase_step[i] = drift_rate[i] * (0.3f + 2.7f * c.drift) * seconds;
   }
+  // Depths and gains move the output directly: slew the depths and ramp the
+  // gains over the block.
+  if (first_block) {
+    depth_ = depth;
+    gravity_depth_ = gravity_depth;
+    copy(gain, gain + kLines, gain_);
+  }
+  const float ramp = 1.0f / float(size);
+  float gain_step[kLines];
+  for (int i = 0; i < kLines; ++i) {
+    gain_step[i] = (gain[i] - gain_[i]) * ramp;
+  }
   for (int i = 0; i < kDiffusionStages; ++i) {
     diffusion_delay[i] = int(diffuser_time[i] * sample_rate_);
   }
@@ -317,6 +339,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float right = Diffuse(3, Diffuse(2, feedback_input * in[i].r,
         diffusion_delay[2], intensity), diffusion_delay[3], intensity);
 
+    ONE_POLE(depth_, depth, control_slew_);
     float taps[kLines];
     for (int j = 0; j < kLines; ++j) {
       phase_[j] += phase_step[j];
@@ -334,7 +357,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
       if (frozen_ == 1.0f) {
         tap = Read(lines_[j], line_size, write, frozen_delay_[j]);
       } else {
-        tap = Read(lines_[j], line_size, write, delay + depth * triangle);
+        tap = Read(lines_[j], line_size, write, delay + depth_ * triangle);
         if (frozen_ > 0.0f) {
           const float held = Read(lines_[j], line_size, write, frozen_delay_[j]);
           tap += frozen_ * (held - tap);
@@ -387,7 +410,8 @@ void Abyss::Process(const Controls& c, const bool* freeze,
       const float excitation = j & 1 ? right : left;
       const float sign = j & 2 ? -1.0f : 1.0f;
       float sample = input_gain * sign * excitation
-          + (1.0f - frozen_) * gain[j] * damped + frozen_ * tap;
+          + (1.0f - frozen_) * (gain_[j] += gain_step[j]) * damped
+          + frozen_ * tap;
       CONSTRAIN(sample, -4.0f, 4.0f);
       lines_[j][j == 0 ? pitch_write_ : write_] = sample;
     }
@@ -416,8 +440,9 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     const float inverse = bloom * cutoff;
     const float envelope = gravity < 0.0f ? bloom * bloom : inverse * inverse;
     ONE_POLE(gravity_gain_, envelope, control_slew_);
+    ONE_POLE(gravity_depth_, gravity_depth, control_slew_);
     const float wet = wet_ * (1.0f - feedback_input *
-        fabsf(gravity) * (1.0f - gravity_gain_));
+        gravity_depth_ * (1.0f - gravity_gain_));
     out[i].l = (1.0f - wet_) * in[i].l + wet * wet_l;
     out[i].r = (1.0f - wet_) * in[i].r + wet * wet_r;
     was_frozen_ = freeze[i];
@@ -429,6 +454,7 @@ void Abyss::Process(const Controls& c, const bool* freeze,
     }
     diffusion_write_ = (diffusion_write_ + 1) & (kDiffuserSize - 1);
   }
+  copy(gain, gain + kLines, gain_);
 }
 
 }  // namespace beads
