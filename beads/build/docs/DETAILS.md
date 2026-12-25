@@ -167,7 +167,6 @@ Stock settings and calibration carry over, and so do RC1's Drizzlet options, exc
 
 Known limits:
 
-- If power is cut, or a save is refused for low voltage, while an ASSIGN destination change is being saved, ASSIGN can come back routed to FEEDBACK at full amount. Reselect the destination with steady power ([#511](https://github.com/insolentconstruct/eurorack/issues/511)).
 - Switching to stock or Tuneup and back: Drizzlet's options can reset or revert to an older copy, and an ASSIGN destination chosen in the other firmware can be replaced by your earlier Drizzlet choice. Calibration is not at risk.
 
 ## Reset and recovery
