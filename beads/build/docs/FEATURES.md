@@ -149,6 +149,12 @@ With OUT R set to gates, in Granular, Spectral and the synths, a gate for a grai
 
 **Hygrostat.** **Fine** makes the **TIME** CV input eight times less sensitive, for small, precise moves.
 
+### Bandwidth
+
+**Hygrostat.** Granular only, also while frozen ([#413](https://github.com/insolentconstruct/eurorack/issues/413)). **Grains too** brings delay mode's bandwidth control to the grains: with nothing patched into **SIZE** CV, the **SIZE** attenurandomizer is a filter on them: a low-pass to the left (down to 184 Hz), a high-pass to the right (up to 2.9 kHz), off from about 27% to 73% of the knob's travel. There is no resonance. With it, the knob no longer randomizes SIZE, nor the pan that goes with it. Delay mode keeps its own filter; on the way into it and back, the filter on the grains opens and closes with the mode fade. The stock choice is **Delay only**.
+
+**The tradeoff:** while nothing is patched into **SIZE** CV, the **SIZE** attenurandomizer is only the filter and stops randomizing **SIZE** and pan. Patch a cable into **SIZE** CV and the knob does its usual job again (CV amount one way, CV-controlled randomness the other), with no filter.
+
 ### PITCH knob
 
 **Hygrostat.** **Smooth** removes the notches from the **PITCH** knob. The intervals stay in the same places.

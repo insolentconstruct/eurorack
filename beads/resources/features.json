@@ -1137,6 +1137,20 @@
       "touches_synth": true
     },
     {
+      "id": 56,
+      "symbol": "BANDWIDTH",
+      "name": "Bandwidth",
+      "issue": 413,
+      "values": [{"name": "Delay only (stock)"}, {"name": "Grains too"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": false
+    },
+    {
       "id": 59,
       "symbol": "REVERB_FULL_WET",
       "name": "Reverb full wet",

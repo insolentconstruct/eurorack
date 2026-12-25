@@ -373,11 +373,24 @@ void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
   Parameters scanned;
   const bool scan = (options_ & OPTION_FLAG_TIME_SCAN) && !spectral_ &&
       delay_mode_transition_ <= 0.0f && !input_parameters.time.has_cv;
-  if (scan) {
+  // Decided once per block, for the knob and the filter alike.
+  const bool filtering = (options_ & OPTION_FLAG_GRAIN_BANDWIDTH) && !spectral_ &&
+      delay_mode_transition_ <= 0.0f;
+  const bool filter_knob = filtering && !input_parameters.size.has_cv;
+  // The knob's distance from its centre; SIZE CV takes the knob back.
+  const float bandwidth = filter_knob ? DelayFilterDetent(
+      0.5f * (1.0f + input_parameters.size.attenuverter)) - 0.5f : 0.0f;
+  if (scan || filter_knob) {
     scanned = input_parameters;
-    time_scan_.Process(float(size) / sr, &scanned.time);
+    if (scan) {
+      time_scan_.Process(float(size) / sr, &scanned.time);
+    }
+    // The knob tunes the filter instead of randomizing SIZE and pan.
+    if (filter_knob) {
+      scanned.size.attenuverter = 0.0f;
+    }
   }
-  const Parameters& parameters = scan ? scanned : input_parameters;
+  const Parameters& parameters = scan || filter_knob ? scanned : input_parameters;
   const float delay_mode = delay_mode_transition_ > 0.0f;
   const float threshold = delay_mode ? 0.98f : 0.99f;
   const float direction = !spectral_ && delay_mode_ != DELAY_MODE_NEVER &&
@@ -557,6 +570,14 @@ void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
   const float wet_fade = SmoothStep(
       std::min(1.0f, fabsf(delay_mode_transition_) / kDelayModeFadeTime));
 
+  // After the diffuser, outside the feedback loop. It opens with the mode fade,
+  // so that the reset in delay mode removes nothing from the reverb input.
+  if (filtering) {
+    // Closed in the block that crosses into delay mode.
+    const float open = delay_mode_transition_ > 0.0f ? 0.0f : wet_fade;
+    bandwidth_filter_.Process(bandwidth * open, sr, out, size);
+  }
+
   // Dry/wet balance; the gentle law makes the wet side linear.
   const float post_gain_dry = 0.75f;
   const float post_gain_wet = 1.5f;
@@ -610,6 +631,10 @@ void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
 }
 
 #if !defined(BEADS_FIXED_REVERB_DECAY) && !defined(BEADS_EXTENDED_REVERB)
+void Processor::ResetBandwidth() {
+  bandwidth_filter_.Reset();
+}
+
 void Processor::set_output_division(int division) {
   CONSTRAIN(division, 1, 16);
   // Init clears the flag, so the first configuration resets the divider.
