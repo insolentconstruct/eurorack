@@ -115,7 +115,10 @@ void Resonestor::Init(float* buffer, float sample_rate) {
   burst_duration_ = 0.0f;
   mix_ = 0.0f;
   trigger_ = button_ = freeze_ = pluck_ = false;
+  std::fill(&last_[0][0], &last_[0][0] + 4, 0.0f);
+  click_[0] = click_[1] = 0.0f;
 #ifdef TEST
+  configurations_ = 0;
   duck_off_ = false;
   forced_feedback_[0] = forced_feedback_[1] = -1.0f;
   clamped_ = 0;
@@ -161,6 +164,12 @@ void Resonestor::Restart(int v) {
   duck_[v] = 1.0f;
   fade_[v] = 1.0f;
   age_[v] = 0;
+  // A voice cut off before its fade ended would step the output: what it was
+  // playing fades out instead.
+  for (int i = 0; i < 2; i++) {
+    click_[i] += last_[v][i];
+    last_[v][i] = 0.0f;
+  }
 }
 
 void Resonestor::OutputGains(int v, float* gains) const {
@@ -208,7 +217,8 @@ void Resonestor::SetControls(
   if (froze) {
     voice_ = !voice_;
   }
-  if (pluck_) {
+  if (pluck_ && !(configured_ & (4 << voice_))) {
+    configured_ |= 4 << voice_;
     offset_[voice_][RANDOM_PITCH] =
         Draw(controls.random[RANDOM_PITCH], 24.0f, false);
     for (int i = RANDOM_CHORD; i < RANDOM_LAST; ++i) {
@@ -407,6 +417,7 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
   // 2.5 ms of notice, the last sample of which the pluck takes.
   const float fade = 1.0f / (sample_rate_ * 0.0025f - 1.0f);
   const int landing = freeze_ ? voice_ : !voice_;
+  const float declick = 1.0f - 1.0f / (sample_rate_ * 0.0025f);
 
   ParameterInterpolator delay[4][2];
   ParameterInterpolator harmonic[4][2];
@@ -537,22 +548,36 @@ void Resonestor::Render(FloatFrame* in_out, const bool* notice, size_t size,
     c.Read(c10, wide[0]);
     c.Read(c20, narrow[0]);
     c.Read(c30, wide[0]);
+    float l_first;
+    c.Write(l_first);
     c.Read(c01, wide[1]);
     c.Read(c11, narrow[1]);
     c.Read(c21, wide[1]);
     c.Read(c31, narrow[1]);
-    c.Write(in_out->l, 0.0f);
+    float l_mix;
+    c.Write(l_mix, 0.0f);
+    last_[0][0] = l_first;
+    last_[1][0] = l_mix - l_first;
+    click_[0] *= declick;
+    in_out->l = l_mix + click_[0];
 
     // Right mix.
     c.Read(c00, wide[0]);
     c.Read(c10, narrow[0]);
     c.Read(c20, wide[0]);
     c.Read(c30, narrow[0]);
+    float r_first;
+    c.Write(r_first);
     c.Read(c01, narrow[1]);
     c.Read(c11, wide[1]);
     c.Read(c21, narrow[1]);
     c.Read(c31, wide[1]);
-    c.Write(in_out->r, 0.0f);
+    float r_mix;
+    c.Write(r_mix, 0.0f);
+    last_[0][1] = r_first;
+    last_[1][1] = r_mix - r_first;
+    click_[1] *= declick;
+    in_out->r = r_mix + click_[1];
 
     for (int v = 0; v < 2; v++) {
       // The duck, every sample, sounding or not: down at once, back slowly and

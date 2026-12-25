@@ -157,7 +157,8 @@ class Resonestor {
   bool button_;
   bool freeze_;
   bool pluck_;
-  uint8_t configured_;  // A bit per voice, in this call.
+  // In this call: a bit per voice configured, then one per voice drawn.
+  uint8_t configured_;
 #ifdef TEST
   int configurations_;
   int clamped_;
@@ -185,6 +186,8 @@ class Resonestor {
   float duck_[2];
   float fade_[2];
   int age_[2];  // Samples since its pluck.
+  float last_[2][2];  // Its part of the last output, left and right.
+  float click_[2];  // What cut voices were playing, fading out.
 
   stmlib::Svf lp_[4][2];
   stmlib::Svf bp_[4][2];

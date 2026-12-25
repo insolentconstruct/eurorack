@@ -859,7 +859,7 @@ uint16_t button_pending;
 void ReadPlucks(
     const Codec::Event* events, size_t size, bool* trigger, bool* notice,
     bool* button, bool* hold_tuning) {
-  GateFlags seed[kMaxCodecBlockSize];
+  static GateFlags seed[kMaxCodecBlockSize];
   bool seeded = false;
   const bool patched = ReadSeed(events, seed, size, &seeded) != NULL;
   // The button is delayed as the jack is, so that every pluck has 2.5 ms of
@@ -933,8 +933,8 @@ void ProcessDedicated(
   // The LED shows the jack, ahead of the Resonestor's delayed event.
   ui.set_seed_led_state(seeded && !transition.blanking() &&
       !normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED));
-  bool trigger[kMaxCodecBlockSize];
-  bool notice[kMaxCodecBlockSize];
+  static bool trigger[kMaxCodecBlockSize];
+  static bool notice[kMaxCodecBlockSize];
   bool button = false;
   bool hold_tuning = false;
   if (active_processor_mode == PROCESSOR_RESONESTOR) {

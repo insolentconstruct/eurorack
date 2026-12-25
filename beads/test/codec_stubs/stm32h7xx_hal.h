@@ -131,6 +131,7 @@ enum {
 #define DMA_LISR_HTIF1 (1U << 10)
 #define DISABLE 0
 #define ENABLE 1
+#define __DSB() ((void)0)
 #define __HAL_RCC_SAI1_CLK_ENABLE() ((void)0)
 
 extern GPIO_TypeDef* fake_gpio_b;

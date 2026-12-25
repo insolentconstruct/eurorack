@@ -38,9 +38,9 @@
 namespace beads {
 
 #ifdef DWT_CALIBRATION
-// The timing build's record of the TX DMA at the store of the first word the
-// callback must reach, the half's third: the fewest word slots it still was
-// from reading it, -1 if it had, and how many blocks were that late.
+// The timing build's record of the TX DMA once a half is stored: the fewest
+// word slots it still was from reading the half's third word, the first the
+// callback must reach, -1 if it had, and how many blocks were that late.
 extern volatile int32_t codec_tx_slack_minimum;
 extern volatile uint32_t codec_tx_late;
 

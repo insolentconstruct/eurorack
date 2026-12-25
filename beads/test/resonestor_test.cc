@@ -1225,12 +1225,12 @@ void TestSweep() {
 }
 
 // A voice held loud under FREEZE, the next pluck to land on it.
-void Loud(Bench* b, int rate) {
+void Loud(Bench* b, int rate, float level = 1.0f) {
   b->Init(rate);
   b->c.decay = 1.0f;
   b->c.burst = 0.0f;
   b->Block(NULL, -1, 0);
-  b->Drive(3.0, kBase, 1.0f, false);
+  b->Drive(3.0, kBase, level, false);
   b->Run(0.1);
   b->out.clear();
   b->trace.clear();
@@ -1300,6 +1300,7 @@ void TestPartialFade() {
   test_checker.Start("TestPartialFade");
   for (size_t i = 0; i < 3; ++i) {
     Bench& b = a_bench;
+    Bench& twin = b_bench;
     Loud(&b, kRates[i]);
     const int delay = 10 * b.size;
     const int apart = b.rate / 1000;
@@ -1314,6 +1315,23 @@ void TestPartialFade() {
     CHECK(fabsf(b.trace[second - 1].fade[voice] - (1.0f - done)) <
         1.5f / delay);
     CHECK(b.trace[second].fade[voice] == 1.0f);
+    // With FREEZE off, the second pluck cuts off a voice that was ringing
+    // loud. Against the same plucks on a silent one, only that ringing
+    // differs, and it does not step the output.
+    Bench* benches[2] = { &b, &twin };
+    for (int silent = 0; silent < 2; ++silent) {
+      Random::Seed(1);
+      Loud(benches[silent], kRates[i], silent ? 0.0f : 1.0f);
+      benches[silent]->Block(NULL, -1, 0);
+      benches[silent]->out.clear();
+      benches[silent]->DelayedPulse(0, apart);
+    }
+    const float tail = b.out[second - 1].l - twin.out[second - 1].l;
+    const float left = b.out[second].l - twin.out[second].l - tail;
+    const float right = b.out[second].r - twin.out[second].r -
+        (b.out[second - 1].r - twin.out[second - 1].r);
+    CHECK(fabsf(tail) > 0.05f);
+    CHECK(std::max(fabsf(left), fabsf(right)) < 0.1f * fabsf(tail));
 
     // FREEZE released half way: the fade moves to the other voice.
     Loud(&b, kRates[i]);
@@ -1444,6 +1462,13 @@ void TestHeldEdgeCost() {
     const int before = r.configurations();
     r.Process(c, trigger, notice, freeze, in, out, 12);
     most = std::max(most, r.configurations() - before);
+    // Then with every pluck drawing a new note and chord.
+    if (block == 31) {
+      for (int i = 0; i < Resonestor::RANDOM_LAST; ++i) {
+        c.random[i].base = 0.5f;
+        c.random[i].attenuverter = -1.0f;
+      }
+    }
   }
   printf("held edges: %d setups a block at most\n", most);
   CHECK(most <= 4);

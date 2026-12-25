@@ -47,7 +47,7 @@ done count, discontinuities, reserved (u32 each), wall sum and exclusive sum
 (u64). The main loop writes them under
 the frame sequence; the callback never does. A channel belongs to the current
 acquisition only if its generation equals the header's.
-TX slack: `codec_tx_slack_minimum` (int32) and `codec_tx_late` (u32), outside the stats block at the addresses `arm-none-eabi-nm` gives for them in the calibration `app.elf`. At the store of the half's third word, the first the callback must reach, the driver records how many word slots the TX DMA still is from reading it, -1 if it already had or the next interrupt is pending. A reset request clears both. One slot is 5,000, 7,500 and 10,000 cycles at 48, 32 and 24 kHz. A row passes with a minimum of at least 4, 3 and 3 slots and no late block.
+TX slack: `codec_tx_slack_minimum` (int32) and `codec_tx_late` (u32), outside the stats block at the addresses `arm-none-eabi-nm` gives for them in the calibration `app.elf`. Once the whole half is stored, the driver records how many word slots the TX DMA still is from reading the half's third word, the first the callback must reach, -1 if it already had or the next interrupt is pending. A reset request clears both, and both keep counting after the cycle acquisition ends, so the minimum covers at least its blocks. One slot is 5,000, 7,500 and 10,000 cycles at 48, 32 and 24 kHz. A row passes with a minimum of at least 4, 3 and 3 slots and no late block.
 
 Snapshot acceptance requires both sequences even and identical before/after the read.
 
