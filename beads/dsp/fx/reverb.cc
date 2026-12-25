@@ -34,10 +34,13 @@ namespace beads {
 
 /* static */
 float Reverb::fixed_decay_;
+/* static */
+bool Reverb::full_wet_;
 
 const float kAllPassCoefficient = 0.625f;
 
-void Reverb::ProcessClouds(FloatFrame* in_out, size_t size) {
+template<bool kRamp>
+void Reverb::CloudsTank(FloatFrame* in_out, size_t size, float from) {
   // Dattorro/Griesinger: four input APs, then two 2AP+delay blocks in a loop.
   // Modulate the first diffuser for smear and long delays for shimmer.
   typedef E::Reserve<113,
@@ -63,7 +66,8 @@ void Reverb::ProcessClouds(FloatFrame* in_out, size_t size) {
   E::Context c;
 
   const float klp = lp_;
-  const float krt = reverb_time_;
+  float krt = kRamp ? from : reverb_time_;
+  const float step = kRamp ? (reverb_time_ - from) / size : 0.0f;
 
   const float input_gain = 0.2f * (1.0f - 0.333f * reverb_time_);
   const float output_gain = 0.4f / input_gain;
@@ -81,6 +85,12 @@ void Reverb::ProcessClouds(FloatFrame* in_out, size_t size) {
       size);
 
   while (size--) {
+    if (kRamp) {
+      krt += step;
+    }
+#ifdef TEST
+    TrackDecay(krt);
+#endif  // TEST
     const float dry_amount = dry_modulation.Next();
     const float wet_amount = wet_modulation.Next();
     const float send_amount = send_modulation.Next();
@@ -168,20 +178,25 @@ float Reverb::CharacterState::Density(float level) {
 void Reverb::RenderCharacter(
     CharacterState& state, FloatFrame* in_out, size_t size) {
   if (state.character == REVERB_PLATE) {
-    ProcessPlate(in_out, size);
+    PlateTank<false>(in_out, size, 0.0f);
+  } else if (full_wet_) {
+    BloomTank<true, false>(state, in_out, size, 0.0f);
   } else {
-    ProcessBloom(state, in_out, size);
+    BloomTank<false, false>(state, in_out, size, 0.0f);
   }
 }
 
-void Reverb::ProcessBloom(
-    CharacterState& state, FloatFrame* in_out, size_t size) {
+template<bool full_wet, bool kRamp>
+void Reverb::BloomTank(
+    CharacterState& state, FloatFrame* in_out, size_t size,
+    float from) {
 #define BEADS_REVERB_BLOOM
 #include "beads/dsp/fx/reverb_tank.inc"
 #undef BEADS_REVERB_BLOOM
 }
 
-void Reverb::ProcessPlate(FloatFrame* in_out, size_t size) {
+template<bool kRamp>
+void Reverb::PlateTank(FloatFrame* in_out, size_t size, float from) {
   // Figure-eight tank with damped long delays between decay diffusers.
   typedef E::Reserve<109,
     E::Reserve<173,
@@ -209,9 +224,10 @@ void Reverb::ProcessPlate(FloatFrame* in_out, size_t size) {
   E::DelayLine<Memory, 11> return2;
   E::Context c;
 
-  const float krt = reverb_time_;
+  float krt = kRamp ? from : reverb_time_;
+  const float step = kRamp ? (reverb_time_ - from) / size : 0.0f;
   const float damping = 0.3f + 0.7f * lp_;
-  const float input_gain = 0.2f * (1.0f - 0.333f * krt);
+  const float input_gain = 0.2f * (1.0f - 0.333f * reverb_time_);
   const float send_sqrt = mix_ * (2.0f - mix_);
   stmlib::ParameterInterpolator send_modulation(
       &send_, send_sqrt * (2.0f - send_sqrt) * input_gain, size);
@@ -221,6 +237,12 @@ void Reverb::ProcessPlate(FloatFrame* in_out, size_t size) {
       &wet_, 0.4f / input_gain, size);
 
   while (size--) {
+    if (kRamp) {
+      krt += step;
+    }
+#ifdef TEST
+    TrackDecay(krt);
+#endif  // TEST
     const float send = send_modulation.Next();
     const float dry = dry_modulation.Next();
     const float wet = wet_modulation.Next();
@@ -276,6 +298,29 @@ void Reverb::ProcessPlate(FloatFrame* in_out, size_t size) {
     in_out->l = in_out->l * dry + left * wet;
     in_out->r = in_out->r * dry + right * wet;
     ++in_out;
+  }
+}
+
+void Reverb::ProcessClouds(FloatFrame* in_out, size_t size) {
+  CloudsTank<false>(in_out, size, 0.0f);
+}
+
+void Reverb::Ramp(float from, FloatFrame* in_out, size_t size) {
+  Tank<true>(in_out, size, from);
+}
+
+void Reverb::RampClouds(float from, FloatFrame* in_out, size_t size) {
+  CloudsTank<true>(in_out, size, from);
+}
+
+void Reverb::RampCharacter(
+    CharacterState& state, float from, FloatFrame* in_out, size_t size) {
+  if (state.character == REVERB_PLATE) {
+    PlateTank<true>(in_out, size, from);
+  } else if (full_wet_) {
+    BloomTank<true, true>(state, in_out, size, from);
+  } else {
+    BloomTank<false, true>(state, in_out, size, from);
   }
 }
 

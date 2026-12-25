@@ -68,7 +68,9 @@ class BandwidthFilter {
 
   // The target is the control's distance from its centre, -0.5 to 0.5:
   // low-pass below, high-pass above.
-  void Process(float target, float sample_rate, FloatFrame* out, size_t size) {
+  // Out of line: each options renderer would otherwise inline its own copy.
+  void __attribute__((noinline)) Process(
+      float target, float sample_rate, FloatFrame* out, size_t size) {
     // The other side is reached through the centre.
     if (target * offset_ < 0.0f) {
       target = 0.0f;

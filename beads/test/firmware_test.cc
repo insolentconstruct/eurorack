@@ -46,6 +46,8 @@
 #include "beads/blob/synth_choice.h"
 #include "beads/calibrator.h"
 #include "beads/cv_reader.h"
+#include "beads/dsp/grain_voice.h"
+#include "beads/dsp/fx/abyss.h"
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
 #include "beads/dsp/processor.h"
@@ -111,9 +113,16 @@ extern GateFlags previous_seed;
 extern uint8_t seed_latch_mode;
 void Init();
 void MonitorStateChange();
-void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control);
+void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control,
+    bool new_grain_voice);
 void SwapPaused(SynthEngine owner, SynthEngine playing);
 void Process(const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
+void ProcessGrainVoice(
+    const Codec::Event*, const Codec::Frame*, Codec::Frame*, size_t);
+extern GrainVoice grain_voice;
+extern bool grain_voice_playing;
+void StartSelfPlay(bool voice);
+extern bool grain_voice_available;
 extern "C" void SysTick_Handler();
 
 // Only the cache warming/timing call WasteCPUCycles is skipped.
@@ -373,7 +382,7 @@ void TestSynthSwapClearsReverb() {
 void TestSynthSwapEndsClockTracking() {
   test_checker.Start("TestSynthSwapEndsClockTracking");
   extern void ConfigureAndStartCodec(bool new_synth_mode,
-      bool reset_gain_control);
+      bool reset_gain_control, bool new_grain_voice);
   Rig r(false, false);
   r.Settle();
   TriggerGenerator* generators[] = { &processor.trigger_generator_,
@@ -389,7 +398,7 @@ void TestSynthSwapEndsClockTracking() {
     } else if (change == 1) {
       SwapPaused(SYNTH_PLAITS, SYNTH_PLAITS);
     } else {
-      ConfigureAndStartCodec(change == 2, true);
+      ConfigureAndStartCodec(change == 2, true, false);
     }
     for (int i = 0; i < 4; ++i) {
       CHECK(generators[i]->audio_rate_ == (change == 0));
@@ -414,6 +423,61 @@ void TestSynthEntryCancelsBackup() {
   MonitorStateChange();
   CHECK(synth_mode);
   CHECK(!background_buffer_backup.busy());
+}
+
+// The backup does not run in Oliverb, Abyss, Spectral or the synth. A FREEZE
+// that rises as Granular returns waits the full delay, not one counted from
+// before the pause.
+void TestFreezeTimerAfterPause() {
+  test_checker.Start("TestFreezeTimerAfterPause");
+  extern uint8_t active_processor_mode;
+  const ProcessorMode modes[] = { PROCESSOR_OLIVERB, PROCESSOR_ABYSS,
+      PROCESSOR_SPECTRAL, PROCESSOR_GRANULAR };
+  for (int i = 0; i < 4; ++i) {
+    const bool synth_pause = modes[i] == PROCESSOR_GRANULAR;
+    Rig r(false, synth_pause);
+    r.Settle();
+    if (synth_pause) {
+      r.StartAutomatic();
+      CHECK(synth_mode);
+    } else {
+      settings.SetFeatureValue(FEATURE_PROCESSOR, modes[i]);
+      r.Settle();
+      CHECK(active_processor_mode == modes[i]);
+    }
+    r.Advance(40000);
+    if (synth_pause) {
+      r.left = true;
+    } else {
+      settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
+    }
+    // Stop between the restart and the backup's turn in the same pass.
+    for (int ms = 0; ms < 2000 &&
+        (synth_mode || active_processor_mode != PROCESSOR_GRANULAR); ++ms) {
+      r.Tick(1, false);
+      MonitorStateChange();
+    }
+    CHECK(!synth_mode && active_processor_mode == PROCESSOR_GRANULAR);
+    const uint32_t erases = TestFlashErases();
+    test_freeze_input = true;
+    r.Block();
+    CHECK(ui.freeze_led_state());
+    background_buffer_backup.Process(ui.freeze_led_state());
+    CHECK(!background_buffer_backup.previous_freeze_state_);
+    CHECK(TestFlashErases() == erases);
+
+    // Held on, the save starts when the full delay has passed, not before.
+    const uint32_t delay = background_buffer_backup.backup_delay_;
+    for (uint32_t ms = 0; ms < delay - 100; ++ms) SysTick_Handler();
+    background_buffer_backup.Process(ui.freeze_led_state());
+    CHECK(!background_buffer_backup.previous_freeze_state_);
+    CHECK(TestFlashErases() == erases);
+    for (int ms = 0; ms < 100; ++ms) SysTick_Handler();
+    background_buffer_backup.Process(ui.freeze_led_state());
+    CHECK(background_buffer_backup.previous_freeze_state_);
+    CHECK(TestFlashErases() > erases);
+    test_freeze_input = false;
+  }
 }
 
 void TestAutomaticSelfPlay() {
@@ -842,6 +906,56 @@ void TestUncalibratedCvs() {
     cv_reader.Read();
   }
   CHECK(cv_reader.cv(CV_ADC_CHANNEL_PITCH) > 1.0f);
+}
+
+// A cue starting on the clock's zero tick shows for its full length.
+void TestCueAtTickZero() {
+  test_checker.Start("TestCueAtTickZero");
+  Rig r(false, true);
+  r.Settle();
+  system_clock.Init();
+  ui.gestures_.WarnProcessor();
+  ui.FlashOptionsPage(0);
+  ui.set_delay_active(!ui.delay_active_);
+  // The stale cue pass in the same millisecond leaves them current.
+  ui.cue_age_time_ = -1000;
+  ui.DoEvents();
+  CHECK(ui.gestures_.cue_active() && ui.options_flash_active_);
+  CHECK(ui.delay_cue_active_);
+  CHECK(!ui.gestures_.cue_time() && !ui.options_flash_time_);
+  CHECK(!ui.delay_cue_time_);
+  // The options page flash lights its knobs for 100 ms, to the last one.
+  r.Tick(1, true);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] == 255);  // The refusal.
+  CHECK(!ui.leds_.intensity_[LED_MEDIA_G]);
+  r.Tick(98, true);
+  CHECK(system_clock.milliseconds() == 99);
+  int lit = 0, pages = 0;
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    if (kOptionPages[0].leds & (1 << i)) {
+      ++pages;
+      lit += ui.leds_.intensity_[LED_ASSIGN_1 + i] == 255;
+    }
+  }
+  CHECK(pages && lit == pages);
+  r.Tick(1, true);
+  lit = 0;
+  for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+    lit += (kOptionPages[0].leds & (1 << i)) &&
+        ui.leds_.intensity_[LED_ASSIGN_1 + i] == 255;
+  }
+  CHECK(lit < pages);
+  // The delay cue alone, on the zero tick: red for 150 ms.
+  settings.SetFeatureValue(FEATURE_DELAY_CUE, 1);
+  ui.gestures_.cue_active_ = false;
+  system_clock.Init();
+  ui.set_delay_active(!ui.delay_active_);
+  r.Tick(149, false);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] == 255 &&
+        !ui.leds_.intensity_[LED_MEDIA_G]);
+  r.Tick(1, false);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] != 255 ||
+        ui.leds_.intensity_[LED_MEDIA_G]);
 }
 
 void TestFaultCue() {
@@ -2286,6 +2400,8 @@ void TestPlaitsSynthSelection() {
     settings.set_synth(plaits);
     settings.SaveState();
     r.Reboot(false);
+    // DENSITY at noon would play nothing.
+    PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
     CHECK(ui.synth() == bool(plaits));
     r.Settle();
     CHECK(!synth_mode);
@@ -2328,6 +2444,7 @@ void TestPlaitsSynthSelection() {
       }
     }
   }
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
 }
 
 // A square wave in, with a main loop step and a SysTick every four blocks.
@@ -2476,6 +2593,47 @@ void TestLowSupplyThawInOtherEngines() {
     CHECK(active_processor_mode == engines[i]);
     r.Reboot(false);
     CHECK(!ui.freeze_button_state() && !settings.state().frozen);
+  }
+}
+
+int read_back_led = -1;
+
+// The FREEZE LED as a tick draws it on the first read of the read-back.
+void SampleReadBackLed() {
+  if (read_back_led < 0 &&
+      *reinterpret_cast<const uint32_t*>(0x08100000) != 0xffffffff) {  // The header, good or not.
+    read_back_led = 0;
+    SysTick_Handler();
+    read_back_led = ui.leds_.intensity_[LED_FREEZE];
+  }
+}
+
+// The save cue lasts through the read-back. A backup that reads back wrong
+// then looks like a good one, with "FREEZE during saves" off or on.
+void TestFailedBackupLed() {
+  test_checker.Start("TestFailedBackupLed");
+  for (int setting = 0; setting < 2; ++setting) {
+    for (int bad = 0; bad < 2; ++bad) {
+      Rig r(false, false);
+      settings.SetFeatureValue(FEATURE_SAVE_FREEZE, setting);
+      r.Settle();
+      TestFlash().miswritten_word = bad ? 0x08100000 : 0;
+      ui.freeze_button_state_ = true;
+      r.Tick(1, false);
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      r.Advance(10100);
+      CHECK(background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == (setting ? 255 : 128));
+      read_back_led = -1;
+      TestFlash().on_read = &SampleReadBackLed;
+      r.Advance(640000);
+      TestFlash().on_read = NULL;
+      TestFlash().miswritten_word = 0;
+      CHECK(read_back_led == (setting ? 255 : 128));
+      CHECK(!background_buffer_backup.busy());
+      CHECK(ui.leds_.intensity_[LED_FREEZE] == 255);
+      CHECK(settings.state().frozen == !bad);
+    }
   }
 }
 
@@ -2905,20 +3063,14 @@ void TestBandwidthProfile() {
   test_checker.Start("TestBandwidthProfile");
   Rig r(false, false);
   const uint16_t flag = Processor::OPTION_FLAG_GRAIN_BANDWIDTH;
-  const uint16_t input_flag = Processor::OPTION_FLAG_INPUT_BANDWIDTH;
   r.Settle();
   CHECK(!(processor.options_ & flag));
   uint8_t pair[] = { FEATURE_BANDWIDTH, 1 };
   BootWithProfile(&r, pair, 1);
   CHECK(!settings.profile_locked());
   CHECK(processor.options_ & flag);
-  CHECK(!(processor.options_ & input_flag));
-  pair[1] = 2;
-  BootWithProfile(&r, pair, 1);
-  CHECK(processor.options_ & flag);
-  CHECK(processor.options_ & input_flag);
   // A value from later firmware refuses the whole profile.
-  pair[1] = 3;
+  pair[1] = 2;
   BootWithProfile(&r, pair, 1);
   CHECK(!(processor.options_ & flag));
   pair[1] = 0;
@@ -2932,24 +3084,21 @@ void TestBandwidthReconfigure() {
   test_checker.Start("TestBandwidthReconfigure");
   extern uint8_t active_processor_mode;
   Rig r(false, false);
-  const uint8_t pair[] = { FEATURE_BANDWIDTH, 2 };
+  const uint8_t pair[] = { FEATURE_BANDWIDTH, 1 };
   BootWithProfile(&r, pair, 1);
   PotsAdc::values_[POTS_ADC_CHANNEL_SIZE_AMOUNT] = 0;
   r.Settle();
   CHECK(!processor.bandwidth_filter_.bypassed());
-  CHECK(!processor.input_bandwidth_filter_.bypassed());
   const Processor::Media media = processor.media();
   settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_ABYSS);
   r.Settle();
   CHECK(active_processor_mode == PROCESSOR_ABYSS);
   CHECK(processor.bandwidth_filter_.bypassed());
-  CHECK(processor.input_bandwidth_filter_.bypassed());
   settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_GRANULAR);
   r.Settle();
   CHECK(active_processor_mode == PROCESSOR_GRANULAR);
   CHECK(processor.media() == media);
   CHECK(!processor.bandwidth_filter_.bypassed());
-  CHECK(!processor.input_bandwidth_filter_.bypassed());
 }
 
 // Each flash operation of a save sees one calibration in use: fine TIME CV
@@ -3060,7 +3209,7 @@ std::vector<int32_t> SynthLevelOutput(int level, bool gate) {
   settings.mutable_state()->gate_output_mode = gate;
   const int input_gain = settings.state().gain;
   Random::Seed(0x21);
-  ConfigureAndStartCodec(true, false);
+  ConfigureAndStartCodec(true, false, false);
   CHECK((codec.callback_ == &Process) == (level == 0));
   std::vector<int32_t> samples;
   for (int block = 0; block < 1200; ++block) {
@@ -3075,7 +3224,7 @@ std::vector<int32_t> SynthLevelOutput(int level, bool gate) {
   CHECK(settings.state().gain == input_gain);
   SwapPaused(bank_owner, playing_synth);
   CHECK((codec.callback_ == &Process) == (level == 0));
-  ConfigureAndStartCodec(false, false);
+  ConfigureAndStartCodec(false, false, false);
   CHECK(codec.callback_ == &Process);
   return samples;
 }
@@ -3133,6 +3282,8 @@ void TestSynthStopClearsReverb() {
         settings.set_synth(plaits);
         ui.LoadOptions();
         PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 60000;
+        // DENSITY at noon would play nothing.
+        PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
         StartSelfPlay(&r, path == 1);
         CHECK(synth_mode);
         r.Tick(500, true);
@@ -3165,6 +3316,7 @@ void TestSynthStopClearsReverb() {
       }
     }
   }
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 32768;
 }
 
 void TestPitchNotchLaw() {
@@ -3330,6 +3482,256 @@ void TestSeedLatchPatched() {
   CHECK(processor.trigger_generator_.elapsed_since_last_pulse_ == before);
 }
 
+// In delay mode only the Ignore latch option runs on the knob (#574).
+void TestDelaySeedLatchModes() {
+  test_checker.Start("TestDelaySeedLatchModes");
+  Rig r(false, false);
+  r.seed_patched = true;
+  PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
+  r.Settle();
+  r.Tick(2000, true);
+  CHECK(processor.delay_active());
+  ui.seed_button_locked_ = true;
+  for (int mode = 0; mode < 4; ++mode) {
+    settings.SetFeatureValue(FEATURE_SEED_LATCH, mode);
+    SysTick_Handler();
+    MonitorStateChange();
+    for (int i = 0; i < 4000; ++i) {
+      test_seed_input = i % 200 < 100;
+      r.Block();
+      if (i % 100 == 0) {
+        MonitorStateChange();
+      }
+    }
+    CHECK(processor.delay_active());
+    CHECK(processor.delay_controller_.test_synchronized() == (mode != 1));
+  }
+  test_seed_input = false;
+}
+
+// True if OUT R is a high gate anywhere in the last block.
+bool GateHigh(const Rig& r) {
+  for (size_t i = 0; i < codec.block_size_; ++i) {
+    if (std::abs(r.out[i].r) > (1 << 28)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// OUT R holds a Sync or Add edge for 1 ms in every engine with grains or
+// notes (#581). Without the latch, it follows a short SEED pulse as stock.
+// A held gate is not left over after audio output or an engine swap.
+void TestOutputGateMinimumLength() {
+  test_checker.Start("TestOutputGateMinimumLength");
+  // 4 is granular with processor options on, 5 with OUT R divided by 2.
+  for (int variant = 0; variant < 6; ++variant) {
+    const int engine = variant < 4 ? variant : 0;
+    int longest[3];
+    for (int mode = 0; mode < 3; ++mode) {
+      Rig r(false, engine > 0);
+      r.seed_patched = true;
+      const SynthEngine wanted = engine == 3 ? SYNTH_RINGS :
+          (engine == 2 ? SYNTH_PLAITS : SYNTH_BEADS);
+      settings.set_synth(wanted);
+      settings.mutable_state()->gate_output_mode = 1;
+      settings.SaveState();
+      r.Reboot(false);
+      if (engine == 3) {
+        // Rings plays through the host core, as in TestRingsSynthOwnership.
+        rings_synth.set_entries(&HostInit, &HostConfigure, &HostRender);
+        playable_synths = SynthMask(true, true, true);
+        ui.set_playable_synths(playable_synths);
+        playing_synth = EffectiveSynth(ui.synth(), playable_synths);
+      }
+      if (engine) {
+        r.StartAutomatic();
+        CHECK(synth_mode && playing_synth == wanted);
+      } else {
+        r.Settle();
+      }
+      if (variant == 4) {
+        processor.set_gentle_mix(true);
+      } else if (variant == 5) {
+        processor.set_output_division(2);
+      }
+      ui.seed_button_locked_ = mode > 0;
+      // Off, Sync and Add; unlatched first.
+      settings.SetFeatureValue(FEATURE_SEED_LATCH, mode ? mode + 1 : 0);
+      SysTick_Handler();
+      r.Settle();
+      int run = 0;
+      longest[mode] = 0;
+      for (int block = 0; block < 600; ++block) {
+        test_seed_input = block % 100 == 50;
+        r.Block();
+        for (size_t i = 0; i < codec.block_size_; ++i) {
+          run = std::abs(r.out[i].r) > (1 << 28) ? run + 1 : 0;
+          longest[mode] = std::max(longest[mode], run);
+        }
+      }
+      // Interrupted as its gate starts: 0 by audio output, 1 by the call an
+      // engine swap makes.
+      for (int interrupt = 0; mode && interrupt < 2; ++interrupt) {
+        bool high = false;
+        for (int block = 0; block < 600 && !high; ++block) {
+          test_seed_input = block % 100 == 50;
+          r.Block();
+          high = GateHigh(r);
+        }
+        CHECK(high);
+        test_seed_input = false;
+        if (interrupt) {
+          transition.EndClockTracking();
+        } else {
+          settings.mutable_state()->gate_output_mode = 0;
+          for (int block = 0; block < 100; ++block) {
+            r.Block();
+          }
+          settings.mutable_state()->gate_output_mode = 1;
+        }
+        bool left_over = false;
+        for (int block = 0; block < 100; ++block) {
+          r.Block();
+          left_over |= GateHigh(r);
+        }
+        CHECK(!left_over);
+      }
+    }
+    printf("variant %d: OUT R longest gate %d, Sync %d, Add %d samples\n",
+        variant, longest[0], longest[1], longest[2]);
+    rings_synth.set_entries(NULL, NULL, NULL);
+    CHECK(longest[1] >= 48 && longest[2] >= 48);
+    CHECK(longest[0] > 0 && longest[0] < 48);
+  }
+}
+
+// A Sync gate still held when a reverb character change or a Rings
+// reconfigure pauses the codec does not finish after the resume (#581).
+void TestPauseDropsHeldGate() {
+  test_checker.Start("TestPauseDropsHeldGate");
+  extern float& reverb_style_gain;
+  // A reverb character change in each engine, then a Rings reconfigure.
+  for (int variant = 0; variant < 5; ++variant) {
+    const int engine = variant < 4 ? variant : 3;
+    const bool reconfigure = variant == 4;
+    const SynthEngine wanted = engine == 3 ? SYNTH_RINGS :
+        (engine == 2 ? SYNTH_PLAITS : SYNTH_BEADS);
+    Rig r(false, engine > 0);
+    r.seed_patched = true;
+    // Its probe would move FEEDBACK between Rings' zones.
+    r.cv_patched[CV_ADC_CHANNEL_ASSIGN] = true;
+    settings.set_synth(wanted);
+    settings.mutable_state()->gate_output_mode = 1;
+    settings.SaveState();
+    r.Reboot(false);
+    if (engine == 3) {
+      rings_synth.set_entries(&HostInit, &HostConfigure, &HostRender);
+      playable_synths = SynthMask(true, true, true);
+      ui.set_playable_synths(playable_synths);
+      playing_synth = EffectiveSynth(ui.synth(), playable_synths);
+    }
+    if (engine) {
+      r.StartAutomatic();
+      CHECK(synth_mode && playing_synth == wanted);
+    }
+    ui.seed_button_locked_ = true;
+    settings.SetFeatureValue(FEATURE_SEED_LATCH, 2);
+    SysTick_Handler();
+    r.Settle();
+    const uint32_t configured = configure_calls;
+    if (reconfigure) {
+      settings.SetFeatureValue(FEATURE_RINGS_POLYPHONY, 2);
+    } else {
+      settings.SetFeatureValue(FEATURE_REVERB, REVERB_PLATE);
+      ui.LoadOptions();
+    }
+    // Single passes: RunMainLoop() would finish the fade itself.
+    for (int i = 0; i < 400 && !transition.codec_fade_; ++i) {
+      MainLoopStep();
+      r.Block();
+      SysTick_Handler();
+    }
+    CHECK(transition.codec_fade_ && !transition.faded_out());
+    // Edges under 1 ms apart hold the gate through the fade.
+    for (int i = 0; i < 96 && !transition.faded_out(); ++i) {
+      // SEED arrives 10 blocks late: none sent in the last 11, so none is
+      // still on its way at the pause.
+      test_seed_input = (i & 1) &&
+          reverb_style_gain > 11.5f * kReverbStyleFadeStep;
+      r.Block();
+    }
+    test_seed_input = false;
+    CHECK(transition.faded_out());
+    const TriggerGenerator* generators[] = { &processor.trigger_generator_,
+        &synth.trigger_generator_, &plaits_synth.trigger_generator_,
+        &rings_synth.trigger_generator_ };
+    CHECK(generators[engine]->hold_ > 0);
+    MainLoopStep();
+    CHECK(!transition.codec_fade_);
+    CHECK(reconfigure ? configure_calls == configured + 1
+        : transition.reverb_character() == REVERB_PLATE);
+    bool left_over = false;
+    for (int block = 0; block < 100; ++block) {
+      r.Block();
+      for (size_t i = 0; i < codec.block_size_; ++i) {
+        left_over |= r.out[i].r != 0;
+      }
+    }
+    CHECK(!left_over);
+    rings_synth.set_entries(NULL, NULL, NULL);
+  }
+}
+
+// A held gate is output, so it restarts the automatic start's idle timer for
+// longer: by 1 ms at most (#581).
+void TestHeldGateDelaysAutomaticStart() {
+  test_checker.Start("TestHeldGateDelaysAutomaticStart");
+  int latest = 0;
+  int longest = 0;
+  // The pulse at each block of a millisecond.
+  for (int phase = 0; phase < 4; ++phase) {
+    int fired[2];
+    for (int held = 0; held < 2; ++held) {
+      Rig r(false, true);
+      r.seed_patched = true;
+      settings.mutable_state()->gate_output_mode = 1;
+      ui.seed_button_locked_ = true;
+      settings.SetFeatureValue(FEATURE_SEED_LATCH, 2);
+      SysTick_Handler();
+      r.Settle();
+      if (!held) {
+        processor.trigger_generator_.min_gate_length_ = 1;
+      }
+      int onset = 0;
+      int block = 0;
+      for (; block < 41000 && !transition.codec_fade_; ++block) {
+        test_seed_input = block == phase;
+        r.Block();
+        if (!onset && GateHigh(r)) {
+          onset = block;
+        }
+        if (block % 4 == 3) {
+          SysTick_Handler();
+        }
+        MainLoopStep();
+      }
+      CHECK(onset && transition.codec_fade_ && !synth_mode);
+      fired[held] = block - 1;
+      if (held) {
+        longest = std::max(longest, fired[held] - onset);
+      }
+    }
+    CHECK(fired[1] >= fired[0]);
+    latest = std::max(latest, fired[1] - fired[0]);
+  }
+  printf("held gate: automatic start %d blocks after the unstretched one, "
+      "%d after the gate rises\n", latest, longest);
+  // Four blocks a millisecond: 10 s + 1 ms.
+  CHECK(latest <= 4);
+  CHECK(longest <= 40004);
+}
+
 // The delay latch fade is a profile choice; Off or omitted keeps stock.
 void TestSeedLatchFadeProfile() {
   test_checker.Start("TestSeedLatchFadeProfile");
@@ -3474,6 +3876,41 @@ void TestOliverbEndsClockTracking() {
   for (int i = 0; i < 4; ++i) {
     CHECK(!generators[i]->audio_rate_ && !generators[i]->accept_pulse_);
   }
+}
+
+// Spectral's frozen reverb pauses in Oliverb. The return, which FREEZE holds,
+// ends its fade, so neither the reverb send nor the muted FEEDBACK comes back.
+void TestOliverbEndsFreezeFade() {
+  test_checker.Start("TestOliverbEndsFreezeFade");
+  extern uint8_t active_processor_mode;
+  Rig r(false, false);
+  PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 65535;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_SPECTRAL);
+  r.Settle();
+  CHECK(processor.spectral());
+  const SpectralProcessor& spectral = processor.spectral_processor_;
+  // As just after FREEZE is released.
+  processor.spectral_processor_.freeze_lp_ = 1.0f;
+  r.Tick(100, true);
+  CHECK(spectral.frozen_send_ > 0.5f);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_OLIVERB);
+  r.Settle();
+  CHECK(active_processor_mode == PROCESSOR_OLIVERB);
+  CHECK(spectral.freeze_lp_ > 0.5f && spectral.frozen_send_ > 0.5f);
+  settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_SPECTRAL);
+  for (int i = 0; i < 4000 && active_processor_mode != PROCESSOR_SPECTRAL;
+       ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(active_processor_mode == PROCESSOR_SPECTRAL);
+  // freeze_lp_ scales FEEDBACK down by (1 - freeze_lp_).
+  CHECK(spectral.freeze_lp_ == 0.0f);
+  CHECK(spectral.frozen_send_ == 0.0f);
+  r.Settle();
+  // REVERB is at zero: a decay above 0.3 is the frozen send.
+  printf("Back from Oliverb: freeze %.3f, decay %.4f\n", spectral.freeze_lp_,
+      processor.reverb_.reverb_time_);
+  CHECK(fabsf(processor.reverb_.reverb_time_ - 0.3f) < 0.001f);
 }
 
 // A quality tap in Oliverb only changes input clipping: the tail plays on.
@@ -3729,7 +4166,7 @@ void TestAttackTriggers() {
     CHECK(!processor.delay_controller_.test_synchronized());
   }
   PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 32768;
-  // The wavetable synth plays its grains, and Plaits drones at noon.
+  // The wavetable synth plays its grains, and Plaits is silent at noon.
   for (int plaits = 0; plaits < 2; ++plaits) {
     Rig s(false, true);
     settings.set_attack_mode(ATTACK_MODE_SNAP_AND_TRIGGER);
@@ -3741,7 +4178,7 @@ void TestAttackTriggers() {
     CHECK(synth_mode);
     if (plaits) {
       RunBlocks(&s, 100);
-      CHECK(plaits_synth.drone_);
+      const int voice = plaits_synth.active_voice_;
       // Hits on an input patched while FREEZE keeps the synth playing.
       ui.set_freeze_button_state(true);
       s.left = s.right = true;
@@ -3752,7 +4189,7 @@ void TestAttackTriggers() {
         RunBlocks(&s, 4);
         s.audio = 0x1000000;
         RunBlocks(&s, 1200);
-        CHECK(synth_mode && plaits_synth.drone_);
+        CHECK(synth_mode && plaits_synth.active_voice_ == voice);
       }
       ui.set_freeze_button_state(false);
     } else {
@@ -3938,12 +4375,37 @@ void StartPlaits(Rig* r) {
   r->Settle();
 }
 
-// The model the drone plays with FEEDBACK at this pot value.
+// The model a SEED press plays with FEEDBACK at this pot value.
 int PlaitsModel(Rig* r, uint16_t feedback) {
   PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = feedback;
   r->Tick(50, true);
-  CHECK(synth_mode && plaits_synth.drone_);
+  // Twice: SEED is latched at power-on, and the first press releases it.
+  for (int press = 0; press < 2; ++press) {
+    test_down[SWITCH_SEED] = true;
+    r->Tick(50, true);
+    test_down[SWITCH_SEED] = false;
+    r->Tick(50, true);
+  }
+  CHECK(synth_mode);
   return plaits_synth.patch_[plaits_synth.active_voice_].model;
+}
+
+// Whether half a second of output stays below -100 dBFS.
+bool Silent(Rig* r) {
+  bool silent = true;
+  for (int ms = 0; ms < 500; ++ms) {
+    // As Rig::Tick, checking all four callbacks.
+    RunMainLoop();
+    for (int block = 0; block < 4; ++block) {
+      r->Block();
+      for (size_t i = 0; i < codec.block_size_; ++i) {
+        silent = silent && fabs(double(r->out[i].l)) < 21475.0 &&
+            fabs(double(r->out[i].r)) < 21475.0;
+      }
+    }
+    SysTick_Handler();
+  }
+  return silent;
 }
 
 // Plaits banks (#190): a blank sector plays green; [A]+FREEZE steps red,
@@ -3956,6 +4418,15 @@ void TestPlaitsBankProfile() {
   settings.set_synth(SYNTH_PLAITS);
   settings.SaveState();
   StartPlaits(&r);
+  // DENSITY at noon with SEED latched plays nothing, nor does the first press,
+  // which only releases the latch.
+  const int idle_voice = plaits_synth.active_voice_;
+  CHECK(Silent(&r));
+  test_down[SWITCH_SEED] = true;
+  CHECK(Silent(&r));
+  test_down[SWITCH_SEED] = false;
+  CHECK(Silent(&r));
+  CHECK(synth_mode && plaits_synth.active_voice_ == idle_voice);
   CHECK(PlaitsModel(&r, 65535) == 15);
   CHECK(PlaitsModel(&r, 0) == 8);
   test_down[SWITCH_FREEZE] = true;
@@ -4059,6 +4530,139 @@ void TestMixOptionsProfile() {
   // The factory profile omits both entries.
   r.Reboot(false);
   CHECK(processor.options_ == 0);
+}
+
+// Bloom's onsets change its tank feedback: Full wet leaves what drives them.
+void TestReverbFullWetBloomDecay() {
+  test_checker.Start("TestReverbFullWetBloomDecay");
+  // The granular engine, plain and with a mix option, and the three synths.
+  for (int scenario = 0; scenario < 5; ++scenario) {
+    const int engine = scenario < 4 ? scenario : 0;
+    uint64_t traces[2];
+    for (int full = 0; full < 2; ++full) {
+      Rig r(false, engine > 0);
+      settings.set_synth(engine > 0);
+      settings.SaveState();
+      const uint8_t pairs[] = {
+        FEATURE_REVERB, REVERB_BLOOM,
+        FEATURE_REVERB_FULL_WET, uint8_t(full),
+        uint8_t(engine ? FEATURE_SYNTH : FEATURE_MIX_LAW),
+        uint8_t(engine ? engine - 1 : scenario == 4)
+      };
+      BootWithProfile(&r, pairs, 3);
+      CHECK(!settings.profile_locked());
+      Random::Seed(1);
+      if (engine) {
+        // DENSITY at noon would play nothing.
+        PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
+        r.StartAutomatic();
+      } else {
+        r.Settle();
+      }
+      PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 52000;
+      uint64_t hash = 14695981039346656037ull;
+      float heard = 0.0f;
+      for (int ms = 0; ms < 1000; ++ms) {
+        r.audio = (ms / 200) & 1
+            ? int32_t(4.0e8f * sinf(float(ms) * 0.7f)) : 0;
+        r.Tick(1, true);
+        const Reverb::CharacterState* states[] = {
+          &processor.reverb_character_, &synth.reverb_character_,
+          &plaits_synth.reverb_character_, &rings_synth.reverb_character_
+        };
+        for (int i = 0; i < 4; ++i) {
+          uint32_t words[3];
+          memcpy(&words[0], &states[i]->peak, 4);
+          memcpy(&words[1], &states[i]->baseline, 4);
+          memcpy(&words[2], &states[i]->density, 4);
+          for (int j = 0; j < 3; ++j) {
+            hash = (hash ^ words[j]) * 1099511628211ull;
+          }
+          heard = std::max(heard, states[i]->peak);
+        }
+      }
+      CHECK(heard > 0.001f);
+      traces[full] = hash;
+    }
+    CHECK(traces[0] == traces[1]);
+  }
+  Reverb::set_full_wet(false);
+}
+
+// Full wet is a power-on profile choice (#38) for the granular engine and
+// the synths. Omitted and Stock sound the same.
+void TestReverbFullWetProfile() {
+  test_checker.Start("TestReverbFullWetProfile");
+  for (int engine = 0; engine < 3; ++engine) {
+    uint64_t hashes[3];
+    for (int choice = 0; choice < 3; ++choice) {
+      Rig r(false, engine > 0);
+      settings.set_synth(engine == 2);
+      settings.SaveState();
+      if (choice) {
+        const uint8_t pair[] = {
+          FEATURE_REVERB_FULL_WET, uint8_t(choice - 1)
+        };
+        BootWithProfile(&r, pair, 1);
+      } else {
+        r.Reboot(false);
+      }
+      CHECK(!settings.profile_locked());
+      CHECK(Reverb::full_wet_ == (choice == 2));
+      Random::Seed(1);
+      if (engine) {
+        // DENSITY at noon would play nothing.
+        PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 16000;
+        r.StartAutomatic();
+        CHECK(synth_mode);
+      } else {
+        r.Settle();
+      }
+      hashes[choice] = MixOptionsHash(&r);
+    }
+    CHECK(hashes[0] == hashes[1]);
+    CHECK(hashes[0] != hashes[2]);
+  }
+  Reverb::set_full_wet(false);
+}
+
+std::vector<int32_t> FullWetOutput(ProcessorMode mode, bool full_wet) {
+  extern uint8_t active_processor_mode;
+  stmlib::Random::Seed(1);
+  Rig r(false, false);
+  Reverb::set_full_wet(full_wet);
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 32768;
+  PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 65535;
+  settings.SetFeatureValue(FEATURE_PROCESSOR, mode);
+  r.Settle();
+  r.Tick(1400, true);  // Past the fade into the other processor.
+  CHECK(active_processor_mode == mode);
+  std::vector<int32_t> output;
+  bool sounding = false;
+  for (int ms = 0; ms < 2000; ++ms) {
+    r.audio = ms / 3 % 2 ? 0x10000000 : -0x10000000;
+    r.Tick(1, true);
+    for (size_t i = 0; i < codec.block_size_; ++i) {
+      output.push_back(r.out[i].l);
+      output.push_back(r.out[i].r);
+      sounding = sounding || r.out[i].l != 0;
+    }
+  }
+  CHECK(sounding);
+  Reverb::set_full_wet(false);
+  return output;
+}
+
+// Oliverb and Abyss bypass the shared reverb mix.
+void TestReverbFullWetExclusions() {
+  test_checker.Start("TestReverbFullWetExclusions");
+  // Control: the same run does differ in the granular processor.
+  CHECK(FullWetOutput(PROCESSOR_GRANULAR, false) !=
+      FullWetOutput(PROCESSOR_GRANULAR, true));
+  CHECK(FullWetOutput(PROCESSOR_OLIVERB, false) ==
+      FullWetOutput(PROCESSOR_OLIVERB, true));
+  CHECK(FullWetOutput(PROCESSOR_ABYSS, false) ==
+      FullWetOutput(PROCESSOR_ABYSS, true));
 }
 
 void TestSendMixProfile() {
@@ -4635,55 +5239,48 @@ void TestUnsupportedTrimPreservesFreeze() {
   }
 }
 
-void TestManualDelayAction() {
-  test_checker.Start("TestManualDelayAction");
+// Feature 53 is retired (#309): its profiles load and its chord does nothing.
+void TestManualDelayRetired() {
+  test_checker.Start("TestManualDelayRetired");
   Rig r(false, false);
   r.audio = 0x10000000;
-  for (int mode = DELAY_MODE_AUTO; mode <= DELAY_MODE_WIDE_DETENT; ++mode) {
+  for (int freeze = 0; freeze < 2; ++freeze) {
     uint8_t block[kProfileSize];
     const uint8_t entries[] = {
-      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, uint8_t(mode),
-      FEATURE_MIX_LAW, uint8_t(mode == DELAY_MODE_WIDE_DETENT)
+      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, DELAY_MODE_WIDE_DETENT,
+      FEATURE_MIX_LAW, 1
     };
     BuildProfile(block, entries, 3);
-    const bool freeze = mode == DELAY_MODE_WIDE_DETENT;
     const Switch button = freeze ? SWITCH_FREEZE : SWITCH_SEED;
     MoveAction(block, freeze ? FEATURE_TRIM : FEATURE_MONOPHONIC, 0);
     MoveAction(block, FEATURE_MANUAL_DELAY,
         freeze ? ACTION_FREEZE : ACTION_SEED);
     FlashProfile(block);
-    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
-    r.Reboot(false);
-    CHECK(!settings.profile_locked());
-    r.Tick(2300, true);
-    CHECK(!processor.delay_active());
-
     PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 32768;
-    PressMediaChord(&r, button);
-    CHECK(!processor.delay_active());
-    CHECK(processor.delay_mode_transition_ > -kDelayModeTransitionTime);
-    PressMediaChord(&r, button);
-    r.Tick(300, true);
-    CHECK(processor.delay_mode_transition_ == -kDelayModeTransitionTime);
-    PressMediaChord(&r, button);
-    r.Tick(2300, true);
-    CHECK(processor.delay_active());
-    CHECK(!ui.freeze_button_state() && !ui.trim_flag());
-    CHECK(processor.processor_digital_.filter_mode_.wide_detent ==
-        (mode == DELAY_MODE_WIDE_DETENT));
-
-    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
-    PressMediaChord(&r, button);
-    CHECK(processor.delay_active());
-    CHECK(processor.delay_mode_transition_ < kDelayModeTransitionTime);
-    r.Tick(2300, true);
-    CHECK(!processor.delay_active());
-    PressMediaChord(&r, button);
-    r.Tick(2300, true);
-    CHECK(processor.delay_active());
     r.Reboot(false);
     r.Tick(2300, true);
+    // The rest of the profile loads.
+    CHECK(!settings.profile_locked());
+    CHECK(ui.delay_mode() == DELAY_MODE_WIDE_DETENT);
+    CHECK(settings.profile().entry(FEATURE_MIX_LAW).value == 1);
+
+    const State before = settings.state();
+    ui.gestures_.cue_active_ = false;
+    PressMediaChord(&r, button);
+    r.Tick(2300, true);
     CHECK(!processor.delay_active());
+    CHECK(!ui.gestures_.cue_active_);
+    CHECK(!ui.freeze_button_state() && !ui.trim_flag());
+    CHECK(!memcmp(&before, &settings.state(), sizeof(State)));
+
+    // SIZE switches delay as with the feature Off, and the chord leaves it.
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
+    r.Tick(2300, true);
+    CHECK(processor.delay_active());
+    PressMediaChord(&r, button);
+    r.Tick(2300, true);
+    CHECK(processor.delay_active());
+    CHECK(processor.processor_digital_.filter_mode_.wide_detent);
   }
   FlashProfile(factory_profile);
 }
@@ -5393,10 +5990,10 @@ void TestSpectralRoundTrips() {
           PressMediaChord(&r, button);
           CHECK(settings.processor_mode() == target);
           CHECK(test_writes == writes + 2);
-          CHECK(ui.processor_cue_pending_ && !ui.gestures_.cue_time());
+          CHECK(ui.processor_cue_pending_ && !ui.gestures_.cue_active());
           r.Tick(300, true);
           CHECK(ui.active_processor_ == target && !transition.busy());
-          CHECK(!ui.processor_cue_pending_ && ui.gestures_.cue_time());
+          CHECK(!ui.processor_cue_pending_ && ui.gestures_.cue_active());
           const OptionValue expected = FindOptionValue(FEATURE_PROCESSOR, target);
           CHECK(ui.gestures_.cue().pulses == expected.pulses);
           CHECK(ui.leds_.intensity_[LED_MEDIA_R] == expected.color.r);
@@ -6247,6 +6844,115 @@ void TestAbyssAssignFallback() {
   }
 }
 
+float AbyssPitchPosition();
+
+// The controls ProcessAbyss hands to Abyss, through the linker's --wrap.
+Abyss::Controls abyss_controls;
+
+#define ABYSS_PROCESS \
+    _ZN5beads5Abyss7ProcessERKNS0_8ControlsEPKbPKNS_5FrameIfEEPS7_m
+
+#define WRAP_(name) __wrap_##name
+#define REAL_(name) __real_##name
+#define WRAP(name) WRAP_(name)
+#define REAL(name) REAL_(name)
+
+extern "C" void REAL(ABYSS_PROCESS)(Abyss*, const Abyss::Controls&,
+    const bool*, const FloatFrame*, FloatFrame*, size_t);
+
+extern "C" void WRAP(ABYSS_PROCESS)(Abyss* abyss, const Abyss::Controls& c,
+    const bool* freeze, const FloatFrame* in, FloatFrame* out, size_t size) {
+  abyss_controls = c;
+  REAL(ABYSS_PROCESS)(abyss, c, freeze, in, out, size);
+}
+
+// TIME, SIZE, SHAPE and PITCH attenurandomizers move smoothly (#569).
+void TestAbyssRandomWalk() {
+  test_checker.Start("TestAbyssRandomWalk");
+  float Abyss::Controls::*const control[4] = { &Abyss::Controls::room,
+      &Abyss::Controls::decay, &Abyss::Controls::drift,
+      &Abyss::Controls::pitch };
+  const PotsAdcChannel amount[4] = { POTS_ADC_CHANNEL_TIME_AMOUNT,
+      POTS_ADC_CHANNEL_SIZE_AMOUNT, POTS_ADC_CHANNEL_SHAPE_AMOUNT,
+      POTS_ADC_CHANNEL_PITCH_AMOUNT };
+  const CvAdcChannel cv[4] = { CV_ADC_CHANNEL_TIME, CV_ADC_CHANNEL_SIZE,
+      CV_ADC_CHANNEL_SHAPE, CV_ADC_CHANNEL_PITCH };
+  extern uint8_t active_processor_mode;
+  // Unpatched CW, unpatched CCW, CV with CCW; then CV with CW.
+  for (int pass = 0; pass < 4; ++pass) {
+    Rig r(false, false);
+    for (int i = 0; i < 4; ++i) {
+      r.cv_patched[cv[i]] = pass >= 2;
+      r.cv[cv[i]] = 26000;
+      PotsAdc::values_[amount[i]] = pass == 0 || pass == 3 ? 65535 : 0;
+    }
+    r.Settle();
+    settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_ABYSS);
+    r.Settle();
+    CHECK(active_processor_mode == PROCESSOR_ABYSS);
+    float previous[4], low[4], high[4], step[4] = { 0 };
+    // Eight seconds: two periods of the slow walk.
+    for (int block = 0; block < 32000; ++block) {
+      r.Block();
+      for (int i = 0; i < 4; ++i) {
+        const float value = abyss_controls.*control[i];
+        // max() and min() would drop a NaN.
+        CHECK(value >= -1.0f && value <= 1.0f);
+        if (!block) {
+          previous[i] = low[i] = high[i] = value;
+        }
+        step[i] = std::max(step[i], fabsf(value - previous[i]));
+        low[i] = std::min(low[i], value);
+        high[i] = std::max(high[i], value);
+        previous[i] = value;
+      }
+    }
+    for (int i = 0; i < 4; ++i) {
+      CHECK(step[i] < 0.01f);
+      if (pass < 3) {
+        CHECK(high[i] - low[i] > 0.1f);
+      } else {
+        // Clockwise, the CV is only attenuated, as before.
+        CHECK(high[i] - low[i] < 1e-4f);
+        const float offset = cv_reader.pot(amount[i]) * cv_reader.cv(cv[i]);
+        CHECK(fabsf(offset) > 0.05f);
+        float expected = 0.5f + offset;
+        CONSTRAIN(expected, 0.0f, 1.0f);
+        if (i == 3) {
+          // PITCH: the CV in semitones.
+          expected = AbyssPitchPosition() + offset / 24.0f;
+        }
+        CHECK(fabsf(previous[i] - expected) < 0.01f);
+      }
+    }
+  }
+}
+
+// PITCH's knob and walk add up to twice Abyss' range: the position stays in it.
+void TestAbyssPitchRange() {
+  test_checker.Start("TestAbyssPitchRange");
+  for (int end = 0; end < 2; ++end) {
+    Rig r(false, false);
+    PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = end ? 65535 : 0;
+    PotsAdc::values_[POTS_ADC_CHANNEL_PITCH_AMOUNT] = 65535;
+    r.Settle();
+    settings.SetFeatureValue(FEATURE_PROCESSOR, PROCESSOR_ABYSS);
+    r.Settle();
+    float low = 0.0f;
+    float high = 0.0f;
+    for (int block = 0; block < 32000; ++block) {
+      r.Block();
+      // max() and min() would drop a NaN.
+      CHECK(fabsf(abyss_controls.pitch) <= 1.0f);
+      low = std::min(low, abyss_controls.pitch);
+      high = std::max(high, abyss_controls.pitch);
+    }
+    // The walk reaches the knob's end.
+    CHECK(end ? high == 1.0f : low == -1.0f);
+    CHECK(low >= -1.0f && high <= 1.0f);
+  }
+}
+
 // Hours without a grain: each audio block keeps every grain interval in range.
 void TestGrainIntervalLimit() {
   test_checker.Start("TestGrainIntervalLimit");
@@ -6287,6 +6993,788 @@ void TestGrainIntervalLimit() {
       int(kMaxCodecBlockSize));
 }
 
+// Feature 61 (#254 grain source): boots with one Plaits voice into the grains
+// and Synth on Plaits, with no input.
+void BootVoice(Rig* r, int synth_engine = SYNTH_PLAITS, int feature = 1) {
+  settings.set_synth(synth_engine);
+  settings.SaveState();
+  const uint8_t pair[] = { FEATURE_GRAIN_VOICE, uint8_t(feature) };
+  BootWithProfile(r, pair, 1);
+  CHECK(settings.FeatureValue(FEATURE_GRAIN_VOICE) == feature);
+}
+
+void StartVoice(Rig* r) {
+  BootVoice(r);
+  r->StartAutomatic();
+  CHECK(grain_voice_playing && !synth_mode);
+}
+
+// The largest output magnitude over some blocks.
+int32_t Loudness(Rig* r, int blocks) {
+  int32_t peak = 0;
+  for (int i = 0; i < blocks; ++i) {
+    r->Block();
+    for (size_t j = 0; j < codec.block_size_; ++j) {
+      peak = std::max(peak, std::abs(r->out[j].l / 2));
+    }
+  }
+  return peak;
+}
+
+bool TapeSilent() {
+  extern uint8_t delay_buffer_1[];
+  extern uint8_t delay_buffer_2[];
+  for (size_t i = 0; i < 512 * 1024; ++i) {
+    if (delay_buffer_1[i]) {
+      return false;
+    }
+  }
+  for (size_t i = 0; i < 256 * 1024; ++i) {
+    if (delay_buffer_2[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void TapeMark() {
+  extern uint8_t delay_buffer_2[];
+  memset(delay_buffer_2, 0x55, 256 * 1024);
+}
+
+void PressFreeze(Rig* r) {
+  test_down[SWITCH_FREEZE] = true;
+  r->Tick(10, true);
+  test_down[SWITCH_FREEZE] = false;
+  r->Tick(10, true);
+}
+
+void Chord(Rig* r, int partner) {
+  test_down[SWITCH_MEDIA] = true;
+  r->Tick(10, true);
+  test_down[partner] = true;
+  r->Tick(10, true);
+  test_down[partner] = test_down[SWITCH_MEDIA] = false;
+  r->Tick(10, true);
+}
+
+// The voice replaces the six voices; the tape is cleared and records it in
+// mono Sunny tape, the saved quality unchanged and restored on exit.
+void TestGrainVoiceEntryAndExit() {
+  test_checker.Start("TestGrainVoiceEntryAndExit");
+  Rig r(false, true);
+  BootVoice(&r);
+  settings.mutable_state()->media = Processor::MEDIA_DIGITAL;
+  settings.SaveState();
+  r.Settle();
+  CHECK(!grain_voice_playing && processor.media() == Processor::MEDIA_DIGITAL);
+  TapeMark();
+  r.Advance(10001);
+  CHECK(grain_voice_playing && !synth_mode);
+  CHECK(processor.media() == Processor::MEDIA_CLEAN_TAPE && processor.mono());
+  CHECK(codec.callback_ == &ProcessGrainVoice);
+  CHECK(settings.state().media == Processor::MEDIA_DIGITAL);
+  CHECK(TapeSilent());
+  r.Settle();
+  // Dry: the voice itself, then recorded on the tape.
+  PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 0;
+  r.Tick(200, true);
+  CHECK(Loudness(&r, 400) > 100000000);
+  CHECK(!TapeSilent());
+  r.left = true;
+  r.Settle();
+  CHECK(!grain_voice_playing && !synth_mode);
+  CHECK(processor.media() == Processor::MEDIA_DIGITAL);
+  CHECK(codec.callback_ == &Process);
+  CHECK(TapeSilent());
+  CHECK(settings.state().media == Processor::MEDIA_DIGITAL);
+
+  // Control: off, the six voices play as before.
+  Rig stock(false, true);
+  BootVoice(&stock, SYNTH_PLAITS, 0);
+  stock.StartAutomatic();
+  CHECK(synth_mode && !grain_voice_playing);
+  CHECK(codec.callback_ == &Process);
+  // Control: with the profile value on, the wavetable synth is untouched.
+  Rig wavetable(false, true);
+  BootVoice(&wavetable, SYNTH_BEADS);
+  wavetable.StartAutomatic();
+  CHECK(synth_mode && !grain_voice_playing);
+}
+
+// SHAPE is the voice's TIMBRE and PITCH its root; the grains keep a fixed
+// envelope and only the attenurandomizer's scatter.
+void TestGrainVoiceControls() {
+  test_checker.Start("TestGrainVoiceControls");
+  static uint8_t ram[kPlaitsVoiceRamSize] __attribute__((aligned(8)));
+  Parameters p;
+  p.time.base = 0.3f;
+  p.size.base = 0.4f;
+  p.shape.base = 0.2f;
+  p.shape.attenuverter = 0.5f;
+  p.shape.has_cv = true;
+  p.shape.cv = 0.4f;
+  p.pitch.base = 7.0f;
+  p.pitch.attenuverter = -0.3f;
+  p.pitch.has_cv = true;
+  p.pitch.cv = 5.0f;
+  p.monophonic_mode = false;
+  Parameters grains = p;
+  FloatFrame in[12];
+  grain_voice.Start(ram);
+  grain_voice.Render(&grains, false, PITCH_SCALE_OFF, in, 12);
+  CHECK(grains.time.base == 0.3f && grains.size.base == 0.4f);
+  CHECK(grains.shape.base == kGrainVoiceShape);
+  CHECK(grains.shape.value() == kGrainVoiceShape);
+  CHECK(grains.pitch.base == 0.0f && !grains.pitch.has_cv);
+  CHECK(grains.pitch.attenuverter == -0.3f);
+  Parameters delay = p;
+  grain_voice.Render(&delay, true, PITCH_SCALE_OFF, in, 12);
+  CHECK(delay.shape.base == 0.0f);
+
+  // The block given to the processor is one Plaits voice's: model 9 at C3
+  // plus PITCH and its CV, TIMBRE from SHAPE and its CV.
+  static uint8_t reference_ram[kPlaitsVoiceRamSize]
+      __attribute__((aligned(8)));
+  PlaitsVoice reference;
+  reference.Init(reference_ram, NULL);
+  reference.BypassGate(9);
+  grain_voice.Start(ram);
+  bool same = true;
+  float peak = 0.0f;
+  for (int block = 0; block < 400; ++block) {
+    Parameters q = p;
+    grain_voice.Render(&q, false, PITCH_SCALE_OFF, in, 12);
+    PlaitsPatch patch;
+    patch.model = 9;
+    patch.note = kPlaitsRootNote + 12.0f;
+    patch.harmonics = patch.morph = 0.5f;
+    patch.timbre = 0.2f + 0.5f * 0.4f;
+    float out[12];
+    reference.Render(patch, plaits::TRIGGER_UNPATCHED, false, 0.5f, 16, out,
+        12);
+    for (int i = 0; i < 12; ++i) {
+      same = same && in[i].l == out[i] * 0.5f && in[i].r == in[i].l;
+      peak = std::max(peak, fabsf(in[i].l));
+    }
+  }
+  CHECK(same);
+  CHECK(peak > 0.1f && peak <= 1.0f);
+
+  // No cable: at noon the attenurandomizer leaves TIMBRE at the knob; away
+  // from it TIMBRE walks, about 4 s a target CCW and 0.25 s CW.
+  for (int amount = -1; amount <= 1; ++amount) {
+    Parameters w = p;
+    w.shape.has_cv = false;
+    w.shape.attenuverter = float(amount);
+    grain_voice.Init();
+    grain_voice.Start(ram);
+    reference.Init(reference_ram, NULL);
+    reference.BypassGate(9);
+    bool constant = true;
+    for (int block = 0; block < 8000; ++block) {  // 2 s.
+      Parameters q = w;
+      grain_voice.Render(&q, false, PITCH_SCALE_OFF, in, 12);
+      PlaitsPatch patch;
+      patch.model = 9;
+      patch.note = kPlaitsRootNote + 12.0f;
+      patch.harmonics = patch.morph = 0.5f;
+      patch.timbre = 0.2f;
+      float out[12];
+      reference.Render(patch, plaits::TRIGGER_UNPATCHED, false, 0.5f, 16,
+          out, 12);
+      for (int i = 0; i < 12; ++i) {
+        constant = constant && in[i].l == out[i] * 0.5f;
+      }
+    }
+    CHECK(constant == !amount);
+    CHECK(fabsf(grain_voice.timbre_modulation_.phase_ -
+        (amount > 0 ? 0.08f : 0.505f)) < 0.01f);
+  }
+}
+
+// SEED drives only the grains: the voice, heard fully dry, is the same
+// latched with a clock at SEED and unpatched.
+void TestGrainVoiceIgnoresSeed() {
+  test_checker.Start("TestGrainVoiceIgnoresSeed");
+  std::vector<int32_t> runs[2];
+  for (int seed = 0; seed < 2; ++seed) {
+    Rig r(false, true);
+    StartVoice(&r);
+    PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 0;
+    r.seed_patched = seed != 0;
+    ui.seed_button_locked_ = true;
+    r.Settle();
+    for (int i = 0; i < 2000; ++i) {
+      test_seed_input = seed && i % 100 < 20;
+      r.Block();
+      for (size_t j = 0; j < codec.block_size_; ++j) {
+        runs[seed].push_back(r.out[j].l);
+      }
+    }
+  }
+  bool loud = false;
+  for (size_t i = 0; i < runs[0].size(); ++i) {
+    loud = loud || std::abs(runs[0][i] / 2) > 100000000;
+  }
+  CHECK(loud && runs[0] == runs[1]);
+}
+
+// FREEZE: no entry while frozen, an input patched is held until release, and
+// FREEZE during the fade drops the start.
+void TestGrainVoiceFreeze() {
+  test_checker.Start("TestGrainVoiceFreeze");
+  Rig r(false, true);
+  BootVoice(&r);
+  r.Settle();
+  PressFreeze(&r);
+  CHECK(ui.freeze_button_state());
+  TapeMark();
+  r.Advance(20000);
+  CHECK(!grain_voice_playing && !TapeSilent());
+  PressFreeze(&r);
+  r.Advance(9900);
+  CHECK(!grain_voice_playing);
+
+  // The gate during the fade: the full wait starts again.
+  extern float& reverb_style_gain;
+  synth_mode_start_time = system_clock.milliseconds();
+  for (int i = 0; i < 10000; ++i) SysTick_Handler();
+  reverb_style_gain = 1.0f;
+  MonitorStateChange();
+  CHECK(codec_fade && !grain_voice_playing);
+  test_freeze_input = true;
+  MonitorStateChange();
+  CHECK(!codec_fade && synth_mode_start_time == 0);
+  test_freeze_input = false;
+  r.Tick(2, true);
+  r.Advance(9900);
+  CHECK(!grain_voice_playing);
+  r.Advance(102);
+  CHECK(grain_voice_playing);
+
+  // A gate after the last check, before the tape is cleared.
+  r.left = r.right = true;
+  r.Settle();
+  r.left = r.right = false;
+  TapeMark();
+  transition.Pause();
+  test_freeze_input = true;
+  StartSelfPlay(true);
+  CHECK(!grain_voice_playing && !TapeSilent());
+  CHECK(!transition.blanking());  // Resumed, not restarted.
+  test_freeze_input = false;
+  r.StartAutomatic();
+  CHECK(grain_voice_playing);
+
+  // A gate after the start committed, still on as audio resumes: the voice
+  // runs as frozen, heard dry, and the tape does not advance.
+  r.left = r.right = true;
+  r.Settle();
+  r.left = r.right = false;
+  transition.Pause();
+  StartSelfPlay(true);
+  test_freeze_input = true;
+  r.Tick(600, false);
+  CHECK(grain_voice_playing && Loudness(&r, 100) > 0);
+  CHECK(*processor.mutable_delay_write_ptr() == 0);
+  test_freeze_input = false;
+
+  // Frozen, an input patched: the voice plays on over the frozen tape.
+  r.Settle();
+  PressFreeze(&r);
+  r.left = true;
+  r.Settle();
+  CHECK(grain_voice_playing);
+  CHECK(processor.media() == Processor::MEDIA_CLEAN_TAPE);
+  PressFreeze(&r);
+  r.Settle();
+  CHECK(!grain_voice_playing);
+}
+
+// An input patched while the start fades leaves Granular; patched during the
+// codec's blanking it exits after it.
+void TestGrainVoiceRepatch() {
+  test_checker.Start("TestGrainVoiceRepatch");
+  extern float& reverb_style_gain;
+  Rig r(false, true);
+  BootVoice(&r);
+  r.Settle();
+  synth_mode_start_time = system_clock.milliseconds();
+  for (int i = 0; i < 10000; ++i) SysTick_Handler();
+  reverb_style_gain = 1.0f;
+  MonitorStateChange();
+  CHECK(codec_fade && !grain_voice_playing);
+  r.left = true;
+  r.Settle();
+  CHECK(!grain_voice_playing && !codec_fade);
+
+  r.left = false;
+  r.Settle();
+  r.Advance(10001);
+  CHECK(grain_voice_playing && codec_transition_frames > 0);
+  r.left = true;
+  r.Settle();
+  CHECK(!grain_voice_playing);
+  CHECK(processor.media() == Processor::Media(settings.state().media));
+}
+
+// The [A] tap is refused; a hold does nothing without a synth start; the
+// requested quality and the gain are not written.
+void TestGrainVoiceMediaButton() {
+  test_checker.Start("TestGrainVoiceMediaButton");
+  Rig r(false, true);
+  StartVoice(&r);
+  r.Settle();
+  settings.mutable_state()->gain = 20;
+  const uint8_t media = settings.state().media;
+  const uint32_t writes = test_writes;
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(10, true);
+  test_down[SWITCH_MEDIA] = false;
+  r.Tick(20, true);
+  CHECK(ui.gestures_.cue().pulses == PULSE_DOUBLE);
+  CHECK(ui.gestures_.cue().color.r == 255 && !ui.gestures_.cue().color.g);
+  r.HoldMedia(true);
+  CHECK(settings.state().media == media && settings.state().gain == 20);
+  CHECK(test_writes == writes && grain_voice_playing);
+  CHECK(processor.media() == Processor::MEDIA_CLEAN_TAPE);
+  // Frozen with an input patched the voice plays on; a hold is stock's again.
+  PressFreeze(&r);
+  r.left = true;
+  r.Settle();
+  r.HoldMedia(true);
+  CHECK(grain_voice_playing && settings.state().gain == 0);
+  PressFreeze(&r);
+  r.Settle();
+  CHECK(!grain_voice_playing && settings.state().media == media);
+  CHECK(processor.media() == Processor::Media(media));
+  // Control: with the input back, the tap steps the quality.
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(10, true);
+  test_down[SWITCH_MEDIA] = false;
+  r.Settle();
+  CHECK(settings.state().media != media);
+}
+
+// An input patched and pulled again while the main loop is held (a flash
+// erase does that) finds the voice faded out for a stop that no longer
+// applies: it fades back in.
+void TestGrainVoiceAbandonedExit() {
+  test_checker.Start("TestGrainVoiceAbandonedExit");
+  for (int i = 0; i < 2; ++i) {
+    Rig r(i, true);
+    BootVoice(&r);
+    if (i) {
+      r.Settle();
+      r.HoldMedia(true);
+      r.Settle();
+    } else {
+      r.StartAutomatic();
+    }
+    CHECK(grain_voice_playing);
+    r.left = true;
+    for (int ms = 0; ms < 1000 && !transition.codec_fade_; ++ms) {
+      r.Tick(1, false);
+      MainLoopStep();
+    }
+    CHECK(grain_voice_playing && transition.codec_fade_);
+    r.left = false;
+    r.Tick(500, false);
+    CHECK(transition.faded_out());
+    r.Settle();
+    CHECK(grain_voice_playing && !transition.codec_fade_);
+    CHECK(!transition.faded_out());
+  }
+}
+
+// Manual start and stop, under FREEZE dropped, by button and gate.
+void TestGrainVoiceManualStart() {
+  test_checker.Start("TestGrainVoiceManualStart");
+  Rig r(true, true);
+  BootVoice(&r);
+  r.Settle();
+  r.Advance(20000);
+  CHECK(!grain_voice_playing);
+  r.HoldMedia(true);
+  CHECK(grain_voice_playing);
+  r.Settle();
+  r.HoldMedia(true);
+  CHECK(!grain_voice_playing && !synth_mode);
+  CHECK(processor.media() == Processor::Media(settings.state().media));
+  r.Settle();
+  for (int gate = 0; gate < 2; ++gate) {
+    if (gate) {
+      test_freeze_input = true;
+    } else {
+      PressFreeze(&r);
+    }
+    r.Tick(10, true);
+    r.HoldMedia(true);
+    CHECK(!grain_voice_playing && !ui.self_play_requested());
+    if (gate) {
+      test_freeze_input = false;
+    } else {
+      PressFreeze(&r);
+    }
+    r.Settle();
+    CHECK(!grain_voice_playing);  // Not run on the thaw.
+  }
+  r.HoldMedia(true);
+  CHECK(grain_voice_playing);
+  r.Settle();
+  test_freeze_input = true;
+  r.Tick(10, true);
+  r.HoldMedia(true);
+  test_freeze_input = false;
+  r.Settle();
+  CHECK(grain_voice_playing);
+}
+
+// While Beads plays itself the Synth selection picks the player, and a
+// processor change ends the voice.
+void TestGrainVoiceSynthChange() {
+  test_checker.Start("TestGrainVoiceSynthChange");
+  for (int manual = 0; manual < 2; ++manual) {
+    Rig r(manual != 0, true);
+    BootVoice(&r);
+    if (manual) {
+      r.Settle();
+      r.HoldMedia(true);
+    } else {
+      r.StartAutomatic();
+    }
+    CHECK(grain_voice_playing);
+    // A change into or out of the voice waits for the next entry.
+    for (int round = 0; round < 2; ++round) {
+      settings.set_synth(round ? SYNTH_PLAITS : SYNTH_BEADS);
+      ui.LoadOptions();
+      r.Settle();
+      r.Settle();
+      CHECK(grain_voice_playing == !round && synth_mode == bool(round));
+      CHECK(playing_synth == (round ? SYNTH_BEADS : SYNTH_PLAITS));
+      // Leave and enter again.
+      if (manual) {
+        r.HoldMedia(true);
+        r.Settle();
+        r.HoldMedia(true);
+        r.Settle();
+      } else {
+        r.left = true;
+        r.Settle();
+        CHECK(!synth_mode && !grain_voice_playing);
+        r.left = false;
+        r.StartAutomatic();
+      }
+      CHECK(grain_voice_playing == bool(round) && synth_mode == !round);
+      CHECK(playing_synth == (round ? SYNTH_PLAITS : SYNTH_BEADS));
+    }
+    // Another processor still leaves the voice at once.
+    settings.set_spectral(true);
+    ui.LoadOptions();
+    r.Settle();
+    CHECK(!grain_voice_playing && !synth_mode && processor.spectral());
+    CHECK(codec.callback_ == &Process);
+    settings.set_spectral(false);
+    ui.LoadOptions();
+    r.Settle();
+    CHECK(!processor.spectral());
+    CHECK(processor.media() == Processor::Media(settings.state().media));
+  }
+}
+
+extern void (*test_voice_rendered)();
+
+void ChangeScaleMidBlock() {
+  ui.pitch_scale_ = PITCH_SCALE_FIFTHS;
+}
+
+// A scale changed by SysTick mid-block reaches the voice and the grains
+// together, from the next block.
+void TestGrainVoiceScaleOncePerBlock() {
+  test_checker.Start("TestGrainVoiceScaleOncePerBlock");
+  Rig r(false, true);
+  StartVoice(&r);
+  r.Settle();
+  ui.pitch_scale_ = PITCH_SCALE_OFF;
+  r.Block();
+  test_voice_rendered = &ChangeScaleMidBlock;
+  r.Block();
+  test_voice_rendered = NULL;
+  CHECK(processor.processor_clean_tape_.granular_player_.pitch_scale_ ==
+      PITCH_SCALE_OFF);
+  r.Block();
+  CHECK(processor.processor_clean_tape_.granular_player_.pitch_scale_ ==
+      PITCH_SCALE_FIFTHS);
+}
+
+// Attacks finds no hits in the voice and Recent notes keeps none while it
+// plays; both work again with an input.
+void TestGrainVoiceGrainOptions() {
+  test_checker.Start("TestGrainVoiceGrainOptions");
+  Rig r(false, true);
+  settings.set_attack_mode(ATTACK_MODE_SNAP_AND_TRIGGER);
+  settings.set_random_intervals(RANDOM_INTERVALS_RECENT_NOTES);
+  StartVoice(&r);
+  r.cv_patched[CV_ADC_CHANNEL_PITCH] = true;
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH_AMOUNT] = 0;
+  r.cv[CV_ADC_CHANNEL_PITCH] = 27000;
+  r.Settle();
+  CHECK(grain_voice_playing && Loudness(&r, 200) > 0);
+  const float reference = processor.attack_input_.reference_;
+  r.cv[CV_ADC_CHANNEL_PITCH] = 34000;
+  r.Settle();
+  CHECK(processor.attack_input_.reference_ == reference);
+  CHECK(NewestNote(99.0f) == 99.0f);
+  r.left = true;
+  r.audio = 0x1000000;
+  r.Settle();
+  CHECK(!grain_voice_playing);
+  CHECK(processor.attack_input_.reference_ != reference);
+  CHECK(NewestNote(99.0f) != 99.0f);
+}
+
+bool MarkedHistory() {
+  return processor.processor_clean_tape_.previous_sample_.l != 0.0f ||
+      processor.processor_digital_.previous_sample_.l != 0.0f ||
+      processor.processor_clean_tape_.multitap_delay_.filter_[0].state_1_ !=
+          0.0f ||
+      processor.processor_digital_.multitap_delay_.filter_[1].state_2_ != 0.0f ||
+      // An overload the voice's own level never reaches.
+      processor.processor_clean_tape_.input_limiter_.peak_ > 10.0f ||
+      processor.processor_digital_.input_limiter_.peak_lp_ > 10.0f;
+}
+
+void MarkHistory() {
+  processor.processor_clean_tape_.previous_sample_.l = 0.5f;
+  processor.processor_digital_.previous_sample_.l = 0.5f;
+  processor.processor_clean_tape_.multitap_delay_.filter_[0].state_1_ = 0.5f;
+  processor.processor_digital_.multitap_delay_.filter_[1].state_2_ = 0.5f;
+  processor.processor_clean_tape_.input_limiter_.peak_ = 30.0f;
+  processor.processor_digital_.input_limiter_.peak_lp_ = 30.0f;
+}
+
+// Entering and leaving the voice drops the signal held in the feedback path,
+// so the cleared tape starts clean; a quality change keeps it, as stock.
+void TestGrainVoiceHistory() {
+  test_checker.Start("TestGrainVoiceHistory");
+  Rig r(false, true);
+  BootVoice(&r);
+  r.Settle();
+  MarkHistory();
+  synth_mode_start_time = system_clock.milliseconds();
+  for (int i = 0; i < 10000; ++i) SysTick_Handler();
+  for (int i = 0; i < 2000 && !grain_voice_playing; ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(grain_voice_playing && !MarkedHistory());
+  r.Settle();
+  MarkHistory();
+  r.left = true;
+  for (int i = 0; i < 2000 && grain_voice_playing; ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(!grain_voice_playing && !MarkedHistory());
+  r.Settle();
+  MarkHistory();
+  processor.processor_vintage_digital_.previous_sample_.l = 0.5f;
+  settings.mutable_state()->media = Processor::MEDIA_VINTAGE_DIGITAL;
+  for (int i = 0; i < 2000 &&
+      processor.media() != Processor::MEDIA_VINTAGE_DIGITAL; ++i) {
+    r.Tick(1, true);
+  }
+  CHECK(processor.media() == Processor::MEDIA_VINTAGE_DIGITAL);
+  CHECK(MarkedHistory());
+}
+
+// An image without the voice's model plays the six voices and says so.
+void TestGrainVoiceMissingModel() {
+  test_checker.Start("TestGrainVoiceMissingModel");
+  Rig r(false, true);
+  BootVoice(&r);
+  r.Settle();
+  CHECK(!ui.synth_fault_);
+  grain_voice_available = false;  // As the region loader finds it.
+  r.StartAutomatic();
+  CHECK(synth_mode && !grain_voice_playing && ui.synth_fault_);
+
+  // Where the six voices need that model too, another synth plays.
+  playable_synths = SynthMask(true, false, true);
+  ui.set_playable_synths(playable_synths);
+  r.Advance(2);
+  CHECK(ui.synth_fault_);
+}
+
+// Autosave is off with the voice; a recording saved before is kept, and a
+// thaw refused for a low supply is still saved, after which it no longer
+// restores.
+void TestGrainVoiceBackup() {
+  test_checker.Start("TestGrainVoiceBackup");
+  Rig r(false, true);
+  BootVoice(&r);
+  WriteFrozenHeader(1234);
+  settings.mutable_state()->frozen = true;
+  CHECK(settings.SaveState());
+  BootVoice(&r);
+  // It loads into Granular, frozen; the voice waits for the release.
+  CHECK(ui.freeze_button_state());
+  r.Settle();
+  r.Advance(20000);
+  CHECK(!grain_voice_playing);
+  TestFlash().supply_low = true;
+  PressFreeze(&r);
+  CHECK(!ui.freeze_button_state() && background_buffer_backup.thaw_pending_);
+  r.left = r.right = false;
+  r.StartAutomatic();
+  CHECK(grain_voice_playing && background_buffer_backup.thaw_pending_);
+  TestFlash().supply_low = false;
+  r.Advance(10001);
+  CHECK(!background_buffer_backup.thaw_pending_);
+  CHECK(!settings.state().frozen);
+  // Frozen with the voice for over 10 s: nothing is written.
+  r.Settle();
+  PressFreeze(&r);
+  const uint32_t writes = test_writes;
+  r.Advance(30000);
+  CHECK(test_writes == writes && !background_buffer_backup.saving());
+  BootVoice(&r);
+  CHECK(!ui.freeze_button_state() && !settings.state().frozen);
+
+  // A FREEZE as the voice leaves waits the full delay: its time does not
+  // count (#617).
+  r.StartAutomatic();
+  r.Advance(40000);
+  r.left = true;
+  for (int ms = 0; ms < 2000 && grain_voice_playing; ++ms) {
+    r.Tick(1, false);
+    MonitorStateChange();
+  }
+  CHECK(!grain_voice_playing);
+  const uint32_t erases = TestFlashErases();
+  test_freeze_input = true;
+  r.Block();
+  background_buffer_backup.Process(ui.freeze_led_state());
+  CHECK(!background_buffer_backup.previous_freeze_state_);
+  CHECK(TestFlashErases() == erases);
+  test_freeze_input = false;
+}
+
+// A profile with Synth Start on [A]+FREEZE keeps a start and stop: when the
+// wavetable synth cannot play, the chord starts and stops the voice.
+void TestGrainVoiceStartChord() {
+  test_checker.Start("TestGrainVoiceStartChord");
+  Rig r(true, true);
+  uint8_t block[kProfileSize];
+  const uint8_t pairs[] = { FEATURE_GRAIN_VOICE, 1 };
+  BuildProfile(block, pairs, 1);
+  // Synth fixed to the wavetable synth; Synth Start on [A]+FREEZE.
+  for (int j = 0; j < block[5]; ++j) {
+    uint8_t* e = block + 16 + 6 * j;
+    if (e[0] == FEATURE_SYNTH) {
+      e[1] = PROFILE_FIXED;
+      e[2] = SYNTH_BEADS;
+      e[3] = e[4] = e[5] = 0;
+    } else if (e[0] == FEATURE_SYNTH_START) {
+      e[5] = ACTION_FREEZE;
+    } else if (e[5] == ACTION_FREEZE) {
+      e[5] = 0;
+    }
+  }
+  const size_t bytes = 6 * block[5];
+  const uint32_t crc = Profile::Crc32(block, 16 + bytes);
+  for (size_t i = 0; i < 4; ++i) {
+    block[16 + bytes + i] = crc >> (8 * i);
+  }
+  FlashProfile(block);
+  r.Reboot(false);
+  FlashProfile(factory_profile);
+  CHECK(!settings.profile_locked());
+  CHECK(settings.profile().Action(ACTION_FREEZE) == FEATURE_SYNTH_START);
+  playable_synths = SynthMask(false, true, false);
+  ui.set_playable_synths(playable_synths);
+  playing_synth = SYNTH_PLAITS;
+  r.Settle();
+  Chord(&r, SWITCH_FREEZE);
+  r.Settle();
+  CHECK(grain_voice_playing);
+  Chord(&r, SWITCH_FREEZE);
+  r.Settle();
+  CHECK(!grain_voice_playing);
+}
+
+// [A] chords with the voice act as in Granular and step no bank; the release
+// after one neither refuses nor steps the quality, and the pots unlock.
+void TestGrainVoiceChords() {
+  test_checker.Start("TestGrainVoiceChords");
+  Rig r(false, true);
+  StartVoice(&r);
+  r.Settle();
+  const uint8_t bank = settings.FeatureValue(FEATURE_PLAITS_BANK);
+  const uint8_t media = settings.state().media;
+  const uint32_t cue = ui.gestures_.cue_time_;
+  Chord(&r, SWITCH_FREEZE);
+  Chord(&r, SWITCH_SEED);
+  r.Settle();
+  CHECK(settings.FeatureValue(FEATURE_PLAITS_BANK) == bank);
+  CHECK(settings.state().media == media && grain_voice_playing);
+  CHECK(ui.gestures_.cue_time_ == cue ||
+      ui.gestures_.cue().pulses != PULSE_DOUBLE);
+  for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
+    CHECK(!ui.assignable_cv_pot_[i].editing_hidden_parameter());
+  }
+}
+
+// The voice's LED cues: the input meter breathes whatever it records, and
+// [A] shows Sunny tape whatever quality is saved.
+void TestGrainVoiceCue() {
+  test_checker.Start("TestGrainVoiceCue");
+  Rig r(false, true);
+  StartVoice(&r);
+  r.Settle();
+  int low = 255;
+  int high = 0;
+  for (int i = 0; i < 3000; ++i) {
+    r.Advance(1);
+    const int value = ui.leds_.intensity_[LED_VU_METER];
+    low = std::min(low, value);
+    high = std::max(high, value);
+  }
+  CHECK(low < 40 && high > 200);
+  // A calibration keeps the meter LED dark, a rejection blinks it.
+  const Ui::Mode modes[] = { Ui::MODE_CALIBRATION_1, Ui::MODE_PANIC };
+  for (int mode = 0; mode < 2; ++mode) {
+    ui.mode_ = modes[mode];
+    int drawn = 0;
+    for (int i = 0; i < 300; ++i) {
+      r.Tick(1, false);
+      const int value = ui.leds_.intensity_[LED_VU_METER];
+      drawn += value != 0 && (mode == 0 || value != 255);
+    }
+    CHECK(grain_voice_playing && !drawn);
+  }
+}
+
+// The refusal flash does not come back when the clock comes round to it.
+void TestGrainVoiceCueReplay() {
+  test_checker.Start("TestGrainVoiceCueReplay");
+  Rig r(false, true);
+  StartVoice(&r);
+  r.Settle();
+  test_down[SWITCH_MEDIA] = true;
+  r.Tick(10, true);
+  test_down[SWITCH_MEDIA] = false;
+  r.Tick(20, true);
+  CHECK(ui.gestures_.cue_active());
+  ui.gestures_.cue_time_ -= 0x80000000u;  // As 25 days on.
+  ui.cue_age_time_ -= 1000;
+  ui.DoEvents();
+  CHECK(!ui.gestures_.cue_active());
+  ui.gestures_.cue_time_ = system_clock.milliseconds();  // A lap on.
+  r.Tick(1, false);
+  CHECK(ui.leds_.intensity_[LED_MEDIA_R] != 255 ||
+        ui.leds_.intensity_[LED_MEDIA_G]);
+}
+
 int main() {
   setbuf(stdout, NULL);
   void* flash = mmap(reinterpret_cast<void*>(0x08100000), 0x100000,
@@ -6305,6 +7793,7 @@ int main() {
   TestSynthSwitchBeforeCodecStart();
   TestSynthSwapClearsReverb();
   TestSynthEntryCancelsBackup();
+  TestFreezeTimerAfterPause();
   TestRequestedSelfPlay();
   TestManualSelfPlayIdleQuality();
   TestSelfPlayRequestLifecycle();
@@ -6335,6 +7824,7 @@ int main() {
   TestSelfPlayFrozenBackup();
   TestThawPendingAcrossEngines();
   TestLowSupplyThawInOtherEngines();
+  TestFailedBackupLed();
   TestLegacyPackedStereoBackup();
   TestRestoredBufferEnd();
   TestPlaitsSynthSelection();
@@ -6352,6 +7842,10 @@ int main() {
   TestPitchNotchLaw();
   TestSeedReplugDiscardsDelayedGate();
   TestSeedLatchPatched();
+  TestDelaySeedLatchModes();
+  TestOutputGateMinimumLength();
+  TestPauseDropsHeldGate();
+  TestHeldGateDelaysAutomaticStart();
   TestAttackTriggers();
   TestAttackTriggersPatched();
   TestSnapAfterThaw();
@@ -6359,6 +7853,7 @@ int main() {
   TestManualGainProfile();
   TestOliverbRate();
   TestOliverbEndsClockTracking();
+  TestOliverbEndsFreezeFade();
   TestSynthSwapEndsClockTracking();
   TestHeldReverbEndsClockTracking();
   TestOliverbQualityKeepsTail();
@@ -6369,6 +7864,9 @@ int main() {
   TestPitchLawProfile();
   TestPlaitsBankProfile();
   TestMixOptionsProfile();
+  TestReverbFullWetProfile();
+  TestReverbFullWetBloomDecay();
+  TestReverbFullWetExclusions();
   TestSendMixProfile();
   TestOutputDivisionProfile();
   TestGrainStealingProfile();
@@ -6379,7 +7877,7 @@ int main() {
   TestEffectResonatorAssignment();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
-  TestManualDelayAction();
+  TestManualDelayRetired();
   TestHoldActionRestartsAutoGain();
   TestUnsupportedTrimPreservesFreeze();
   TestManualSynthStartNeedsGesture();
@@ -6401,6 +7899,27 @@ int main() {
   TestOptionFanOut();
   TestPagePreviewSeedLatchAndTimeScan();
   TestAbyssAssignFallback();
+  TestGrainVoiceEntryAndExit();
+  TestGrainVoiceControls();
+  TestGrainVoiceIgnoresSeed();
+  TestGrainVoiceFreeze();
+  TestGrainVoiceRepatch();
+  TestGrainVoiceAbandonedExit();
+  TestGrainVoiceMediaButton();
+  TestGrainVoiceManualStart();
+  TestGrainVoiceSynthChange();
+  TestGrainVoiceScaleOncePerBlock();
+  TestGrainVoiceHistory();
+  TestGrainVoiceMissingModel();
+  TestGrainVoiceGrainOptions();
+  TestGrainVoiceBackup();
+  TestGrainVoiceStartChord();
+  TestGrainVoiceChords();
+  TestGrainVoiceCue();
+  TestGrainVoiceCueReplay();
+  TestAbyssRandomWalk();
+  TestAbyssPitchRange();
+  TestCueAtTickZero();
   TestFaultCue();
   TestUncalibratedCvs();
   return test_checker.failures() ? 1 : 0;

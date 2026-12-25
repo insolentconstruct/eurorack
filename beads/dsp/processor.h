@@ -144,13 +144,10 @@ class Processor {
     SetOption(OPTION_FLAG_REVERB_ON_GRAINS, grains);
   }
   // Granular: the delay mode's bandwidth control, on SIZE's attenurandomizer
-  // while SIZE CV is unpatched. 1 filters the grains, 2 the recorded input
-  // too.
-  inline void set_bandwidth(int bandwidth) {
+  // while SIZE CV is unpatched, filters the grains.
+  inline void set_bandwidth(bool bandwidth) {
     bandwidth_filter_.Init();
-    input_bandwidth_filter_.Init();
-    SetOption(OPTION_FLAG_GRAIN_BANDWIDTH, bandwidth != 0);
-    SetOption(OPTION_FLAG_INPUT_BANDWIDTH, bandwidth == 2);
+    SetOption(OPTION_FLAG_GRAIN_BANDWIDTH, bandwidth);
   }
   // Delay mode: FEEDBACK has a unity notch and the loop keeps its bass.
   inline void set_unity_feedback(bool unity) {
@@ -183,7 +180,9 @@ class Processor {
 
   inline void EndClockTracking() {
     trigger_generator_.EndClockTracking();
+    trigger_generator_.DropGate();
   }
+  inline void DropGate() { trigger_generator_.DropGate(); }
   inline void HoldClock(size_t size, int edge) {
     trigger_generator_.Hold(size, edge);
   }
@@ -217,9 +216,17 @@ class Processor {
     }
   }
   void Configure(Media media, bool mono);
-  // Empties the Bandwidth filters after a reconfigure. Not part of Configure():
+  // Empties the Bandwidth filter after a reconfigure. Not part of Configure():
   // any code added to processor.cc changes how GCC builds the stock renderers.
   void ResetBandwidth();
+
+  // Codec paused: so that nothing heard before reaches the next recording.
+  inline void ClearHistory() {
+    processor_digital_.ClearHistory();
+    processor_vintage_digital_.ClearHistory();
+    processor_clean_tape_.ClearHistory();
+    processor_dirty_tape_.ClearHistory();
+  }
   
   inline Media media() const { return media_; }
   inline bool mono() const { return mono_; }
@@ -375,7 +382,6 @@ class Processor {
       FloatFrame* out,
       size_t size);
   void ProcessCharacter(
-      bool manual_delay, bool delay_requested,
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* seed_input,
       const bool* freeze,
@@ -385,29 +391,6 @@ class Processor {
       const FloatFrame* in,
       FloatFrame* out,
       size_t size);
-  void ProcessManualDelay(
-      bool delay_requested,
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* seed_input,
-      const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
-      const MixParameters& mix_parameters,
-      const FloatFrame* in,
-      FloatFrame* out,
-      size_t size);
-  void ProcessManualDelayFixedDecay(
-      bool delay_requested,
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* seed_input,
-      const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
-      const MixParameters& mix_parameters,
-      const FloatFrame* in,
-      FloatFrame* out,
-      size_t size);
-  
   inline void set_output_limiter_mode(OutputLimiterMode mode) {
     output_limiter_mode_ = mode;
   }
@@ -422,6 +405,11 @@ class Processor {
 
   inline void ResetReverbCharacter() {
     reverb_character_.Reset(sample_rate());
+  }
+
+  // For a return to Spectral whose frozen reverb was fading out.
+  inline void EndFreezeFade() {
+    spectral_processor_.EndFreezeFade();
   }
 
   // Clears the reverb's memory, which the synths share.
@@ -505,7 +493,6 @@ class Processor {
     OPTION_FLAG_SEND_MIX = 512,
     OPTION_FLAG_RESONATOR_CHORD = 1024,
     OPTION_FLAG_GRAIN_BANDWIDTH = 2048,
-    OPTION_FLAG_INPUT_BANDWIDTH = 4096,
     kResonatorFlags = OPTION_FLAG_RESONATOR_GRAINS | OPTION_FLAG_RESONATOR_INPUT
   };
 
@@ -516,30 +503,6 @@ class Processor {
   void DivideOutput(const TriggerGenerator::Output* triggers,
       bool* gate, size_t size);
 
-  template<bool manual_delay>
-  inline void ProcessBlock(
-      bool delay_requested,
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* seed_input,
-      const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
-      const MixParameters& mix_parameters,
-      const FloatFrame* in,
-      FloatFrame* out,
-      size_t size) __attribute__((always_inline));
-  template<bool manual_delay>
-  inline void ProcessBlockFixedDecay(
-      bool delay_requested,
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* seed_input,
-      const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
-      const MixParameters& mix_parameters,
-      const FloatFrame* in,
-      FloatFrame* out,
-      size_t size) __attribute__((always_inline));
   void ProcessWithOptions(
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* seed_input,
@@ -561,51 +524,6 @@ class Processor {
       FloatFrame* out,
       size_t size);
   void ProcessWithOptionsCharacter(
-      bool manual_delay, bool delay_requested,
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* seed_input,
-      const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
-      const MixParameters& mix_parameters,
-      const FloatFrame* in,
-      FloatFrame* out,
-      size_t size);
-  void ProcessManualDelayWithOptions(
-      bool delay_requested,
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* seed_input,
-      const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
-      const MixParameters& mix_parameters,
-      const FloatFrame* in,
-      FloatFrame* out,
-      size_t size);
-  void ProcessManualDelayWithOptionsFixedDecay(
-      bool delay_requested,
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* seed_input,
-      const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
-      const MixParameters& mix_parameters,
-      const FloatFrame* in,
-      FloatFrame* out,
-      size_t size);
-  void ProcessOptions(
-      bool manual_delay, bool delay_requested,
-      SeedButtonState seed_button_state,
-      const stmlib::GateFlags* seed_input,
-      const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
-      const MixParameters& mix_parameters,
-      const FloatFrame* in,
-      FloatFrame* out,
-      size_t size);
-  void ProcessOptionsFixedDecay(
-      bool manual_delay, bool delay_requested,
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* seed_input,
       const bool* freeze,
@@ -672,14 +590,6 @@ class Processor {
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* seed_input,
       size_t size);
-  inline void AddAttackTrigger(TriggerGenerator::Output* triggers) {
-    if (attack_trigger_) {
-      triggers[0].trigger = true;
-      triggers[0].gate = true;
-      triggers[0].fractional_sample = 0.0f;
-      triggers[0].regularity = 1.0f;  // A hit pans like a clock, not at random.
-    }
-  }
 
   GranularProcessor<
       RESOLUTION_16_BIT,
@@ -770,7 +680,6 @@ class Processor {
   // Last, so the members above keep their offsets.
   PitchQuantizer resonator_quantizer_;
   BandwidthFilter bandwidth_filter_;
-  BandwidthFilter input_bandwidth_filter_;
 
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };

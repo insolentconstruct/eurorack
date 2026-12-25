@@ -33,24 +33,20 @@ restores the profile's gestures without changing its profile or saved State.
 
 Low supply voltage blocks settings and buffer saves. Interrupted saves follow the power-cut path; saving resumes after voltage recovers (#175).
 
-## Manual delay toggle
+## Manual delay toggle (retired)
 
-A custom profile can set Manual delay to Fixed On and assign it to [A]+SEED or [A]+FREEZE
-([#309](https://github.com/insolentconstruct/eurorack/issues/309)). The module
-boots in grains and each press reverses the target of the existing wet fade.
-SIZE still controls grain size and never switches modes in that profile.
-The toggle works with any Delay mode setting. Wide/smooth filter still sets
-the delay filter response. The toggle is kept in RAM until power-off. The
-gesture acts during granular and delay playback. Plaits and Rings keep
-[A]+FREEZE for their bank and polyphony. Factory profiles keep their
-existing SIZE and gesture behaviour.
+Feature 53 switched between grains and delay with [A]+SEED or [A]+FREEZE
+([#309](https://github.com/insolentconstruct/eurorack/issues/309)). It is
+retired: a profile that sets it still loads, under the same checks, and the
+feature reads as Off. Its chord does nothing and **SIZE** switches to delay
+as usual.
 
 ## Buttons and startup
 
 | Gesture | Allocation / action | Saved? |
 |---|---|---|
 | the quality button [A] tap | TAKEN: cycle quality downward, 3 → 2 → 1 → 0 | Yes <!-- beads/ui.cc:472-495 --> |
-| [A] hold, 1.5 s | TAKEN: with no input, FREEZE off and Synth start on Manual, toggle wavetable synth; otherwise restart automatic gain and clear manual gain. Drizzlet acts on release, and not after a knob turn or button press while [A] was down (#289); stock acts at 1.5 s | Gain only; manual says 1 s <!-- beads/ui.cc:48-50,478-484; manual.md:44-45 --> |
+| [A] hold, 1.5 s | TAKEN: with no input, FREEZE off and Synth start on Manual, toggle wavetable synth; otherwise restart automatic gain and clear manual gain (Drizzlet: with Synth start on Manual and no input, a hold with FREEZE on or outside Granular only flashes [A] red twice). Drizzlet acts on release, and not after a knob turn or button press while [A] was down (#289); stock acts at 1.5 s | Gain only; manual says 1 s <!-- beads/ui.cc:48-50,478-484; manual.md:44-45 --> |
 | [A] + feedback knob | TAKEN: manual input gain; release saves. A profile can start a blank gain in manual gain ([ID 27](#input-gain-at-power-on)), or put width, diffusion or nothing here instead ([ID 40](#a-gestures-in-profiles)) | Yes <!-- beads/ui.cc:174-177,491-495 --> |
 | [A] + dry/wet knob | TAKEN by Drizzlet: stereo width; release saves. A profile can choose diffusion, manual gain or nothing | Yes |
 | [A] + reverb knob | TAKEN by Drizzlet: grain diffusion; release saves. A profile can choose width, manual gain or nothing | Yes |
@@ -260,7 +256,7 @@ Frozen-buffer backup header: one 32-byte flash word at 0x08100000, little-endian
 
 Autosave, when enabled, runs only outside synth, Spectral, Oliverb and Abyss; the first backup starts after FREEZE has been on for 10 s. Releasing FREEZE after a backup, finished or cut short, doubles the next wait, up to 320 s, and an on phase shorter than the wait skips the backup, so a slow LFO on FREEZE can erase the buffer sectors less often (#476). A power cycle resets the wait to 10 s. The one-minute reset is checked only outside synth, Spectral, Oliverb and Abyss, with FREEZE off. If FREEZE was released before entering synth mode, the minute may already have elapsed on exit. If the release is first seen on exit, the minute starts then.
 
-Saving erases the header's sector first and writes the header last, after the audio. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Saving the cleared flag when FREEZE is released, if refused for a low supply, gets up to three retries after 10, 20 and 40 seconds while FREEZE stays off, in every engine. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
+Saving erases the header's sector first and writes the header last, after the audio. The backup is then read back and checked as loading checks it; if that fails, the frozen flag is not saved and nothing is retried until FREEZE is engaged again. The LEDs do not show the failure. A gate that drops and rises within that main-loop pass is not seen: the flag stays set for the recording from before it until the next release. Writing the buffer and saving the frozen flag each get up to three retries after 10, 20 and 40 seconds while FREEZE stays on. Saving the cleared flag when FREEZE is released, if refused for a low supply, gets up to three retries after 10, 20 and 40 seconds while FREEZE stays off, in every engine. Loading checks the ranges, the `CRC1` tag and the CRC before touching the processor; any failure starts with an empty buffer. An uncorrectable ECC error in the header or audio is read masked and also starts with an empty buffer; the next save erases it. Stale error flags are cleared before each erase and program. <!-- beads/background_buffer_backup.h; beads/background_buffer_backup.cc; beads/test/backup_test.cc -->
 
 Updater reception has no end-address guard; extending app/update files can overwrite FRZZ or settings. Reserve an update boundary as well as a linker boundary before assigning new flash storage. <!-- beads/bootloader/bootloader.cc:234-259,291,345-355 -->
 
@@ -461,12 +457,15 @@ while latched. Ignore free-runs and ignores cable triggers, including their LED
 flashes. Sync is a hard sync: each SEED edge starts a grain and restarts the
 internal grain clock, so a clock faster than DENSITY's rate plays a grain per
 edge and noon plays only the edges (#293). Add free-runs and fires an extra
-grain per edge. The divider is unavailable in every non-Off value. These
+grain per edge. In grain playback the divider is unavailable in every non-Off
+value; in delay, Sync and Add use the clocked delay, with DENSITY ratios. These
 choices act only while latched with a cable patched. Snap and trigger hits
 never join the SEED stream: each adds a grain to the granular triggers in every
 SEED state (#290). Synth grain clocks use the same choices;
-delay has no grain clock and free-runs for non-Off values. In spectral mode,
-Sync and Add behave like stock: cable gates pass through. Choose any options
+delay has no grain clock, so Off, Sync and Add all give the clocked delay
+and only Ignore runs on knob timing (#574). In spectral mode,
+Sync and Add give OUT R the grain clock's gates and a gate at each edge (#581).
+Choose any options
 page slot or a Fixed Hygrostat value. TIME Scan applies only to granular
 playback with TIME CV unpatched. The attenurandomizer sets signed speed: noon
 stops, clockwise moves forwards, counter-clockwise backwards; full travel scans
@@ -644,10 +643,11 @@ This adds a value to ID 32 without changing Stock or Gentle.
 
 Hygrostat feature ID 51 chooses Stock, /2, /4, /8 or /16 (#29). When OUT R
 carries grain triggers, it passes the first grain's gate, then every chosen
-number of grains; accepted gates keep their original width. It changes only
+number of grains; accepted gates keep their original width, apart from the 1 ms
+hold on added grains (#581). It changes only
 OUT R, not the grain timing, recording or audio mix. The divider keeps its place between
-audio blocks while trigger output is on. Delay, spectral and synths keep
-the stock output. Chosen at power-on, Fixed only, with no panel slot or
+audio blocks while trigger output is on. The divider does not apply to delay,
+spectral or synths. Chosen at power-on, Fixed only, with no panel slot or
 saved byte; Off and omitted entries select Stock.
 
 ### Reverb input
@@ -677,6 +677,24 @@ Firmware without ID 54 uses its fallback profile if this entry is present.
 Short, Medium and Long set loop feedback to 0.30, 0.60 and 0.85. The
 resulting tail length depends on sample rate and reverb character. The
 existing mix limits are 0.90 for the processor and 0.80 for the synths.
+
+### Reverb full wet
+
+Hygrostat feature ID 59 chooses Stock or Full wet (#38). Stock leaves the dry
+signal about 14 dB down with REVERB at maximum (20 log 0.19) in the granular
+processor, delay and Spectral, and about 9 dB down (0.36) in the synths.
+Full wet raises the top of the mix from 0.90 and 0.80 to 1.0, so no dry
+signal is left at maximum. The whole REVERB curve scales with it, so there is
+also a little more reverb at lower settings. It applies to every reverb
+character; Oliverb and Abyss are unaffected. Decay is unchanged, coupled to
+REVERB or fixed by ID 54: Bloom's onset detector keeps listening at the stock
+send level, so its density and feedback match Stock. With Reverb input on
+Grains (ID 33) or Mix law on Send (ID 32), the direct signal is mixed back
+after the reverb; the reverb return is fully wet, but the output still carries
+direct input. With Grains, DRY/WET sets its level. With Send (granular only)
+it stays at its fully dry level, and DRY/WET sets each new grain's send. The
+choice is Fixed only, with no panel slot or saved byte. Off and omitted entries select Stock. Firmware without ID 59 uses
+its fallback profile if this entry is present.
 
 ### TIME CV range
 
@@ -945,11 +963,10 @@ both buttons register as pressed, then rearm after both are released.
 Options entry and exit also use debounced presses.
 
 - [A]+SEED and [A]+FREEZE can take Monophonic grains, Buffer trim, Synth
-  start, Manual delay, Processor, Reverb character, Frozen feedback, Synth
-  or TIME modulation. Synth goes on [A]+SEED and steps through the playable
-  synths. Manual delay requires Fixed On. Synth start can use [A]+FREEZE
-  only in profiles that cannot select Plaits or Rings. The [A] hold stays
-  reserved for Synth start.
+  start, Processor, Reverb character, Frozen feedback, Synth or TIME
+  modulation. Synth goes on [A]+SEED and steps through the playable synths.
+  Synth start can use [A]+FREEZE only in profiles that cannot select Plaits
+  or Rings. The [A] hold stays reserved for Synth start.
 - An assigned Processor gesture switches Granular, Oliverb or Abyss to
   Spectral and back to the previous engine. After booting into Spectral,
   it returns to Granular. The selection saves and the return engine lives
@@ -1020,8 +1037,10 @@ to a fifth and then an octave. The shifted reads replace up to 20% of one
 feedback tap before the matrix. The upward voices filter out high frequencies
 before shifting to reduce aliasing (#419).
 
-Gravity shapes the wet output with a retriggerable onset envelope. During
-full hold the loop bypasses damping and shimmer.
+Gravity shapes the wet output with a retriggerable onset envelope. Fully CW,
+the wet level swells from 20 dB down and returns there after the cut, so a
+sustained input stays audible. During full hold the loop bypasses damping and
+shimmer.
 
 Abyss uses both recording banks (512 KiB and 256 KiB) and runs at 24, 32
 and 48 kHz. The [RC1 module timing runs](TESTING.md#release-candidate-1)

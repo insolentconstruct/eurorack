@@ -1141,7 +1141,7 @@
       "symbol": "BANDWIDTH",
       "name": "Bandwidth",
       "issue": 413,
-      "values": [{"name": "Delay only (stock)"}, {"name": "Grains too"}, {"name": "Grains and input"}],
+      "values": [{"name": "Delay only (stock)"}, {"name": "Grains too"}],
       "field": null,
       "states": ["Off", "Fixed"],
       "page": false,
@@ -1149,6 +1149,36 @@
       "actions": [],
       "stateless": false,
       "touches_synth": false
+    },
+    {
+      "id": 59,
+      "symbol": "REVERB_FULL_WET",
+      "name": "Reverb full wet",
+      "issue": 38,
+      "values": [{"name": "Stock"}, {"name": "Full wet"}],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
+    },
+    {
+      "id": 61,
+      "symbol": "GRAIN_VOICE",
+      "name": "Voice into grains",
+      "values": [
+        {"name": "Off"},
+        {"name": "One Plaits voice"}
+      ],
+      "field": null,
+      "states": ["Off", "Fixed"],
+      "page": false,
+      "amount": false,
+      "actions": [],
+      "stateless": false,
+      "touches_synth": true
     }
   ],
   "plaits_models": [

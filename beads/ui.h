@@ -88,7 +88,7 @@ class Ui {
   void FlushEvents();
   // The rejection blink has the LEDs to itself: no gesture cue over it.
   void Panic() {
-    gestures_.cue_time_ = 0;
+    gestures_.cue_active_ = false;
     mode_ = MODE_PANIC;
   }
   // At power-up: damaged storage, or the result of its repair.
@@ -169,9 +169,6 @@ class Ui {
   inline uint8_t synth() const { return synth_; }
   inline AttackMode attack_mode() const { return attack_mode_; }
   inline float attack_threshold() const { return attack_threshold_; }
-  inline bool manual_delay_requested() const {
-    return gestures_.manual_delay_requested();
-  }
   inline DelayMode delay_mode() const { return delay_mode_; }
   inline StereoWidth stereo_width() const { return stereo_width_; }
   inline PitchScale pitch_scale() const { return pitch_scale_; }
@@ -214,6 +211,8 @@ class Ui {
   
   inline void set_no_input(bool no_input) { no_input_ = no_input; }
   inline void set_synth_mode(bool synth_mode) { synth_mode_ = synth_mode; }
+  // The grains are recording the voice.
+  inline void set_grain_voice(bool grain_voice) { grain_voice_ = grain_voice; }
   // The synths Synth offers, as SynthMask bits.
   inline void set_playable_synths(uint8_t playable) {
     playable_synths_ = playable;
@@ -282,6 +281,7 @@ class Ui {
   
   bool no_input_;
   bool synth_mode_;
+  volatile bool grain_voice_;
   uint8_t playable_synths_;
   uint8_t playing_synth_;
   bool synth_fault_;
@@ -294,6 +294,7 @@ class Ui {
   bool pitch_on_notch_;
   float assign_modulation_;
   uint32_t delay_cue_time_;
+  bool delay_cue_active_;
   uint32_t boot_cue_time_;
   uint32_t cue_age_time_;
   bool seed_led_state_;
@@ -309,6 +310,7 @@ class Ui {
   float mix_pot_value_[MIX_PARAMETER_LAST];
   Options options_;
   volatile uint32_t options_flash_time_;
+  volatile bool options_flash_active_;
   volatile int options_flash_page_;
   volatile bool options_save_refused_;
   volatile uint32_t options_save_time_;

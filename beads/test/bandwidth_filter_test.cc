@@ -60,12 +60,9 @@ struct Rig {
   float amplitude;
   SeedButtonState seed;
   bool frozen;
-  bool manual;
-  bool delay_requested;
 
   Rig() : sample(0), frequency(750.0f), amplitude(0.2f),
-      seed(SEED_BUTTON_STATE_LOCKED), frozen(false), manual(false),
-      delay_requested(false) {
+      seed(SEED_BUTTON_STATE_LOCKED), frozen(false) {
     stmlib::Random::Seed(0x21);
     memset(banks, 0, sizeof(banks));
     memset(reverb, 0, sizeof(reverb));
@@ -94,13 +91,8 @@ struct Rig {
       in[i].r = -0.5f * in[i].l;
       ++sample;
     }
-    if (manual) {
-      processor.ProcessManualDelay(delay_requested, seed, NULL, freeze,
-          density, parameters, mix, in, out, size);
-    } else {
-      processor.Process(seed, NULL, freeze, density, parameters, mix,
-          in, out, size);
-    }
+    processor.Process(seed, NULL, freeze, density, parameters, mix,
+        in, out, size);
     processor.Buffer();
     if (capture) {
       capture->insert(capture->end(), out, out + size);
@@ -462,44 +454,37 @@ void TestBandwidthClicks() {
   // Delay entry and exit have no larger steps than without the filter, also
   // with the reverb fed by the grains.
   for (int reverb = 0; reverb < 2; ++reverb) {
-    for (int manual = 0; manual < 2; ++manual) {
-      float event[3][2];
-      float settled[3][2];
-      for (int on = 0; on < 3; ++on) {
-        Rig* r = new Rig;
-        r->processor.set_bandwidth(on);
-        r->processor.set_reverb_on_grains(reverb);
-        r->mix.reverb_amount = reverb ? 0.6f : 0.0f;
-        // At noon without the filter, so SIZE is not randomized either way.
-        r->parameters.size.attenuverter = on ? -0.6f : 0.0f;
-        r->density.base = 0.0f;
-        r->manual = manual;
-        r->Run(8000);
-        for (int delay = 1; delay >= 0; --delay) {
-          Steps steps(r);
-          r->delay_requested = delay;
-          r->parameters.size.base = delay && !manual ? 1.0f : 0.5f;
-          steps.Run(r, 14000);
-          steps.Finish(r);
-          event[on][delay] = steps.event;
-          settled[on][delay] = steps.settled;
-          if (on && delay) {
-            CHECK(r->processor.delay_mode_transition_ > 0.0f);
-            CHECK(r->processor.bandwidth_filter_.bypassed());
-          }
-        }
-        delete r;
-      }
-      for (int delay = 0; delay < 2; ++delay) {
-        for (int on = 1; on < 3; ++on) {
-          char name[64];
-          snprintf(name, sizeof(name), "%s %s%s, value %d",
-              manual ? "manual delay" : "delay", delay ? "entry" : "exit",
-              reverb ? ", reverb on grains" : "", on);
-          CheckSteps(name, event[on][delay],
-              std::max(event[0][delay], std::max(settled[0][delay], dry)));
+    float event[2][2];
+    float settled[2][2];
+    for (int on = 0; on < 2; ++on) {
+      Rig* r = new Rig;
+      r->processor.set_bandwidth(on);
+      r->processor.set_reverb_on_grains(reverb);
+      r->mix.reverb_amount = reverb ? 0.6f : 0.0f;
+      // At noon without the filter, so SIZE is not randomized either way.
+      r->parameters.size.attenuverter = on ? -0.6f : 0.0f;
+      r->density.base = 0.0f;
+      r->Run(8000);
+      for (int delay = 1; delay >= 0; --delay) {
+        Steps steps(r);
+        r->parameters.size.base = delay ? 1.0f : 0.5f;
+        steps.Run(r, 14000);
+        steps.Finish(r);
+        event[on][delay] = steps.event;
+        settled[on][delay] = steps.settled;
+        if (on && delay) {
+          CHECK(r->processor.delay_mode_transition_ > 0.0f);
+          CHECK(r->processor.bandwidth_filter_.bypassed());
         }
       }
+      delete r;
+    }
+    for (int delay = 0; delay < 2; ++delay) {
+      char name[64];
+      snprintf(name, sizeof(name), "delay %s%s", delay ? "entry" : "exit",
+          reverb ? ", reverb on grains" : "");
+      CheckSteps(name, event[1][delay],
+          std::max(event[0][delay], std::max(settled[0][delay], dry)));
     }
   }
 }
@@ -613,7 +598,6 @@ void TestBandwidthSpectral() {
     for (int mono = 0; mono < 2; ++mono) {
       const uint32_t off = SpectralHash(0, media, mono);
       CHECK(SpectralHash(1, media, mono) == off);
-      CHECK(SpectralHash(2, media, mono) == off);
     }
   }
 }
@@ -641,83 +625,29 @@ void TestBandwidthFrozen() {
   const float off = FrozenRms(0);
   CHECK(off > 0.01f);
   CHECK(FrozenRms(1) < 0.1f * off);
-  CHECK(FrozenRms(2) < 0.1f * off);
 }
 
-// What was recorded with the knob fully CCW, played frozen with it centred.
-float RecordedRms(int value, int resonator) {
-  Rig* r = new Rig;
-  r->processor.set_bandwidth(value);
-  r->processor.set_resonator(resonator);
-  r->frequency = 6000.0f;
-  r->parameters.size.attenuverter = -1.0f;
-  r->Run(8000);
-  r->frozen = true;
-  r->amplitude = 0.0f;
-  r->parameters.size.attenuverter = 0.0f;
-  r->Run(4000);
-  const std::vector<FloatFrame> audio = r->Capture(4000);
-  double energy = 0.0;
-  for (size_t i = 0; i < audio.size(); ++i) {
-    energy += audio[i].l * audio[i].l;
+// With SIZE CV patched the attenurandomizer is stock again, both ways.
+void TestBandwidthSizeCv() {
+  test_checker.Start("TestBandwidthSizeCv");
+  uint32_t hashes[2][3];
+  for (int on = 0; on < 2; ++on) {
+    for (int side = -1; side <= 1; ++side) {
+      Rig* r = new Rig;
+      r->processor.set_bandwidth(on);
+      r->parameters.size.has_cv = true;
+      r->parameters.size.cv = 0.3f;
+      r->parameters.size.attenuverter = 0.8f * side;
+      hashes[on][side + 1] = Hash(2166136261u, r->Capture(6000));
+      delete r;
+    }
   }
-  delete r;
-  return sqrt(energy / audio.size());
-}
-
-uint32_t DryHash(int value) {
-  Rig* r = new Rig;
-  r->processor.set_bandwidth(value);
-  r->frequency = 6000.0f;
-  r->mix.dry_wet = 0.0f;
-  r->parameters.size.attenuverter = -1.0f;
-  const uint32_t hash = Hash(2166136261u, r->Capture(3000));
-  delete r;
-  return hash;
-}
-
-void TestBandwidthInput() {
-  test_checker.Start("TestBandwidthInput");
-  // Also through the resonator, before the buffer and in the feedback.
-  const int placements[] = { 0, RESONATOR_BEFORE_BUFFER, RESONATOR_FEEDBACK };
   for (int i = 0; i < 3; ++i) {
-    const float grains = RecordedRms(1, placements[i]);
-    const float input = RecordedRms(2, placements[i]);
-    printf("placement %d recorded rms %.5f, filtered %.5f\n",
-        placements[i], grains, input);
-    CHECK(grains > 0.001f);
-    CHECK(input < 0.1f * grains);
+    CHECK(hashes[1][i] == hashes[0][i]);
   }
-  CHECK(DryHash(2) == DryHash(0));
-
-  // The input filter is in exact bypass in the last block of grains before
-  // delay mode, and opens again from there on the way back.
-  Rig* r = BandwidthRig(-1.0f);
-  r->processor.set_bandwidth(2);
-  r->Run(4000);
-  BandwidthFilter& filter = r->processor.input_bandwidth_filter_;
-  CHECK(filter.offset_ == -0.5f);
-  r->parameters.size.base = 1.0f;
-  int blocks = 0;
-  while (r->processor.delay_mode_transition_ <= 0.0f && blocks < 8000) {
-    r->Run(1);
-    ++blocks;
-  }
-  CHECK(r->processor.delay_mode_transition_ > 0.0f);
-  CHECK(filter.bypassed());
-  r->parameters.size.base = 0.5f;
-  while (r->processor.delay_mode_transition_ > 0.0f && blocks < 16000) {
-    r->Run(1);
-    ++blocks;
-  }
-  r->Run(1);
-  CHECK(filter.offset_ > -0.011f);
-  r->Run(4000);
-  CHECK(filter.offset_ == -0.5f);
-  r->parameters.size.has_cv = true;
-  r->Run(101);
-  CHECK(filter.bypassed());
-  delete r;
+  // The knob is doing something: CV amount one way, randomness the other.
+  CHECK(hashes[1][0] != hashes[1][1]);
+  CHECK(hashes[1][2] != hashes[1][1]);
 }
 
 #endif  // BANDWIDTH_GOLDEN_CAPTURE
@@ -735,7 +665,7 @@ int main(int argc, char** argv) {
     { "TestBandwidthKnob", TestBandwidthKnob },
     { "TestBandwidthSpectral", TestBandwidthSpectral },
     { "TestBandwidthFrozen", TestBandwidthFrozen },
-    { "TestBandwidthInput", TestBandwidthInput },
+    { "TestBandwidthSizeCv", TestBandwidthSizeCv },
 #endif  // BANDWIDTH_GOLDEN_CAPTURE
   };
   const int result = RunHostTests(argc, argv, tests,

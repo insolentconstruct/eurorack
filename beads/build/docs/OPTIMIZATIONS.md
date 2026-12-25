@@ -218,7 +218,7 @@ fewer). The options block is larger by the
 inlined filters. With **Grains
 too** and the knob at noon a filter returns before any per-sample work; a
 steady block still runs 308 more instructions than stock when it is the only
-option (441 with **Grains and input**), as any option switches to the options
+option, as any option switches to the options
 block. Cycles and stack are not
 measured ([TESTING.md](TESTING.md#grain-bandwidth-timing-not-yet-measured)).
 

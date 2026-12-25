@@ -347,9 +347,8 @@ void Processor::SetFeedbackCutoff(bool low) {
 #ifdef BEADS_EXTENDED_REVERB
 void Processor::ProcessWithOptionsCharacter(
 #else
-void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
+void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
 #endif  // BEADS_EXTENDED_REVERB
-    bool manual_delay, bool delay_requested,
     SeedButtonState seed_button_state,
     const stmlib::GateFlags* seed_input,
     const bool* freeze,
@@ -396,9 +395,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
   const float threshold = delay_mode ? 0.98f : 0.99f;
   const float direction = !spectral_ && delay_mode_ != DELAY_MODE_NEVER &&
       parameters.size.base > threshold ? 1.0f : -1.0f;
-  const float transition_direction = manual_delay
-      ? (!spectral_ && delay_requested ? 1.0f : -1.0f) : direction;
-  delay_mode_transition_ += transition_direction * float(size) / sr;
+  delay_mode_transition_ += direction * float(size) / sr;
 
   CONSTRAIN(delay_mode_transition_,
             -kDelayModeTransitionTime,
@@ -413,7 +410,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
 
   // Tap gains at the start of the block, for the unity notch.
   const bool unity = (options_ & OPTION_FLAG_UNITY_FEEDBACK) && delay_mode;
-  const bool synchronized = seed_button_state < SEED_BUTTON_STATE_IGNORE &&
+  const bool synchronized = seed_button_state != SEED_BUTTON_STATE_IGNORE &&
       (seed_button_state != SEED_BUTTON_STATE_LOCKED || seed_input);
   const float tap_gain = unity
       ? delay_controller_.tap_gain(synchronized)
@@ -422,7 +419,8 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     // Bandwidth restarts from bypass when the grains come back.
     bandwidth_filter_.Reset();
     trigger_generator_.EndClockTracking();
-    const bool free_running = seed_button_state >= SEED_BUTTON_STATE_IGNORE;
+    trigger_generator_.DropGate();
+    const bool free_running = seed_button_state == SEED_BUTTON_STATE_IGNORE;
     if (options_ & OPTION_FLAG_DELAY_CROSSFADE) {
       delay_controller_.RenderCrossfade(
           free_running ? SEED_BUTTON_STATE_LOCKED : seed_button_state,
@@ -459,8 +457,8 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
         (1.0f - expo_fm_amount) * density.cv,
         expo_fm_amount * density.cv,
         triggers,
-        size);
-    AddAttackTrigger(triggers);
+        size,
+        attack_trigger_);
     for (size_t i = 0; i < size; ++i) {
       gate_out[i] = triggers[i].gate;
     }
@@ -497,26 +495,14 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
         (seed || attack_trigger_ || AttackOnset());
     FloatFrame resonated[resonator ? size : 1];
     const FloatFrame* recorded = in;
-    // Ahead of the recording and the resonator; the dry signal is not filtered.
-    // dry_signal holds the copy: it is free until the grains have read it.
-    if (filtering && (options_ & OPTION_FLAG_INPUT_BANDWIDTH)) {
-      // Exact bypass 1 ms before delay mode, so the recording has no step.
-      const float limit = std::max(
-          -kBandwidthSlewRate * (delay_mode_transition_ + 0.001f), 0.0f);
-      float target = bandwidth;
-      CONSTRAIN(target, -limit, limit);
-      copy(&in[0], &in[size], &dry_signal[0]);
-      input_bandwidth_filter_.Process(target, sr, dry_signal, size);
-      recorded = dry_signal;
-    }
     if (resonator && !resonator_before_bloom &&
         (options_ & OPTION_FLAG_RESONATOR_INPUT)) {
       // Both flags: in the feedback.
       if (options_ & OPTION_FLAG_RESONATOR_GRAINS) {
         loop_feedback = RecordResonance(
-            loop_feedback, delay_mode, recorded, resonated, size);
+            loop_feedback, delay_mode, in, resonated, size);
       } else {
-        copy(&recorded[0], &recorded[size], &resonated[0]);
+        copy(&in[0], &in[size], &resonated[0]);
         ProcessResonator(parameters.pitch, strike, resonated, size);
       }
       recorded = resonated;
@@ -601,6 +587,9 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
       ? dry_wet
       : dry_wet * (2.0f - dry_wet);
   const float wet = wet_law * post_gain_wet * wet_fade;
+  const float reverb_amount = spectral_
+      ? spectral_processor_.ReverbSend(mix_parameters.reverb_amount, feedback)
+      : mix_parameters.reverb_amount;
   if (send || (options_ & OPTION_FLAG_REVERB_ON_GRAINS)) {
     // Clouds' order: the reverb returns with the grains.
     pre_reverb_limiter_.Process(out, size);
@@ -610,7 +599,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
           parameters.pitch, strike, out, size, kBloomResonatorModes);
     }
 #endif  // BEADS_EXTENDED_REVERB
-    BEADS_DECAY_RENDER(ProcessReverb)(mix_parameters.reverb_amount, out, size);
+    BEADS_DECAY_RENDER(ProcessReverb)(reverb_amount, out, size);
     MixDryWet(dry_signal, dry, wet, out, size);
   } else {
     MixDryWet(dry_signal, dry, wet, out, size);
@@ -621,7 +610,7 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
           parameters.pitch, strike, out, size, kBloomResonatorModes);
     }
 #endif  // BEADS_EXTENDED_REVERB
-    BEADS_DECAY_RENDER(ProcessReverb)(mix_parameters.reverb_amount, out, size);
+    BEADS_DECAY_RENDER(ProcessReverb)(reverb_amount, out, size);
   }
 
   output_limiter_.ProcessOutput(out, size, output_limiter_mode_, sr);
@@ -632,15 +621,18 @@ void Processor::BEADS_DECAY_RENDER(ProcessOptions)(
     }
     for (size_t i = 0; i < size; ++i) {
       out[i].l = (out[i].l + out[i].r) * 0.5f;
-      out[i].r = gate_out[i] ? -0.8f : 0.0f;
+      out[i].r = trigger_generator_.StretchGate(
+          grain_triggers && grain_triggers[i].added, gate_out[i])
+          ? -0.8f : 0.0f;
     }
+  } else {
+    trigger_generator_.DropGate();
   }
 }
 
 #if !defined(BEADS_FIXED_REVERB_DECAY) && !defined(BEADS_EXTENDED_REVERB)
 void Processor::ResetBandwidth() {
   bandwidth_filter_.Reset();
-  input_bandwidth_filter_.Reset();
 }
 
 void Processor::set_output_division(int division) {
@@ -669,39 +661,6 @@ void Processor::DivideOutput(
 }
 #endif  // BEADS_FIXED_REVERB_DECAY || BEADS_EXTENDED_REVERB
 
-#ifndef BEADS_EXTENDED_REVERB
-void Processor::BEADS_DECAY_RENDER(ProcessWithOptions)(
-    SeedButtonState seed_button_state,
-    const stmlib::GateFlags* seed_input,
-    const bool* freeze,
-    const ModulatedParameter& density,
-    const Parameters& parameters,
-    const MixParameters& mix_parameters,
-    const FloatFrame* in,
-    FloatFrame* out,
-    size_t size) {
-  BEADS_DECAY_RENDER(ProcessOptions)(false, false, seed_button_state,
-      seed_input, freeze, density, parameters, mix_parameters, in, out, size);
-}
-
-void Processor::BEADS_DECAY_RENDER(ProcessManualDelayWithOptions)(
-    bool delay_requested,
-    SeedButtonState seed_button_state,
-    const stmlib::GateFlags* seed_input,
-    const bool* freeze,
-    const ModulatedParameter& density,
-    const Parameters& parameters,
-    const MixParameters& mix_parameters,
-    const FloatFrame* in,
-    FloatFrame* out,
-    size_t size) {
-  BEADS_DECAY_RENDER(ProcessOptions)(true, delay_requested,
-      seed_button_state, seed_input, freeze, density, parameters,
-      mix_parameters, in, out, size);
-}
-
-#endif  // BEADS_EXTENDED_REVERB
-
 #if !defined(BEADS_FIXED_REVERB_DECAY) && !defined(BEADS_EXTENDED_REVERB)
 void Processor::MixDryWet(
     const FloatFrame* dry_signal,
@@ -725,7 +684,8 @@ void Processor::MixDryWet(
 void Processor::BEADS_DECAY_RENDER(ProcessReverb)(
     float reverb, FloatFrame* out, size_t size) {
   const bool caveman = media_ != MEDIA_DIGITAL;
-  reverb_.set_mix(reverb * reverb * 0.9f);
+  const float last_time = reverb_.time();
+  reverb_.set_mix(reverb * reverb * 0.9f, reverb * reverb);
 #ifndef BEADS_FIXED_REVERB_DECAY
   const float reverb_time = reverb * reverb * reverb;
 #endif  // BEADS_FIXED_REVERB_DECAY
@@ -743,6 +703,20 @@ void Processor::BEADS_DECAY_RENDER(ProcessReverb)(
 #endif  // BEADS_FIXED_REVERB_DECAY
   reverb_.set_lp(
       caveman ? 0.4f : (media_ == MEDIA_VINTAGE_DIGITAL ? 0.75f : 0.6f));
+  // Spectral ramps the decay over the block, so no move of REVERB or of the
+  // frozen FEEDBACK steps it.
+  if (spectral_) {
+#ifdef BEADS_EXTENDED_REVERB
+    reverb_.RampCharacter(reverb_character_, last_time, out, size);
+#else
+    if (clouds_style_) {
+      reverb_.RampClouds(last_time, out, size);
+    } else {
+      reverb_.Ramp(last_time, out, size);
+    }
+#endif  // BEADS_EXTENDED_REVERB
+    return;
+  }
 #ifdef BEADS_EXTENDED_REVERB
   reverb_.RenderCharacter(reverb_character_, out, size);
 #else

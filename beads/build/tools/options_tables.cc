@@ -97,6 +97,11 @@ const char* const kOptionNames[] = {
   "Reverb decay",
   "TIME CV range",
   "Bandwidth",
+  "Reserved",
+  "Reserved",
+  "Reverb full wet",
+  "Reserved",
+  "Voice into grains",
 };
 const char* const kOptionKnobNames[] = { "FEEDBACK", "DRY/WET", "REVERB" };
 // Each indicated page value, in page order.

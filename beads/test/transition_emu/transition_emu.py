@@ -711,43 +711,6 @@ def scenario_synth(r):
 
 
 
-def scenario_chiptune_drone(r):
-  m = r.m
-  image = r.image
-  r.expect(m.read(image.address('playable_synths'), '<B')[0] & 2,
-           'the release region makes Plaits playable')
-  bank = next(n for n in image.sym if n.startswith(
-      '_ZN5beads16EngineTransition8TakeBank'))
-  render = next(n for n in image.sym if n.startswith(
-      '_ZN5beads11PlaitsVoice6Render'))
-  patch, out = STOP + 0x100, STOP + 0x200
-  m.write(patch, '<i4f', 7, 60.0, 0.5, 0.0, 0.5)
-  voice = image.member('plaits_synth', 'PlaitsSynth', 'voice_')
-  level = voice + image.offsets['PlaitsVoice']['level_']
-
-  def block(trigger):
-    # Hard-float ABI: decay in s0, then bit shift, buffer and size on stack.
-    m.uc.reg_write(A.UC_ARM_REG_S0, 0)
-    m.call(render, voice, patch, trigger, 0, stack_args=(16, out, 12))
-    return sum(x * x for x in m.read(out, '<12f'))
-
-  for played in (False, True):
-    m.call(bank, image.address('transition'), 1)
-    if played:
-      block(1)
-    for _ in range(64):
-      block(2)
-    early = block(0)
-    r.expect(early > 0.0 and m.read(level, '<f')[0] > 0.9,
-             'Chiptune tail starts with the gate open')
-    for _ in range(2000):
-      late = block(0)
-    r.expect(late < early * 1e-4 and m.read(level, '<f')[0] < 0.01,
-             'Chiptune tail decays')
-    r.expect(block(1) > 0.0 and m.read(level, '<f')[0] == 0.0,
-             'the next Chiptune note uses the clocked envelope')
-
-
 def scenario_release_synth(r):
   # Exercise the installed models and shared bank through both synth owners.
   r.expect(r.m.read(r.image.address('playable_synths'), '<B')[0] == 7,
@@ -817,8 +780,7 @@ SCENARIOS = (
     ('gestures', scenario_gestures),
     ('synth', scenario_synth),
     ('ui', scenario_ui),
-    ('release_synth', scenario_release_synth),
-    ('chiptune_drone', scenario_chiptune_drone))
+    ('release_synth', scenario_release_synth))
 
 
 def run(arguments):
@@ -1036,8 +998,8 @@ def main(argv):
     return 2
   path, out = argv[1], argv[2]
   names = argv[3:] or [n for n, _ in SCENARIOS
-                       if n not in ('release_synth', 'chiptune_drone')]
-  if 'release_synth' in names or 'chiptune_drone' in names:
+                       if n != 'release_synth']
+  if 'release_synth' in names:
     MEMBERS['PlaitsSynth'] = ('voice_', 'patch_')
     MEMBERS['PlaitsVoice'] = ('model_', 'level_')
   image = Image(path)

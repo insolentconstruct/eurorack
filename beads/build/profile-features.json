@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "manifest_sha256": "f895dfc653a5eaf071d61e72a2add2638be73811554ebedf705e4b9d7ee6dfe7",
+  "manifest_sha256": "d49acfaa1ad0307e88a56e7535450f96fee9aa267e4126d3c789144abcc91bff",
   "record_version": 1,
   "features": [
     {
@@ -1842,8 +1842,7 @@
       "name": "Bandwidth",
       "values": [
         "Delay only (stock)",
-        "Grains too",
-        "Grains and input"
+        "Grains too"
       ],
       "states": [
         "Off",
@@ -1857,6 +1856,50 @@
       "default": 0,
       "factory": null,
       "touches_synth": false,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 59,
+      "name": "Reverb full wet",
+      "values": [
+        "Stock",
+        "Full wet"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": true,
+      "cpu_cost": null,
+      "saved": null
+    },
+    {
+      "id": 61,
+      "name": "Voice into grains",
+      "values": [
+        "Off",
+        "One Plaits voice"
+      ],
+      "states": [
+        "Off",
+        "Fixed"
+      ],
+      "page_slots": [],
+      "amount_slots": [],
+      "actions": [],
+      "stateless": false,
+      "default_state": "Off",
+      "default": 0,
+      "factory": null,
+      "touches_synth": true,
       "cpu_cost": null,
       "saved": null
     }

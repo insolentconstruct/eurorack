@@ -76,6 +76,20 @@ class SpectralProcessor {
       FloatFrame* out,
       size_t size);
 
+  // As Clouds: while frozen, FEEDBACK raises the reverb send.
+  // Once per block. The boost fades with FREEZE.
+  inline float ReverbSend(float reverb, float feedback) {
+    ONE_POLE(frozen_send_, feedback * (2.0f - feedback) * freeze_lp_, 0.01f);
+    reverb += frozen_send_;
+    CONSTRAIN(reverb, 0.0f, 1.0f);
+    return reverb;
+  }
+
+  // Ends a fade that no audio has run.
+  inline void EndFreezeFade() {
+    freeze_lp_ = frozen_send_ = 0.0f;
+  }
+
   // Main loop: computes the frames queued by Process.
   inline void Buffer() {
     phase_vocoder_.Buffer();
@@ -122,6 +136,7 @@ class SpectralProcessor {
   stmlib::SampleRateConverter<stmlib::SRC_UP, 2, 48> src_up_[2];
   // Last, so the members above keep their offsets.
   PitchQuantizer pitch_quantizer_;
+  float frozen_send_;
 
   DISALLOW_COPY_AND_ASSIGN(SpectralProcessor);
 };

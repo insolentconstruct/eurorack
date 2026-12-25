@@ -12,9 +12,9 @@ Features marked **Hygrostat** have no control on the standard release: you choos
 |---|---|
 | **Grains** | [Pitch scale](#pitch-scale) · [Random pitch steps](#random-pitch-steps) · [Attacks](#attacks) · [Stereo width](#stereo-width) · [Diffusion](#diffusion) · [Monophonic grains](#monophonic-grains) · [Buffer trim](#buffer-trim) · [Frozen feedback](#frozen-feedback) |
 | **Triggers and CV** | [SEED latch](#seed-latch) · [SEED at power-on](#seed-at-power-on) · [TIME modulation](#time-modulation) · [TIME CV range](#time-cv-range) · [PITCH knob](#pitch-knob) · [Grain trigger output](#grain-trigger-output) |
-| **Delay** | [Delay mode](#delay-mode) · [Manual delay](#manual-delay-toggle) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
-| **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#synth-and-rings-polyphony) |
-| **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb input](#reverb-input) |
+| **Delay** | [Delay mode](#delay-mode) · [Delay time](#delay-time) · [Delay feedback](#delay-feedback) · [SEED latch fade](#delay-seed-latch-fade) |
+| **Other engines** | [Processor](#processor) · [Synth](#synth) · [Plaits banks](#plaits-bank) · [Rings](#rings) |
+| **Resonator and reverb** | [Resonator](#resonator) · [Reverb character](#reverb-character) · [Reverb decay](#reverb-decay) · [Reverb full wet](#reverb-full-wet) · [Reverb input](#reverb-input) |
 | **Levels** | [Mix law](#mix-law) · [Limiter](#limiter) · [Input gain](#input-gain) · [Synth output level](#synth-output-level) |
 | **Panel** | [Options pages](#options-pages) · [[A] gestures](#a-gestures-in-profiles) · [Start in quality](#start-in-quality) · [LEDs](#leds) |
 
@@ -30,7 +30,7 @@ Your choices are saved about a second after you stop turning.
 
 ### Options page preview
 
-When a page opens, **[A]** shows the stored value of each knob in turn. **Hygrostat** can skip this and show only the first one.
+When a page opens, **[A]** shows the stored value of each knob in turn, about two seconds each, with that knob's mix LED lit steady. The pulsing LEDs name the page; if in doubt, wait for the steady one to go out. **Hygrostat** can skip this and show only the first one.
 
 ### Options page on opening
 
@@ -48,7 +48,7 @@ The pages stay open until you close them. **Hygrostat** can close them after 5, 
 
 *Page 1, FEEDBACK*
 
-Snaps the pitch of each new grain to a scale, after **PITCH**, its CV and any randomness have been added up. Choose **Chromatic**, or **Scale** and tap **SEED** to step through eight of them.
+Snaps the pitch of each new grain to a scale, after **PITCH**, its CV and any randomness have been added up. Choose **Off**, **Chromatic**, or **Scale** and tap **SEED** to step through eight of them.
 
 Plaits, Rings, Spectral and the resonator follow the scale too. The wavetable synth's continuous oscillator and the delay don't. **Hygrostat** lets you write your own scales.
 
@@ -59,7 +59,7 @@ Plaits, Rings, Spectral and the resonator follow the scale too. The wavetable sy
 Changes what the **PITCH** attenurandomizer does when turned CCW.
 
 * **Fifths and octaves** picks random pitches from the fifths and octaves around the **PITCH** setting.
-* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW.
+* **Recent notes** picks from the last notes sent to the **PITCH** CV input: just the newest near 12 o'clock, up to the last eight fully CCW. The list empties when you leave Recent notes, unplug **PITCH** or the synth starts. While Oliverb is active the list is kept, even if you unplug **PITCH** and plug it back before leaving.
 
 > Patch a slow sequence into **PITCH** and choose Recent notes: the grains play chords made of the notes you've just heard.
 
@@ -133,6 +133,10 @@ What a cable in the **SEED** input does while **SEED** is latched.
 * **Sync** plays a grain at each pulse, and restarts the grain clock from there.
 * **Add** runs freely, plus one extra grain at each pulse.
 
+In delay mode there are no grains: **Off**, **Sync** and **Add** all take the delay time from the clock, with **DENSITY** dividing or multiplying it. Only **Ignore** leaves the delay time on **DENSITY**.
+
+With OUT R set to gates, in Granular, Spectral and the synths, a gate for a grain added by Sync or Add that passes the OUT R divider lasts at least 1 ms, unless a mode change cuts it short.
+
 ### SEED at power-on
 
 **Hygrostat.** **Unlatched** starts with **SEED** off, so grains wait for a press, a gate or a hit (see [Attacks](#attacks)).
@@ -149,7 +153,7 @@ What a cable in the **SEED** input does while **SEED** is latched.
 
 **Hygrostat.** Granular only, also while frozen ([#413](https://github.com/insolentconstruct/eurorack/issues/413)). **Grains too** brings delay mode's bandwidth control to the grains: with nothing patched into **SIZE** CV, the **SIZE** attenurandomizer is a filter on them: a low-pass to the left (down to 184 Hz), a high-pass to the right (up to 2.9 kHz), off from about 27% to 73% of the knob's travel. There is no resonance. With it, the knob no longer randomizes SIZE, nor the pan that goes with it. Delay mode keeps its own filter; on the way into it and back, the filter on the grains opens and closes with the mode fade. The stock choice is **Delay only**.
 
-**Grains and input** also puts the filter on the input, ahead of the recording ([#142](https://github.com/insolentconstruct/eurorack/issues/142)), with the same knob. What is recorded keeps its tone, so new grains are filtered twice: once on the way in and once on the way out, a steeper slope. The dry signal is not filtered. In delay mode new input is recorded unfiltered, and audio recorded in Granular keeps its tone. **FEEDBACK** works as stock.
+**The tradeoff:** while nothing is patched into **SIZE** CV, the **SIZE** attenurandomizer is only the filter and stops randomizing **SIZE** and pan. Patch a cable into **SIZE** CV and the knob does its usual job again (CV amount one way, CV-controlled randomness the other), with no filter.
 
 ### PITCH knob
 
@@ -170,10 +174,6 @@ What a cable in the **SEED** input does while **SEED** is latched.
 * **Auto** turns Beads into a delay when **SIZE** is fully CW, as on a stock Beads.
 * **Disabled** keeps playing grains there.
 * **Wide/smooth filter** is Auto with a gentler delay filter, and a wide neutral zone around 12 o'clock on the **SIZE** attenurandomizer.
-
-### Manual delay toggle
-
-**Hygrostat.** Switches between grains and delay with a button gesture instead of the **SIZE** knob, which then only sets the grain size. Beads always starts with grains.
 
 ### Delay time
 
@@ -202,7 +202,7 @@ Replaces the grains with another effect. The change happens when you close the p
 * **Oliverb** is the pitch-shifting reverb from the Parasites firmware for Clouds.
 * **Abyss** is a deep, shimmering reverb. It has [its own page](ABYSS.md).
 
-Switching between Granular and Spectral clears the recording.
+Switching to Abyss, or between Granular and Spectral, clears the recording. Returning from Oliverb with a different quality or channel count can clear the recording, and so can leaving Oliverb for a different processor than the one you entered it from.
 
 | Control | Spectral | Oliverb |
 |---|---|---|
@@ -211,9 +211,9 @@ Switching between Granular and Spectral clears the recording.
 | **PITCH** | Shifts it | Shifts each repeat, up to two octaves either way |
 | **SHAPE** | Quantizes it | Damping, from low-pass to high-pass |
 | **DENSITY** | How often it's renewed | Decay. High settings can ring on by themselves |
-| **FEEDBACK** | Feedback | Modulation rate |
+| **FEEDBACK** | Feedback. While frozen, more reverb | Modulation rate |
 | **REVERB** | Reverb | Modulation depth |
-| **SEED** | Hold it for glitches | Nothing |
+| **SEED** | Hold it, or send a gate, for glitches | Nothing |
 | **FREEZE** | Holds the spectrum | Holds the reverb |
 
 * * *
@@ -251,6 +251,24 @@ The [Plaits manual](https://pichenettes.github.io/mutable-instruments-documentat
 
 **Hygrostat** lets you build your own banks, with extra models, and choose the one it starts with.
 
+### Rings
+
+While Rings plays, **FEEDBACK** picks one of twelve models. Triggers strum it. With nothing patched in **SEED** and a cable in the **PITCH** CV input, pitch steps strum it too. Small pitch steps and very fast triggers may not strum.
+
+| Knob | Controls |
+|---|---|
+| **TIME** | STRUCTURE |
+| **SIZE** | BRIGHTNESS |
+| **SHAPE** | POSITION |
+| **DRY/WET** | DAMPING |
+
+**FREEZE** holds the longest decay. In the string synth, notes keep sounding while FREEZE is held, and after release they keep sounding if **DRY/WET** is near fully CW. You can still strum. From fully CCW to fully CW, **FEEDBACK** selects:
+
+* **Resonator:** modal, sympathetic strings, inharmonic string, FM voice, quantized sympathetic strings, string and reverb.
+* **String synth,** with its effect: formant, chorus, reverb, second formant, ensemble, second reverb.
+
+The [Rings manual](https://pichenettes.github.io/mutable-instruments-documentation/modules/rings/manual/) describes the controls. The number of voices is saved.
+
 ### Synth and Rings polyphony
 
 While Rings plays, hold **[A]** and press **FREEZE** to choose one, two or four voices: green, yellow or red.
@@ -264,6 +282,18 @@ While Rings plays, hold **[A]** and press **FREEZE** to choose one, two or four 
 **Hygrostat.** Turns the synths down to a half, a quarter or an eighth, to match the rest of your patch.
 
 * * *
+
+### Voice into grains
+
+A prototype, off unless a Hygrostat profile turns it on; its CPU use has not been measured on a module yet. With **Synth** on Plaits and no input, one Plaits voice (waveshaping) is normalled into the input, and the grains record and play it in mono Sunny tape (21 s). The six voices do not play.
+
+* **SHAPE** (knob, CV, attenurandomizer) is the voice's **TIMBRE**. With nothing at SHAPE CV, the attenurandomizer lets it wander. The grains keep one smooth envelope.
+* **PITCH** (knob and CV, 1 V/octave) is the voice's root. Its attenurandomizer scatters the grains' pitch. At the very top, from 12 kHz, the pitch holds, as on Plaits.
+* **TIME**, **SIZE**, **DENSITY**, **FEEDBACK**, **DRY/WET**, **REVERB**, **SEED** and **FREEZE** work as for the grains. The dry signal is the voice, which plays on whatever SEED does.
+* Tapping **[A]** flashes red: your quality returns with the input. Nothing is autosaved, and the tape is cleared when the voice stops.
+* Holding **[A]** and turning **FEEDBACK** still sets the [input gain](#input-gain), heard once an input is patched.
+* The input level LED breathes and **[A]** shows Sunny tape's colour.
+* [Attacks](#attacks) finds no hits in the voice: **Snap** and **Snap and trigger** do nothing. [Recent notes](#random-pitch-steps) keeps no notes while it plays, so counter-clockwise **PITCH** scatters freely, as with no PITCH CV patched.
 
 ## Resonator
 
@@ -282,7 +312,7 @@ Adds the resonator from Rings to the grains or the delay. **PITCH** tunes it, an
 
 **REVERB** sets how long it rings, from about half a second to over half a minute.
 
-The assignable CV input can control the ring time: tap **[M]** until the FEEDBACK and REVERB LEDs pulse together. **Hygrostat** can also set the resonator's structure, brightness, damping, position and amount to exact values.
+The assignable CV input can control the ring time: tap **[M]** until the FEEDBACK and REVERB LEDs pulse together. This choice isn't saved: it is gone after power-off. **Hygrostat** can also set the resonator's structure, brightness, damping, position and amount to exact values.
 
 * * *
 
@@ -302,6 +332,10 @@ Changing it clears the reverb tail.
 ### Reverb decay
 
 **Hygrostat.** **REVERB** normally sets both the amount and the length of the reverb. **Short**, **Medium** and **Long** fix the length, so you can have a long tail at a low level, or the reverse.
+
+### Reverb full wet
+
+**Hygrostat.** At maximum, **REVERB** normally leaves a little of the dry signal. **Full wet** removes it, in every reverb character and in the synths. The decay doesn't change. It has no effect in [Oliverb or Abyss](#processor), which don't use this reverb mix. **Full wet** doesn't remove the dry signal where it joins after the reverb. With [Reverb input](#reverb-input) on **Grains**, **DRY/WET** sets how much of it you hear. With [Mix law](#mix-law) on **Send** (granular only), it stays at full level, and **DRY/WET** sets how loud each new grain is.
 
 ### Reverb input
 
@@ -326,7 +360,7 @@ Changing it clears the reverb tail.
 
 ### Input gain
 
-Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads. With a cable in an audio input, hold **[A]** alone to go back to automatic.
+Hold **[A]** and turn **FEEDBACK** to set the gain by hand, as on a stock Beads. With a cable in an audio input, hold **[A]** alone for a second and a half and release it to go back to automatic. A shorter press changes the quality.
 
 **Hygrostat** can let the manual gain go below unity, down to silence. **[A]** is green at unity.
 

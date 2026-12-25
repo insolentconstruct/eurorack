@@ -282,9 +282,12 @@ void BackgroundBufferBackup::WriteBlock() {
     }
     crc_ = crc32(crc_, &buffer[0], kFlashWordSize);
     write_offset_ += kFlashWordSize;
-    remaining_bytes_ -= kFlashWordSize;
     
-    if (!remaining_bytes_) {
+    // The last word stays counted until the backup is checked and committed,
+    // so busy() holds until then.
+    if (remaining_bytes_ > kFlashWordSize) {
+      remaining_bytes_ -= kFlashWordSize;
+    } else {
       // The header goes last, once all the audio is in.
       BufferBackupHeader header;
       header.tag = kFreezeTag;
@@ -314,11 +317,17 @@ void BackgroundBufferBackup::WriteBlock() {
         ScheduleRetry();
         return;
       }
-      saved_trimmed_frames_ = header.trimmed_frames;
-      // The buffer is complete; only the frozen flag still needs saving.
-      commit_pending_ = true;
-      retry_count_ = 0;
-      CommitSave();
+      // A word can program without an error and still read back wrong. No
+      // retry, which would erase again: the next freeze saves.
+      if (Flash::Read(Sector<8>::start, &header, sizeof(header)) &&
+          Valid(header)) {
+        saved_trimmed_frames_ = header.trimmed_frames;
+        // The buffer is complete; only the frozen flag still needs saving.
+        commit_pending_ = true;
+        retry_count_ = 0;
+        CommitSave();
+      }
+      remaining_bytes_ = 0;
     }
   }
 }
