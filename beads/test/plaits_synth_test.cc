@@ -443,15 +443,57 @@ void TestOlderVoicesTakeTurns() {
     CHECK(followed >= block);
     CHECK(followed <= block + 1);
   }
-  // At rest, and below the threshold, the older voices are left alone.
+  // Below the threshold nothing is written, the newest voice included.
   const int older = (synth.active_voice_ + 1) % kNumPlaitsVoices;
   c.p.size.base = 0.801f;
   Settle(c, out);
   CHECK(Near(synth.patch_[older].timbre, 0.8f));
-  CHECK(Near(synth.patch_[synth.active_voice_].timbre, 0.801f));
+  CHECK(Near(synth.patch_[synth.active_voice_].timbre, 0.8f));
   c.p.size.base = 0.81f;
   Settle(c, out);
   CHECK(Near(synth.patch_[older].timbre, 0.81f));
+  // A sweep slower than the threshold still arrives: it is measured from the
+  // last value followed.
+  for (int step = 1; step <= 180; ++step) {
+    c.p.size.base = 0.81f + 0.0005f * step;
+    Block(c, out);
+  }
+  Settle(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(fabsf(synth.patch_[v].timbre - 0.9f) <= 0.0026f);
+  }
+}
+
+// An older note of a costly model holds its controls; the
+// newest follows, and so do older notes of other models.
+void TestHeldModels() {
+  test_checker.Start("TestHeldModels");
+  for (int model = 0; model < 100; ++model) {
+    CHECK(PlaitsSynth::HoldsWhenOlder(model) ==
+        (model == 14 || model == 70 || model == 91 || model == 93 ||
+         model == 94 || model == 95));
+  }
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  for (int note = 0; note < kNumPlaitsVoices; ++note) {
+    Play(&c);
+  }
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  const int newest = synth.active_voice_;
+  const int held = (newest + 1) % kNumPlaitsVoices;
+  const int other = (newest + 2) % kNumPlaitsVoices;
+  synth.patch_[held].model = 14;
+  synth.patch_[newest].model = 14;
+  c.p.time.base = c.p.size.base = c.p.shape.base = 0.8f;
+  Settle(c, out);
+  CHECK(Near(synth.patch_[held].harmonics, 0.5f));
+  CHECK(Near(synth.patch_[held].timbre, 0.5f));
+  CHECK(Near(synth.patch_[held].morph, 0.5f));
+  CHECK(Near(synth.patch_[newest].timbre, 0.8f));
+  CHECK(Near(synth.patch_[other].timbre, 0.8f));
 }
 
 // Each note keeps its own random offsets while the knobs move.
@@ -1201,6 +1243,7 @@ int main() {
   TestVoiceAllocation();
   TestLiveTimbre();
   TestOlderVoicesTakeTurns();
+  TestHeldModels();
   TestNoteSpread();
   TestNewestFollowsPitch();
   TestSustainedNoteHearsSize();

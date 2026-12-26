@@ -49,6 +49,14 @@ const float kControlThreshold = 0.002f;
 const int kPlaitsSpeechModel = 15;
 const int kPlaitsLpcWordsModel = 99;
 const int kPlaitsShakersModel = 84;
+// Older notes of these cost too much to change while they sound, so they hold
+// once a newer note starts.
+const int kPlaitsChordsModel = 14;
+const int kPlaitsQuestionMarkModel = 70;
+const int kPlaitsAnalogPercussionModel = 91;
+const int kPlaitsBubbleTimeModel = 93;
+const int kPlaitsZxPhaseModel = 94;
+const int kPlaitsZxPulseModel = 95;
 
 #ifdef PLAITS_BLOBS
 // Plaits' banks, until the profile's are set: green, red, yellow.
@@ -163,6 +171,21 @@ bool PlaitsSynth::LatchesHarmonics(int model) {
       model == kPlaitsShakersModel;
 }
 
+/* static */
+bool PlaitsSynth::HoldsWhenOlder(int model) {
+  switch (model) {
+    case kPlaitsChordsModel:
+    case kPlaitsQuestionMarkModel:
+    case kPlaitsAnalogPercussionModel:
+    case kPlaitsBubbleTimeModel:
+    case kPlaitsZxPhaseModel:
+    case kPlaitsZxPulseModel:
+      return true;
+    default:
+      return false;
+  }
+}
+
 void PlaitsSynth::StartNote(const Parameters& p, int model) {
   active_voice_ = (active_voice_ + 1) % kNumPlaitsVoices;
 
@@ -207,19 +230,27 @@ void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
   patch_[active_voice_].note = Note(p.pitch.base + pitch_offset_);
 
   const float controls[3] = { Steady(p.time), Steady(p.size), Steady(p.shape) };
+  bool moved = false;
   for (int i = 0; i < 3; ++i) {
     if (fabsf(controls[i] - followed_[i]) > kControlThreshold) {
       followed_[i] = controls[i];
-      turns_ = kNumPlaitsVoices;
+      moved = true;
     }
   }
-  UpdatePatch(active_voice_, controls, new_note);
-  // The other voices take their turns, one a block, only while a control
-  // moves: a full pass takes 1.5 ms.
+  if (moved) {
+    turns_ = kNumPlaitsVoices;
+  }
+  if (moved || new_note) {
+    UpdatePatch(active_voice_, controls, new_note);
+  }
+  // The other voices take their turns, one a block, until each has had one:
+  // a full pass takes 1.5 ms.
   if (turns_) {
     --turns_;
     turn_ = (turn_ + 1) % kNumPlaitsVoices;
-    UpdatePatch(turn_, controls, false);
+    if (!HoldsWhenOlder(patch_[turn_].model)) {
+      UpdatePatch(turn_, controls, false);
+    }
   }
 }
 

@@ -171,6 +171,8 @@ class PlaitsSynth {
   // One voice from the controls, TIME, SIZE and SHAPE.
   void UpdatePatch(int i, const float* controls, bool new_note);
   static bool LatchesHarmonics(int model);
+  // An older note of these holds TIME, SIZE and SHAPE.
+  static bool HoldsWhenOlder(int model);
   // PITCH in semitones, on the scale, as a Plaits note.
   float Note(float pitch);
 
