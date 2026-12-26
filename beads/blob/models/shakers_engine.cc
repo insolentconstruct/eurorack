@@ -170,6 +170,18 @@ inline float RateCorrect(float coefficient) {
       (1.0f / 24.0f + y * (1.0f / 120.0f + y * (1.0f / 720.0f))))));
 }
 
+// The older output of a ringing resonator whose pole moves from a1 to new_a1.
+// The direct form keeps only two outputs, which at another pitch describe a
+// ring of another size, so that note after note it grows without bound. This
+// keeps the ring's amplitude and phase.
+inline float RetunedState(
+    float y1, float y2, float a1, float a2, float new_a1) {
+  const float c = -0.5f * a1;
+  const float new_c = -0.5f * new_a1;
+  const float s = Sqrt((a2 - new_c * new_c) / (a2 - c * c));
+  return y2 * s + y1 * (new_c - c * s) / a2;
+}
+
 inline float Noise() {
   return 2.0f * Random::GetFloat() - 1.0f;
 }
@@ -229,6 +241,8 @@ void Shakers::SetInstrument(int instrument) {
   for (int i = 0; i < p.num_resonances; ++i) {
     frequency_[i] = kShakerData[p.frequencies_offset + i];
     radius_[i] = RateCorrect(kShakerData[p.radii_offset + i]);
+    a1_[i] = 0.0f;
+    a2_[i] = radius_[i] * radius_[i];
     // Upstream's resonators are all-pole with a numerator of 1, so their peak
     normalization_[i] = 1.0f - radius_[i] * radius_[i];
     gain_[i] = kShakerData[p.gains_offset + i];
@@ -286,11 +300,20 @@ void Shakers::Render(
   float semitones = parameters.note - kShakersReferenceNote;
   // Inside SemitonesToRatio's table, as NoteToFrequency keeps it.
   CONSTRAIN(semitones, -128.0f, 127.0f);
-  note_ratio_ = SemitonesToRatio(semitones);
+  const float note_ratio = SemitonesToRatio(semitones);
+  const bool retune = note_ratio != note_ratio_;
+  note_ratio_ = note_ratio;
   for (int i = 0; i < p.num_resonances; ++i) {
-    float f = frequency_[i] * note_ratio_;
+    // A live water drop is retuned from and to its own pitch.
+    const bool drop = retune && p.mechanism == SHAKER_MECHANISM_WATER &&
+        gain_[i] != 0.0f;
+    float f = (drop ? water_frequency_[i] : frequency_[i]) * note_ratio_;
     CONSTRAIN(f, 1.0f, 0.49f * kSampleRate);
-    a1_[i] = -2.0f * radius_[i] * CosTwoPi(f / kSampleRate);
+    const float a1 = -2.0f * radius_[i] * CosTwoPi(f / kSampleRate);
+    if (retune) {
+      y2_[i] = RetunedState(y1_[i], y2_[i], a1_[i], a2_[i], a1);
+    }
+    a1_[i] = a1;
     a2_[i] = radius_[i] * radius_[i];
   }
 
