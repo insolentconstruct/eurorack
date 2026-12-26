@@ -49,12 +49,16 @@ const float kControlThreshold = 0.002f;
 const int kPlaitsSpeechModel = 15;
 const int kPlaitsLpcWordsModel = 99;
 const int kPlaitsShakersModel = 84;
-// These cannot be retuned while they sound: a note keeps its pitch. The
-// output of the first four steps with PITCH; Shakers' resonators grow (#640).
+// A PITCH change steps the output of these, or grows Shakers' resonators
+// (#640), by more than it does any model that follows: a note keeps its pitch.
+const int kPlaitsLockstepModel = 34;
+const int kPlaitsBuzzModel = 49;
 const int kPlaitsPluckedModel = 60;
 const int kPlaitsFlutedModel = 69;
 const int kPlaitsSawCombModel = 75;
 const int kPlaitsBrassModel = 85;
+// Wave Scan's SIZE steps the output the same way.
+const int kPlaitsWaveScanModel = 67;
 // Older notes of these cost too much to change while they sound, so they hold
 // once a newer note starts.
 const int kPlaitsChordsModel = 14;
@@ -179,9 +183,23 @@ bool PlaitsSynth::LatchesHarmonics(int model) {
 
 /* static */
 bool PlaitsSynth::LatchesPitch(int model) {
-  return model == kPlaitsPluckedModel || model == kPlaitsFlutedModel ||
-      model == kPlaitsSawCombModel || model == kPlaitsShakersModel ||
-      model == kPlaitsBrassModel;
+  switch (model) {
+    case kPlaitsLockstepModel:
+    case kPlaitsBuzzModel:
+    case kPlaitsPluckedModel:
+    case kPlaitsFlutedModel:
+    case kPlaitsSawCombModel:
+    case kPlaitsShakersModel:
+    case kPlaitsBrassModel:
+      return true;
+    default:
+      return false;
+  }
+}
+
+/* static */
+bool PlaitsSynth::LatchesTimbre(int model) {
+  return model == kPlaitsWaveScanModel;
 }
 
 /* static */
@@ -232,9 +250,11 @@ void PlaitsSynth::UpdatePatch(int i, const float* controls, bool new_note) {
     patch.harmonics = controls[0] + offset_[i].harmonics;
     CONSTRAIN(patch.harmonics, 0.0f, 1.0f);
   }
-  patch.timbre = controls[1] + offset_[i].timbre;
+  if (!LatchesTimbre(patch.model) || new_note) {
+    patch.timbre = controls[1] + offset_[i].timbre;
+    CONSTRAIN(patch.timbre, 0.0f, 1.0f);
+  }
   patch.morph = controls[2] + offset_[i].morph;
-  CONSTRAIN(patch.timbre, 0.0f, 1.0f);
   CONSTRAIN(patch.morph, 0.0f, 1.0f);
 }
 
@@ -255,15 +275,16 @@ void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
     turns_ = kNumPlaitsVoices;
   }
   if (moved || new_note) {
-    UpdatePatch(active_voice_, controls, new_note);
+    // A new note reads the followed values, as the pass does, so a pass that
+    // reaches it writes what it already has.
+    UpdatePatch(active_voice_, followed_, new_note);
   }
   // The other voices take their turns, one a block, until each has had one:
-  // a full pass takes 1.5 ms. The newest is written above, on a move or a new
-  // note.
+  // a full pass takes 1.5 ms.
   if (turns_) {
     --turns_;
     turn_ = (turn_ + 1) % kNumPlaitsVoices;
-    if (turn_ != active_voice_ && !HoldsWhenOlder(patch_[turn_].model)) {
+    if (!HoldsWhenOlder(patch_[turn_].model)) {
       UpdatePatch(turn_, followed_, false);
     }
   }

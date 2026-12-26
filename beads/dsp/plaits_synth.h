@@ -173,6 +173,8 @@ class PlaitsSynth {
   static bool LatchesHarmonics(int model);
   // Models that keep the pitch a note started with.
   static bool LatchesPitch(int model);
+  // Models that keep the SIZE a note started with.
+  static bool LatchesTimbre(int model);
   // An older note of these holds TIME, SIZE and SHAPE.
   static bool HoldsWhenOlder(int model);
   // PITCH in semitones, on the scale, as a Plaits note.

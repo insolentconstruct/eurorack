@@ -440,11 +440,11 @@ void TestPassKeepsThreshold() {
   }
 }
 
-// A pass in progress never writes followed values over a new note, whose own
-// reading may differ from them by less than the threshold.
-void TestPassKeepsNewNote() {
-  test_checker.Start("TestPassKeepsNewNote");
-  // Every place of the new note in the pass, at every point of the pass.
+// A note starts on the values a running pass writes, so the pass changes
+// nothing in it, whether or not a later note has started since.
+void TestNoteKeepsItsSettings() {
+  test_checker.Start("TestNoteKeepsItsSettings");
+  // Every place of the notes in the pass, at every point of the pass.
   for (int step = 0; step < kNumPlaitsVoices * kNumPlaitsVoices; ++step) {
     const int start = 1 + step / kNumPlaitsVoices;
     Reset();
@@ -463,10 +463,15 @@ void TestPassKeepsNewNote() {
     }
     c.p.size.base = 0.801f;
     Play(&c);
-    const int newest = synth.active_voice_;
+    const int first = synth.active_voice_;
+    const float first_timbre = synth.patch_[first].timbre;
+    Play(&c);
+    const int second = synth.active_voice_;
+    const float second_timbre = synth.patch_[second].timbre;
     for (int block = 0; block < kNumPlaitsVoices; ++block) {
-      CHECK(fabsf(synth.patch_[newest].timbre - 0.801f) < 0.0001f);
       Block(c, out);
+      CHECK(synth.patch_[first].timbre == first_timbre);
+      CHECK(synth.patch_[second].timbre == second_timbre);
     }
   }
 }
@@ -615,7 +620,8 @@ void TestNewestFollowsPitch() {
   // A note of a model that cannot be retuned keeps its pitch; another model
   // follows.
   for (int model = 0; model < 100; ++model) {
-    CHECK(PlaitsSynth::LatchesPitch(model) == (model == 60 || model == 69 ||
+    CHECK(PlaitsSynth::LatchesPitch(model) == (model == 34 || model == 49 ||
+        model == 60 || model == 69 ||
         model == 75 || model == 84 || model == 85));
   }
   synth.patch_[second].model = 69;
@@ -626,6 +632,15 @@ void TestNewestFollowsPitch() {
   c.p.pitch.base = 1.0f;
   synth.UpdatePatches(c.p, false);
   CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
+  // Wave Scan keeps SIZE too; an older note of another model follows it.
+  for (int model = 0; model < 100; ++model) {
+    CHECK(PlaitsSynth::LatchesTimbre(model) == (model == 67));
+  }
+  synth.patch_[second].model = 67;
+  const float held = synth.patch_[second].timbre;
+  c.p.size.base = held < 0.5f ? 0.9f : 0.1f;
+  synth.UpdatePatches(c.p, false);
+  CHECK(synth.patch_[second].timbre == held);
   synth.patch_[second].model = 0;
   synth.UpdatePatches(c.p, false);
   CHECK(!Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
@@ -1313,7 +1328,7 @@ int main() {
   TestLiveTimbre();
   TestOlderVoicesTakeTurns();
   TestPassKeepsThreshold();
-  TestPassKeepsNewNote();
+  TestNoteKeepsItsSettings();
   TestHeldModels();
   TestNoteSpread();
   TestNewestFollowsPitch();
