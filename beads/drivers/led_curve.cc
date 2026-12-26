@@ -27,6 +27,8 @@
 
 #include "beads/drivers/led_curve.h"
 
+#include <algorithm>
+
 #include "beads/drivers/leds.h"
 
 namespace beads {
@@ -76,10 +78,21 @@ uint8_t DimLed(
       float(upper->light - inverse_lower.light) + 0.5f);
 }
 
-void Leds::DimMedia(float a) {
-  intensity_[LED_MEDIA_R] = DimLed(led_curve_r, intensity_[LED_MEDIA_R], a);
-  intensity_[LED_MEDIA_G] = DimLed(led_curve_g, intensity_[LED_MEDIA_G], a);
-  intensity_[LED_MEDIA_B] = DimLed(led_curve_b, intensity_[LED_MEDIA_B], a);
+// A lit channel stays above the PWM value that gives no light.
+static uint8_t BreatheLed(
+    const LedCurvePoint* curve, uint8_t pwm, float level) {
+  return pwm > curve->pwm
+      ? std::max(DimLed(curve, pwm, level), uint8_t(curve->pwm + 1))
+      : pwm;
+}
+
+void Leds::BreatheMedia(float level) {
+  intensity_[LED_MEDIA_R] = BreatheLed(
+      led_curve_r, intensity_[LED_MEDIA_R], level);
+  intensity_[LED_MEDIA_G] = BreatheLed(
+      led_curve_g, intensity_[LED_MEDIA_G], level);
+  intensity_[LED_MEDIA_B] = BreatheLed(
+      led_curve_b, intensity_[LED_MEDIA_B], level);
 }
 
 void Leds::Scale(uint8_t level) {
@@ -88,7 +101,9 @@ void Leds::Scale(uint8_t level) {
   }
   const uint8_t percent = level == 1 ? 66 : level == 3 ? 15 : 33;
   const float a = float(percent) / 100.0f;
-  DimMedia(a);
+  intensity_[LED_MEDIA_R] = DimLed(led_curve_r, intensity_[LED_MEDIA_R], a);
+  intensity_[LED_MEDIA_G] = DimLed(led_curve_g, intensity_[LED_MEDIA_G], a);
+  intensity_[LED_MEDIA_B] = DimLed(led_curve_b, intensity_[LED_MEDIA_B], a);
   for (int i = LED_FREEZE; i < LED_LAST; ++i) {
     intensity_[i] = uint16_t(intensity_[i]) * percent / 100;
   }

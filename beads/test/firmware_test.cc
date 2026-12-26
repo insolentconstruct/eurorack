@@ -5345,28 +5345,35 @@ void TestManualDelayLight() {
       ui.set_overwrite_reserve(1.0f);
       BreathRange(1, &low, &high);
       CHECK(low < full * 3 / 4 && high > full * 3 / 4);
-      // No quality or brightness setting takes a lit channel dark.
+      // At the trough, no dimming, quality or brightness takes a lit channel
+      // dark; one that is dark without the breath stays as it was.
       const uint8_t cutoff[] = {
         led_curve_r->pwm, led_curve_g->pwm, led_curve_b->pwm
       };
       const State saved = settings.state();
-      for (int i = 0; i < 32; ++i) {
+      while (system_clock.milliseconds() & 2047) {
+        system_clock.Tick();
+      }
+      for (int i = 0; i < 101 * 32; ++i) {
+        ui.set_overwrite_reserve(float(i / 32) / 100.0f);
         settings.mutable_state()->media = i & 3;
         settings.mutable_state()->monophonic_mode = i & 4;
-        settings.SetFeatureValue(FEATURE_BRIGHTNESS, i >> 3);
+        settings.SetFeatureValue(FEATURE_BRIGHTNESS, (i >> 3) & 3);
         uint8_t reference[3];
         ui.gestures_.manual_delay_requested_ = false;
         ui.UpdateLeds();
         memcpy(reference, led, 3);
         ui.gestures_.manual_delay_requested_ = true;
+        ui.UpdateLeds();
         for (int channel = 0; channel < 3; ++channel) {
-          BreathRange(channel, &low, &high);
-          CHECK(reference[channel] <= cutoff[channel] ||
-                low > cutoff[channel]);
+          CHECK(reference[channel] > cutoff[channel]
+              ? led[channel] > cutoff[channel]
+              : led[channel] == reference[channel]);
         }
       }
       *settings.mutable_state() = saved;
       settings.SetFeatureValue(FEATURE_BRIGHTNESS, 0);
+      ui.set_overwrite_reserve(1.0f);
       // The pitch notch cue breathes too.
       settings.SetFeatureValue(FEATURE_PITCH_NOTCH, 1);
       ui.set_modulation_indication(true, 0.0f);

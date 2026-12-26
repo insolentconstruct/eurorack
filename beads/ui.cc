@@ -471,6 +471,9 @@ void Ui::UpdateLeds() {
   int triangle = (system_clock.milliseconds() & 2047) >> 2;
   triangle = triangle >= 256 ? 511 - triangle : triangle;
 
+  // Below 1 while the quality colour or the pitch notch breathes on [A].
+  float breath = 1.0f;
+
   const bool led_features = settings_->led_features();
   bool adjusting_manual_gain = false;
   bool adjusting_width = false;
@@ -538,7 +541,6 @@ void Ui::UpdateLeds() {
               (state.monophonic_mode ? 0.5f : 1.0f);
           // A chord that latched the delay breathes [A], as a latched SEED
           // breathes its LED.
-          float breath = 1.0f;
           if (gestures_.manual_delay_requested() && !synth_mode_ &&
               active_processor_ == PROCESSOR_GRANULAR) {
             breath = float((triangle * 3 >> 2) + 64) / 255.0f;
@@ -549,13 +551,12 @@ void Ui::UpdateLeds() {
             const Leds::Color cue = { 0, 0, 255 };
             leds_.set_media(cue);
           }
-          // In light, not PWM: the trough stays above each LED's cutoff.
-          leds_.DimMedia(breath);
           if (led_features && settings_->FeatureValue(FEATURE_DELAY_CUE) &&
               delay_cue_active_ &&
               uint32_t(system_clock.milliseconds() - delay_cue_time_) < 150) {
             const Leds::Color cue = { 255, 0, 0 };
             leds_.set_media(cue);
+            breath = 1.0f;
           }
           if (led_features && settings_->FeatureValue(FEATURE_VERSION) &&
               uint32_t(system_clock.milliseconds() - boot_cue_time_) <
@@ -569,6 +570,7 @@ void Ui::UpdateLeds() {
               0, uint8_t(lit ? 211 : 0), uint8_t(lit ? 255 : 0)
             };
             leds_.set_media(cue);
+            breath = 1.0f;
           }
         }
         
@@ -670,6 +672,7 @@ void Ui::UpdateLeds() {
             !adjusting_diffusion))) {
     leds_.set_media(
         gestures_.cue().color, PulseLit(pulses, cue_elapsed) ? 1.0f : 0.0f);
+    breath = 1.0f;
   }
 
   // The fallbacks leave the synth silent: the assignment LEDs blink fast,
@@ -696,6 +699,7 @@ void Ui::UpdateLeds() {
     const uint32_t now = system_clock.milliseconds() -
         options_.indication_time();
     leds_.set_media(color, PulseLit(indication.pulses, now) ? 1.0f : 0.0f);
+    breath = 1.0f;
   }
 
   if (options_flash_active_ &&
@@ -727,6 +731,7 @@ void Ui::UpdateLeds() {
     if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
       const Leds::Color red = { 255, 0, 0 };
       leds_.set_media(red, PulseLit(PULSE_SLOW, elapsed) ? 1.0f : 0.0f);
+      breath = 1.0f;
     }
   }
   // The chosen level holds until the page's batch is saved.
@@ -737,6 +742,8 @@ void Ui::UpdateLeds() {
         : settings_->FeatureValue(FEATURE_BRIGHTNESS);
     leds_.Scale(level);
   }
+  // Last, after every other dimming.
+  leds_.BreatheMedia(breath);
   leds_.Write();
 }
 
