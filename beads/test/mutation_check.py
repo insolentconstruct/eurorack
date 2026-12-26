@@ -160,8 +160,8 @@ cases = [
     'random_pitch_ = RandomStep(\n'
     '        p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base);'),
   ('TestRingsRandomPitch', 'rings_synth', 'beads/dsp/rings_synth.cc',
-    '  } else if (trigger || step_due_) {',
-    '  } else if (step_due_) {'),
+    '  } else if (trigger || (step_due_ && pitch_patched && !seed_input)) {',
+    '  } else if ((step_due_ && pitch_patched && !seed_input)) {'),
   ('TestRingsCvBetweenStrums', 'rings_synth', 'beads/dsp/rings_synth.cc',
     'p.size.value(&brightness_modulation_, size, 1.0f, true),',
     'p.size.base,'),
@@ -183,6 +183,10 @@ cases = [
     '  pitch_quantizer_.Init();\n',
     '  note_ = kRingsFirstNote;\n  cv_ = kRingsFirstNote;\n'
     '  pitch_quantizer_.Init();\n'),
+  ('TestRingsStepStrumsNextBlock', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'step_due_ && pitch_patched && !seed_input', 'step_due_ && !seed_input'),
+  ('TestRingsStepStrumsNextBlock', 'rings_synth', 'beads/dsp/rings_synth.cc',
+    'step_due_ && pitch_patched && !seed_input', 'step_due_ && pitch_patched'),
   ('TestRingsPelogStep', 'rings_synth', 'beads/dsp/rings_synth.cc',
     '    step = fabsf(Limit(note) - Limit(note_)) > 0.4f ||',
     '    step = false ||'),

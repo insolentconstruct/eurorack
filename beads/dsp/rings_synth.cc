@@ -227,7 +227,7 @@ void RingsSynth::RenderBlock(
   bool strum = false;
   if (inhibit_) {
     --inhibit_;
-  } else if (trigger || step_due_) {
+  } else if (trigger || (step_due_ && pitch_patched && !seed_input)) {
     strum = true;
     inhibit_ = kRingsInhibitBlocks;
     // A strum retunes the voice it takes at once, ringing or not, without a

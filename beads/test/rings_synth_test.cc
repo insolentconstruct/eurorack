@@ -783,6 +783,20 @@ void TestRingsStepStrumsNextBlock() {
   CHECK(!s.Block(12.0f, false, false));
   s.synth.InitVoices(s.ram.bytes, CoreSize(), NULL, 0.0f);
   CHECK(!s.Block(69.0f, false, false));
+
+  // A step is dropped if SEED is patched, or PITCH unpatched, when it would
+  // strum: the next SEED edge strums at once.
+  for (int unpatched = 0; unpatched < 2; ++unpatched) {
+    Player d;
+    d.p.pitch.has_cv = true;
+    for (int b = 0; b < 2 * kRingsInhibitBlocks; ++b) {
+      d.Block(0.0f, false, false);
+    }
+    CHECK(!d.Block(7.0f, false, false));
+    d.p.pitch.has_cv = !unpatched;
+    CHECK(!d.Block(7.0f, false, !unpatched));
+    CHECK(d.Block(7.0f, true, true));
+  }
 }
 
 // As stock Rings' Part, a strum's new note retunes the voice it takes while
