@@ -35,7 +35,7 @@ With PITCH modulation at zero, Abyss PITCH is off near noon. Either side adds su
 
 Oliverb is Parasites' Oliverb adapted for Beads, a modulated pitch-shifting reverb. It always runs at Parasites' 32 kHz; the quality sets input clipping and the quality to return to. TIME sets pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls modulation rate and REVERB controls modulation depth. FREEZE holds the loop while pitch shift and modulation continue. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold.
 
-Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices. TIME, SIZE and SHAPE with their CVs act on every sounding voice (older notes of a few costly models hold theirs) and PITCH on the newest (except 6-op FM patch selection, the TIME of Speech, LPC Words and Shakers notes and the PITCH of Fluted and Shakers notes, set when the note starts); each note keeps its model, its random offsets and, once the next one starts, its pitch. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
+Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices. TIME, SIZE and SHAPE with their CVs act on every sounding voice (older notes of a few costly models hold theirs) and PITCH on the newest (except 6-op FM patch selection, the TIME of Speech, LPC Words and Shakers notes and the PITCH of Plucked, Fluted, Saw Comb, Shakers and Brass notes, set when the note starts); each note keeps its model, its random offsets and, once the next one starts, its pitch. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
 
 Synth start selects Automatic (Stock), starting after ten seconds with both inputs unpatched, or Manual. On Manual with both audio inputs unplugged, hold [A] for about a second and a half and release it. In Granular with FREEZE off, this starts or stops the synth; otherwise [A] flashes red twice and the input gain stays as it was. Patching an input stops it once FREEZE is off. With an input patched, the same hold restarts automatic gain. The hold acts on release, and not at all if a knob or button was used while [A] was down. A start commits just after its short fade out; a FREEZE that arrives later acts on the running synth if it is still on when audio resumes, and otherwise has no effect.
 
@@ -63,7 +63,7 @@ Green and red are Plaits' two original banks, described in the [Plaits manual](h
 
 ### Controls on a sounding note
 
-What each model does when a knob or CV moves. **live**: the sounding note changes. **note**: read when a note starts, so the next note takes it. **none**: no effect. Models 0-23 read their controls as stock Plaits does with TRIG patched; 28-99 are not in stock Plaits and read them as their own code does. Drizzlet differs for Speech, LPC Words and Shakers, whose notes keep TIME so a word is not cut off and the instrument is not cleared while it rings, for Fluted and Shakers, whose newest note also keeps its pitch since they cannot be retuned while they sound, and for the models marked older notes hold, to save processing time.
+What each model does when a knob or CV moves. **live**: the sounding note changes. **note**: read when a note starts, so the next note takes it. **none**: no effect. Models 0-23 read their controls as stock Plaits does with TRIG patched; 28-99 are not in stock Plaits and read them as their own code does. Drizzlet differs for Speech, LPC Words and Shakers, whose notes keep TIME so a word is not cut off and the instrument is not cleared while it rings, for Plucked, Fluted, Saw Comb, Shakers and Brass, whose newest note also keeps its pitch since they cannot be retuned while they sound, and for the models marked older notes hold, to save processing time.
 
 After **live**, a setting that switches instead of gliding is named, with (h) where it has hysteresis. Switches do not crossfade, apart from Speech's three synths, though a few glide briefly.
 
@@ -125,22 +125,22 @@ After **live**, a setting that switches instead of gliding is named, with (h) wh
 | 57 | Vowel | live | live | live |  |
 | 58 | Harmonics | live | live | live |  |
 | 59 | VOSIM | live | live | live |  |
-| 60 | Plucked | note | live | note |  |
+| 60 | Plucked | note | live | note | PITCH: note |
 | 61 | Blown | live | live | live |  |
 | 62 | Struck Bell | live | live | note |  |
 | 63 | Struck Drum | live | live | live |  |
-| 64 | Kick | live | live | note |  |
+| 64 | Kick | live | live | live: attack only |  |
 | 65 | Snare | note | live | live |  |
 | 66 | Cymbal | live | live | live |  |
 | 67 | Wave Scan | live: wave mode (h) | live | live: wave bank (h) |  |
 | 68 | Wave Paraphonic | live: chord (h) | live | live |  |
-| 69 | Fluted | live: delay ratio steps | live | live |  |
+| 69 | Fluted | live: delay ratio steps | live | live | PITCH: note |
 | 70 | Question Mark | live | live | live | older notes hold |
 | 71 | Virtual Analog Variant | live | live | live |  |
 | 72 | Bowed | live: bow position steps | live | live |  |
 | 73 | Sub Osc | live | live | live |  |
 | 74 | Digital Modulation | live: frame, at the next symbol | live | live |  |
-| 75 | Saw Comb | live | live | live |  |
+| 75 | Saw Comb | live | live | live | PITCH: note |
 | 76 | Vowel FOF | live | live | live |  |
 | 77 | Raw FM | live | live | live |  |
 | 78 | Triple | live | live | live |  |
@@ -150,7 +150,7 @@ After **live**, a setting that switches instead of gliding is named, with (h) wh
 | 82 | Wavetable Diatonic Chord | live: chord, voices | live | live |  |
 | 83 | Wavetable Scale Stack | live: degree span | live | live |  |
 | 84 | Shakers | note | live: ratchets start | live | TIME: note, PITCH: note |
-| 85 | Brass | live: lip partial | live | live |  |
+| 85 | Brass | live: lip partial | live | live | PITCH: note |
 | 86 | Helix | live: chord (h) | live | live |  |
 | 87 | Skins | live | live | live |  |
 | 88 | Circuit Zaps | live | live | live |  |

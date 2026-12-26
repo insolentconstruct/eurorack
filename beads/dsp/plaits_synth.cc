@@ -49,9 +49,12 @@ const float kControlThreshold = 0.002f;
 const int kPlaitsSpeechModel = 15;
 const int kPlaitsLpcWordsModel = 99;
 const int kPlaitsShakersModel = 84;
-// Fluted and Shakers cannot be retuned while they sound: a note keeps its
-// pitch. Fluted's delay lengths jump; Shakers' resonators grow (#640).
+// These cannot be retuned while they sound: a note keeps its pitch. The
+// output of the first four steps with PITCH; Shakers' resonators grow (#640).
+const int kPlaitsPluckedModel = 60;
 const int kPlaitsFlutedModel = 69;
+const int kPlaitsSawCombModel = 75;
+const int kPlaitsBrassModel = 85;
 // Older notes of these cost too much to change while they sound, so they hold
 // once a newer note starts.
 const int kPlaitsChordsModel = 14;
@@ -176,7 +179,9 @@ bool PlaitsSynth::LatchesHarmonics(int model) {
 
 /* static */
 bool PlaitsSynth::LatchesPitch(int model) {
-  return model == kPlaitsFlutedModel || model == kPlaitsShakersModel;
+  return model == kPlaitsPluckedModel || model == kPlaitsFlutedModel ||
+      model == kPlaitsSawCombModel || model == kPlaitsShakersModel ||
+      model == kPlaitsBrassModel;
 }
 
 /* static */

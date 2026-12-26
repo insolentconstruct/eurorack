@@ -612,10 +612,11 @@ void TestNewestFollowsPitch() {
   Block(c, out);
   CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
   synth.set_pitch_scale(PITCH_SCALE_OFF);
-  // A Fluted or Shakers note keeps its pitch while it sounds; another model
+  // A note of a model that cannot be retuned keeps its pitch; another model
   // follows.
   for (int model = 0; model < 100; ++model) {
-    CHECK(PlaitsSynth::LatchesPitch(model) == (model == 69 || model == 84));
+    CHECK(PlaitsSynth::LatchesPitch(model) == (model == 60 || model == 69 ||
+        model == 75 || model == 84 || model == 85));
   }
   synth.patch_[second].model = 69;
   c.p.pitch.base = 3.0f;

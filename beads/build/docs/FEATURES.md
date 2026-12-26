@@ -245,7 +245,7 @@ While Plaits plays, **FEEDBACK** picks one of eight models. Hold **[A]** and pre
 | **SHAPE** | MORPH |
 | **DRY/WET** | Decay |
 
-TIME, SIZE and SHAPE, with their CVs, change notes while they sound, where the model reads them live ([per model](DETAILS.md#controls-on-a-sounding-note)). PITCH moves the newest note; earlier notes keep their pitch. Fluted and Shakers notes keep their pitch too. Speech, LPC Words and Shakers notes keep TIME; older notes of a few costly models hold all three.
+TIME, SIZE and SHAPE, with their CVs, change notes while they sound, where the model reads them live ([per model](DETAILS.md#controls-on-a-sounding-note)). PITCH moves the newest note; earlier notes keep their pitch. Plucked, Fluted, Saw Comb, Shakers and Brass notes keep their pitch too. Speech, LPC Words and Shakers notes keep TIME; older notes of a few costly models hold all three.
 
 **FREEZE** sustains the notes. The drums and a few other models keep their own decay. From fully CCW to fully CW, **FEEDBACK** selects:
 
