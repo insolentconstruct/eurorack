@@ -4,6 +4,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Shakers no longer breaks down when a ringing voice gets a new note: its
+  resonators could grow without bound (#640). A fixed note sounds as before.
+
 - Manual delay toggle is back, now with an [A] light: [A] breathes its
   quality colour while the chord holds the delay (Hygrostat, #309).
 - A knob catching up no longer jumps when calibration or a button chord

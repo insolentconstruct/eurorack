@@ -206,6 +206,13 @@ cases = [
     '  float pitch = p.pitch.value(NULL, 0, 24.0f, false);\n'
     '  if (pitch_scale_ != PITCH_SCALE_OFF) {\n'
     '    pitch = QuantizePitch(pitch, pitch_scale_);'),
+  ('TestRetuneBounded', 'shakers_blob',
+    'beads/blob/models/shakers_engine.cc',
+    '      y2_[i] = RetunedState(y1_[i], y2_[i], a1_[i], a2_[i], a1);\n', ''),
+  ('TestRetuneBounded', 'shakers_blob',
+    'beads/blob/models/shakers_engine.cc',
+    '(drop ? water_frequency_[i] : frequency_[i])',
+    '(drop ? frequency_[i] : frequency_[i])'),
   ('TestPitchOutsideTable', 'shakers_blob',
     'beads/blob/models/shakers_engine.cc',
     '  CONSTRAIN(semitones, -128.0f, 127.0f);\n', ''),
