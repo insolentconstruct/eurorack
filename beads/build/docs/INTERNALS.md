@@ -46,9 +46,10 @@ gesture acts during granular and delay playback. Plaits and Rings keep
 existing SIZE and gesture behaviour.
 
 While the toggle holds the delay, [A] breathes its quality colour with the
-latched SEED LED's 2 s triangle, 64 to 255 of full light. The measured LED
-curves apply it after every other dimming, and hold each lit channel just
-above its cutoff: the breath never takes [A] dark. The recording overwrite
+latched SEED LED's 2 s triangle, 64 to 255 of 256. It runs after every
+other dimming, on each lit channel's PWM range above its measured cutoff, so
+the breath never takes [A] dark. It is integer arithmetic, not the curves:
+SysTick runs above the audio interrupt. The recording overwrite
 fade still does at zero reserve, as without the toggle.
 Beads shows a latched button this way, and the colour keeps its meaning. Only granular
 playback shows it: not the synths, Spectral, Oliverb or Abyss. The pitch

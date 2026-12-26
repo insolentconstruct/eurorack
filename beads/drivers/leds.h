@@ -75,9 +75,9 @@ class Leds {
   }
 
   void Scale(uint8_t level);
-  // Dims the quality LED to a share of its light, on the measured curves,
-  // without taking a lit channel dark.
-  void BreatheMedia(float level);
+  // Dims the quality LED to level / 256 of its lit PWM range, without taking
+  // a lit channel dark.
+  void BreatheMedia(uint16_t level);
 
   inline void set(Led led, uint8_t intensity) {
     intensity_[led] = intensity;

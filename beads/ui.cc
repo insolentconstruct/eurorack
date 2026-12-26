@@ -471,8 +471,8 @@ void Ui::UpdateLeds() {
   int triangle = (system_clock.milliseconds() & 2047) >> 2;
   triangle = triangle >= 256 ? 511 - triangle : triangle;
 
-  // Below 1 while the quality colour or the pitch notch breathes on [A].
-  float breath = 1.0f;
+  // Below 256 while the quality colour or the pitch notch breathes on [A].
+  uint16_t breath = 256;
 
   const bool led_features = settings_->led_features();
   bool adjusting_manual_gain = false;
@@ -543,7 +543,7 @@ void Ui::UpdateLeds() {
           // breathes its LED.
           if (gestures_.manual_delay_requested() && !synth_mode_ &&
               active_processor_ == PROCESSOR_GRANULAR) {
-            breath = float((triangle * 3 >> 2) + 64) / 255.0f;
+            breath = (triangle * 3 >> 2) + 64;
           }
           leds_.set_media(media_color, brightness);
           if (led_features && settings_->FeatureValue(FEATURE_PITCH_NOTCH) &&
@@ -556,7 +556,7 @@ void Ui::UpdateLeds() {
               uint32_t(system_clock.milliseconds() - delay_cue_time_) < 150) {
             const Leds::Color cue = { 255, 0, 0 };
             leds_.set_media(cue);
-            breath = 1.0f;
+            breath = 256;
           }
           if (led_features && settings_->FeatureValue(FEATURE_VERSION) &&
               uint32_t(system_clock.milliseconds() - boot_cue_time_) <
@@ -570,7 +570,7 @@ void Ui::UpdateLeds() {
               0, uint8_t(lit ? 211 : 0), uint8_t(lit ? 255 : 0)
             };
             leds_.set_media(cue);
-            breath = 1.0f;
+            breath = 256;
           }
         }
         
@@ -672,7 +672,7 @@ void Ui::UpdateLeds() {
             !adjusting_diffusion))) {
     leds_.set_media(
         gestures_.cue().color, PulseLit(pulses, cue_elapsed) ? 1.0f : 0.0f);
-    breath = 1.0f;
+    breath = 256;
   }
 
   // The fallbacks leave the synth silent: the assignment LEDs blink fast,
@@ -699,7 +699,7 @@ void Ui::UpdateLeds() {
     const uint32_t now = system_clock.milliseconds() -
         options_.indication_time();
     leds_.set_media(color, PulseLit(indication.pulses, now) ? 1.0f : 0.0f);
-    breath = 1.0f;
+    breath = 256;
   }
 
   if (options_flash_active_ &&
@@ -731,7 +731,7 @@ void Ui::UpdateLeds() {
     if (elapsed % kOptionsPulsePeriod < kOptionsSlowPeriod) {
       const Leds::Color red = { 255, 0, 0 };
       leds_.set_media(red, PulseLit(PULSE_SLOW, elapsed) ? 1.0f : 0.0f);
-      breath = 1.0f;
+      breath = 256;
     }
   }
   // The chosen level holds until the page's batch is saved.
@@ -743,7 +743,9 @@ void Ui::UpdateLeds() {
     leds_.Scale(level);
   }
   // Last, after every other dimming.
-  leds_.BreatheMedia(breath);
+  if (breath < 256) {
+    leds_.BreatheMedia(breath);
+  }
   leds_.Write();
 }
 

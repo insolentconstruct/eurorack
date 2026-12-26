@@ -27,8 +27,6 @@
 
 #include "beads/drivers/led_curve.h"
 
-#include <algorithm>
-
 #include "beads/drivers/leds.h"
 
 namespace beads {
@@ -78,15 +76,15 @@ uint8_t DimLed(
       float(upper->light - inverse_lower.light) + 0.5f);
 }
 
-// A lit channel stays above the PWM value that gives no light.
+// Linear above the last PWM value that gives no light, so a lit channel stays
+// lit. No curve math: SysTick runs above the audio interrupt.
 static uint8_t BreatheLed(
-    const LedCurvePoint* curve, uint8_t pwm, float level) {
-  return pwm > curve->pwm
-      ? std::max(DimLed(curve, pwm, level), uint8_t(curve->pwm + 1))
-      : pwm;
+    const LedCurvePoint* curve, uint8_t pwm, uint16_t level) {
+  const int floor = curve->pwm + 1;
+  return pwm > floor ? floor + ((pwm - floor) * level >> 8) : pwm;
 }
 
-void Leds::BreatheMedia(float level) {
+void Leds::BreatheMedia(uint16_t level) {
   intensity_[LED_MEDIA_R] = BreatheLed(
       led_curve_r, intensity_[LED_MEDIA_R], level);
   intensity_[LED_MEDIA_G] = BreatheLed(
