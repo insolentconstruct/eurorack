@@ -51,6 +51,13 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   in the original firmware: Rings polyphony, the Plaits bank and the other
   actions no longer need [A] released and held again between presses.
   Releasing [A] afterwards does nothing.
+- Plaits synth: TIME, SIZE and SHAPE and their CVs now change every note
+  while it sounds, and PITCH and its CV the newest note; earlier notes keep
+  their pitch and every note keeps its random offsets (#572). Patches that
+  relied on a note holding its settings sound different. Some models
+  read a control only when a note starts, and Speech, LPC Words and Shakers
+  notes keep TIME; five models keep their note's pitch. Older notes of six costly models keep
+  their settings. DETAILS.md lists every model.
 - New option **Bandwidth**, stock by default: **Grains too** brings delay
   mode's low-pass/high-pass to the grains, on the SIZE attenurandomizer while
   SIZE CV is unpatched. The knob then no longer randomizes SIZE or pan; with

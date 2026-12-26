@@ -106,6 +106,14 @@ void Block(const Controls& c, FloatFrame* out) {
       c.p, c.mix, out, kBlockSize);
 }
 
+inline uint32_t Fnv(const void* data, size_t size, uint32_t hash) {
+  const uint8_t* bytes = static_cast<const uint8_t*>(data);
+  while (size--) {
+    hash = (hash ^ *bytes++) * 16777619U;
+  }
+  return hash;
+}
+
 // One SEED press: at DENSITY noon it plays one note.
 void Play(Controls* c, FloatFrame* out) {
   c->seed = SEED_BUTTON_STATE_OFF;
@@ -236,8 +244,8 @@ void TestFmBanksShared() {
 }
 
 // Every 6-op patch and bank on all six voices, and another model every fourth
-// note; pinned from the tree where each voice unpacked its own bank.
-const uint32_t kFmBankSwitchHash = 0x22fe3f1d;
+// note. Earlier notes follow TIME, so they change patch too.
+const uint32_t kFmBankSwitchHash = 0xb8f6d791;
 
 void TestFmBankSwitches() {
   test_checker.Start("TestFmBankSwitches");
@@ -281,8 +289,8 @@ void TestAuxSkipped() {
   }
 }
 
-// Each trigger starts the next voice, which keeps the settings it started
-// with; the seventh note reuses the first voice.
+// Each trigger starts the next voice, which keeps the model and pitch it
+// started with; the seventh note reuses the first voice.
 void TestVoiceAllocation() {
   test_checker.Start("TestVoiceAllocation");
   Reset();
@@ -363,6 +371,455 @@ void TestNoonSilent() {
     // Square-wave chords (7) have no decay once clocked, as on Plaits.
     CHECK(model == 7 ? energy[3] > 1.0 : energy[3] < 1e-4);
   }
+}
+
+inline bool Near(float a, float b) {
+  return fabsf(a - b) < 1e-5f;
+}
+
+// Plays a note and releases SEED. Unlike Play above, no block passes before
+// the press, so the previous note does not hear the new PITCH.
+void Play(Controls* c) {
+  FloatFrame out[kBlockSize];
+  c->seed = SEED_BUTTON_STATE_ON;
+  Block(*c, out);
+  c->seed = SEED_BUTTON_STATE_OFF;
+  Block(*c, out);
+}
+
+// Blocks until every voice has taken its turn after a move.
+void Settle(const Controls& c, FloatFrame* out) {
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Block(c, out);
+  }
+}
+
+// HARMONICS, TIMBRE and MORPH follow knob and CV on every voice (#572).
+void TestLiveTimbre() {
+  test_checker.Start("TestLiveTimbre");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  for (int note = 0; note < kNumPlaitsVoices; ++note) {
+    Play(&c);
+  }
+  c.p.time.base = 0.2f;
+  c.p.size.base = 0.8f;
+  c.p.shape.base = 0.3f;
+  c.p.size.has_cv = true;
+  c.p.size.attenuverter = 0.5f;
+  c.p.size.cv = -0.4f;
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(Near(synth.patch_[v].harmonics, 0.2f));
+    CHECK(Near(synth.patch_[v].timbre, 0.6f));
+    CHECK(Near(synth.patch_[v].morph, 0.3f));
+  }
+}
+
+// A move under the threshold while a pass is running is not written.
+void TestPassKeepsThreshold() {
+  test_checker.Start("TestPassKeepsThreshold");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  for (int note = 0; note < kNumPlaitsVoices; ++note) {
+    Play(&c);
+  }
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  c.p.size.base = 0.8f;
+  Block(c, out);
+  c.p.size.base = 0.801f;
+  Settle(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(fabsf(synth.patch_[v].timbre - 0.8f) < 0.0001f);
+  }
+}
+
+// A pass in progress never writes followed values over a new note, whose own
+// reading may differ from them by less than the threshold.
+void TestPassKeepsNewNote() {
+  test_checker.Start("TestPassKeepsNewNote");
+  // Every place of the new note in the pass, at every point of the pass.
+  for (int step = 0; step < kNumPlaitsVoices * kNumPlaitsVoices; ++step) {
+    const int start = 1 + step / kNumPlaitsVoices;
+    Reset();
+    Controls c;
+    c.density.base = 0.3f;
+    c.seed = SEED_BUTTON_STATE_OFF;
+    const int notes = kNumPlaitsVoices + step % kNumPlaitsVoices;
+    for (int note = 0; note < notes; ++note) {
+      Play(&c);
+    }
+    FloatFrame out[kBlockSize];
+    Settle(c, out);
+    c.p.size.base = 0.8f;
+    for (int block = 0; block < start; ++block) {
+      Block(c, out);
+    }
+    c.p.size.base = 0.801f;
+    Play(&c);
+    const int newest = synth.active_voice_;
+    for (int block = 0; block < kNumPlaitsVoices; ++block) {
+      CHECK(fabsf(synth.patch_[newest].timbre - 0.801f) < 0.0001f);
+      Block(c, out);
+    }
+  }
+}
+
+// The newest voice follows at once and the others one a block, only once a
+// control has moved past the noise threshold.
+void TestOlderVoicesTakeTurns() {
+  test_checker.Start("TestOlderVoicesTakeTurns");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  for (int note = 0; note < kNumPlaitsVoices; ++note) {
+    Play(&c);
+  }
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  c.p.size.base = 0.8f;
+  for (int block = 1; block <= kNumPlaitsVoices; ++block) {
+    Block(c, out);
+    int followed = 0;
+    for (int v = 0; v < kNumPlaitsVoices; ++v) {
+      followed += Near(synth.patch_[v].timbre, 0.8f);
+    }
+    CHECK(Near(synth.patch_[synth.active_voice_].timbre, 0.8f));
+    CHECK(followed >= block);
+    CHECK(followed <= block + 1);
+  }
+  // Below the threshold nothing is written, the newest voice included.
+  const int older = (synth.active_voice_ + 1) % kNumPlaitsVoices;
+  c.p.size.base = 0.801f;
+  Settle(c, out);
+  CHECK(Near(synth.patch_[older].timbre, 0.8f));
+  CHECK(Near(synth.patch_[synth.active_voice_].timbre, 0.8f));
+  c.p.size.base = 0.81f;
+  Settle(c, out);
+  CHECK(Near(synth.patch_[older].timbre, 0.81f));
+  // A sweep slower than the threshold still arrives: it is measured from the
+  // last value followed.
+  for (int step = 1; step <= 180; ++step) {
+    c.p.size.base = 0.81f + 0.0005f * step;
+    Block(c, out);
+  }
+  Settle(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(fabsf(synth.patch_[v].timbre - 0.9f) <= 0.0026f);
+  }
+}
+
+// An older note of a costly model holds its controls; the
+// newest follows, and so do older notes of other models.
+void TestHeldModels() {
+  test_checker.Start("TestHeldModels");
+  for (int model = 0; model < 100; ++model) {
+    CHECK(PlaitsSynth::HoldsWhenOlder(model) ==
+        (model == 14 || model == 70 || model == 91 || model == 93 ||
+         model == 94 || model == 95));
+  }
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  for (int note = 0; note < kNumPlaitsVoices; ++note) {
+    Play(&c);
+  }
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  const int newest = synth.active_voice_;
+  const int held = (newest + 1) % kNumPlaitsVoices;
+  const int other = (newest + 2) % kNumPlaitsVoices;
+  synth.patch_[held].model = 14;
+  synth.patch_[newest].model = 14;
+  c.p.time.base = c.p.size.base = c.p.shape.base = 0.8f;
+  Settle(c, out);
+  CHECK(Near(synth.patch_[held].harmonics, 0.5f));
+  CHECK(Near(synth.patch_[held].timbre, 0.5f));
+  CHECK(Near(synth.patch_[held].morph, 0.5f));
+  CHECK(Near(synth.patch_[newest].timbre, 0.8f));
+  CHECK(Near(synth.patch_[other].timbre, 0.8f));
+}
+
+// Each note keeps its own random offsets while the knobs move.
+void TestNoteSpread() {
+  test_checker.Start("TestNoteSpread");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.size.attenuverter = 0.2f;
+  c.p.pitch.attenuverter = 0.3f;
+  float timbre[kNumPlaitsVoices];
+  float note[kNumPlaitsVoices];
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Play(&c);
+    timbre[synth.active_voice_] = synth.patch_[synth.active_voice_].timbre;
+    note[synth.active_voice_] = synth.patch_[synth.active_voice_].note;
+  }
+  // Noon plus up to a fifth of the way to a random value.
+  float low = 1.0f;
+  float high = 0.0f;
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(fabsf(timbre[v] - 0.5f) <= 0.1f);
+    low = std::min(low, timbre[v]);
+    high = std::max(high, timbre[v]);
+  }
+  CHECK(high - low > 0.02f);
+  c.p.size.base = 0.7f;
+  c.p.pitch.base = 3.0f;
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(Near(synth.patch_[v].timbre - timbre[v], 0.2f));
+    CHECK(Near(synth.patch_[v].note - note[v],
+        v == synth.active_voice_ ? 3.0f : 0.0f));
+  }
+}
+
+// The newest note follows PITCH and its CV, on the scale; earlier notes keep
+// their pitch.
+void TestNewestFollowsPitch() {
+  test_checker.Start("TestNewestFollowsPitch");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.pitch.base = 2.0f;
+  Play(&c);
+  const int first = synth.active_voice_;
+  c.p.pitch.base = 7.0f;
+  Play(&c);
+  const int second = synth.active_voice_;
+  CHECK(first != second);
+  CHECK(Near(synth.patch_[first].note, kPlaitsRootNote + 2.0f));
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 7.0f));
+  c.p.pitch.has_cv = true;
+  c.p.pitch.cv = 0.5f;
+  FloatFrame out[kBlockSize];
+  Block(c, out);
+  CHECK(Near(synth.patch_[first].note, kPlaitsRootNote + 2.0f));
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 7.5f));
+  synth.set_pitch_scale(PITCH_SCALE_CHROMATIC);
+  c.p.pitch.cv = 2.2f;
+  Block(c, out);
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
+  synth.set_pitch_scale(PITCH_SCALE_OFF);
+  // A note of a model that cannot be retuned keeps its pitch; another model
+  // follows.
+  for (int model = 0; model < 100; ++model) {
+    CHECK(PlaitsSynth::LatchesPitch(model) == (model == 60 || model == 69 ||
+        model == 75 || model == 84 || model == 85));
+  }
+  synth.patch_[second].model = 69;
+  c.p.pitch.base = 3.0f;
+  synth.UpdatePatches(c.p, false);
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
+  synth.patch_[second].model = 84;
+  c.p.pitch.base = 1.0f;
+  synth.UpdatePatches(c.p, false);
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
+  synth.patch_[second].model = 0;
+  synth.UpdatePatches(c.p, false);
+  CHECK(!Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
+}
+
+// The knobs reach the sound of a held note: SIZE moved on a frozen one.
+void TestSustainedNoteHearsSize() {
+  test_checker.Start("TestSustainedNoteHearsSize");
+  uint32_t hash[2];
+  for (int moved = 0; moved < 2; ++moved) {
+    Reset();
+    Controls c;
+    c.mix.feedback = ModelCentre(8);
+    c.mix.reverb_amount = 0.0f;
+    c.density.base = 0.3f;
+    c.seed = SEED_BUTTON_STATE_OFF;
+    Play(&c);
+    c.freeze = true;
+    c.p.size.base = moved ? 0.9f : 0.5f;
+    hash[moved] = 2166136261U;
+    for (int block = 0; block < 1000; ++block) {
+      FloatFrame out[kBlockSize];
+      Block(c, out);
+      hash[moved] = Fnv(out, sizeof(out), hash[moved]);
+    }
+  }
+  CHECK(hash[0] != hash[1]);
+}
+
+// Six frozen notes of model, TIME swept over its range or left alone, then
+// the hash of what they play.
+uint32_t HeldNotes(int model, bool sweep) {
+  Reset();
+  Controls c;
+  c.mix.feedback = ModelCentre(model);
+  c.mix.reverb_amount = 0.0f;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.time.base = 0.8f;
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Play(&c);
+  }
+  c.freeze = true;
+  uint32_t hash = 2166136261U;
+  for (int block = 0; block < 2000; ++block) {
+    if (sweep) {
+      c.p.time.base = float(block % 500) / 499.0f;
+    }
+    FloatFrame out[kBlockSize];
+    Block(c, out);
+    hash = Fnv(out, sizeof(out), hash);
+  }
+  return hash;
+}
+
+// A sounding Speech, LPC Words or Shakers note keeps its TIME (HARMONICS): a new
+// one would cut off the word, or clear the ringing instrument.
+void TestSpeechKeepsHarmonics() {
+  test_checker.Start("TestSpeechKeepsHarmonics");
+  // Speech Sounds (98) has no words to cut off, so it follows TIME.
+  for (int model = 0; model < 100; ++model) {
+    CHECK(PlaitsSynth::LatchesHarmonics(model) ==
+        (model == 15 || model == 84 || model == 99));
+  }
+  CHECK(HeldNotes(15, false) == HeldNotes(15, true));
+  // The control: another model hears the sweep.
+  CHECK(HeldNotes(8, false) != HeldNotes(8, true));
+
+  // The next note takes TIME.
+  Reset();
+  Controls c;
+  c.mix.feedback = ModelCentre(15);
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.time.base = 0.8f;
+  Play(&c);
+  const int first = synth.active_voice_;
+  c.p.time.base = 0.1f;
+  Play(&c);
+  CHECK(Near(synth.patch_[first].harmonics, 0.8f));
+  CHECK(Near(synth.patch_[synth.active_voice_].harmonics, 0.1f));
+}
+
+// As on Plaits, a triggered 6-op note keeps the patch TIME picked; the next
+// trigger picks again.
+void TestFmPatchSetAtTrigger() {
+  test_checker.Start("TestFmPatchSetAtTrigger");
+  CHECK(HeldNotes(2, false) == HeldNotes(2, true));
+  uint32_t hash[2];
+  for (int moved = 0; moved < 2; ++moved) {
+    Reset();
+    Controls c;
+    c.mix.feedback = ModelCentre(2);
+    c.mix.reverb_amount = 0.0f;
+    c.density.base = 0.3f;
+    c.seed = SEED_BUTTON_STATE_OFF;
+    c.p.time.base = moved ? 0.2f : 0.8f;
+    hash[moved] = 2166136261U;
+    Play(&c);
+    for (int block = 0; block < 200; ++block) {
+      FloatFrame out[kBlockSize];
+      Block(c, out);
+      hash[moved] = Fnv(out, sizeof(out), hash[moved]);
+    }
+  }
+  CHECK(hash[0] != hash[1]);
+}
+
+// Six frozen Chiptune notes, then a seventh. After the six, TIME (moved 1) or
+// SIZE (moved 2) goes elsewhere. Hashes what plays before and after the
+// seventh.
+void ChiptuneNotes(int moved, uint32_t* held, uint32_t* next) {
+  Reset();
+  Controls c;
+  c.mix.feedback = ModelCentre(7);
+  c.mix.reverb_amount = 0.0f;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.time.base = 0.2f;
+  c.p.size.base = 0.2f;
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Play(&c);
+  }
+  c.freeze = true;
+  if (moved == 1) {
+    c.p.time.base = 0.8f;
+  } else if (moved == 2) {
+    // Arpeggio down instead of up, so the second note differs.
+    c.p.size.base = 0.45f;
+  }
+  uint32_t* hash[2] = { held, next };
+  for (int part = 0; part < 2; ++part) {
+    if (part) {
+      Play(&c);
+    }
+    *hash[part] = 2166136261U;
+    for (int block = 0; block < 500; ++block) {
+      FloatFrame out[kBlockSize];
+      Block(c, out);
+      *hash[part] = Fnv(out, sizeof(out), *hash[part]);
+    }
+  }
+}
+
+// As on Plaits, triggered Chiptune notes keep the chord (TIME) and arpeggio
+// pattern (SIZE) of their rising edge; the next trigger takes the new ones.
+void TestChiptuneSetAtTrigger() {
+  test_checker.Start("TestChiptuneSetAtTrigger");
+  uint32_t held, next;
+  ChiptuneNotes(0, &held, &next);
+  for (int moved = 1; moved <= 2; ++moved) {
+    uint32_t moved_held, moved_next;
+    ChiptuneNotes(moved, &moved_held, &moved_next);
+    CHECK(moved_held == held);
+    CHECK(moved_next != next);
+  }
+}
+
+// SIZE of every voice after six notes started at `start` and moved to noon,
+// with CV adding a random amount to it.
+void RandomSize(float start, float* timbre) {
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  c.p.size.base = start;
+  c.p.size.has_cv = true;
+  c.p.size.attenuverter = -0.4f;
+  c.p.size.cv = 1.0f;
+  for (int i = 0; i < kNumPlaitsVoices; ++i) {
+    Play(&c);
+  }
+  c.p.size.base = 0.5f;
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    timbre[v] = synth.patch_[v].timbre;
+  }
+}
+
+// Clipping when a note starts leaves its draw whole.
+void TestClippedDrawKept() {
+  test_checker.Start("TestClippedDrawKept");
+  float clipped[kNumPlaitsVoices];
+  float reference[kNumPlaitsVoices];
+  RandomSize(1.0f, clipped);
+  RandomSize(0.5f, reference);
+  float high = 0.0f;
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(Near(clipped[v], reference[v]));
+    high = std::max(high, reference[v]);
+  }
+  // Some draw was positive, so it clipped at the top.
+  CHECK(high > 0.52f);
 }
 
 // FEEDBACK picks one of eight models per bank (#190): green 8-15 at power-on,
@@ -542,14 +999,6 @@ const uint32_t kWordBankChangeHashes[LPC_SPEECH_SYNTH_NUM_WORD_BANKS] = {
 static uint8_t speech_ram[16384];
 static plaits::LPCSpeechSynthWordBank word_bank;
 static plaits::LPCSpeechSynthController speech;
-
-inline uint32_t Fnv(const void* data, size_t size, uint32_t hash) {
-  const uint8_t* bytes = static_cast<const uint8_t*>(data);
-  while (size--) {
-    hash = (hash ^ *bytes++) * 16777619U;
-  }
-  return hash;
-}
 
 void ResetSpeech() {
   memset(speech_ram, 0, sizeof(speech_ram));
@@ -861,6 +1310,18 @@ int main() {
   TestPhonemesAfterWord();
   TestSharedWordBanks();
   TestVoiceAllocation();
+  TestLiveTimbre();
+  TestOlderVoicesTakeTurns();
+  TestPassKeepsThreshold();
+  TestPassKeepsNewNote();
+  TestHeldModels();
+  TestNoteSpread();
+  TestNewestFollowsPitch();
+  TestSustainedNoteHearsSize();
+  TestSpeechKeepsHarmonics();
+  TestFmPatchSetAtTrigger();
+  TestChiptuneSetAtTrigger();
+  TestClippedDrawKept();
   TestNoonSilent();
   TestBankDetents();
   TestFreezeSustains();

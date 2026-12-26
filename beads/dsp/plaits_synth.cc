@@ -40,6 +40,29 @@ using namespace stmlib;
 // 10 Vpp per voice in the centre, as the wavetable synth's dry oscillator.
 const float kPlaitsVoiceGain = 2.0f / 3.0f;
 const float kModelHysteresis = 0.048f;
+// A control moves once it is this far from where the voices last followed it:
+// above the noise of a pot or CV at rest.
+const float kControlThreshold = 0.002f;
+// Speech and LPC Words pick a synth or a word bank with HARMONICS, and Shakers
+// an instrument. A new one cuts off what sounds, so a note keeps the one it
+// started on.
+const int kPlaitsSpeechModel = 15;
+const int kPlaitsLpcWordsModel = 99;
+const int kPlaitsShakersModel = 84;
+// These cannot be retuned while they sound: a note keeps its pitch. The
+// output of the first four steps with PITCH; Shakers' resonators grow (#640).
+const int kPlaitsPluckedModel = 60;
+const int kPlaitsFlutedModel = 69;
+const int kPlaitsSawCombModel = 75;
+const int kPlaitsBrassModel = 85;
+// Older notes of these cost too much to change while they sound, so they hold
+// once a newer note starts.
+const int kPlaitsChordsModel = 14;
+const int kPlaitsQuestionMarkModel = 70;
+const int kPlaitsAnalogPercussionModel = 91;
+const int kPlaitsBubbleTimeModel = 93;
+const int kPlaitsZxPhaseModel = 94;
+const int kPlaitsZxPulseModel = 95;
 
 #ifdef PLAITS_BLOBS
 // Plaits' banks, until the profile's are set: green, red, yellow.
@@ -52,6 +75,16 @@ const uint8_t kPlaitsStockBanks[kNumPlaitsBanks][kPlaitsBankSize] = {
 // First model of each bank, in Plaits' order: green, red, yellow.
 const uint8_t kPlaitsBankFirstModel[kNumPlaitsBanks] = { 8, 16, 0 };
 #endif  // PLAITS_BLOBS
+
+// The knob and CV, without the attenurandomizer's random part. Unclamped:
+// a note's offset is added to it before the sum is clamped, as on Plaits.
+inline float Steady(const RandomizedParameter& x) {
+  float value = x.base;
+  if (x.has_cv && x.attenuverter > 0.0f) {
+    value += x.attenuverter * x.cv;
+  }
+  return value;
+}
 
 void PlaitsSynth::Init(uint16_t* reverb_buffer) {
   clouds_style_ = false;
@@ -104,9 +137,14 @@ void PlaitsSynth::InitVoices(uint8_t* ram) {
     patch.model = 0;
     patch.note = kPlaitsRootNote;
     patch.harmonics = patch.timbre = patch.morph = 0.5f;
+    offset_[i].harmonics = offset_[i].timbre = offset_[i].morph = 0.0f;
     gain_l_[i] = gain_r_[i] = kPlaitsVoiceGain * 0.75f;
   }
   active_voice_ = 0;
+  pitch_offset_ = 0.0f;
+  // Out of any control's reach, so the first block is a move.
+  followed_[0] = followed_[1] = followed_[2] = -10.0f;
+  turn_ = turns_ = 0;
 }
 
 #ifdef PLAITS_BLOBS
@@ -127,30 +165,108 @@ void PlaitsSynth::set_bank(int bank) {
 }
 #endif  // PLAITS_BLOBS
 
+// The attenurandomizer's draw for a new note, before the clamp where CV can
+// push it out of range.
+inline float Draw(const RandomizedParameter& x) {
+  return x.value(NULL, 0, 1.0f, !x.has_cv);
+}
+
+/* static */
+bool PlaitsSynth::LatchesHarmonics(int model) {
+  return model == kPlaitsSpeechModel || model == kPlaitsLpcWordsModel ||
+      model == kPlaitsShakersModel;
+}
+
+/* static */
+bool PlaitsSynth::LatchesPitch(int model) {
+  return model == kPlaitsPluckedModel || model == kPlaitsFlutedModel ||
+      model == kPlaitsSawCombModel || model == kPlaitsShakersModel ||
+      model == kPlaitsBrassModel;
+}
+
+/* static */
+bool PlaitsSynth::HoldsWhenOlder(int model) {
+  switch (model) {
+    case kPlaitsChordsModel:
+    case kPlaitsQuestionMarkModel:
+    case kPlaitsAnalogPercussionModel:
+    case kPlaitsBubbleTimeModel:
+    case kPlaitsZxPhaseModel:
+    case kPlaitsZxPulseModel:
+      return true;
+    default:
+      return false;
+  }
+}
+
 void PlaitsSynth::StartNote(const Parameters& p, int model) {
   active_voice_ = (active_voice_ + 1) % kNumPlaitsVoices;
 
-  // Each note keeps the settings and random values it started with.
-  PlaitsPatch& patch = patch_[active_voice_];
-  float pitch = p.pitch.value(NULL, 0, 24.0f, false);
-  if (pitch_scale_ != PITCH_SCALE_OFF) {
-    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
-  }
-  patch.model = model;
-  patch.note = kPlaitsRootNote + pitch;
-  patch.harmonics = p.time.value();
-  patch.timbre = p.size.value();
-  patch.morph = p.shape.value();
+  // Each note keeps its model and its random offsets from the knobs and CV.
+  patch_[active_voice_].model = model;
+  pitch_offset_ = p.pitch.value(NULL, 0, 24.0f, false) - p.pitch.base;
+  NoteOffset& offset = offset_[active_voice_];
+  // The random draw itself, so clipping at the note's start does not shrink
+  // it. Without CV the draw is a blend that cannot clip.
+  offset.harmonics = Draw(p.time) - Steady(p.time);
+  offset.timbre = Draw(p.size) - Steady(p.size);
+  offset.morph = Draw(p.shape) - Steady(p.shape);
 
   const float pan = width_enabled_
       ? 0.5f + stereo_width_ * (Random::GetFloat() - 0.5f)
       : 0.5f;
-  SetPan(pan);
-}
-
-void PlaitsSynth::SetPan(float pan) {
   gain_l_[active_voice_] = kPlaitsVoiceGain * (1.0f - pan) * (1.0f + pan);
   gain_r_[active_voice_] = kPlaitsVoiceGain * pan * (2.0f - pan);
+}
+
+float PlaitsSynth::Note(float pitch) {
+  if (pitch_scale_ != PITCH_SCALE_OFF) {
+    pitch = pitch_quantizer_.Process(pitch, pitch_scale_);
+  }
+  return kPlaitsRootNote + pitch;
+}
+
+void PlaitsSynth::UpdatePatch(int i, const float* controls, bool new_note) {
+  PlaitsPatch& patch = patch_[i];
+  if (!LatchesHarmonics(patch.model) || new_note) {
+    patch.harmonics = controls[0] + offset_[i].harmonics;
+    CONSTRAIN(patch.harmonics, 0.0f, 1.0f);
+  }
+  patch.timbre = controls[1] + offset_[i].timbre;
+  patch.morph = controls[2] + offset_[i].morph;
+  CONSTRAIN(patch.timbre, 0.0f, 1.0f);
+  CONSTRAIN(patch.morph, 0.0f, 1.0f);
+}
+
+void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
+  // The newest note follows PITCH; earlier notes keep their own.
+  PlaitsPatch& newest = patch_[active_voice_];
+  if (new_note || !LatchesPitch(newest.model)) {
+    newest.note = Note(p.pitch.base + pitch_offset_);
+  }
+
+  const float controls[3] = { Steady(p.time), Steady(p.size), Steady(p.shape) };
+  bool moved = false;
+  for (int i = 0; i < 3; ++i) {
+    moved = moved || fabsf(controls[i] - followed_[i]) > kControlThreshold;
+  }
+  if (moved) {
+    copy(&controls[0], &controls[3], &followed_[0]);
+    turns_ = kNumPlaitsVoices;
+  }
+  if (moved || new_note) {
+    UpdatePatch(active_voice_, controls, new_note);
+  }
+  // The other voices take their turns, one a block, until each has had one:
+  // a full pass takes 1.5 ms. The newest is written above, on a move or a new
+  // note.
+  if (turns_) {
+    --turns_;
+    turn_ = (turn_ + 1) % kNumPlaitsVoices;
+    if (turn_ != active_voice_ && !HoldsWhenOlder(patch_[turn_].model)) {
+      UpdatePatch(turn_, followed_, false);
+    }
+  }
 }
 
 void PlaitsSynth::RenderBlock(
@@ -200,6 +316,7 @@ void PlaitsSynth::RenderBlock(
   if (trigger) {
     StartNote(p, model);
   }
+  UpdatePatches(p, trigger);
 
   const int bit_shift[4] = { 4, 6, 7, 16 };
 

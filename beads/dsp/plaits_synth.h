@@ -158,8 +158,25 @@ class PlaitsSynth {
       FloatFrame* out,
       size_t size);
 
+  // A note's random part, added to the knobs and CV while it sounds.
+  struct NoteOffset {
+    float harmonics;
+    float timbre;
+    float morph;
+  };
+
   void StartNote(const Parameters& p, int model);
-  void SetPan(float pan);
+  // new_note also sets HARMONICS on the newest voice where it latches.
+  void UpdatePatches(const Parameters& p, bool new_note);
+  // One voice from the controls, TIME, SIZE and SHAPE.
+  void UpdatePatch(int i, const float* controls, bool new_note);
+  static bool LatchesHarmonics(int model);
+  // Models that keep the pitch a note started with.
+  static bool LatchesPitch(int model);
+  // An older note of these holds TIME, SIZE and SHAPE.
+  static bool HoldsWhenOlder(int model);
+  // PITCH in semitones, on the scale, as a Plaits note.
+  float Note(float pitch);
 
   TriggerGenerator trigger_generator_;
 
@@ -189,8 +206,16 @@ class PlaitsSynth {
   bool clouds_style_;
 
   Reverb::CharacterState reverb_character_;
-  // Last, so the members above keep their offsets.
+  // Newer members follow, so those above keep their offsets.
   PitchQuantizer pitch_quantizer_;
+  NoteOffset offset_[kNumPlaitsVoices];
+  // The newest note's random semitones from PITCH.
+  float pitch_offset_;
+  // The controls the voices last followed, the voice whose turn it was and
+  // the turns left.
+  float followed_[3];
+  int turn_;
+  int turns_;
 
   DISALLOW_COPY_AND_ASSIGN(PlaitsSynth);
 };
