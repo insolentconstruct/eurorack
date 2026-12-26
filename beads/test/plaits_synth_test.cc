@@ -419,6 +419,27 @@ void TestLiveTimbre() {
   }
 }
 
+// A move under the threshold while a pass is running is not written.
+void TestPassKeepsThreshold() {
+  test_checker.Start("TestPassKeepsThreshold");
+  Reset();
+  Controls c;
+  c.density.base = 0.3f;
+  c.seed = SEED_BUTTON_STATE_OFF;
+  for (int note = 0; note < kNumPlaitsVoices; ++note) {
+    Play(&c);
+  }
+  FloatFrame out[kBlockSize];
+  Settle(c, out);
+  c.p.size.base = 0.8f;
+  Block(c, out);
+  c.p.size.base = 0.801f;
+  Settle(c, out);
+  for (int v = 0; v < kNumPlaitsVoices; ++v) {
+    CHECK(fabsf(synth.patch_[v].timbre - 0.8f) < 0.0001f);
+  }
+}
+
 // The newest voice follows at once and the others one a block, only once a
 // control has moved past the noise threshold.
 void TestOlderVoicesTakeTurns() {
@@ -560,6 +581,14 @@ void TestNewestFollowsPitch() {
   Block(c, out);
   CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
   synth.set_pitch_scale(PITCH_SCALE_OFF);
+  // A Shakers note keeps its pitch while it rings; another model follows.
+  synth.patch_[second].model = 84;
+  c.p.pitch.base = 1.0f;
+  synth.UpdatePatches(c.p, false);
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
+  synth.patch_[second].model = 0;
+  synth.UpdatePatches(c.p, false);
+  CHECK(!Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
 }
 
 // The knobs reach the sound of a held note: SIZE moved on a frozen one.
@@ -1243,6 +1272,7 @@ int main() {
   TestVoiceAllocation();
   TestLiveTimbre();
   TestOlderVoicesTakeTurns();
+  TestPassKeepsThreshold();
   TestHeldModels();
   TestNoteSpread();
   TestNewestFollowsPitch();

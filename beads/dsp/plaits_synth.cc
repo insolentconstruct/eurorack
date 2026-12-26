@@ -226,18 +226,21 @@ void PlaitsSynth::UpdatePatch(int i, const float* controls, bool new_note) {
 }
 
 void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
-  // The newest note follows PITCH; earlier notes keep their own.
-  patch_[active_voice_].note = Note(p.pitch.base + pitch_offset_);
+  // The newest note follows PITCH; earlier notes keep their own. A Shakers
+  // note keeps its pitch: its resonator, retuned while it rings, can grow
+  // without bound.
+  PlaitsPatch& newest = patch_[active_voice_];
+  if (new_note || newest.model != kPlaitsShakersModel) {
+    newest.note = Note(p.pitch.base + pitch_offset_);
+  }
 
   const float controls[3] = { Steady(p.time), Steady(p.size), Steady(p.shape) };
   bool moved = false;
   for (int i = 0; i < 3; ++i) {
-    if (fabsf(controls[i] - followed_[i]) > kControlThreshold) {
-      followed_[i] = controls[i];
-      moved = true;
-    }
+    moved = moved || fabsf(controls[i] - followed_[i]) > kControlThreshold;
   }
   if (moved) {
+    copy(&controls[0], &controls[3], &followed_[0]);
     turns_ = kNumPlaitsVoices;
   }
   if (moved || new_note) {
@@ -249,7 +252,7 @@ void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
     --turns_;
     turn_ = (turn_ + 1) % kNumPlaitsVoices;
     if (!HoldsWhenOlder(patch_[turn_].model)) {
-      UpdatePatch(turn_, controls, false);
+      UpdatePatch(turn_, followed_, false);
     }
   }
 }
