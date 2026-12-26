@@ -51,6 +51,7 @@
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
 #include "beads/dsp/processor.h"
+#include "beads/drivers/led_curve.h"
 #include "beads/dsp/synth.h"
 #include "beads/engine_transition.h"
 #include "beads/factory_test.h"
@@ -5239,51 +5240,166 @@ void TestUnsupportedTrimPreservesFreeze() {
   }
 }
 
-// Feature 53 is retired (#309): its profiles load and its chord does nothing.
-void TestManualDelayRetired() {
-  test_checker.Start("TestManualDelayRetired");
+void TestManualDelayAction() {
+  test_checker.Start("TestManualDelayAction");
   Rig r(false, false);
   r.audio = 0x10000000;
-  for (int i = 0; i < 4; ++i) {
-    const bool freeze = i & 1;
-    // With Delay mode Disabled the chord was the only way into delay.
-    const uint8_t mode = i < 2 ? DELAY_MODE_WIDE_DETENT : DELAY_MODE_NEVER;
-    const bool delays = mode != DELAY_MODE_NEVER;
+  for (int mode = DELAY_MODE_AUTO; mode <= DELAY_MODE_WIDE_DETENT; ++mode) {
     uint8_t block[kProfileSize];
     const uint8_t entries[] = {
-      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, mode, FEATURE_MIX_LAW, 1
+      FEATURE_MANUAL_DELAY, 1, FEATURE_DELAY, uint8_t(mode),
+      FEATURE_MIX_LAW, uint8_t(mode == DELAY_MODE_WIDE_DETENT)
     };
     BuildProfile(block, entries, 3);
+    const bool freeze = mode == DELAY_MODE_WIDE_DETENT;
     const Switch button = freeze ? SWITCH_FREEZE : SWITCH_SEED;
     MoveAction(block, freeze ? FEATURE_TRIM : FEATURE_MONOPHONIC, 0);
     MoveAction(block, FEATURE_MANUAL_DELAY,
         freeze ? ACTION_FREEZE : ACTION_SEED);
     FlashProfile(block);
-    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 32768;
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
     r.Reboot(false);
-    r.Tick(2300, true);
-    // The rest of the profile loads.
     CHECK(!settings.profile_locked());
-    CHECK(ui.delay_mode() == mode);
-    CHECK(settings.profile().entry(FEATURE_MIX_LAW).value == 1);
-
-    const State before = settings.state();
-    ui.gestures_.cue_active_ = false;
-    PressMediaChord(&r, button);
     r.Tick(2300, true);
     CHECK(!processor.delay_active());
-    CHECK(!ui.gestures_.cue_active_);
-    CHECK(!ui.freeze_button_state() && !ui.trim_flag());
-    CHECK(!memcmp(&before, &settings.state(), sizeof(State)));
 
-    // SIZE switches as with the feature Off, and the chord leaves it.
-    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
-    r.Tick(2300, true);
-    CHECK(processor.delay_active() == delays);
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 32768;
+    PressMediaChord(&r, button);
+    CHECK(!processor.delay_active());
+    CHECK(processor.delay_mode_transition_ > -kDelayModeTransitionTime);
+    PressMediaChord(&r, button);
+    r.Tick(300, true);
+    CHECK(processor.delay_mode_transition_ == -kDelayModeTransitionTime);
     PressMediaChord(&r, button);
     r.Tick(2300, true);
-    CHECK(processor.delay_active() == delays);
-    CHECK(processor.processor_digital_.filter_mode_.wide_detent == delays);
+    CHECK(processor.delay_active());
+    CHECK(!ui.freeze_button_state() && !ui.trim_flag());
+    CHECK(processor.processor_digital_.filter_mode_.wide_detent ==
+        (mode == DELAY_MODE_WIDE_DETENT));
+
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 65535;
+    PressMediaChord(&r, button);
+    CHECK(processor.delay_active());
+    CHECK(processor.delay_mode_transition_ < kDelayModeTransitionTime);
+    r.Tick(2300, true);
+    CHECK(!processor.delay_active());
+    PressMediaChord(&r, button);
+    r.Tick(2300, true);
+    CHECK(processor.delay_active());
+    r.Reboot(false);
+    r.Tick(2300, true);
+    CHECK(!processor.delay_active());
+  }
+  FlashProfile(factory_profile);
+}
+
+// The range of one [A] colour over a breath, drawn without the main loop.
+static void BreathRange(int channel, int* low, int* high) {
+  *low = 255;
+  *high = 0;
+  for (int t = 0; t < 2048; ++t) {
+    ui.UpdateLeds();
+    system_clock.Tick();
+    const int level = ui.leds_.intensity_[LED_MEDIA_R + channel];
+    *low = level < *low ? level : *low;
+    *high = level > *high ? level : *high;
+  }
+}
+
+// [A] breathes while the chord holds the delay, yields to its other cues
+// and is steady again after the chord releases the delay.
+void TestManualDelayLight() {
+  test_checker.Start("TestManualDelayLight");
+  Rig r(false, false);
+  r.audio = 0x10000000;  // With no input the synth starts.
+  uint8_t block[kProfileSize];
+  const uint8_t entries[] = { FEATURE_MANUAL_DELAY, 1 };
+  BuildProfile(block, entries, 1);
+  MoveAction(block, FEATURE_MONOPHONIC, 0);
+  MoveAction(block, FEATURE_MANUAL_DELAY, ACTION_SEED);
+  FlashProfile(block);
+  r.Reboot(false);
+  r.Tick(2300, true);
+  const uint8_t* led = &ui.leds_.intensity_[LED_MEDIA_R];
+  // Without the dimming that the recording head brings, drawn with no main
+  // loop to set it again.
+  ui.set_overwrite_reserve(1.0f);
+  int low, high;
+  BreathRange(1, &low, &high);
+  const int full = high;
+  CHECK(full && low == full);
+
+  for (int engaged = 1; engaged >= 0; --engaged) {
+    PressMediaChord(&r, SWITCH_SEED);
+    r.Tick(2300, true);
+    ui.set_overwrite_reserve(1.0f);
+    BreathRange(1, &low, &high);
+    if (engaged) {
+      CHECK(low < full * 3 / 4);
+      CHECK(high > full * 3 / 4 && high <= full);
+      // A warning takes the LED, and the breathing comes back.
+      ui.gestures_.WarnProcessor();
+      r.Tick(1, true);
+      CHECK(led[0] == 255 && !led[1] && !led[2]);
+      r.Tick(1000, true);
+      ui.set_overwrite_reserve(1.0f);
+      BreathRange(1, &low, &high);
+      CHECK(low < full * 3 / 4 && high > full * 3 / 4);
+      // At the trough, no dimming, quality or brightness takes a lit channel
+      // dark; one that is dark without the breath stays as it was.
+      const uint8_t cutoff[] = {
+        led_curve_r->pwm, led_curve_g->pwm, led_curve_b->pwm
+      };
+      const State saved = settings.state();
+      while (system_clock.milliseconds() & 2047) {
+        system_clock.Tick();
+      }
+      for (int i = 0; i < 101 * 32; ++i) {
+        ui.set_overwrite_reserve(float(i / 32) / 100.0f);
+        settings.mutable_state()->media = i & 3;
+        settings.mutable_state()->monophonic_mode = i & 4;
+        settings.SetFeatureValue(FEATURE_BRIGHTNESS, (i >> 3) & 3);
+        uint8_t reference[3];
+        ui.gestures_.manual_delay_requested_ = false;
+        ui.UpdateLeds();
+        memcpy(reference, led, 3);
+        ui.gestures_.manual_delay_requested_ = true;
+        ui.UpdateLeds();
+        for (int channel = 0; channel < 3; ++channel) {
+          CHECK(reference[channel] > cutoff[channel]
+              ? led[channel] > cutoff[channel]
+              : led[channel] == reference[channel]);
+        }
+      }
+      *settings.mutable_state() = saved;
+      settings.SetFeatureValue(FEATURE_BRIGHTNESS, 0);
+      ui.set_overwrite_reserve(1.0f);
+      // The pitch notch cue breathes too.
+      settings.SetFeatureValue(FEATURE_PITCH_NOTCH, 1);
+      ui.set_modulation_indication(true, 0.0f);
+      int notch_low, notch_high;
+      BreathRange(2, &notch_low, &notch_high);
+      CHECK(notch_low < 128 && notch_high > 192);
+      settings.SetFeatureValue(FEATURE_PITCH_NOTCH, 0);
+      ui.set_modulation_indication(false, 0.0f);
+      // Steady where no chord-held delay plays.
+      for (int where = 0; where < 2; ++where) {
+        ui.set_synth_mode(where == 0);
+        ui.ObserveProcessor(
+            where ? PROCESSOR_SPECTRAL : PROCESSOR_GRANULAR, false);
+        int synth_low, synth_high;
+        BreathRange(1, &synth_low, &synth_high);
+        CHECK(synth_low == full && synth_high == full);
+      }
+      // The chord follows the engine playing, not one still pending.
+      CHECK(ui.processor_mode() == PROCESSOR_GRANULAR);
+      ui.gestures_.DoAction(ACTION_SEED);
+      CHECK(ui.manual_delay_requested());
+      ui.set_synth_mode(false);
+      ui.ObserveProcessor(PROCESSOR_GRANULAR, false);
+    } else {
+      CHECK(low == full && high == full);
+    }
   }
   FlashProfile(factory_profile);
 }
@@ -7880,7 +7996,8 @@ int main() {
   TestEffectResonatorAssignment();
   TestResonatorDampingCv();
   TestResonatorSeedCallback();
-  TestManualDelayRetired();
+  TestManualDelayAction();
+  TestManualDelayLight();
   TestHoldActionRestartsAutoGain();
   TestUnsupportedTrimPreservesFreeze();
   TestManualSynthStartNeedsGesture();

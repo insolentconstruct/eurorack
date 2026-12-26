@@ -462,7 +462,6 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | `beads/test/delay_mode.mk` | Delay mode through the processor with sanitizers: continuous playback with SIZE fully clockwise, the fade when switching modes, the pitch shifter and its bypass at noon, the delay bandwidth control and SIZE CV |
 | `beads/test/attack.mk` | Attacks: hit detection on the input and its three sensitivities, marks in the recording, grain starts moved onto them, Off leaving the grains alone; a hit at noon with no randomness plays centred, latched or not, at every quality |
 | `beads/test/feedback_diffuser.mk` | Evolving frozen feedback: a stable loop, running only while FREEZE is on, cleared after a fade |
-| `beads/test/plaits_controls.mk` | Every Plaits synth model (stock 0-23 in the synth's voice, 28-99 as their blobs build them): whether TIME, SIZE and SHAPE change the sounding note, only the next one or nothing, as the table in DETAILS.md lists |
 | `beads/test/plaits_synth.mk` | Plaits synth: every model renders, with and without AUX (five engines skip it, as in the firmware), the 6-op banks unpacked once for all voices as each engine unpacks them, with notes switching banks on every voice pinned to per-voice unpacking, voice allocation, DENSITY noon with SEED unpatched silent after the last note decays while a SEED press there still plays, on every model (square-wave chords, with no decay, hold their note), the eight-model banks on FEEDBACK (detents, both ends and the held detent, including at DENSITY noon, after a bank change, notes keeping their model), FREEZE sustain, RAM bounds; Speech word banks: the sliced decode matches Mutable Instruments' for every bank and after interrupted loads, at most 32 frames per block, and the word after a bank change is sample-exact to Mutable Instruments' controller with the change made once the bank is loaded; a waiting word is dropped by a Reset or the phonemes; the last consonant reads nothing past the phoneme table; the bit-reversal table matches a computed reversal for all 256 bytes; the banks decoded once for all voices leave each voice's RAM as its own decode does, call for call |
 | `beads/test/profile.mk` | Profile validation, feature modes/control allocation (only Synth start on the [A] hold; Synth start needs a gesture unless Automatic), page slots 1-21, defaults and packed settings; ordered custom scale banks, IDs, UTF-8 names, finite note/repeat limits, reserved bytes, checksums, malformed banks and absent selections; the valid and invalid profiles in `profile_cases.txt`, which Hygrostat's codec must answer alike; the factory profile fades a delay-mode SEED latch, and Off parses |
 | `beads/test/storage.mk` | Damaged settings: an uncorrectable flash error at each calibration and settings record the firmware reads, bad checks, blank sectors with and without the calibration copy, interrupted saves and rewrites; nothing written while damaged; the SEED repair, the calibration it keeps, failed erases and programs, and power lost at each repair step; a calibration copy in one sector after every erase and program of a save; State as stock writes it, with older releases' bytes 10–23 ignored; each saved option's record byte, dormant values and the not-set rule; the optional start quality (#287): once per new profile, over stock and older saves, after a settings reset, never over a frozen recording, and the saved profile identity; a recalibration reported as refused, with nothing written, while writes are locked |
@@ -482,14 +481,13 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | delay | 14 | 50 |
 | delay_mode | 27 | 177 |
 | feedback_diffuser | 4 | 23 |
-| firmware | 140 | 1,267 |
+| firmware | 141 | 1,281 |
 | gain | 8 | 40 |
 | granular | 30 | 134 |
 | mix | 17 | 80 |
 | oliverb | 4 | 5 |
 | options | 109 | 1,191 |
 | pitch_quantizer | 9 | 94 |
-| plaits_controls | 1 | 1 |
 | plaits_synth | 26 | 108 |
 | pot | 4 | 12 |
 | power_cut | 16 | 70 |
@@ -502,7 +500,7 @@ permanent Plaits model and library IDs in `profile-features.json`.
 | trigger | 17 | 56 |
 | wav_target | 1 | 6 |
 | wavetable | 15 | 72 |
-| **Total** | **682** | **5,360** |
+| **Total** | **682** | **5,373** |
 
 Counts cover the programs listed here. They count named test sections
 and `CHECK` sites in each primary test source. Loops and parameter sweeps
@@ -671,8 +669,8 @@ External checks; scripts and results are not in this repository.
 
 ## Totals and release builds
 
-The 29 host programs in the table below hold 682 named test sections and
-5,360 assertion sites; the mutation check has 1,468 deliberate fault patterns.
+The 28 host programs in the table below hold 682 named test sections and
+5,373 assertion sites; the mutation check has 1,478 deliberate fault patterns.
 On the RC2 firmware commit `a9295b24`, [host CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354102),
 the [build and emulator CI](https://github.com/insolentconstruct/eurorack/actions/runs/48258354294)
 and all 12 shards of [mutation CI](https://github.com/insolentconstruct/eurorack/actions/runs/48254753146),

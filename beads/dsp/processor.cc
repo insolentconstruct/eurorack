@@ -155,8 +155,40 @@ void Processor::SetReverbCharacter(uint8_t character) {
 }
 
 void Processor::ProcessCharacter(
+    bool manual_delay, bool delay_requested,
 #else
 void Processor::BEADS_DECAY_RENDER(Process)(
+    SeedButtonState seed_button_state,
+    const stmlib::GateFlags* seed_input,
+    const bool* freeze,
+    const ModulatedParameter& density,
+    const Parameters& parameters,
+    const MixParameters& mix_parameters,
+    const FloatFrame* in,
+    FloatFrame* out,
+    size_t size) {
+  BEADS_DECAY_RENDER(ProcessBlock)<false>(false, seed_button_state,
+      seed_input, freeze, density, parameters, mix_parameters, in, out, size);
+}
+
+void Processor::BEADS_DECAY_RENDER(ProcessManualDelay)(
+    bool delay_requested,
+    SeedButtonState seed_button_state,
+    const stmlib::GateFlags* seed_input,
+    const bool* freeze,
+    const ModulatedParameter& density,
+    const Parameters& parameters,
+    const MixParameters& mix_parameters,
+    const FloatFrame* in,
+    FloatFrame* out,
+    size_t size) {
+  BEADS_DECAY_RENDER(ProcessBlock)<true>(delay_requested, seed_button_state,
+      seed_input, freeze, density, parameters, mix_parameters, in, out, size);
+}
+
+template<bool manual_delay>
+void Processor::BEADS_DECAY_RENDER(ProcessBlock)(
+    bool delay_requested,
 #endif  // BEADS_EXTENDED_REVERB
     SeedButtonState seed_button_state,
     const stmlib::GateFlags* seed_input,
@@ -170,12 +202,18 @@ void Processor::BEADS_DECAY_RENDER(Process)(
   // TIME scan and the mix options run in their own copy of the block.
 #ifdef BEADS_EXTENDED_REVERB
   if (options_) {
-    ProcessWithOptionsCharacter(
+    ProcessWithOptionsCharacter(manual_delay, delay_requested,
         seed_button_state, seed_input, freeze, density, parameters,
         mix_parameters, in, out, size);
     return;
   }
 #else
+  if (manual_delay && options_) {
+    BEADS_DECAY_RENDER(ProcessManualDelayWithOptions)(delay_requested,
+        seed_button_state, seed_input, freeze, density, parameters,
+        mix_parameters, in, out, size);
+    return;
+  }
   if (options_) {
     BEADS_DECAY_RENDER(ProcessWithOptions)(
         seed_button_state, seed_input, freeze, density, parameters,
@@ -187,8 +225,10 @@ void Processor::BEADS_DECAY_RENDER(Process)(
   const float threshold = delay_mode ? 0.98f : 0.99f;
   const float direction = !spectral_ && delay_mode_ != DELAY_MODE_NEVER &&
       parameters.size.base > threshold ? 1.0f : -1.0f;
+  const float transition_direction = manual_delay
+      ? (!spectral_ && delay_requested ? 1.0f : -1.0f) : direction;
   const float sr = sample_rate();
-  delay_mode_transition_ += direction * float(size) / sr;
+  delay_mode_transition_ += transition_direction * float(size) / sr;
   
   CONSTRAIN(delay_mode_transition_,
             -kDelayModeTransitionTime,

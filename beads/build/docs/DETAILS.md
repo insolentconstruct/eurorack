@@ -205,6 +205,8 @@ The voice starts and stops as the synth does (after 10 s without input, or a **[
 
 Delay mode: Auto (Stock) enters delay at SIZE fully clockwise. Disabled keeps granular playback there. Wide/smooth filter retains delay with a neutral middle and no resonant boost at either end. SIZE CV and its attenurandomizer control the filter. DRY/WET on page 2 selects these values in thirds; [A] shows steady green / yellow / red respectively. The saved default is Auto (Stock). This does not affect wavetable synth mode.
 
+With the Manual delay toggle (Hygrostat), [A]+SEED or [A]+FREEZE switches between grains and delay, and SIZE no longer does. While the chord holds the delay, [A] breathes its quality colour, as a latched SEED breathes its LED. Other [A] cues show over it and it returns after them.
+
 ## Stereo width
 
 Hold [A] and turn DRY/WET to set grain width; release to save. At the bottom of the knob it is Stock; turn upwards to enable width, reaching full random spread clockwise. Minimum width preserves stereo position and centres mono. Each grain retains its pan, even at maximum DENSITY. Rings' stereo spread follows width changes while it sounds. [A] meters green through yellow to red; tapping [A] alone changes quality. Once width is enabled, tap [M] past the three stock destinations to WIDTH, with all mix LEDs pulsing; CV input 7 then adds width. Custom assignments work. Stock retains routing and pan rounding.
@@ -240,7 +242,7 @@ https://hygrostat.insolentconstruct.net/ builds updates and guides locally. Choo
 A Hygrostat profile can assign these [A] gestures.
 
 - Hold [A] for Synth start.
-- [A]+SEED or [A]+FREEZE can take Synth start, Monophonic grains, Buffer trim, Processor, Reverb character, Frozen feedback or TIME modulation. Synth uses [A]+SEED only. Synth start can use [A]+FREEZE only if the profile cannot select Plaits or Rings.
+- [A]+SEED or [A]+FREEZE can take Synth start, Monophonic grains, Buffer trim, Manual delay, Processor, Reverb character, Frozen feedback or TIME modulation. Manual delay requires Fixed On. Synth uses [A]+SEED only. Synth start can use [A]+FREEZE only if the profile cannot select Plaits or Rings.
 - [A]+FEEDBACK, [A]+DRY/WET and [A]+REVERB can take Manual gain, Stereo width or Diffusion.
 
 The Processor chord switches to Spectral and back to the previous engine, or to Granular after booting into Spectral. The other settings go on options pages.

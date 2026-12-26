@@ -76,6 +76,23 @@ uint8_t DimLed(
       float(upper->light - inverse_lower.light) + 0.5f);
 }
 
+// Linear above the last PWM value that gives no light, so a lit channel stays
+// lit. No curve math: SysTick runs above the audio interrupt.
+static uint8_t BreatheLed(
+    const LedCurvePoint* curve, uint8_t pwm, uint16_t level) {
+  const int floor = curve->pwm + 1;
+  return pwm > floor ? floor + ((pwm - floor) * level >> 8) : pwm;
+}
+
+void Leds::BreatheMedia(uint16_t level) {
+  intensity_[LED_MEDIA_R] = BreatheLed(
+      led_curve_r, intensity_[LED_MEDIA_R], level);
+  intensity_[LED_MEDIA_G] = BreatheLed(
+      led_curve_g, intensity_[LED_MEDIA_G], level);
+  intensity_[LED_MEDIA_B] = BreatheLed(
+      led_curve_b, intensity_[LED_MEDIA_B], level);
+}
+
 void Leds::Scale(uint8_t level) {
   if (!level) {
     return;
