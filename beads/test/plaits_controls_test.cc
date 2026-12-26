@@ -273,6 +273,7 @@ void Notes(float base, int control, float value, int from, float* render) {
 // Above float rounding and dying tails: Natural Speech reads the new word bank's
 // mean while a word plays, which moves the last bits of the same filter, and
 // Kick's SHAPE only scales its excitation, spent in the first milliseconds.
+// DETAILS.md says "live: attack only"; this probe moves it after the attack.
 bool Differs(const float* a, const float* b, size_t size) {
   for (size_t i = 0; i < size; ++i) {
     if (fabsf(a[i] - b[i]) > 1e-4f) {

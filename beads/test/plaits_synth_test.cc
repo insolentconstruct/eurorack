@@ -440,6 +440,37 @@ void TestPassKeepsThreshold() {
   }
 }
 
+// A pass in progress never writes followed values over a new note, whose own
+// reading may differ from them by less than the threshold.
+void TestPassKeepsNewNote() {
+  test_checker.Start("TestPassKeepsNewNote");
+  // Every place of the new note in the pass, at every point of the pass.
+  for (int step = 0; step < kNumPlaitsVoices * kNumPlaitsVoices; ++step) {
+    const int start = 1 + step / kNumPlaitsVoices;
+    Reset();
+    Controls c;
+    c.density.base = 0.3f;
+    c.seed = SEED_BUTTON_STATE_OFF;
+    const int notes = kNumPlaitsVoices + step % kNumPlaitsVoices;
+    for (int note = 0; note < notes; ++note) {
+      Play(&c);
+    }
+    FloatFrame out[kBlockSize];
+    Settle(c, out);
+    c.p.size.base = 0.8f;
+    for (int block = 0; block < start; ++block) {
+      Block(c, out);
+    }
+    c.p.size.base = 0.801f;
+    Play(&c);
+    const int newest = synth.active_voice_;
+    for (int block = 0; block < kNumPlaitsVoices; ++block) {
+      CHECK(fabsf(synth.patch_[newest].timbre - 0.801f) < 0.0001f);
+      Block(c, out);
+    }
+  }
+}
+
 // The newest voice follows at once and the others one a block, only once a
 // control has moved past the noise threshold.
 void TestOlderVoicesTakeTurns() {
@@ -581,7 +612,15 @@ void TestNewestFollowsPitch() {
   Block(c, out);
   CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
   synth.set_pitch_scale(PITCH_SCALE_OFF);
-  // A Shakers note keeps its pitch while it rings; another model follows.
+  // A Fluted or Shakers note keeps its pitch while it sounds; another model
+  // follows.
+  for (int model = 0; model < 100; ++model) {
+    CHECK(PlaitsSynth::LatchesPitch(model) == (model == 69 || model == 84));
+  }
+  synth.patch_[second].model = 69;
+  c.p.pitch.base = 3.0f;
+  synth.UpdatePatches(c.p, false);
+  CHECK(Near(synth.patch_[second].note, kPlaitsRootNote + 9.0f));
   synth.patch_[second].model = 84;
   c.p.pitch.base = 1.0f;
   synth.UpdatePatches(c.p, false);
@@ -1273,6 +1312,7 @@ int main() {
   TestLiveTimbre();
   TestOlderVoicesTakeTurns();
   TestPassKeepsThreshold();
+  TestPassKeepsNewNote();
   TestHeldModels();
   TestNoteSpread();
   TestNewestFollowsPitch();

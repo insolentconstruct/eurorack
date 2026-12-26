@@ -49,6 +49,9 @@ const float kControlThreshold = 0.002f;
 const int kPlaitsSpeechModel = 15;
 const int kPlaitsLpcWordsModel = 99;
 const int kPlaitsShakersModel = 84;
+// Fluted and Shakers cannot be retuned while they sound: a note keeps its
+// pitch. Fluted's delay lengths jump; Shakers' resonators grow (#640).
+const int kPlaitsFlutedModel = 69;
 // Older notes of these cost too much to change while they sound, so they hold
 // once a newer note starts.
 const int kPlaitsChordsModel = 14;
@@ -172,6 +175,11 @@ bool PlaitsSynth::LatchesHarmonics(int model) {
 }
 
 /* static */
+bool PlaitsSynth::LatchesPitch(int model) {
+  return model == kPlaitsFlutedModel || model == kPlaitsShakersModel;
+}
+
+/* static */
 bool PlaitsSynth::HoldsWhenOlder(int model) {
   switch (model) {
     case kPlaitsChordsModel:
@@ -226,11 +234,9 @@ void PlaitsSynth::UpdatePatch(int i, const float* controls, bool new_note) {
 }
 
 void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
-  // The newest note follows PITCH; earlier notes keep their own. A Shakers
-  // note keeps its pitch: its resonator, retuned while it rings, can grow
-  // without bound.
+  // The newest note follows PITCH; earlier notes keep their own.
   PlaitsPatch& newest = patch_[active_voice_];
-  if (new_note || newest.model != kPlaitsShakersModel) {
+  if (new_note || !LatchesPitch(newest.model)) {
     newest.note = Note(p.pitch.base + pitch_offset_);
   }
 
@@ -247,11 +253,12 @@ void PlaitsSynth::UpdatePatches(const Parameters& p, bool new_note) {
     UpdatePatch(active_voice_, controls, new_note);
   }
   // The other voices take their turns, one a block, until each has had one:
-  // a full pass takes 1.5 ms.
+  // a full pass takes 1.5 ms. The newest is written above, on a move or a new
+  // note.
   if (turns_) {
     --turns_;
     turn_ = (turn_ + 1) % kNumPlaitsVoices;
-    if (!HoldsWhenOlder(patch_[turn_].model)) {
+    if (turn_ != active_voice_ && !HoldsWhenOlder(patch_[turn_].model)) {
       UpdatePatch(turn_, followed_, false);
     }
   }

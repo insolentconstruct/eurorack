@@ -56,7 +56,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   their pitch and every note keeps its random offsets (#572). Patches that
   relied on a note holding its settings sound different. Some models
   read a control only when a note starts, and Speech, LPC Words and Shakers
-  notes keep TIME, Shakers notes their pitch too. Older notes of six costly models keep
+  notes keep TIME, Fluted and Shakers notes their pitch. Older notes of six costly models keep
   their settings. DETAILS.md lists every model.
 - New option **Bandwidth**, stock by default: **Grains too** brings delay
   mode's low-pass/high-pass to the grains, on the SIZE attenurandomizer while
