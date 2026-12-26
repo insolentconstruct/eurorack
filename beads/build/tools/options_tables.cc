@@ -93,7 +93,7 @@ const char* const kOptionNames[] = {
   "Synth output level",
   "Grain output division",
   "Gain ceiling",
-  "Manual delay (retired)",
+  "Manual delay toggle",
   "Reverb decay",
   "TIME CV range",
   "Bandwidth",

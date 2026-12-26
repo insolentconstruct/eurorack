@@ -33,15 +33,28 @@ restores the profile's gestures without changing its profile or saved State.
 
 Low supply voltage blocks settings and buffer saves. Interrupted saves follow the power-cut path; saving resumes after voltage recovers (#175).
 
-## Manual delay toggle (retired)
+## Manual delay toggle
 
-Feature 53 switched between grains and delay with [A]+SEED or [A]+FREEZE
-([#309](https://github.com/insolentconstruct/eurorack/issues/309)). It is
-retired: a profile that sets it still loads, under the same checks, but the
-firmware ignores it. Its chord no longer switches to delay; in a synth
-[A]+FREEZE still steps the Plaits bank or Rings polyphony. **SIZE** fully CW
-switches to delay, unless Delay mode is Disabled: then the profile has no
-delay.
+A custom profile can set Manual delay to Fixed On and assign it to [A]+SEED or [A]+FREEZE
+([#309](https://github.com/insolentconstruct/eurorack/issues/309)). The module
+boots in grains and each press reverses the target of the existing wet fade.
+SIZE still controls grain size and never switches modes in that profile.
+The toggle works with any Delay mode setting. Wide/smooth filter still sets
+the delay filter response. The toggle is kept in RAM until power-off. The
+gesture acts during granular and delay playback. Plaits and Rings keep
+[A]+FREEZE for their bank and polyphony. Factory profiles keep their
+existing SIZE and gesture behaviour.
+
+While the toggle holds the delay, [A] breathes its quality colour with the
+latched SEED LED's 2 s triangle, 64 to 255 of 256. It runs after every
+other dimming, on each lit channel's PWM range above its measured cutoff, so
+the breath never takes [A] dark. It is integer arithmetic, not the curves:
+SysTick runs above the audio interrupt. The recording overwrite
+fade still does at zero reserve, as without the toggle.
+Beads shows a latched button this way, and the colour keeps its meaning. Only granular
+playback shows it: not the synths, Spectral, Oliverb or Abyss. The pitch
+notch's blue breathes too. The delay, boot, gesture, options page and
+save-refused cues draw over it, and it returns after them.
 
 ## Buttons and startup
 
@@ -966,10 +979,11 @@ both buttons register as pressed, then rearm after both are released.
 Options entry and exit also use debounced presses.
 
 - [A]+SEED and [A]+FREEZE can take Monophonic grains, Buffer trim, Synth
-  start, Processor, Reverb character, Frozen feedback, Synth or TIME
-  modulation. Synth goes on [A]+SEED and steps through the playable synths.
-  Synth start can use [A]+FREEZE only in profiles that cannot select Plaits
-  or Rings. The [A] hold stays reserved for Synth start.
+  start, Manual delay, Processor, Reverb character, Frozen feedback, Synth
+  or TIME modulation. Synth goes on [A]+SEED and steps through the playable
+  synths. Manual delay requires Fixed On. Synth start can use [A]+FREEZE
+  only in profiles that cannot select Plaits or Rings. The [A] hold stays
+  reserved for Synth start.
 - An assigned Processor gesture switches Granular, Oliverb or Abyss to
   Spectral and back to the previous engine. After booting into Spectral,
   it returns to Granular. The selection saves and the return engine lives

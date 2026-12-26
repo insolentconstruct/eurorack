@@ -760,7 +760,7 @@ void TestSpectralFrozenFeedbackStep() {
         mix.reverb_amount = kReverbTo[move];
       }
       if (extended) {
-        processor.ProcessCharacter(SEED_BUTTON_STATE_LOCKED,
+        processor.ProcessCharacter(false, false, SEED_BUTTON_STATE_LOCKED,
             NULL, freeze, density, p, mix, in, out, size);
       } else {
         processor.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze,
