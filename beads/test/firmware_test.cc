@@ -51,6 +51,7 @@
 #include "beads/dsp/plaits_synth.h"
 #include "beads/dsp/rings_synth.h"
 #include "beads/dsp/processor.h"
+#include "beads/drivers/led_curve.h"
 #include "beads/dsp/synth.h"
 #include "beads/engine_transition.h"
 #include "beads/factory_test.h"
@@ -5334,7 +5335,7 @@ void TestManualDelayLight() {
     ui.set_overwrite_reserve(1.0f);
     BreathRange(1, &low, &high);
     if (engaged) {
-      CHECK(low < full / 2);
+      CHECK(low < full * 3 / 4);
       CHECK(high > full * 3 / 4 && high <= full);
       // A warning takes the LED, and the breathing comes back.
       ui.gestures_.WarnProcessor();
@@ -5343,7 +5344,29 @@ void TestManualDelayLight() {
       r.Tick(1000, true);
       ui.set_overwrite_reserve(1.0f);
       BreathRange(1, &low, &high);
-      CHECK(low < full / 2 && high > full * 3 / 4);
+      CHECK(low < full * 3 / 4 && high > full * 3 / 4);
+      // No quality or brightness setting takes a lit channel dark.
+      const uint8_t cutoff[] = {
+        led_curve_r->pwm, led_curve_g->pwm, led_curve_b->pwm
+      };
+      const State saved = settings.state();
+      for (int i = 0; i < 32; ++i) {
+        settings.mutable_state()->media = i & 3;
+        settings.mutable_state()->monophonic_mode = i & 4;
+        settings.SetFeatureValue(FEATURE_BRIGHTNESS, i >> 3);
+        uint8_t reference[3];
+        ui.gestures_.manual_delay_requested_ = false;
+        ui.UpdateLeds();
+        memcpy(reference, led, 3);
+        ui.gestures_.manual_delay_requested_ = true;
+        for (int channel = 0; channel < 3; ++channel) {
+          BreathRange(channel, &low, &high);
+          CHECK(reference[channel] <= cutoff[channel] ||
+                low > cutoff[channel]);
+        }
+      }
+      *settings.mutable_state() = saved;
+      settings.SetFeatureValue(FEATURE_BRIGHTNESS, 0);
       // The pitch notch cue breathes too.
       settings.SetFeatureValue(FEATURE_PITCH_NOTCH, 1);
       ui.set_modulation_indication(true, 0.0f);

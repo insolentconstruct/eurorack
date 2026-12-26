@@ -543,12 +543,14 @@ void Ui::UpdateLeds() {
               active_processor_ == PROCESSOR_GRANULAR) {
             breath = float((triangle * 3 >> 2) + 64) / 255.0f;
           }
-          leds_.set_media(media_color, brightness * breath);
+          leds_.set_media(media_color, brightness);
           if (led_features && settings_->FeatureValue(FEATURE_PITCH_NOTCH) &&
               pitch_on_notch_) {
             const Leds::Color cue = { 0, 0, 255 };
-            leds_.set_media(cue, breath);
+            leds_.set_media(cue);
           }
+          // In light, not PWM: the trough stays above each LED's cutoff.
+          leds_.DimMedia(breath);
           if (led_features && settings_->FeatureValue(FEATURE_DELAY_CUE) &&
               delay_cue_active_ &&
               uint32_t(system_clock.milliseconds() - delay_cue_time_) < 150) {

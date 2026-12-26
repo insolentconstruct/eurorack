@@ -46,8 +46,9 @@ gesture acts during granular and delay playback. Plaits and Rings keep
 existing SIZE and gesture behaviour.
 
 While the toggle holds the delay, [A] breathes its quality colour with the
-latched SEED LED's 2 s triangle, 64 to 255 of full level. Beads shows a
-latched button this way, and the colour keeps its meaning. Only granular
+latched SEED LED's 2 s triangle, 64 to 255 of full light. The measured LED
+curves apply it, so no quality or LED brightness goes dark at the trough.
+Beads shows a latched button this way, and the colour keeps its meaning. Only granular
 playback shows it: not the synths, Spectral, Oliverb or Abyss. The pitch
 notch's blue breathes too. The delay, boot, gesture, options page and
 save-refused cues draw over it, and it returns after them.

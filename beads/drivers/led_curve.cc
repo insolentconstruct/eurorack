@@ -76,15 +76,19 @@ uint8_t DimLed(
       float(upper->light - inverse_lower.light) + 0.5f);
 }
 
+void Leds::DimMedia(float a) {
+  intensity_[LED_MEDIA_R] = DimLed(led_curve_r, intensity_[LED_MEDIA_R], a);
+  intensity_[LED_MEDIA_G] = DimLed(led_curve_g, intensity_[LED_MEDIA_G], a);
+  intensity_[LED_MEDIA_B] = DimLed(led_curve_b, intensity_[LED_MEDIA_B], a);
+}
+
 void Leds::Scale(uint8_t level) {
   if (!level) {
     return;
   }
   const uint8_t percent = level == 1 ? 66 : level == 3 ? 15 : 33;
   const float a = float(percent) / 100.0f;
-  intensity_[LED_MEDIA_R] = DimLed(led_curve_r, intensity_[LED_MEDIA_R], a);
-  intensity_[LED_MEDIA_G] = DimLed(led_curve_g, intensity_[LED_MEDIA_G], a);
-  intensity_[LED_MEDIA_B] = DimLed(led_curve_b, intensity_[LED_MEDIA_B], a);
+  DimMedia(a);
   for (int i = LED_FREEZE; i < LED_LAST; ++i) {
     intensity_[i] = uint16_t(intensity_[i]) * percent / 100;
   }
