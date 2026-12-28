@@ -502,6 +502,11 @@ void TestOlderVoicesTakeTurns() {
   }
   // Below the threshold nothing is written, the newest voice included.
   const int older = (synth.active_voice_ + 1) % kNumPlaitsVoices;
+  const int newest = synth.active_voice_;
+  synth.patch_[newest].timbre = 0.4f;
+  Block(c, out);
+  CHECK(Near(synth.patch_[newest].timbre, 0.4f));
+  synth.patch_[newest].timbre = 0.8f;
   c.p.size.base = 0.801f;
   Settle(c, out);
   CHECK(Near(synth.patch_[older].timbre, 0.8f));
