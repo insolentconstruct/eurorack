@@ -620,7 +620,8 @@ void TestNewestFollowsPitch() {
   // A note of a model that cannot be retuned keeps its pitch; another model
   // follows.
   for (int model = 0; model < 100; ++model) {
-    CHECK(PlaitsSynth::LatchesPitch(model) == (model == 34 || model == 49 ||
+    CHECK(PlaitsSynth::LatchesPitch(model) == (model == 31 || model == 34 ||
+        model == 49 ||
         model == 60 || model == 69 ||
         model == 75 || model == 84 || model == 85));
   }

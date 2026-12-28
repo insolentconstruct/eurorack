@@ -43,14 +43,16 @@ const float kModelHysteresis = 0.048f;
 // A control moves once it is this far from where the voices last followed it:
 // above the noise of a pot or CV at rest.
 const float kControlThreshold = 0.002f;
-// Speech and LPC Words pick a synth or a word bank with HARMONICS, and Shakers
-// an instrument. A new one cuts off what sounds, so a note keeps the one it
-// started on.
+// Speech, LPC Words and Shakers keep HARMONICS per note: changing the synth,
+// word bank or instrument would cut off the sound.
+
 const int kPlaitsSpeechModel = 15;
 const int kPlaitsLpcWordsModel = 99;
 const int kPlaitsShakersModel = 84;
-// A PITCH change steps the output of these, or grows Shakers' resonators
-// (#640), by more than it does any model that follows: a note keeps its pitch.
+// These notes keep PITCH to avoid steps more than twice the held signal's.
+// Shakers keeps PITCH by choice.
+
+const int kPlaitsScannedModel = 31;
 const int kPlaitsLockstepModel = 34;
 const int kPlaitsBuzzModel = 49;
 const int kPlaitsPluckedModel = 60;
@@ -184,6 +186,7 @@ bool PlaitsSynth::LatchesHarmonics(int model) {
 /* static */
 bool PlaitsSynth::LatchesPitch(int model) {
   switch (model) {
+    case kPlaitsScannedModel:
     case kPlaitsLockstepModel:
     case kPlaitsBuzzModel:
     case kPlaitsPluckedModel:

@@ -35,7 +35,7 @@ With PITCH modulation at zero, Abyss PITCH is off near noon. Either side adds su
 
 Oliverb is Parasites' Oliverb adapted for Beads, a modulated pitch-shifting reverb. It always runs at Parasites' 32 kHz; the quality sets input clipping and the quality to return to. TIME sets pre-delay, SIZE sets tank size, PITCH shifts feedback, DENSITY sets decay and SHAPE sweeps the damping filters. DRY/WET crossfades, FEEDBACK controls modulation rate and REVERB controls modulation depth. FREEZE holds the loop while pitch shift and modulation continue. As in Parasites, high DENSITY can self-oscillate after the input stops; FREEZE is the deliberate hold.
 
-Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices. TIME, SIZE and SHAPE with their CVs act on every sounding voice (older notes of a few costly models hold theirs) and PITCH on the newest (except 6-op FM patch selection, the TIME of Speech, LPC Words and Shakers notes, the PITCH of Lockstep, Buzz, Plucked, Fluted, Saw Comb, Shakers and Brass notes and the SIZE of Wave Scan notes, set when the note starts); each note keeps its model, its random offsets and, once the next one starts, its pitch. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
+Synth selects Beads (Stock), Plaits or Rings. Plaits has six voices. Triggers advance voices. TIME, SIZE and SHAPE with their CVs act on every sounding voice (older notes of a few costly models hold theirs) and PITCH on the newest (except 6-op FM patch selection, the TIME of Speech, LPC Words and Shakers notes, the PITCH of Scanned, Lockstep, Buzz, Plucked, Fluted, Saw Comb, Shakers and Brass notes and the SIZE of Wave Scan notes, set when the note starts); each note keeps its model, its random offsets and, once the next one starts, its pitch. FEEDBACK selects one of eight models in the current bank; TIME controls HARMONICS, SIZE controls TIMBRE and SHAPE controls MORPH. DRY/WET sets decay, not the oscillator/grain balance it sets in the stock synth; FREEZE sustains. Other grain controls remain. On page 3, DRY/WET selects playable synths from left to right in Beads, Plaits, Rings order (green, yellow, red). It uses thirds with three, halves with two, and any position with one. While Rings plays, hold [A] and press FREEZE to step its polyphony: one, two or four voices ([A] flashes green, yellow or red).
 
 Synth start selects Automatic (Stock), starting after ten seconds with both inputs unpatched, or Manual. On Manual with both audio inputs unplugged, hold [A] for about a second and a half and release it. In Granular with FREEZE off, this starts or stops the synth; otherwise [A] flashes red twice and the input gain stays as it was. Patching an input stops it once FREEZE is off. With an input patched, the same hold restarts automatic gain. The hold acts on release, and not at all if a knob or button was used while [A] was down. A start commits just after its short fade out; a FREEZE that arrives later acts on the running synth if it is still on when audio resumes, and otherwise has no effect.
 
@@ -63,7 +63,7 @@ Green and red are Plaits' two original banks, described in the [Plaits manual](h
 
 ### Controls on a sounding note
 
-What each model does when a knob or CV moves. **live**: the sounding note changes. **note**: read when a note starts, so the next note takes it. **none**: no effect. Models 0-23 read their controls as stock Plaits does with TRIG patched; 28-99 are not in stock Plaits and read them as their own code does. Drizzlet differs for Speech, LPC Words and Shakers, whose notes keep TIME so a word is not cut off and the instrument is not cleared while it rings, for Lockstep, Buzz, Plucked, Fluted, Saw Comb, Shakers and Brass, whose newest note also keeps its pitch, for Wave Scan, whose notes keep SIZE (see the steps below the table), and for the models marked older notes hold, to save processing time.
+What each model does when a knob or CV moves. **live**: the sounding note changes. **note**: read when a note starts, so the next note takes it. **none**: no effect. Models 0-23 read their controls as stock Plaits does with TRIG patched; 28-99 are not in stock Plaits and read them as their own code does. Drizzlet differs for Speech, LPC Words and Shakers, whose notes keep TIME so a word is not cut off and the instrument is not cleared while it rings, for Scanned, Lockstep, Buzz, Plucked, Fluted, Saw Comb, Shakers and Brass, whose newest note also keeps its pitch, for Wave Scan, whose notes keep SIZE (see the steps below the table), and for the models marked older notes hold, to save processing time.
 
 After **live**, a setting that switches instead of gliding is named, with (h) where it has hysteresis. Switches do not crossfade, apart from Speech's three synths, though a few glide briefly.
 
@@ -96,7 +96,7 @@ After **live**, a setting that switches instead of gliding is named, with (h) wh
 | 28 | Natural Speech | note | live | note |  |
 | 29 | Glisson | live | live: grain count | live |  |
 | 30 | GENDY | live: breakpoint count | live | live |  |
-| 31 | Scanned | live | live | live |  |
+| 31 | Scanned | live | live | live | PITCH: note |
 | 32 | Pulsar | live | live | live |  |
 | 33 | Loopback | live | live | live |  |
 | 34 | Lockstep | live: PLL ratio | live | live | PITCH: note |
@@ -171,6 +171,7 @@ A model keeps a sounding note's value where a change steps its output much more 
 
 | ID | Model | Control held | Figure |
 |---:|---|---|---:|
+| 31 | Scanned | PITCH, a semitone step | 3.4 |
 | 34 | Lockstep | PITCH | 2.2 |
 | 49 | Buzz | PITCH | 3.0 |
 | 60 | Plucked | PITCH | 6.1 |
@@ -179,7 +180,7 @@ A model keeps a sounding note's value where a change steps its output much more 
 | 85 | Brass | PITCH | 4.2 |
 | 67 | Wave Scan | SIZE | 14.2 |
 
-Shakers (84) also keeps its pitch: its resonators grow without limit when retuned. Every other model from 28 up follows PITCH with a figure under 2. Models 0-23 follow PITCH as stock Plaits does; the highest there is 3.0 (Inharmonic String, on a very quiet step). Only Wave Scan is held for SIZE. Other models also read more than 2 at a SIZE change and are not held, among them Glisson, Sideband Bank, Scanned, Raw FM and Freshets Formant.
+Shakers (84) also keeps its pitch, though it reads 1.0: since #640 was fixed its resonators stay bounded when retuned in host tests, so it is held by choice. Every other model from 28 up follows PITCH with a figure under 2. Models 0-23 follow PITCH as stock Plaits does; the highest there is 3.0 (Inharmonic String, on a very quiet step). Only Wave Scan is held for SIZE. Other models also read more than 2 at a SIZE change and are not held, among them Glisson, Sideband Bank, Scanned, Saw Comb, Raw FM and Freshets Formant.
 
 
 ## Rings synth

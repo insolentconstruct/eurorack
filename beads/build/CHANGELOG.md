@@ -4,6 +4,9 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
 
 ## Unreleased
 
+- Shakers no longer breaks down when a ringing voice gets a new note: its
+  resonators could grow without bound (#640). A fixed note sounds as before.
+
 - Manual delay toggle is back, now with an [A] light: [A] breathes its
   quality colour while the chord holds the delay (Hygrostat, #309).
 - A knob catching up no longer jumps when calibration or a button chord
@@ -56,7 +59,7 @@ Put new changes under an `## Unreleased` heading. For a release, replace it with
   their pitch and every note keeps its random offsets (#572). Patches that
   relied on a note holding its settings sound different. Some models
   read a control only when a note starts, and Speech, LPC Words and Shakers
-  notes keep TIME; seven models keep their note's pitch and Wave Scan its SIZE. Older notes of six costly models keep
+  notes keep TIME; eight models keep their note's pitch and Wave Scan its SIZE. Older notes of six costly models keep
   their settings. DETAILS.md lists every model.
 - New option **Bandwidth**, stock by default: **Grains too** brings delay
   mode's low-pass/high-pass to the grains, on the SIZE attenurandomizer while
